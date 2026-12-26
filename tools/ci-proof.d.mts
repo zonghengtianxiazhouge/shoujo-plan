@@ -1,0 +1,17 @@
+export interface MergeTree {
+  base: string;
+  head: string;
+  tree: string;
+}
+export interface WorkflowRun {
+  event?: string;
+  status?: string;
+  conclusion?: string;
+  head_sha?: string;
+  head_repository?: { id?: number | string } | null;
+  id?: number | string;
+  run_attempt?: number | string | undefined;
+}
+export function normalMerge(parents: readonly string[], before: string, tree: string): MergeTree | null;
+export function acceptedRun(run: WorkflowRun, merge: MergeTree | null, repositoryId: number | string): boolean;
+export function matchesProof(proof: unknown, merge: MergeTree, run: WorkflowRun): boolean;
