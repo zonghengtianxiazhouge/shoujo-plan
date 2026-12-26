@@ -2,6 +2,7 @@ import * as T from 'three';
 import type {Plan} from './path.ts';
 import {sightCache} from './sight.ts';
 import {fullFrontage} from './sight-cones.ts';
+import {drawStream} from './draw-stream.ts';
 
 type Piece=Plan['items'][number];
 type Band='avenue'|'blossoms'|'fixtures'|'treeLine';
@@ -28,7 +29,8 @@ function steadyBatch(mesh:T.BatchedMesh,sight:ReturnType<typeof sightCache>,offs
  const clip=new T.Matrix4(),frustum=new T.Frustum();
  const active:Patch[]=[];
  let previous:Uint8Array|undefined;
- const select=(camera:T.Camera)=>{
+ mesh.perObjectFrustumCulled=false;
+ const mark=drawStream(mesh,(camera,visible)=>{
   const hidden=sight?.read(camera),changed=hidden!==previous;
   previous=hidden;
   clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
@@ -39,15 +41,11 @@ function steadyBatch(mesh:T.BatchedMesh,sight:ReturnType<typeof sightCache>,offs
    patch.mode=mode;
    for(const p of patch.active){
     const show=!hidden?.[offset+p.id]&&(mode!==0?mode>0:frustum.intersectsSphere(p.bounds));
-    if(p.visible!==show)mesh.setVisibleAt(p.id,p.visible=show);
+    if(p.visible!==show)visible(p.id,p.visible=show);
    }
   }
- };
- const view=mesh.onBeforeRender,shadow=mesh.onBeforeShadow;
- mesh.perObjectFrustumCulled=false;
- mesh.onBeforeRender=function(...args){select(args[2]);view.apply(this,args);};
- mesh.onBeforeShadow=function(...args){select(args[3]);shadow.apply(this,args);};
- return active;
+ });
+ return {active,mark};
 }
 
 // Batch compatible light receivers, not arbitrary square blocks. The view,
@@ -106,8 +104,6 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
   const trees=(name==='treeLine'||name==='avenue')&&[...ids.keys()].every(treeOnly);
   const mesh=new T.BatchedMesh(records.length,vertices,indices,trees?canopy:material);
   mesh.name=name;
-  const active=steadyBatch(mesh,sight,offset);
-  offset+=records.length;
   mesh.sortObjects=false;mesh.frustumCulled=false;
   mesh.castShadow=mesh.receiveShadow=name!=='treeLine';
   if(name==='avenue'||name==='fixtures')mesh.layers.enable(1);
@@ -132,14 +128,16 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
    patch.reach=Math.max(patch.reach,max+side*.5);
    patch.rows.push({id,x,z,min:min**2,max:max**2,near,fine,mid,level:-1,bounds:new T.Sphere(),visible:false});
   }
-  return {mesh,patches:[...groups.values()],active,trees};
+  const stream=steadyBatch(mesh,sight,offset);
+  offset+=records.length;
+  return {mesh,patches:[...groups.values()],...stream,trees};
  });
  const transform=new T.Matrix4();
  let X=Infinity,Z=Infinity,initialized=false;
  function update(x:number,z:number,restore?:Set<Plant>){
   if((x-X)**2+(z-Z)**2<.043)return;
   X=x;Z=z;
-  for(const {mesh,patches,active} of batches){
+  for(const {mesh,patches,active,mark} of batches){
    active.length=0;
    for(const patch of patches){
     if(!patch.active.length&&Math.max(Math.abs(x-patch.x),Math.abs(z-patch.z))>patch.reach)continue;
@@ -164,7 +162,7 @@ export function streetscape(scene:T.Scene,plan:Plan,shapes:ReadonlyMap<string,T.
      if(level!==p.level){
       patch.mode=0;
       if(level<0){
-       if(p.visible)mesh.setVisibleAt(p.id,p.visible=false);
+       if(p.visible)mark(p.id,p.visible=false);
       }else if(!range||p.bounds.isEmpty()){
        // Far instances already point at their only prototype. Setting it
        // again invalidates the draw list even for a tree behind the camera.

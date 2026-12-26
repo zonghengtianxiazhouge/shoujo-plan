@@ -1,5 +1,6 @@
 import * as T from "three";
 import type {Plan} from "./path.ts";
+import {drawStream} from "./draw-stream.ts";
 
 type Gate={visible:boolean};
 type Row={gate:Gate;geometry:T.BufferGeometry;matrix:T.Matrix4;slot:number};
@@ -36,7 +37,7 @@ function build({material,mask,cast,receive,order,rows}:Band,sight?:Sight){
  });
  mesh.intersectsFrustum=view=>parts.some(p=>p.gate.visible&&view.intersectsBox(p.bounds));
  const clip=new T.Matrix4(),frustum=new T.Frustum();
- function select(camera:T.Camera){
+ drawStream(mesh,(camera,mark)=>{
   const array=camera instanceof T.ArrayCamera;
   if(!array){
    clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
@@ -45,12 +46,9 @@ function build({material,mask,cast,receive,order,rows}:Band,sight?:Sight){
   const hidden=sight?.read(camera);
   for(const p of parts){
    const visible=p.gate.visible&&!hidden?.[p.slot]&&(array||frustum.intersectsBox(p.bounds));
-   if(visible!==p.visible)mesh.setVisibleAt(p.id,p.visible=visible);
+   if(visible!==p.visible)mark(p.id,p.visible=visible);
   }
- }
- const view=mesh.onBeforeRender,shadow=mesh.onBeforeShadow;
- mesh.onBeforeRender=function(...args){select(args[2]);view.apply(this,args);};
- mesh.onBeforeShadow=function(...args){select(args[3]);shadow.apply(this,args);};
+ });
  return mesh;
 }
 
