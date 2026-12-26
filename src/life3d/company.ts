@@ -155,7 +155,7 @@ export class Company {
   private models=new Map<CastId,Promise<CastActor>>();
   private loaded=new Map<CastId,CastActor>();
   private visibleCast:{actor:CastActor;clip:string;still:string;turn:number;activity:string;pace:CastPace;
-    hotMeal:boolean;movement:Movement|undefined}[]=[];
+    handOffset:number;hotMeal:boolean;movement:Movement|undefined}[]=[];
   private hands=new Map<CastId,SchoolHands>();
   private disposed=false;
   gaze=0;
@@ -212,7 +212,7 @@ export class Company {
     if(key===this.key)return;
     this.key=key;
     this.clear();this.gaze=0;
-    let seat=0,standing=0;
+    let seat=0,standing=0,castSlot=0;
     const seats=partners.length&&anchor.peer?
       place.peerSeats?.filter(s=>s.position.join()!==anchor.peer!.join()):place.peerSeats;
     const people=[
@@ -267,6 +267,8 @@ export class Company {
         this.actors.push({head:placeholder.head,turn,partner});
       }
       if(id){
+        // Reserve the phase in projection order, before cached or pending models attach.
+        const handOffset=++castSlot*1.571;
         const clip=inStep??(seated ? "sit" : p.action==="walk" ? "walk" :
           partner && p.action && /talk|discuss/.test(p.action) ? "talk" : "idle");
         const attach=(actor:CastActor)=>{
@@ -277,7 +279,7 @@ export class Company {
           }
           root.add(actor.root);actor.dynamics.clear();actor.wear(id!=="mio"&&clip==="jog");
           this.visibleCast.push({actor,clip,still:clip,turn:sharing?turn:0,activity,pace:new CastPace(root,id),
-            hotMeal:p.action==="eat-lunch"&&!!p.seat,movement:undefined});
+            handOffset,hotMeal:p.action==="eat-lunch"&&!!p.seat,movement:undefined});
         };
         if(loaded)attach(loaded);
         else void this.model(id).then(attach,error=>console.warn("角色模型暂未载入 "+id,error));
@@ -292,7 +294,7 @@ export class Company {
       const cast=this.visibleCast.find(v=>v.actor.root.parent===root);
       if(cast)cast.clip=p.walk?"walk":"idle";
     }
-    this.visibleCast.forEach(({actor,clip,turn,activity,pace,hotMeal,movement},i)=>{
+    this.visibleCast.forEach(({actor,clip,turn,activity,pace,handOffset,hotMeal,movement})=>{
       const parent=actor.root.parent!,main=parent===this.subject;
       pace.restore();
       const phase=pace.cycle;
@@ -305,7 +307,7 @@ export class Company {
       if(frame&&action&&(main||movement||clip==="sit"||clip==="idle"&&action==="breathe")){
         if(!hands){hands=new SchoolHands(actor,frame.mio);this.hands.set(actor.id,hands);}
         const carry=movement&&frame.clips[action];
-        const at=main?frame.time:carry&&phase!==undefined?phase*carry.seconds:seconds+(i+1)*1.571;
+        const at=main?frame.time:carry&&phase!==undefined?phase*carry.seconds:seconds+handOffset;
         hands.apply(parent,frame.clips,action,at,hotMeal,movement?.gather);
       }
       pace.place(delta,movement?.feet,movement?.clip);
