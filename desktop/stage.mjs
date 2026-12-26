@@ -1,4 +1,5 @@
 import { build } from "esbuild";
+import { buildTrace } from "./trace/build.mjs";
 import { mkdir,readFile,writeFile,copyFile,readdir,rm } from "node:fs/promises";
 import { join,resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +13,7 @@ const stage=join(desktop,".stage"),app=join(stage,"app"),renderer=join(app,"rend
 await rm(stage,{force:true,recursive:true});
 await mkdir(renderer,{recursive:true});await mkdir(resources,{recursive:true});
 await build({absWorkingDir:root,entryPoints:["src/life3d/entry.ts"],outfile:join(renderer,"game.js"),bundle:true,format:"iife",platform:"browser",target:"es2022",loader:{".html":"text"},define:{__SHOUJO_MODEL_DEBUG__:String(process.env.SHOUJO_HIDE_MODEL_DIAGNOSTICS!=="1")},minify:true,legalComments:"inline",charset:"utf8"});
+await build({absWorkingDir:root,entryPoints:["src/life3d/walk/town-worker.ts"],outfile:join(renderer,"town-worker.js"),bundle:true,format:"iife",platform:"browser",target:"es2022",minify:true,legalComments:"inline"});
 await writeFile(join(renderer,"game.css"),await playerCSS(true));
 await copyFile(join(root,"src/player/JasonHandwriting1.woff2"),join(renderer,"JasonHandwriting1.woff2"));
 await copyFile(join(root,"src/player/diary-mio.png"),join(renderer,"diary-mio.png"));
@@ -24,6 +26,7 @@ replaceOnce('<style id="player-style">/* INLINE_STYLE */</style>','<link id="pla
 replaceOnce('<script><!-- INLINE_SCRIPT --></script>','<script src="./game.js"></script>');
 await writeFile(join(renderer,"index.html"),html);
 const manifest=await stageResources(root,resources);
+await buildTrace(stage);
 await writeFile(join(resources,"manifest.json"),JSON.stringify(manifest,null,2)+"\n");
 await copyFile(join(root,"node_modules/three/LICENSE"),join(resources,"Three-LICENSE.txt"));
 const helpers=(await readdir(desktop)).filter(n=>/^host(?:-[a-z0-9-]+)?\.cjs$/.test(n));

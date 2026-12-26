@@ -39,10 +39,10 @@ export class Walker {
  private arriveHeading:number|undefined;
  private obstruction=0;
  private destination:Point|undefined;
- constructor(plan:Plan){
+ constructor(plan:Plan,nav=new TownPath(plan)){
   const [x,z,t]=plan.departure;
   this.person=[x,0,z];this.yaw=-.928-t;this.face=.928+t;
-  this.nav=new TownPath(plan);
+  this.nav=nav;
   this.traffic=new Traffic(plan);
  }
  cancel(){this.arriveHeading=undefined;this.route=[];this.remaining=this.obstruction=0;this.destination=undefined;}

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Group,Mesh,Scene,type Object3D,type WebGLRenderer} from "three";
+import {BatchedMesh,Group,InstancedMesh,Mesh,Scene,SkinnedMesh,type Object3D,type WebGLRenderer} from "three";
 import type {Plan} from "../src/life3d/walk/path.ts";
 import {prepareDistrict,townPass,linkTownCoats} from "../src/life3d/walk/district.ts";
 import {Contact} from "../src/life3d/walk/contact.ts";
@@ -64,7 +64,9 @@ test("首帧：提前链接只描述顶点布局，不提交临时画面，释�
         assert.equal(m.geometry.attributes.position.count,0);
         assert.equal(m.geometry.attributes.color.itemSize,4);
         assert.equal(m.geometry.attributes.normal.itemSize,3);
-        layouts.push(m.material.customProgramCacheKey());
+        const kind=m instanceof BatchedMesh?"batches":m instanceof InstancedMesh?"instances":
+          m instanceof SkinnedMesh?"skin":m.geometry.morphAttributes.position?.length===2?"bedding":"plain";
+        layouts.push(kind+":"+m.material.customProgramCacheKey());
         m.material.addEventListener("dispose",()=>{disposed++;});
       }
     },
@@ -72,8 +74,9 @@ test("首帧：提前链接只描述顶点布局，不提交临时画面，释�
   const pass=townPass(renderer,{lamps:[],items:[]} as unknown as Plan);
   const initial=pass.scene.children.slice();
   const clear=linkTownCoats(renderer,pass);
-  assert.deepEqual(layouts,["architecture","walkby","motor","commuters"]);
+  assert.deepEqual(layouts,["batches:architecture","batches:canopy","instances:architecture","bedding:architecture",
+    "plain:architecture","skin:walkby","plain:motor","plain:commuters"]);
   assert.equal(target,previous);assert.equal(disposed,0);
   assert.deepEqual(pass.scene.children,initial);
-  clear();assert.equal(disposed,4);pass.dispose();
+  clear();assert.equal(disposed,8);pass.dispose();
 });

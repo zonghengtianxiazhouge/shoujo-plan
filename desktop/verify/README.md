@@ -38,6 +38,16 @@ node desktop/verify/windows.mjs --exe "$exe" --only perf --mode smoke --width 25
 
 `--quality low|high|ultra` 对应流畅、高清、极致。省略 `--pacing` 时使用默认上限 60 帧；`display` 通过菜单选「跟随屏幕」，`uncapped` 还为本次诊断进程指定 `--disable-frame-rate-limit --disable-gpu-vsync`。后者用于找瓶颈，不能把 GPU 完成量当成屏幕实际显示帧率。比较时同时看内部像素、最长停顿、GPU 完成率和进程 3D 引擎采样；显卡工具的整卡读数另列，不等于游戏进程占比。
 
+## 多核、CUDA 与光追（Windows）
+
+进镇后在测试画布的 `data-town-preparation` 读取法线计算的线程数和毫秒数（0 表示单线程）。三档画质专项还检查光追切换、探索返回时世界快照不变，以及进入探索时没有再次请求城镇和澪的 GLB。普通启动默认关闭光追，测试应从全新临时资料目录开始。
+
+```powershell
+node desktop/verify/trace.mjs --exe "desktop/release/win-unpacked/resources/TownLight.exe" --require-cuda
+```
+
+从当前包取地图地点，在独立进程中分别跑强制 CPU 和自动后端。首包单列，随后每处重复三轮，比较完整体积的每个字节。此项包含进程管道、体素化、光线首交与回读；不含 Electron 绘制或显示。无 NVIDIA 显卡时去掉 `--require-cuda` 可以验证回退，但不能作为 CUDA 成绩。
+
 ## 翻页停顿
 
 在仓库根目录运行 `node tools/lived-stories.ts` 生成样本。用 `node desktop/verify/folio-performance.mjs --hd --out dist/folio-hd` 单独测 Windows 试玩包，`--exe` 可指定另一个完整目录中的 EXE；默认 1280 × 720，`--hd` 为 1920 × 1080。比较两版时同机、同尺寸、分开运行，使用不同输出目录，关闭录屏。

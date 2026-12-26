@@ -37,6 +37,23 @@ function preference<T extends string>(key:string,parse:(value:unknown)=>T){
     },
   };
 }
+const tracing=preference("shoujo:town-tracing:v1",v=>v==="on"?"on":"off");
+export const selectedTracing=()=>tracing.get()==="on";
+export function tracingMenu(menu:HTMLSelectElement,canvas:HTMLCanvasElement,signal:AbortSignal){
+  const enable=new Option("光追 · 开","on");
+  menu.replaceChildren(new Option("光追 · 关","off"),enable);
+  menu.title="环境光遮蔽 · 优先使用 CUDA，不支持时用多核 CPU";
+  const sync=()=>{
+    const state=canvas.dataset.tracing;
+    menu.value=tracing.get();
+    enable.textContent=!selectedTracing()?"光追 · 开":state==="unavailable"?"光追不可用":
+      state==="CUDA"||state==="CPU"?"光追 · "+state:"光追准备中";
+  };
+  menu.onchange=()=>{tracing.set(menu.value);sync();};
+  canvas.addEventListener("town-light",sync,{signal});
+  sync();
+  return sync;
+}
 const grade=preference("shoujo:town-quality:v1",qualityValue);
 const rate=preference<FrameRate>("shoujo:town-framerate:v1",v=>v==="display"?v:"standard");
 export const selectedQuality=grade.get;

@@ -12,8 +12,15 @@ import type {Mio} from "../mio.ts";
 const work=/^(bench|gaze|scroll|music|call|(bread|cup|tray)_(walk|down)|eat|toast|read|flip|lesson|draw|write|drink_sit|buy|sip|talk_sit|listen_sit|choose|drink|pudding|drink_milk|cook|cook_prep|browse|sort|breathe)(?:__|$)/;
 const upper=/^(spine|chest|neck|head|clavicle[LR]|upper_arm[LR]|forearm[LR]|hand[LR]|(thumb|index|middle|ring|little)\d+[LR])$/;
 const clean=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]/g,"");
-const point=(b:Object3D)=>b.getWorldPosition(new Vector3());
-const world=(b:Object3D)=>b.getWorldQuaternion(new Quaternion());
+// arm() refreshes each chain at the wrist before reading it. Querying
+// every individual joint via getWorld* would rebuild its entire ancestry.
+const point=(b:Object3D)=>new Vector3().setFromMatrixPosition(b.matrixWorld);
+const position=new Vector3(),scale=new Vector3();
+function world(b:Object3D){
+ const q=new Quaternion();
+ b.matrixWorld.decompose(position,q,scale);
+ return q;
+}
 function orient(b:Object3D,q:Quaternion){
  b.quaternion.copy(world(b.parent!).invert().multiply(q));
 }
@@ -23,6 +30,8 @@ function turn(a:Bone,b:Bone,goal:Vector3){
 }
 
 function arm(a:Bone,b:Bone,c:Bone,elbow:Bone,wrist:Bone){
+ wrist.updateWorldMatrix(true,false);
+ c.updateWorldMatrix(true,false);
  const start=point(a),wand=point(b);
  const u=start.distanceTo(wand),v=wand.distanceTo(point(c));
  const end=point(wrist),direction=end.clone().sub(start);
@@ -32,7 +41,11 @@ function arm(a:Bone,b:Bone,c:Bone,elbow:Bone,wrist:Bone){
  const side=point(elbow).sub(start);
  side.addScaledVector(direction,-side.dot(direction)).normalize();
  const bend=start.addScaledVector(direction,advance).addScaledVector(side,Math.sqrt(Math.max(0,u*u-advance*advance)));
- turn(a,b,bend);turn(b,c,end);orient(c,world(wrist));
+ turn(a,b,bend);
+ c.updateWorldMatrix(true,false);
+ turn(b,c,end);
+ c.parent!.updateWorldMatrix(true,false);
+ orient(c,world(wrist));
 }
 
 export class SchoolHands{
@@ -42,15 +55,27 @@ export class SchoolHands{
  private parts=new Set<string>();
  private joints:{bone:Bone;sample:Bone;home:Quaternion}[]=[];
  private arms:Parameters<typeof arm>[]=[];
- private source:Mio;
+ private source:Pick<Mio,"motionClip">;
  private mixer:AnimationMixer;
  private actions=new Map<string,AnimationAction>();
  private playing:AnimationAction|undefined;
  private active=false;
- constructor(subject:CastActor,mio:Mio){
+ constructor(subject:Pick<CastActor,"bones">,mio:Pick<Mio,"root"|"motionClip">){
   this.source=mio;
+  // Only the copied gestures, prop mounts and their complete parent chains
+  // can affect the image. Do not animate a duplicate hair or skirt rig.
+  const source=mio.root.getObjectByName("hips")!.parent!.parent!;
+  const needed=new Set<Object3D>();
+  source.traverse(node=>{
+   if(!(node instanceof Bone&&upper.test(node.name))&&
+      !(node instanceof Mesh&&node.name.startsWith("prop_")))return;
+   for(let p:Object3D|null=node;p&&!needed.has(p);p=p.parent){
+    needed.add(p);
+    if(p===source)break;
+   }
+  });
   const copy=(src:Object3D,parent:Object3D)=>{
-   if(src instanceof SkinnedMesh)return;
+   if(!needed.has(src)||src instanceof SkinnedMesh)return;
    if(src instanceof Mesh&&!src.name.startsWith("prop_"))return;
    const node=src.clone(false);
    parent.add(node);this.parts.add(node.name);
@@ -61,7 +86,7 @@ export class SchoolHands{
    }
    for(const child of src.children)copy(child,node);
   };
-  copy(mio.root.getObjectByName("hips")!.parent!.parent!,this.rig);
+  copy(source,this.rig);
   for(const side of ["L","R"]){
    const part=(name:string)=>subject.bones.get(clean(name+side))!;
    this.arms.push([part("upper_arm"),part("forearm"),part("hand"),

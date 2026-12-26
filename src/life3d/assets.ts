@@ -3,9 +3,12 @@ import { Mesh, SkinnedMesh, Texture, type Material, type Object3D } from "three"
 import { actorFile, type CastId } from "./cast-actor.ts";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import type { Clips, Locations } from "./catalog.ts";
+import {rigTracks} from "./rig-tracks.ts";
+import {prepareShapes} from "./walk/prepare-shapes.ts";
 
 const base = "./life3d/";
 const loader = new GLTFLoader();
+const rig=new GLTFLoader().register(rigTracks);
 // LightRig paints the cast with albedo and emissive maps only. Avoid
 // decoding the other PBR images just to discard them during conversion.
 const painted=new GLTFLoader().register(parser=>({
@@ -34,9 +37,12 @@ export async function loadCatalog() {
   return { locations:town.places as Locations, clips:motions.clips as Clips };
 }
 export async function loadPlace(file:string){
-  return Object.assign(await glb(file),{file});
+  const model=await glb(file);
+  const preparation=file==="town.glb"?await prepareShapes(model.scene):undefined;
+  // Districts keep the scene, not the parser's entire binary/cache.
+  return {scene:model.scene,file,preparation};
 }
-export const loadMio = () => glb("mio.glb");
+export const loadMio = () => glb("mio.glb",rig);
 export const loadCast = (id:CastId) => glb(actorFile(id),painted);
 
 function surface(root:Object3D) {
@@ -52,15 +58,22 @@ function surface(root:Object3D) {
   return {meshes,materials,textures};
 }
 
-export function release(root:Object3D) {
+// A second scene can borrow immutable buffers without owning their GPU
+// allocation or closing the ImageBitmaps behind the active observer.
+export function retained(root:Object3D){
+  const {meshes,materials,textures}=surface(root);
+  return {geometries:new Set(meshes.map(m=>m.geometry)),materials,textures};
+}
+export function release(root:Object3D,owner?:ReturnType<typeof retained>) {
   const {meshes,materials,textures}=surface(root);
   for(const mesh of meshes) {
-    mesh.geometry.dispose();
+    if(!owner?.geometries.has(mesh.geometry))mesh.geometry.dispose();
     if(mesh instanceof SkinnedMesh) mesh.skeleton.dispose();
   }
-  for(const m of materials) m.dispose();
+  for(const m of materials)if(!owner?.materials.has(m))m.dispose();
   const images = new Set<ImageBitmap>();
   for(const t of textures) {
+    if(owner?.textures.has(t))continue;
     t.dispose();
     if(t.image instanceof ImageBitmap) images.add(t.image);
   }

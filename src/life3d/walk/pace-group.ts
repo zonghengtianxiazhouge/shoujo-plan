@@ -6,8 +6,12 @@ export type Footprint={
  id:string; point:Point; yaw:number; distance:number; waiting:boolean;
 };
 const clamp=(v:number,max=1)=>Math.max(0,Math.min(max,v));
-const ribbons=new WeakMap<TownPath,WeakMap<Trail,Float32Array>>();
-const beat=.075;
+const ribbons=new WeakMap<TownPath,WeakMap<Trail,(t:number)=>number>>();
+const beat=.075,reach=Math.ceil(.74/beat),step=beat*.334;
+const widths=[.12,.21,.29,.35,.403];
+// A zero-width doorway cannot lower any sample more than this many
+// smoothing steps away. Include the full reach of the jamb check as well.
+const fade=Math.ceil(widths.at(-1)!/step);
 // A pair needs more room than the centreline. Look a step ahead and
 // taper in advance of a doorway. Cache the geometry, never the walkers.
 function ribbon(nav:TownPath,line:Trail){
@@ -15,37 +19,47 @@ function ribbon(nav:TownPath,line:Trail){
  if(!cache)ribbons.set(nav,cache=new WeakMap());
  const ready=cache.get(line);
  if(ready)return ready;
- const width=new Float32Array(Math.ceil(line.duration/beat)+2);
- for(let i=0;i<width.length;i++){
+ const width=new Float32Array(Math.ceil(line.duration/beat)+2).fill(-1);
+ const raw=width.slice();
+ function survey(i:number){
   const t=beat*i,[x,y,z]=line.place(t),angle=line.heading(t);
   const bend=line.heading(t+.57)-line.heading(t-.57);
   // Follow in file through a tight bend and at a road crossing.
-  if(nav.rail.nearest(x,z)||Math.cos(bend)<.81)continue;
-  for(const dir of [.12,.21,.29,.35,.403]){
-   const dx=dir*Math.cos(angle),dz=-dir*Math.sin(angle);
+  if(nav.rail.nearest(x,z)||Math.cos(bend)<.81)return 0;
+  const c=Math.cos(angle),s=Math.sin(angle);
+  let space=0;
+  for(const dir of widths){
+   const dx=dir*c,dz=-dir*s;
    if(!Number.isFinite(nav.elevation(x+dx,z+dz,y,.297))||
       !Number.isFinite(nav.elevation(x-dx,z-dz,y,.297)))break;
-   width[i]=dir;
+   space=dir;
   }
+  return space;
  }
- // Both walkers, not just their midpoint, must clear each jamb. A
- // small obstruction can fit between three independent width samples.
- const raw=width.slice(),reach=Math.ceil(.74/beat);
- for(let i=0;i<width.length;i++){
-  for(let j=Math.max(0,i-reach);j<=Math.min(i+reach,raw.length-1);j++)
-   width[i]=Math.min(width[i]!,raw[j]!);
+ function prepare(k:number){
+  // Compute a short stretch around the current pair, not several minutes
+  // of terrain on the first frame. Never publish the partial edge values.
+  const start=Math.max(0,k-16),end=Math.min(width.length,k+32);
+  const lo=Math.max(0,start-fade),hi=Math.min(width.length,end+fade);
+  for(let i=Math.max(0,lo-reach);i<Math.min(hi+reach,raw.length);i++)
+   if(raw[i]!<0)raw[i]=survey(i);
+  const span=raw.slice(lo,hi);
+  for(let i=lo;i<hi;i++){
+   for(let j=Math.max(0,i-reach);j<=Math.min(i+reach,raw.length-1);j++)
+    span[i-lo]=Math.min(span[i-lo]!,raw[j]!);
+  }
+  // Keep the same Float32 rounding in both directions on a seek or pause.
+  for(let i=1;i<span.length;i++)span[i]=Math.min(span[i]!,span[i-1]!+step);
+  for(let i=span.length-2;i>=0;i--)span[i]=Math.min(span[i]!,span[i+1]!+step);
+  width.set(span.subarray(start-lo,end-lo),start);
  }
- // Smooth the envelope in both directions so the same pose is obtained
- // on a seek, a paused frame or switching focus to the other walker.
- const step=beat*.334;
- for(let i=1;i<width.length;i++)width[i]=Math.min(width[i]!,width[i-1]!+step);
- for(let i=width.length-2;i>=0;i--)width[i]=Math.min(width[i]!,width[i+1]!+step);
- cache.set(line,width);
- return width;
-}
-function clearance(width:Float32Array,t:number){
- const k=Math.floor(t/beat),p=t/beat-k;
- return width[k]!*(1-p)+width[k+1]!*p;
+ function clearance(t:number){
+  const k=Math.floor(t/beat),p=t/beat-k;
+  if(width[k]!<0||width[k+1]!<0)prepare(k);
+  return width[k]!*(1-p)+width[k+1]!*p;
+ }
+ cache.set(line,clearance);
+ return clearance;
 }
 
 export function keepPace(nav:TownPath,line:Trail,t:number,id:string,waiting:boolean,others:readonly Passer[]){
@@ -55,8 +69,7 @@ export function keepPace(nav:TownPath,line:Trail,t:number,id:string,waiting:bool
  const duration=line.duration,mid=(group[0]!.wanted+group.at(-1)!.wanted)*.5;
  let side=0;
  if(group.length===2&&group[1]!.wanted-group[0]!.wanted<1.32){
-  const width=ribbon(nav,line);
-  side=clearance(width,mid);
+  side=ribbon(nav,line)(mid);
   side*=clamp(1.32-(group[1]!.wanted-group[0]!.wanted));
  }
  // Keep simultaneous departures in a stable order. At red the first

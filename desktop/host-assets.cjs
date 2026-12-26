@@ -5,7 +5,7 @@ const {createHash} = require('node:crypto');
 const {Readable} = require('node:stream');
 
 const HOME = 'shoujo://game/index.html';
-const SHELL = new Map([['index.html','text/html; charset=utf-8'],['game.js','text/javascript; charset=utf-8'],
+const SHELL = new Map([['index.html','text/html; charset=utf-8'],['game.js','text/javascript; charset=utf-8'],['town-worker.js','text/javascript; charset=utf-8'],
   ['game.css','text/css; charset=utf-8'],['JasonHandwriting1.woff2','font/woff2'],['diary-mio.png','image/png']]);
 const TYPES = new Map(Object.entries({
   '.json':'application/json', '.glb':'model/gltf-binary', '.gltf':'model/gltf+json',
@@ -15,7 +15,7 @@ const TYPES = new Map(Object.entries({
 }));
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "+
   "connect-src 'self' blob:; media-src 'self' blob:; font-src 'self'; object-src 'none'; frame-src 'none'; "+
-  "worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'";
+  "worker-src shoujo://game/town-worker.js; frame-ancestors 'none'; form-action 'none'; base-uri 'none'";
 const MAX_ASSET = 512*1024*1024;
 function safeParts(s) {
   return typeof s === 'string' && s.length <= 400 && s.split('/').every(p=>
@@ -93,9 +93,13 @@ function createAssetHandler(rendererRoot,assetRoot) {
         const st=await file.stat();
         if (!st.isFile() || st.size!==entry.size) return reply(422);
         const tag=[st.dev,st.ino,st.size,st.mtimeMs,st.ctimeMs].join(':');
+        // Large GLBs cross the filesystem and the renderer stream once each.
+        // Read in larger units, but keep the Web stream queue in chunks, not
+        // a full file's worth of eagerly buffered data.
+        const highWaterMark=st.size>=8*1024*1024 ? 1024*1024 : 64*1024;
         if (verified.get(name)!==tag) {
           const hash=createHash('sha256');
-          for await (const chunk of file.createReadStream({autoClose:false,start:0,end:st.size-1})) hash.update(chunk);
+          for await (const chunk of file.createReadStream({autoClose:false,start:0,end:st.size-1,highWaterMark})) hash.update(chunk);
           if (hash.digest('hex') !== entry.sha256) return reply(422);
           verified.set(name,tag);
         }
@@ -105,7 +109,10 @@ function createAssetHandler(rendererRoot,assetRoot) {
         const headers=common(TYPES.get(path.extname(name).toLowerCase()),end-start+1);
         headers['Accept-Ranges']='bytes';
         if (range) headers['Content-Range']='bytes '+start+'-'+end+'/'+st.size;
-        const body=request.method==='HEAD' ? null : Readable.toWeb(file.createReadStream({start,end,autoClose:true}));
+        const body=request.method==='HEAD' ? null : Readable.toWeb(
+          file.createReadStream({start,end,autoClose:true,highWaterMark}),
+          {strategy:{highWaterMark:2}}
+        );
         if (body) file=null; // ownership passed to stream; cancel/error closes the descriptor.
         return new Response(body,{status:range?206:200,headers});
       } finally { if (file) await file.close(); }

@@ -6,6 +6,19 @@ const {HOME,createAssetHandler,validateManifest,gameDocument,resourceName}=requi
 const {createFileHost,suggestedName,validateText}=require('../host-files.cjs');
 const temp=async t=>{const dir=await fs.mkdtemp(path.join(os.tmpdir(),'shoujo-host-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));return dir;};
 const digest=b=>createHash('sha256').update(b).digest('hex');
+test('large model stream preserves data, cross-block ranges and cancellation',async t=>{
+  const root=await temp(t),file='large.glb',data=Buffer.alloc(8*1024*1024+27,127);
+  data.write('sample',1024*1024-2);
+  await fs.writeFile(path.join(root,file),data);
+  const entry={kind:'models',size:data.length,sha256:digest(data)};
+  await fs.writeFile(path.join(root,'manifest.json'),JSON.stringify({version:1,files:{[file]:entry}}));
+  const read=createAssetHandler(root,root),url='shoujo://game/'+file;
+  const first=await read(new Request(url));
+  assert.equal(first.status,200);await first.body.cancel();
+  const part=await read(new Request(url,{headers:{Range:'bytes=1048574-1048579'}}));
+  assert.equal(part.status,206);assert.equal(await part.text(),'sample');
+  assert.deepEqual(Buffer.from(await (await read(new Request(url))).arrayBuffer()),data);
+});
 test('stable game document and manifest only, with no executable content or ambiguous names',()=>{
   assert.ok(gameDocument(HOME));assert.ok(gameDocument(HOME+'?meter'));assert.ok(!gameDocument('https://provider.example/index.html'));
   assert.equal(resourceName('shoujo://game/content/cg/%E6%A0%A1%E5%9B%AD%20A.png'),'content/cg/校园 A.png');

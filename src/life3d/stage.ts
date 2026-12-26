@@ -1,3 +1,5 @@
+import {clone as cloneRig} from "three/addons/utils/SkeletonUtils.js";
+import type {WalkAssets} from "./walk/world.ts";
 import {FrameQueue} from "./frame-queue.ts";
 import {uploadPortrait} from "./portrait-upload.ts";
 import {passage} from "../observation/town.ts";
@@ -55,7 +57,14 @@ export async function createStage(canvas:HTMLCanvasElement){
   const warm=warmTown(!software&&renderer.extensions.has("KHR_parallel_shader_compile")?renderer:undefined);
   try{
     const [{locations,clips}, gltf]=await actor;
-    return new LifeStage(renderer,software?gl:undefined,new Mio(gltf,clips),locations,clips,gltf.animations.find(a=>a.name==='drink'),warm);
+    // Keep a pristine bind pose before the observer adds outfits, props and
+    // the motion mixer. Clones share the GLB's immutable geometry and maps.
+    const template=cloneRig(gltf.scene);
+    const stage=new LifeStage(renderer,software?gl:undefined,new Mio(gltf,clips),locations,clips,gltf.animations.find(a=>a.name==='drink'),warm);
+    // Retain the actual tracks, not the parser, its caches and the original GLB.
+    const animations=gltf.animations;
+    stage.walkActor=()=>({animations,scene:cloneRig(template) as typeof gltf.scene});
+    return stage;
   }catch(error){
     warm.dispose();renderer.dispose();
     throw error;
@@ -107,6 +116,14 @@ export class LifeStage {
   private step:StairPose|undefined;
   private streetPoint:Anchor["position"]|undefined;
   private atPassage=false;
+  walkActor?():WalkAssets["actor"];
+  walkAssets():WalkAssets|undefined{
+    const district=this.district;
+    if(!district||!this.walkActor||this.disposed)return;
+    this.shape="";this.next=0;
+    return {renderer:this.renderer,plan:district.plan,city:district.city,surface:district.surface,
+      nav:district.nav,scenery:district.scenery,actor:this.walkActor(),clips:this.clips};
+  }
   get walkOrigin(){
     if(this.atPassage&&this.district&&this.mio.root.visible&&!this.cut){
       const {x,y,z}=this.mio.root.position;

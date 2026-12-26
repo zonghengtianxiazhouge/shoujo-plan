@@ -41,6 +41,7 @@ const coats=`
  outgoingLight*=cover*(aperture+.062);
  if(dist<72.)outgoingLight+=D*illumination(site,N,dusk,wet).rgb*(1.-smoothstep(45.,72.,dist));
  int kind=int(finish+.5);
+ #ifndef CROWD_BAND
  #ifndef TREE_BAND
  if(kind==1||kind==6){
   vec2 uv=kind==6?p.yx:p;
@@ -130,23 +131,6 @@ const coats=`
   float gravel=smoothstep(.758,.898,grain(p*39.71)+.057*n2)*near;
   outgoingLight+=vec3(.17,.14,.107)*gravel*(1.-weed)*sun;
   outgoingLight*=1.-wet*.193;
- }else if(kind==50){
-  // Annual rings on a newly cut log. The radial coordinate is interpolated
-  // from the pith of each trunk, not repeated in a world-aligned grid.
-  float radial=(finish-50.)*2.265;
-  float ring=radial*16.73+.283*grain(p*43.)+1.422*grain(p*7.31);
-  float resolve=1.-smoothstep(.278,.826,fwidth(ring));
-  float latewood=smoothstep(.358,.97,cos(6.283*ring));
-  outgoingLight*=1.03-.208*latewood*resolve-.199*(1.-smoothstep(.37,.799,radial))+.198*speckle;
-  outgoingLight+=vec3(.032,.015,.003)*radial*sun;
- }else if(kind==48){
-  // Loose crushed stone: worn through at foot level, no lane markings.
-  float ballast=grain(p*39.27);
-  float dirt=grain(p*2.19)+.157*grain(p*12.7);
-  float edge=1.-smoothstep(.017,.073,length(fwidth(p)));
-  outgoingLight*=.804+.32*dirt+mottling+.447*(ballast-.54)*edge+.244*speckle;
-  outgoingLight+=vec3(.124,.119,.101)*smoothstep(.737,.921,ballast)*edge*sun;
-  outgoingLight*=1.-wet*.153;
  }else if(kind==29){
   // Young leaves sweep in broad, translucent waves across the paddies.
   float wave=.46+.46*sin(tick*1.88+site.z*.717+site.x*.521);
@@ -276,14 +260,36 @@ const coats=`
    float foam=(1.-smoothstep(.31,.822,abs(drift.y)+.207*tip))*(1.-smoothstep(.13,2.97,abs(drift.x-.384)));
    outgoingLight=mix(outgoingLight,vec3(.516,.743,.683)*(.157+.744*sun),foam*smoothstep(.46,.84,.44*swell+.56*ripple));
   }
+ #endif
+ }else
+ #endif
+ #ifndef TREE_BAND
+ if(kind==50){
+  // Annual rings on a newly cut log. The radial coordinate is interpolated
+  // from the pith of each trunk, not repeated in a world-aligned grid.
+  float radial=(finish-50.)*2.265;
+  float ring=radial*16.73+.283*grain(p*43.)+1.422*grain(p*7.31);
+  float resolve=1.-smoothstep(.278,.826,fwidth(ring));
+  float latewood=smoothstep(.358,.97,cos(6.283*ring));
+  outgoingLight*=1.03-.208*latewood*resolve-.199*(1.-smoothstep(.37,.799,radial))+.198*speckle;
+  outgoingLight+=vec3(.032,.015,.003)*radial*sun;
+ }else if(kind==48){
+  // Loose crushed stone: worn through at foot level, no lane markings.
+  float ballast=grain(p*39.27);
+  float dirt=grain(p*2.19)+.157*grain(p*12.7);
+  float edge=1.-smoothstep(.017,.073,length(fwidth(p)));
+  outgoingLight*=.804+.32*dirt+mottling+.447*(ballast-.54)*edge+.244*speckle;
+  outgoingLight+=vec3(.124,.119,.101)*smoothstep(.737,.921,ballast)*edge*sun;
+  outgoingLight*=1.-wet*.153;
  }else if(kind==49||finish>=51.&&finish<52.){
   float suds=.066+.279*grain(site.xz*22.-vec2(tick*3.03,tick*.618));
   outgoingLight=mix(outgoingLight,D*(.228+.74*sun),.716)+suds*(.187+.33*sun);
  }else if(kind==17){
   float bubbles=sin(site.y*32.+tick*9.21+site.x*23.7);
   outgoingLight=mix(outgoingLight,vec3(.469,.756,.86),.317)+vec3(.259,.537,.732)*smoothstep(.44,1.,bubbles);
+ }else
  #endif
- }else if(kind==9){
+ if(kind==9){
   outgoingLight+=vec3(.178,.208,.239)*pow(spec,91.)+.031*fresnel;
  #ifndef TREE_BAND
  }else if(kind>=40&&kind<=50){
@@ -357,6 +363,7 @@ const scatter=`
 export function ink(kind:string,clock:{value:number},axis:{value:T.Vector3},day:Daylight,controls?:{value:T.Vector4}){
  const people=kind==='walkby',sky=kind==='cloud',sea=kind==='riverWater',distant=kind==='hill';
  const m=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:!sky&&!distant&&kind!=='commuters'&&kind!=='walkby'});
+ if(people)m.defines={CROWD_BAND:1};
  if(distant)m.color.setScalar(.84);
  if(kind==='Glass'){m.transparent=true;m.depthWrite=false;m.forceSinglePass=true;}
  m.customProgramCacheKey=()=>kind;
@@ -390,6 +397,7 @@ export function ink(kind:string,clock:{value:number},axis:{value:T.Vector3},day:
    #else
      site=(modelMatrix*vec4(transformed,1.)).xyz;
    #endif
+   #ifndef CROWD_BAND
    if(finish>=51.&&finish<52.){
     float phase=fract(finish);
     float t=fract(phase+tick*(1.331+.562*fract(phase*74.)));
@@ -424,6 +432,7 @@ export function ink(kind:string,clock:{value:number},axis:{value:T.Vector3},day:
    }
    ${sea?'transformed.y+=.037*sin(.821*site.x+site.z*2.436+tick*.881);':''}
    ${sky?'transformed.x+=2.1*sin(.014*tick+site.z*.108);':''}
+   #endif
    #include <project_vertex>`);
   s.fragmentShader=`
    ${kind==="canopy"?"#define TREE_BAND":""}
@@ -504,7 +513,7 @@ export function skies(day:Daylight){
  return new T.Mesh(new T.SphereGeometry(620,44,21),new T.ShaderMaterial({
   uniforms:day.uniforms,
   side:T.BackSide,depthWrite:false,vertexShader:`
-  varying vec3 direction;void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  varying vec3 direction;void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w;}`,
   fragmentShader:noise+`
   uniform vec3 horizon,zenith;
   uniform float dusk,wet;

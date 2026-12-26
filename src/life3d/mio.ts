@@ -53,7 +53,7 @@ export class Mio {
   private moods:Record<Expression,number>={Calm:1,Tired:0,Smile:0,Sad:0,Surprise:0,Upset:0};
   private lastExpression=-1;
 
-  constructor(gltf:GLTF,clips:Clips){
+  constructor(gltf:Pick<GLTF,"scene"|"animations">,clips:Clips){
     this.clips=clips;
     this.root=gltf.scene;
     this.drape=new Drape(this.root);

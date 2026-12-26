@@ -15,7 +15,10 @@ test('Windows packaging ships only the x64 folder ZIP',()=>{
   assert.match(pkg.scripts['package:win'],/\s--win zip --x64 --publish never$/);
   assert.equal(config.nsis,undefined);
   assert.equal(config.portable,undefined);
-  assert.deepEqual(config.extraResources,[{from:'.stage/game-assets',to:'game-assets'}]);
+  assert.deepEqual(config.extraResources,[
+    {from:'.stage/game-assets',to:'game-assets'},
+    {from:'.stage/TownLight.exe',to:'TownLight.exe'},
+  ]);
   assert.equal(config.asar,true);
   assert.deepEqual(config.electronFuses,{runAsNode:false});
 });

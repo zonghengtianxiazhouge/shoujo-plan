@@ -26,7 +26,8 @@ const smooth=T.MathUtils.smoothstep;
 function schoolUniform(shape:T.BufferGeometry){
  if(shape.hasAttribute('skinWeight'))return;
  const tags=shape.getAttribute('_surface'),p=shape.getAttribute('position');
- const indices=new Uint16Array(p.count*4),weights=new Float32Array(p.count*4);
+ // Only four joints. Keep the fractional weights at full precision.
+ const indices=new Uint8Array(p.count*4),weights=new Float32Array(p.count*4);
  for(let i=0;i<p.count;i++){
   const tag=tags.getX(i),k=i*4,z=p.getZ(i);
   // Fixed desk, chair and tray. Rotate only the face, lids, and the writing
@@ -37,6 +38,21 @@ function schoolUniform(shape:T.BufferGeometry){
  }
  shape.setAttribute('skinIndex',new T.BufferAttribute(indices,4));
  shape.setAttribute('skinWeight',new T.BufferAttribute(weights,4));
+}
+
+// The lamp, main view and reflections can all ask for the same four-bone
+// texture. Three dirties it on every update(), even with no matrix change.
+// Only pose() animates these joints. Also track world placement separately.
+class SeatRig extends T.Skeleton{
+ private origin=new T.Matrix4();
+ dirty=true;
+ override update(){
+  const seat=this.bones[0]!.matrixWorld;
+  if(!this.dirty&&this.origin.equals(seat))return;
+  super.update();
+  this.origin.copy(seat);
+  this.dirty=false;
+ }
 }
 
 function poseStudent(shape:T.BufferGeometry,material:T.Material,mark:Plan['schoolSeats'][number],seed:number){
@@ -56,12 +72,17 @@ function poseStudent(shape:T.BufferGeometry,material:T.Material,mark:Plan['schoo
  const neck=joint(seat,0,.642,.082);
  const blink=joint(neck,0,.035,.099);
  const arm=joint(seat,-.197,.326,.229);
- mesh.bind(new T.Skeleton(bones));
+ const rig=new SeatRig(bones);
+ mesh.bind(rig);
  mesh.boundingSphere=new T.Sphere(new T.Vector3(0,.185,.186),.957);
  mesh.position.set(x,y,z);mesh.rotation.y=yaw;
  const phase=seed*13.651;
  const speed=.811+.339*Math.abs(Math.sin(seed*4.318));
+ let posedAt=NaN,eating=false;
  function pose(time:number,lunch:boolean){
+  if(time===posedAt&&lunch===eating)return;
+  posedAt=time;eating=lunch;
+  rig.dirty=true;
   const t=(time+phase)*speed;
   blink.scale.y=1-.95*(1-smooth(Math.abs(t%3.723-1.904),.017,.091));
   const turn=Math.sin(.611*t);
@@ -140,7 +161,8 @@ export function classmates(scene:T.Scene,nav:TownPath,shapes:Map<string,T.Buffer
     const name=state.kind+state.look;
     const mesh=seat.mesh;
     mesh.geometry=shapes.get(name)!;mesh.name=name;mesh.visible=true;
-    mesh.position.set(u,v,w);mesh.rotation.y=state.yaw;
+    mesh.position.set(u,v,w);
+    if(mesh.rotation.y!==state.yaw)mesh.rotation.y=state.yaw;
     seat.pose(time,state.kind!=='pupil');
     continue;
    }
