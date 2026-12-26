@@ -1,19 +1,33 @@
 name: G0 packaged Windows
 on:
   pull_request:
+    # Build and exercise the ZIP for packaging, native, asset and persistence changes.
+    # Ordinary player UI uses Simulation checks. Dot can request this run for any branch.
     paths:
       - 'desktop/**'
       - '.github/workflows/g0-windows.yml'
+      - 'package-lock.json'
+      - 'assets/game-content/**'
+      - 'assets/life3d/**'
+      - 'tools/life3d/game-assets.mjs'
+      - 'tools/player-theme.mjs'
       - 'src/adapters/desktop-client.ts'
-      - 'src/player/**'
+      - 'src/adapters/model-profile.ts'
+      - 'src/adapters/town-cache.ts'
+      - 'src/app/manual-import.ts'
+      - 'src/storage/**'
+      - 'src/player/browser.ts'
+      - 'src/player/town-entry.ts'
+      - 'src/player/runtime.ts'
       - 'src/life3d/**'
+      - '!**/*.md'
   workflow_dispatch:
 
 permissions:
   contents: read
 concurrency:
-  group: g0-windows-qa-${{ github.head_ref || github.ref }}
-  cancel-in-progress: false
+  group: g0-windows-qa-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   windows:
     runs-on: windows-2025
