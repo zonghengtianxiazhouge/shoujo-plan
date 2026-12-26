@@ -60,7 +60,33 @@ export async function prepareDistrict(render:T.WebGLRenderer,scene:T.Scene,conta
   };
   if(contact)await contact.prepare(render,prepare);
   else await prepare();
+  if(actor&&contact)primeWritingTools(render,contact,scene,actor,camera);
  }
+}
+
+// Linking alone leaves the driver work for the first draw with a particular
+// vertex layout. Ink (skinned) and pen (rigid) represent the two prop layouts
+// first revealed mid-lesson. Exercise them on Contact's initial 1×1 target,
+// never the display or a live shadow. No change to prop visibility or pose.
+function primeWritingTools(render:T.WebGLRenderer,contact:Contact,town:T.Scene,actor:T.Object3D,camera:T.PerspectiveCamera){
+ const sheet=new T.Scene();
+ sheet.fog=town.fog;
+ for(const name of ["prop_ink","prop_pen"]){
+  const source=actor.getObjectByName(name);
+  if(!(source instanceof T.Mesh))continue;
+  const sample=source.clone(false);
+  sample.visible=true;sample.frustumCulled=false;sample.layers.enable(0);
+  sheet.add(sample);
+ }
+ if(!sheet.children.length)return;
+ for(const child of town.children){
+  if(!(child instanceof T.DirectionalLight||child instanceof T.HemisphereLight))continue;
+  const light=child.clone(false);
+  if(light instanceof T.DirectionalLight)light.shadow.autoUpdate=light.shadow.needsUpdate=false;
+  sheet.add(light);
+ }
+ camera.position.z=3;
+ contact.prepare(render,()=>render.render(sheet,camera));
 }
 
 export function crowdFinishes(shapes:Iterable<T.BufferGeometry>){

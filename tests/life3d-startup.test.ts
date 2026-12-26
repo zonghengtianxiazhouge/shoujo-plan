@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {BatchedMesh,Group,InstancedMesh,Mesh,Scene,SkinnedMesh,type Object3D,type WebGLRenderer} from "three";
+import {BatchedMesh,DirectionalLight,Group,HemisphereLight,InstancedMesh,Mesh,Scene,SkinnedMesh,type Object3D,type WebGLRenderer} from "three";
 import type {Plan} from "../src/life3d/walk/path.ts";
 import {prepareDistrict,townPass,linkTownCoats} from "../src/life3d/walk/district.ts";
 import {Contact} from "../src/life3d/walk/contact.ts";
@@ -12,8 +12,26 @@ test("首帧：城镇与角色共用镇上灯光和线性目标，两个程序�
   const previous={},calls:{root:Object3D;lighting?:Scene;target:unknown}[]=[];
   let target:unknown=previous,done=false,parallel=true;
   const completions:(()=>void)[]=[];
+  const ink=new SkinnedMesh(),pen=new Mesh(),sun=new DirectionalLight();
+  ink.name="prop_ink";pen.name="prop_pen";ink.visible=pen.visible=false;
+  actor.add(ink,pen,new Mesh());scene.add(sun,new HemisphereLight());sun.shadow.needsUpdate=true;
+  let draws=0;
   const renderer={
     extensions:{has:(name:string)=>parallel&&name==="KHR_parallel_shader_compile"},
+    render:(sheet:Scene)=>{
+      draws++;
+      assert.equal(target,calls[0]!.target);assert.notEqual(sheet,scene);
+      assert.equal(sheet.children.length,4);
+      for(const prop of [ink,pen]){
+        const sample=sheet.getObjectByName(prop.name);
+        assert.ok(sample instanceof Mesh&&sample.visible&&!sample.frustumCulled);
+        assert.equal(sample.geometry,prop.geometry);assert.equal(sample.material,prop.material);
+        assert.equal(prop.visible,false);assert.equal(prop.parent,actor);
+      }
+      const light=sheet.children.find(c=>c instanceof DirectionalLight)!;
+      assert.notEqual(light,sun);assert.equal(light.shadow.needsUpdate,false);assert.equal(light.shadow.autoUpdate,false);
+      assert.equal(sun.shadow.needsUpdate,true);assert.equal(sun.parent,scene);
+    },
     getRenderTarget:()=>target,setRenderTarget:(value:unknown)=>{target=value;},
     compileAsync:(root:Object3D,_camera:unknown,lighting=scene)=>{
       calls.push({root,lighting,target});
@@ -28,9 +46,11 @@ test("首帧：城镇与角色共用镇上灯光和线性目标，两个程序�
     assert.notEqual(calls[0]!.target,previous);assert.equal(calls[0]!.target,calls[1]!.target);
     assert.equal(target,previous);
     completions[0]!();await new Promise<void>(resolve=>setImmediate(resolve));assert.equal(done,false);
+    assert.equal(draws,0);
     completions[1]!();await ready;assert.equal(done,true);
+    assert.equal(draws,1);assert.equal(target,previous);
     parallel=false;await prepareDistrict(renderer,scene,contact,actor);
-    assert.equal(calls.length,2);
+    assert.equal(calls.length,2);assert.equal(draws,1);
   }finally{contact.dispose();}
 });
 
