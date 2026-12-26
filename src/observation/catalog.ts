@@ -1,7 +1,10 @@
 import type { Light, Pose, SceneKey } from "./types.ts";
 
 type Activity = { label: string; pose: Pose; line: string };
-export const activities: Readonly<Record<string, Activity>> = {
+// These captions and poses belong to the standalone campus preview.
+declare const __SHOUJO_DESKTOP__:boolean;
+export const activities: Readonly<Record<string, Activity>> =
+  typeof __SHOUJO_DESKTOP__!=="undefined" && __SHOUJO_DESKTOP__ ? {} : {
   homework: { label: "写作业", pose: "write", line: "少女低着头，在摊开的练习册上一行一行地写。" },
   study: { label: "学习", pose: "write", line: "少女坐在课桌前，目光落在翻开的书页上。" },
   read: { label: "看书", pose: "read", line: "少女捧着书，目光沿着一行行文字慢慢往下移。" },

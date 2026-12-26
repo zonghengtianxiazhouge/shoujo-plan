@@ -1,7 +1,7 @@
 import type { SimulationEngine } from "../core/engine.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { activities, sharedWords } from "./catalog.ts";
-import { isPrivateAction, shortActivity } from "./player-prose.ts";
+import { isPrivateAction, shortActivity } from "./activity-labels.ts";
 import { SHARED } from "./interactions.ts";
 import type { Moment, Notebook } from "./types.ts";
 import { isTownLife } from "./town.ts";

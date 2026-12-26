@@ -6,9 +6,13 @@ import { activities, lightNames, sceneKeys } from "./catalog.ts";
 import type { Light, Observation, VisiblePerson } from "./types.ts";
 import { lunchService } from "../content/town/lunch-wave.ts";
 import { isTownLife, passage, primaryRun, townMoment } from "./town.ts";
-import { shortActivity } from "./player-prose.ts";
+import { shortActivity } from "./activity-labels.ts";
 import { publicTransition } from "./prose-transition.ts";
 import { townParagraphs } from "./town-prose.ts";
+
+// The shared observation DTO keeps its shape. The desktop build drops the
+// standalone page's prose generator, including its extra history reads.
+declare const __SHOUJO_DESKTOP__:boolean;
 
 type Person = ReturnType<typeof lifeView>["people"][number];
 export function currentActivity(person: Person, life: LifeConfig) {
@@ -22,7 +26,7 @@ export function currentActivity(person: Person, life: LifeConfig) {
     : asset?.label ?? (primary ? life.actions[primary.id]!.label : "静静待着");
   const extra = active.filter(r => r !== primary).map(r => (!life.economy ? activities[r.id]?.label : undefined) ?? life.actions[r.id]!.label);
   return { label: official ? label : [label, ...extra].join(" · "), primary: label, pose: asset?.pose ?? "stand" as const,
-    line: asset?.line ?? (primary?.route ? `她正往${life.places[primary.route.nodes.at(-1)!]!.label}走。`
+    line: typeof __SHOUJO_DESKTOP__!=="undefined" && __SHOUJO_DESKTOP__ ? "" : asset?.line ?? (primary?.route ? `她正往${life.places[primary.route.nodes.at(-1)!]!.label}走。`
       : primary ? (label.startsWith("在") ? `她${label}。` : `她正在${label}。`) : "她安静地待在这里。"),
     speaking: active.some(r => life.actions[r.id]!.channels.includes("speech")),
     progress: primary?.route ? primary.progress : 0, also: extra };
@@ -45,7 +49,7 @@ export function observeWorld(engine: SimulationEngine, life: LifeConfig, target=
       ...(weather?{weatherLabel:weather==="rain"?"雨":weather==="clear"?"晴":"阴"}:{}),
       station:site,town:{...(environment.circulation?{surveyed:true}:{}),id:target,location:site,action:null,concurrent:[],journey:null,expression:"Calm",present:[]},
       people:[{appearance:"student",name:place,activity,pose:"stand",speaking:false,travelProgress:0}],
-      paragraphs:[place+"。"+activity+"。"]};
+      paragraphs:typeof __SHOUJO_DESKTOP__!=="undefined" && __SHOUJO_DESKTOP__?[]:[place+"。"+activity+"。"]};
   }
   const rain = girl.statuses.rain;
   const town = isTownLife(life) ? townMoment(life, view, girl) : undefined;
@@ -82,26 +86,30 @@ export function observeWorld(engine: SimulationEngine, life: LifeConfig, target=
     .every(k=>life.places[k]?.parent==="school"||k==="school");
   const place = girl.location ? life.places[girl.location]!.label : waiting?"铁路道口":onCampus?"校园里":"小镇路上";
   const scene = girl.location ? sceneKeys[girl.location] ?? "unpictured" : "street";
-  const indoors = life.economy && girl.location ? ["home","school","shop"].includes(life.places[girl.location]!.category ?? "") :
-    ["classroom", "room", "shop"].includes(scene);
-  const classroomLight={morning:"晨光从窗帘的缝隙落进来，照亮了靠窗的几张课桌。",
-    day:"窗格的影子斜落在课桌上，桌沿镶着一道细细的亮边。",
-    evening:"窗外天色渐晚，桌沿还留着一线暖光。",night:"窗外已经黑了，教室里的灯照着一排排课桌。"};
-  const setting = wet ? (indoors ? "窗外下起了阵雨，雨线斜斜地掠过玻璃。" : "细密的雨丝落在路面上。") :
-    scene === "classroom" ? classroomLight[light] :
-    scene === "room" ? (light === "night" ? "窗外夜色渐深，屋里的一盏灯照亮了书页和床沿。" : `${lightNames[light]}落在窗边，映亮了屋里的一角。`) :
-    scene === "shop" ? "柜台和书架之间，留着一条窄窄的过道。" : scene === "street" ? `小路浸在${lightNames[light]}里。` : `这里是${place}。`;
-  const paragraphs=town
-    ? site||girl!==lead ? [
-        waiting?girl.label+"正在道口等电车通过。":
-        journey?girl.label+"正从"+journey.labels[journey.leg]+"走向"+journey.labels[journey.leg+1]+"。":
-          activity.primary==="浴室门关着"?"浴室门关着。":girl.label+"在"+place+"。"+activity.primary+"。",
-        ...peers.filter(p=>p.appearance==="student").map(p=>p.name+(journey?"":"也在这里，")+p.activity+"。")
-      ]:townParagraphs(town,"澪",place,girl.location===null ? [] : life.places[girl.location]?.facilities??[],now,weatherLabel,publicTransition(engine,life,town,"澪"))
-    : [setting + peers.map(p=>p.talkingTo===girl.label ? `${p.name}正在和她说话。` : `${p.name}也在这里。`).join(""),
-      activity.line + (activity.also.length ? `她也在${activity.also.join("、")}。` : "")];
-  return { time: now, paused: engine.paused || engine.ended, rate: engine.rate("online"), offlineRate: engine.rate("offline"),
+  const frame:Observation = { time: now, paused: engine.paused || engine.ended, rate: engine.rate("online"), offlineRate: engine.rate("offline"),
     ...(town ? { town,...site?{station:site}:{} } : {}),
     weather: wet ? "rain" : "dry", ...(weatherLabel ? { weatherLabel } : {}), light, scene, place, people: [visible(girl), ...peers],
-    paragraphs };
+    paragraphs:[] };
+  if(typeof __SHOUJO_DESKTOP__==="undefined" || !__SHOUJO_DESKTOP__){
+    const indoors = life.economy && girl.location ? ["home","school","shop"].includes(life.places[girl.location]!.category ?? "") :
+      ["classroom", "room", "shop"].includes(scene);
+    const classroomLight={morning:"晨光从窗帘的缝隙落进来，照亮了靠窗的几张课桌。",
+      day:"窗格的影子斜落在课桌上，桌沿镶着一道细细的亮边。",
+      evening:"窗外天色渐晚，桌沿还留着一线暖光。",night:"窗外已经黑了，教室里的灯照着一排排课桌。"};
+    const setting = wet ? (indoors ? "窗外下起了阵雨，雨线斜斜地掠过玻璃。" : "细密的雨丝落在路面上。") :
+      scene === "classroom" ? classroomLight[light] :
+      scene === "room" ? (light === "night" ? "窗外夜色渐深，屋里的一盏灯照亮了书页和床沿。" : `${lightNames[light]}落在窗边，映亮了屋里的一角。`) :
+      scene === "shop" ? "柜台和书架之间，留着一条窄窄的过道。" : scene === "street" ? `小路浸在${lightNames[light]}里。` : `这里是${place}。`;
+    const paragraphs=town
+      ? site||girl!==lead ? [
+          waiting?girl.label+"正在道口等电车通过。":
+          journey?girl.label+"正从"+journey.labels[journey.leg]+"走向"+journey.labels[journey.leg+1]+"。":
+            activity.primary==="浴室门关着"?"浴室门关着。":girl.label+"在"+place+"。"+activity.primary+"。",
+          ...peers.filter(p=>p.appearance==="student").map(p=>p.name+(journey?"":"也在这里，")+p.activity+"。")
+        ]:townParagraphs(town,"澪",place,girl.location===null ? [] : life.places[girl.location]?.facilities??[],now,weatherLabel,publicTransition(engine,life,town,"澪"))
+      : [setting + peers.map(p=>p.talkingTo===girl.label ? `${p.name}正在和她说话。` : `${p.name}也在这里。`).join(""),
+        activity.line + (activity.also.length ? `她也在${activity.also.join("、")}。` : "")];
+    return { ...frame, paragraphs };
+  }
+  return frame;
 }
