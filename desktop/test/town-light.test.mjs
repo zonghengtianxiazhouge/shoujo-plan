@@ -13,6 +13,17 @@ test("native light requests accept integer town coordinates only",()=>{
     assert.throws(()=>host.trace(...point),/光照区域/);
 });
 
+test("missing tile worker resolves the pending tile and releases the slot",async()=>{
+  const host=createTraceHost(fileURLToPath(new URL("./missing-worker/",import.meta.url)));
+  try{
+    const first=host.trace(0,0,0);
+    assert.equal(host.trace(0,0,0),first);
+    assert.deepEqual(host.trace(4,0,0),{backend:"busy"});
+    assert.equal(await first,null);
+    assert.equal(await host.trace(4,0,0),null);
+  }finally{host.stop();}
+});
+
 const layer=64*64,packet=1+layer*16;
 function cpu(exe,points){
   const input=Buffer.alloc(points.length*12);

@@ -80,7 +80,15 @@ export async function verifyTownQuality(app,tmp){
       await chooseQuality(p,level);
       sameScene(await frame(p,level,"display"),street);
     }
-    await withCameraControls(p,()=>capture("road-menu"));
+    const toggle=p.getByLabel("光追环境遮蔽",{exact:true});
+    await withCameraControls(p,async()=>{
+      assert.equal(await toggle.inputValue(),"off");
+      await toggle.selectOption("on");
+      await p.waitForFunction(()=>["CUDA","CPU"].includes(document.querySelector("#life-canvas")?.dataset.tracing));
+      await capture("road-menu");
+    });
+    const backend=await p.locator("#life-canvas").getAttribute("data-tracing");
+    sameScene(await frame(p,"high","display"),street);
     assert.deepEqual(await snapshot(),paused);
     const assetsAtDoor=models.length;
     await p.locator("#explore-town").click();
@@ -102,10 +110,15 @@ export async function verifyTownQuality(app,tmp){
       if(locations.length)assert.equal(f.yaw,locations[0].yaw);
       locations.push(f);
     }
+    assert.equal(await walk.locator("#walk-tracing").inputValue(),"on");
+    await walk.locator("canvas[data-tracing=CPU],canvas[data-tracing=CUDA]").waitFor();
     await capture("walk");
+    await walk.locator("#walk-tracing").selectOption("off");
+    await walk.locator("canvas:not([data-tracing])").waitFor();
     await walk.locator("#back").click();await walk.waitFor({state:"detached"});
     const returned=await frame(p,"low","display");
     sameScene(returned,street);
+    assert.equal(await toggle.inputValue(),"off");
     assert.deepEqual(models.slice(assetsAtDoor).filter(path=>/\/(mio|town)\.glb$/.test(path)),[],
       "Exploration requested a second copy of the active models");
     assert.deepEqual(await snapshot(),paused,"Walking or setting quality changed the paused world");
@@ -115,6 +128,6 @@ export async function verifyTownQuality(app,tmp){
     assert.equal(restored.model,"town");
     await chooseFrameRate(p,"standard");await chooseQuality(p,"high");await frame(p,"high");
     assert.deepEqual(models.filter(x=>x.includes("/places/")||x.endsWith("/deck-table.glb")),[]);
-    return {frames,street,locations,restored,models};
+    return {frames,street,locations,restored,models,backend};
   }finally{p.off("request",observe)}
 }

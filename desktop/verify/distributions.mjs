@@ -53,7 +53,9 @@ async function assetParity(unpacked){
     const expected=manifest.files[name.split(sep).join("/")];if(expected)assert.equal(copy,expected.sha256,"Manifest does not match resource: "+name);}
   for(const key of Object.keys(manifest.files))assert.ok(all.includes(key.split("/").join(sep)),"Manifest points to missing file");
   const asar=await sha(join(unpacked,"resources","app.asar"));assert.equal(await sha(join(install,"resources","app.asar")),asar);
-  return {sameAsarSha256:asar,sameManifestSha256:await sha(join(source,"manifest.json")),identicalResourceFiles:all.length,manifestAssets:Object.keys(manifest.files).length};
+  const worker=join("resources","TownLight.exe");
+  assert.ok((await readFile(join(unpacked,worker))).equals(await readFile(join(install,worker))),"Installed town light worker differs");
+  return {sameTownLight:true,sameAsarSha256:asar,sameManifestSha256:await sha(join(source,"manifest.json")),identicalResourceFiles:all.length,manifestAssets:Object.keys(manifest.files).length};
 }
 async function actuallyPlay(exe,tag){
   const profile=join(tmp,"profile-"+tag),app=await launch("electron",{exe,width:1280,height:720,graphics:opts.graphics??"hardware"},profile);
