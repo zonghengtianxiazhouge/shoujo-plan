@@ -224,6 +224,21 @@ function register(life: LifeConfig, ctx: SimulationContext, state: StoryState, i
   setTimer(ctx, chain, ctx.nowMs + d.nodes[d.entry]!.start * MINUTE);
 }
 
+// A decision not to go is private. Keep the other participants' appointment
+// and departure; they have not been notified of a cancellation.
+export function chooseVisit(ctx:SimulationContext,id:string,actor:string,attend:boolean){
+  const state=get(ctx),c=state.active[id],slot=c?.slot;
+  if(!slot||c.status!=="active"||slot.stage!=="soft"||!slot.actors.includes(actor)||
+      slot.depart<=ctx.nowMs||slot.actors.length<2)return false;
+  const absent=new Set(slot.absent);
+  if(attend)absent.delete(actor);
+  else absent.add(actor);
+  if(absent.size)slot.absent=[...absent];
+  else delete slot.absent;
+  save(ctx,state);
+  return true;
+}
+
 // Recalculate only the time to set out. Neither the promise nor its participants change.
 export function leaveForSlot(ctx:SimulationContext,chainId:string,depart:number){
   const state=get(ctx),c=state.active[chainId];

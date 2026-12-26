@@ -27,6 +27,7 @@ import { NOTE,MODE,COMMIT,DELIVERY,KEEP_MEMO,live,log,person,type Cue,type Entry
 import { check,turnResult,words } from "./protocol.ts";
 import { ledger,surroundings } from "./memory.ts";
 import { asleep,available,candidates,occasion,isInvitation,canMeet,storySeat } from "./opportunities.ts";
+import { proposal } from "./agency.ts";
 import { growth,judge,judgment,nightly,review,revision,settledJudgment } from "./review.ts";
 import { DIARY,registerDiary,verifyDiary } from "./diary.ts";
 
@@ -98,7 +99,7 @@ function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions
     const {cue}=d;
     check(cue.actor===actor&&!asleep(ctx,life,actor));
     if(cue.scene==="voice"){
-      check(actor==="lead"&&Array.isArray(cue.incoming)&&cue.incoming.length&&cue.incoming.every(line=>words(line,480)===line));
+      check(actor==="lead"&&!cue.peer&&!cue.notice&&!cue.planning&&Array.isArray(cue.incoming)&&cue.incoming.length&&cue.incoming.every(line=>words(line,480)===line));
       words(cue.incoming.join("\n"),480);
     }else{
       const matches=(social:boolean)=>sameJson(json(cue),json(occasion(ctx,life,entries,social)??null));
@@ -109,8 +110,11 @@ function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions
     const t:TurnNote={kind:"turn",cue,result,place:site};
     if(!result)t.error=d.error??"unavailable";
     else{
-      const {action}=result.do;
-      const selected=action?candidates(ctx,life,cue,entries).find(c=>c.candidateId===action):undefined;
+      const {action,plan}=result.do;
+      const previous=cue.queued??cue.retry;
+      const writing=previous?stateOf(ctx).turns[previous]?.sent?.paper:cue.sent?.paper;
+      const selected=!action?undefined:plan?(!writing?proposal(ctx,life,cue,plan,action):undefined):
+        candidates(ctx,life,cue,entries).find(c=>c.candidateId===action);
       // Dialogue may be a joke, a lie, or a quotation. It is never parsed as
       // consent. Only the participant's typed decision can settle an offer.
       const spoken=isInvitation(action)||action==="accept_invite"||action==="decline_invite"||action===KEEP_MEMO;
@@ -118,12 +122,17 @@ function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions
         action===KEEP_MEMO&&result.do.confirm!=="write_now"))t.ignored=action;
       if(selected?.offer&&!t.ignored)t.offer=selected.offer;
       if(cue.scene==="voice"&&!result.say)t.pause=outside?"glance":"pause";
-      if(selected?.slot||selected?.cancel){
+      if(selected?.choose&&!t.ignored){
+        if(selected.choose(ctx))t.decision=selected.label;
+        else t.ignored=selected.candidateId;
+      }
+      if(!t.ignored&&(selected?.slot||selected?.cancel)){
         const delivery:Delivery={at,status:"quiet",booking:null,reason:null};
         bookActivity(ctx,life,{actor,id},{choice:selected.slot?"solo":"cancel",peer:null,
           plan:selected.slot??null,cancel:selected.cancel??null},delivery);
         if(delivery.booking&&selected.slot)t.booking={id:delivery.booking,time:selected.slot.time};
         if(delivery.reason)t.ignored=selected.candidateId;
+        else if(selected.cancel)t.decision=selected.label;
       }
       if(cue.notice)check(!result.say);
       if(cue.scene==="voice"&&outside&&result.say){
@@ -213,6 +222,10 @@ function deliver(ctx:SimulationContext,life:LifeConfig,id:Json){
 
 // Independent acceptance supersedes willingness scoring, never the path/slot checks.
 export const consent:ChoiceGate=({ctx,chain},slot)=>{
+  // A pair-mind chain was created by a delivered acceptance (or a private
+  // plan). It has no further personality roll, only the actual slot check.
+  if(chain.id.startsWith("pair-mind-"))
+    return {kind:"branch",on:slot?"accept":"decline",reasons:[slot?"planned":"no-feasible-slot"],evidence:[],...slot?{slot}:{}};
   if(chain.id!=="episode-seat"||!live(ctx))return;
   const yes=log(ctx).some(e=>e.kind==="heard"&&e.at===chain.origin&&e.actor==="chinatsu"&&e.action==="accept_invite"&&!e.missed);
   if(yes&&slot)return {kind:"branch",on:"accept",reasons:["mutual-consent"],evidence:[],slot};
@@ -248,6 +261,7 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig){
         check(e.cue.actor===e.actor&&!turns.has(e.id)&&
           (e.cue.scene==="voice"?e.actor==="lead"&&e.owner&&e.cue.incoming?.length:!e.cue.incoming)&&
           (e.cue.scene!=="peer"||person(e.cue.peer)&&e.actor!==e.cue.peer));
+        if(e.decision)check(e.result?.do.action&&!e.ignored&&words(e.decision)===e.decision);
         if(e.offer)check(!e.ignored&&e.cue.scene==="peer"&&e.result?.say&&
           e.result.do.action==="send_invite_"+e.offer.action&&life.actions[e.offer.action]?.place===e.offer.place&&e.offer.time>e.at);
         if(e.pause)check(e.cue.scene==="voice"&&e.result?.say===""&&(e.pause==="pause"||e.pause==="glance"));

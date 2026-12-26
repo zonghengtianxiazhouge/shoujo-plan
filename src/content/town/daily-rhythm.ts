@@ -61,7 +61,7 @@ export function withTownDay(inner?:LifePlanning):LifePlanning{
     const sober=t.responsible??50,social=t.social??32;
     const story=ctx.getAttribute(STORY) as StoryState;
     const appointments=Object.values(story.active).flatMap(({slot,status,definition,version})=>{
-      if(status!=="active"||!slot?.actors.includes(actor)||slot.end<=now||slot.stage==="actual")return [];
+      if(status!=="active"||!slot?.actors.includes(actor)||slot.absent?.includes(actor)||slot.end<=now||slot.stage==="actual")return [];
       if(slot.stage==="travel"||!slot.commitment||
         story.observations.some(o=>o.observer===actor&&o.fact===slot.commitment))return [slot];
       // Some authored invitations record the decision without a separate

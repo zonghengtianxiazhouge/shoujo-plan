@@ -32,7 +32,7 @@ test("语感与场合：不把同学的协议和日程发给玩家，也不把�
   assert.doesNotMatch(mio,/管家太明显|什么面|打印机/);
   assert.doesNotMatch(characterSystem(lead,"voice"),/beat|volume/);
   assert.doesNotMatch(characterSystem(lead,"solo"),/beat|volume/);
-  assert.match(characterSystem(lead,"peer"),/没列出来绝不自己定死时间和邀约[\s\S]*beat.*volume/);
+  assert.match(characterSystem(lead,"peer"),/她没听见或没答应，就还没约好[\s\S]*beat.*volume/);
   const e=town.start(undefined,"aoniwa");e.advanceVirtual(at(9,7,50)-e.nowMs);
   assert.ok(candidates(view(e),life,peer,[]).some(o=>o.offer?.place==="canteen"));
   given(e,"shared-notes");

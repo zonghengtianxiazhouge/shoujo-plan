@@ -31,7 +31,7 @@ export function turnResult(raw:Json,cue:Cue):TurnResult{
   const v=row(raw,"mind say mood do","人物回应");
   const mind=thought(v.mind),say=v.say===""?"":words(v.say,360);
   check(!/(?:我|我们)(?:原来|果然|就|只|真的|竟然|本来|也|还|真|居然){0,3}是(?:个|一个|你)?(?:(?:你|这个|这款)?游戏(?:里|中)?的?|虚拟的?)?(?:NPC|纸片人|虚拟角色|游戏角色|角色程序|虚拟人物|角色[啊呀。！])|(?:我是|我在)《?少女计划》?(?:里|中)/iu.test(mind+say));
-  if(cue.scene==="solo"&&(cue.actor!=="lead"||cue.notice))check(!say);
+  if(cue.scene==="solo"&&(cue.actor!=="lead"||cue.notice||cue.planning))check(!say);
   let mood:TurnResult["mood"]=null;
   if(v.mood!=null){
     const m=row(v.mood,"feeling about intensity delta","心情");
@@ -39,15 +39,29 @@ export function turnResult(raw:Json,cue:Cue):TurnResult{
     check((intensity==="light"||intensity==="medium"||intensity==="high")&&(delta===1||delta===0||delta===-1));
     mood={feeling:words(m.feeling,40),about:words(m.about),intensity,delta};
   }
-  const d=row(v.do??{},"beat volume concern action confirm","选择");
+  const d=row(v.do??{},"beat volume concern action confirm plan","选择");
   const beat=d.beat??"drop",volume=d.volume??"normal";
   check((beat==="drop"||beat==="open"||beat==="leave")&&(volume==="normal"||volume==="whisper"));
   // The selected object and the person's present decision are separate. An
   // omitted, uncertain or unrecognised confirmation is not a commitment.
   const confirm=d.confirm==="accept"||d.confirm==="write_now"?d.confirm:undefined;
-  return {mind,say,mood,do:{beat,volume,...confirm?{confirm}:{},concern:d.concern==null?null:concern(d.concern,true),
-    action:d.action==null?null:typeof d.action==="object"&&!Array.isArray(d.action)&&Object.keys(d.action).length===1&&typeof d.action.candidateId==="string"?
-      d.action.candidateId:typeof d.action==="string"?d.action.slice(0,80):"invalid"}};
+  let action=d.action==null?null:typeof d.action==="object"&&!Array.isArray(d.action)&&Object.keys(d.action).length===1&&typeof d.action.candidateId==="string"?
+    d.action.candidateId:typeof d.action==="string"?d.action.slice(0,80):"invalid";
+  let plan:TurnResult["do"]["plan"];
+  if(d.plan!=null){
+    const p=d.plan;
+    if(typeof p==="object"&&!Array.isArray(p)&&Object.keys(p).length===3&&
+        typeof p.activity==="string"&&/^[a-z-]{1,40}$/.test(p.activity)&&
+        typeof p.when==="string"&&/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(p.when)&&(p.with==="peer"||p.with==="self")){
+      const id=p.with==="peer"?"send_invite_"+p.activity:"plan_solo_custom";
+      if(!action||action===id){
+        plan={activity:p.activity,when:p.when,with:p.with};
+        action=id;
+      }
+    }
+    if(!plan)action="invalid_plan";
+  }
+  return {mind,say,mood,do:{beat,volume,action,...plan?{plan}:{},...confirm?{confirm}:{},concern:d.concern==null?null:concern(d.concern,true)}};
 }
 
 // Resolve only in the observer's current window. A compiled card can have

@@ -12,10 +12,11 @@ export const live=(r:Reader)=>r.historyBetween(0,r.nowMs,new Set([MODE])).at(-1)
 export type Concern={text:string;remind:string};
 export type Mood={feeling:string;about:string;intensity:"light"|"medium"|"high";delta:-1|0|1};
 export type Beat="open"|"drop"|"leave";
-export type TurnResult={mind:string;say:string;mood:Mood|null;do:{beat:Beat;volume:"normal"|"whisper";concern:Concern|null;action:string|null;confirm?:"write_now"|"accept"}};
+export type Proposal={activity:string;when:string;with:"self"|"peer"};
+export type TurnResult={mind:string;say:string;mood:Mood|null;do:{beat:Beat;volume:"normal"|"whisper";concern:Concern|null;action:string|null;confirm?:"write_now"|"accept";plan?:Proposal}};
 export type Cue={actor:PersonId;scene:Scene;reason:string;key:string;peer?:PersonId;root?:string;depth?:number;
-  remind?:string;notice?:string;incoming?:string[];pointedAt?:string;sent?:import("../types.ts").Sent;retry?:string;queued?:string};
-export type TurnNote={kind:"turn";cue:Cue;place:string|null;result:TurnResult|null;pause?:"glance"|"pause";offer?:Slot;booking?:{id:string;time:number};ignored?:string;error?:string;owner?:string};
+  planning?:true;remind?:string;notice?:string;incoming?:string[];pointedAt?:string;sent?:import("../types.ts").Sent;retry?:string;queued?:string};
+export type TurnNote={kind:"turn";cue:Cue;place:string|null;result:TurnResult|null;pause?:"glance"|"pause";offer?:Slot;booking?:{id:string;time:number};ignored?:string;decision?:string;error?:string;owner?:string};
 export type Heard={kind:"heard";turn:string;root:string;peer:PersonId;place:string;listeners:PersonId[];say:string;
   whisper:boolean;action:string|null;booking?:string;blocked?:string;depth:number;stop:boolean;missed:boolean};
 export type Source={id:string;at:number;kind:"meal"|"activity"|"spending"|"speech"|"appointment"|"event"|"mind"|"card"|"diary";

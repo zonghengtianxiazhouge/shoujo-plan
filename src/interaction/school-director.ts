@@ -197,7 +197,7 @@ export function feasible(r:View,life:LifeConfig,actor:string,slot:Slot,routeAt=r
   const depart=slot.time-Math.max(path.travelMinutes,30)*MINUTE;
   return !!back&&Object.keys(story.active).length<story.limits.active&&
     !plansNear(life.actors[actor]!,p,slot.time).some(x=>x.start<end+back.travelMinutes*MINUTE&&x.end>depart)&&
-    !Object.values(story.active).some(c=>c.slot?.actors.includes(actor)&&
+    !Object.values(story.active).some(c=>c.slot?.actors.includes(actor)&&!c.slot.absent?.includes(actor)&&
       (c.slot.action===slot.action||c.slot.depart<end&&c.slot.end>depart));
 }
 export function checkDirection(snapshot:EngineSnapshot,policy:SchoolPolicy,story:StoryState,s:InteractionState,life:LifeConfig){

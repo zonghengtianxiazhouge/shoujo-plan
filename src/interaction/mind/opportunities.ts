@@ -17,6 +17,7 @@ import { KEEP_MEMO,stamp } from "./types.ts";
 import { stateOf } from "../state.ts";
 import { heardDialogue } from "../recent-dialogue.ts";
 import { progress } from "./scene.ts";
+import { ownChoices,planningCue,type Candidate } from "./agency.ts";
 import { personal,surroundings } from "./memory.ts";
 import { person,type Entry,type Cue,type PersonId,type View } from "./types.ts";
 
@@ -46,13 +47,17 @@ export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean):
         [h.actor,h.peer].every(a=>location(lifeActor(r,a))===h.place))
         return {actor:h.peer,peer:h.actor,scene:"peer",reason:"刚听到对方说话",key:h.id,root:h.root,depth:h.depth+1};
     }
-    for(const n of unanswered(r,records(r))){
-      const key="offer-"+n.id+"-"+n.actor;
-      if(!person(n.actor)||used(key)||!available(r,life,n.actor))continue;
-      const item=noticeFor(r,n.id,n.actor,life);
-      return {actor:n.actor,key,scene:"solo",notice:n.id,reason:"学校在征询你的意愿："+item.when+" "+item.where+" "+item.activity+
+  }
+  for(const n of unanswered(r,records(r))){
+    const key="offer-"+n.id+"-"+n.actor;
+    if(!person(n.actor)||used(key)||!available(r,life,n.actor)||!social&&n.actor!=="lead")continue;
+    const item=noticeFor(r,n.id,n.actor,life);
+    if(item.with.length&&!social)continue;
+    return {actor:n.actor,key,scene:"solo",notice:n.id,...!item.with.length?{planning:true}:{},
+      reason:"在征询你的意愿："+item.when+" "+item.where+" "+item.activity+
         (item.with.length?"，另有"+item.with.join("、")+"受邀。":"。")+"还没定下来。"};
-    }
+  }
+  if(social){
     for(const actor of castIds){
       if(!available(r,life,actor))continue;
       const p=lifeActor(r,actor);
@@ -64,6 +69,7 @@ export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean):
       }
     }
   }
+  let plan:Cue|undefined;
   for(const actor of castIds){
     if(!available(r,life,actor)||actor!=="lead"&&!social)continue;
     const {nearby,public:outside,action,weather}=surroundings(r,life,actor);
@@ -82,6 +88,9 @@ export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean):
       const key="meet-"+day;
       if(peer&&!used(key))return {actor,peer,key,scene:"peer",reason:"在这里碰见了"+townCards[peer].name};
     }
+    // Do not let a routine morning thought consume the only minute in
+    // which someone else could respond, meet a friend or be reminded.
+    plan??=planningCue(r,actor,used);
     if(outside||!action||!["idle","read","sketch","rest","library-read","listen-rain","park-bench","rooftop","desk-rest","eat-home"].includes(action.id))continue;
     const reason=concerns.find(c=>now-c.at>=5*MINUTE&&(c.remind==="next_free"||c.remind===action.id||
       c.remind==="evening"&&hour>=18||c.remind==="tomorrow"&&tomorrow(c))&&!tried("solo-"+c.id,c.remind));
@@ -100,9 +109,9 @@ export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean):
     return {actor,scene:"solo",key:reason?base+":"+reason.remind:base,reason:reason?.text??(hurt?"还在为刚才的事情难受":"眼前的事勾起了回忆"),
       ...reason?{remind:reason.remind}:{}};
   }
+  return plan;
 }
 
-type Candidate={candidateId:string;label:string;slot?:Slot;cancel?:string;offer?:Slot};
 const jointTimes:Record<string,number[]>={
   "lunch-seat":[765,770,775],"browse-books":[990,1020,1050],riverside:[990,1020,1050],"library-read":[990,1005],
 };
@@ -193,10 +202,7 @@ export function candidates(r:View,life:LifeConfig,cue:Cue,entries:Entry[]):Candi
       for(const [i,slot] of options.entries())result.push({candidateId:"plan_solo_"+i,
         label:stamp(slot.time)+" 自己去"+life.places[slot.place]!.label+"，"+life.actions[slot.action]!.label,slot});
     }
-    for(const c of Object.values(story.active)){
-      if(c.id.startsWith("pair-mind-")&&c.slot?.stage==="soft"&&c.slot.actors.length===1&&c.slot.actors[0]===actor)
-        result.push({candidateId:"cancel_"+c.id,label:"取消自己"+stamp(c.slot.start)+"的"+life.actions[c.slot.action]!.label,cancel:c.id});
-    }
+    result.push(...ownChoices(r,life,actor));
   }
   if(actor==="lead"&&storySeat(r,actor,"chinatsu")&&(cue.scene==="solo"||/千夏|午饭|午休|午餐|一起吃|食堂/.test(input)))
     result.push({candidateId:"intend_invite",label:"碰到千夏时考虑邀她下个上学日午休在食堂同坐，尚未开口"});

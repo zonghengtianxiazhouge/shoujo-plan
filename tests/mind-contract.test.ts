@@ -4,6 +4,8 @@ import { at,town,latestTurn } from "./fixtures/lived-stories.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { characterFrame,view } from "../src/adapters/mind-runner.ts";
 import { DAY_MS } from "../src/core/clock.ts";
+import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
+import { lifeActor } from "../src/life/runtime.ts";
 import { HOUR } from "../src/life/types.ts";
 import { directPower } from "../src/divine/runtime.ts";
 import { interactionView } from "../src/interaction/state.ts";
@@ -194,5 +196,72 @@ test("个人候选真正排入日程，取消只动本人安排；关闭的功�
     assert.equal(calls,2);
     assert.equal(latestTurn(e).reply,null);
     assert.equal(latestTurn(e).silence,undefined);
+  }finally{s.close();}
+});
+
+test("同一个清晨：各自决定出勤、放下本人的目标或自定日程；缺课到点才结算",async()=>{
+  const e=town.start(20261206,"aoniwa-opening");
+  e.advanceVirtual(at(7,5)-e.nowMs);
+  const day=Math.floor(e.nowMs/DAY_MS),s=bindMioSession(e,town);
+  const seen=new Set<string>(),status=(actor:string)=>lifeActor(view(e),actor).plans[day+":morning-class"];
+  try{
+    s.ordinary({async respond(r){
+      const p=JSON.parse(r.prompt);
+      if(!p.缘由?.includes("早上醒来"))return answer({mind:"",say:""});
+      const actor=r.actor!;
+      seen.add(actor);
+      const doIt=actor==="shiori"?{plan:{with:"self",activity:"listen-music",when:"2026-12-07 19:33"}}:
+        {action:actor==="chinatsu"?"drop_goal":"skip_day"};
+      return answer({mind:"我想过了。",say:"",do:doIt});
+    }});
+    s.enablePairs();
+    await s.advance(at(7,7)-e.nowMs);
+    assert.deepEqual(seen,new Set(["lead","rina","shiori","chinatsu"]));
+    assert.equal(status("rina"),undefined);
+    const story=storyView(e),own=lifeActor(view(e),"chinatsu").development!.focus!;
+    assert.equal(story.archive[own.id]?.status,"canceled");
+    assert.ok(story.facts.some(f=>f.tag==="intention-put-aside"&&f.chain===own.id));
+    const loaded=town.restore(readManualSave(writeManualSave(e.snapshot())));
+    assert.deepEqual(lifeActor(view(loaded),"rina").skipping,lifeActor(view(e),"rina").skipping);
+    e.advanceVirtual(at(7,21)-e.nowMs);
+    for(const actor of seen)assert.equal(status(actor),["rina","lead"].includes(actor)?"missed":"on-time");
+    const booking=log(e).find(x=>x.kind==="turn"&&x.actor==="shiori"&&x.booking);
+    assert.ok(booking?.kind==="turn"&&booking.booking);
+    assert.ok(storyView(e).facts.some(f=>f.tag==="appointment-started"&&f.chain===booking.booking!.id&&f.at===at(7,19,33)));
+    assert.ok(ledger(view(e),life,"shiori",log(e)).some(x=>x.tag==="pair-done"));
+    assert.ok(!ledger(view(e),life,"lead",log(e)).some(x=>x.tag==="pair-done"));
+    town.restore(e.snapshot());
+  }finally{s.close();}
+});
+
+test("自定时间的当面邀约：同意后仍能爽约；另一人事前不知道，事后不能算共同完成",async()=>{
+  const e=town.start(20261206,"aoniwa-opening");
+  e.advanceVirtual(at(7,16,30)-e.nowMs);
+  const s=bindMioSession(e,town);
+  try{
+    let round=0;
+    s.ordinary({async respond(r){
+      const p=JSON.parse(r.prompt),mind="";
+      if(r.data.mind==="peer"&&round++===0)return answer({mind,say:"明天十二点四十八，一起吃饭吗？",
+        do:{beat:"open",plan:{activity:"lunch-seat",when:"2026-12-08 12:48",with:"peer"}}});
+      if(r.data.mind==="peer"&&round===2)return answer({mind,say:"嗯。",do:{action:"accept_invite",confirm:"accept"}});
+      if(r.data.mind==="review")return answer(page);
+      const choice=r.actor==="rina"&&p.缘由?.includes("快到约好")&&p.candidates.find((x:{candidateId:string})=>x.candidateId.startsWith("no_show_"));
+      return answer({mind,say:"",do:choice?{action:choice.candidateId}:null});
+    }});
+    s.enablePairs();
+    await s.advance(at(8,12,7)-e.nowMs);
+    const chain=Object.values(storyView(e).active).find(c=>c.id.startsWith("pair-mind-"))!;
+    assert.deepEqual(chain.slot?.actors,["chinatsu","rina"]);
+    assert.deepEqual(chain.slot?.absent,["rina"]);
+    const other=characterFrame(view(e),life,{actor:"chinatsu",scene:"solo",reason:"午饭",key:"test"});
+    assert.equal(other.data.现场.约定[0]?.状态,"已约好，还没出发");
+    assert.ok(!other.sources.some(x=>x.text.includes("决定不去")));
+    const back=town.restore(readManualSave(writeManualSave(e.snapshot())));
+    back.advanceVirtual(at(8,13,8)-back.nowMs);
+    const facts=storyView(back).facts.filter(f=>f.chain===chain.id);
+    assert.ok(facts.some(f=>f.tag==="pair-missed"&&f.at===at(8,12,48)));
+    assert.ok(!facts.some(f=>f.tag==="pair-done"||f.tag==="appointment-started"));
+    town.restore(back.snapshot());
   }finally{s.close();}
 });

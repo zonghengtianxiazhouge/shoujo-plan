@@ -148,6 +148,22 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
         if(words)out.push({id:id+"-memo",at,kind:"event",channel:"personal",tag:"memo",text:"我把「"+words+"」抄在便签上。"});
       }
     }
+    if(e.kind==="turn"){
+      if(e.decision)out.push({id:id+"-choice",at,channel:"personal",kind:"event",text:"我决定："+e.decision});
+      if(e.ignored&&e.result?.do.plan)out.push({id:id+"-blocked",at,kind:"appointment",channel:"personal",text:"没能安排刚才考虑的那项活动。"});
+      if(e.booking){
+        const {booking}=e;
+        const c=story.active[booking.id]??story.archive[booking.id];
+        const offer=c&&story.definitions[c.definition+"@"+c.version]?.nodes.agreed?.offer;
+        if(offer)for(const f of story.facts){
+          if(f.chain!==booking.id||f.at>cutoff)continue;
+          const label=f.tag==="pair-arranged"?"已安排":f.tag==="pair-done"?"做完了":
+            f.tag==="chain-canceled"?"已取消":f.tag==="pair-missed"||f.tag==="pair-full"||f.tag==="pair-timeout"?"没做成":"";
+          if(label)out.push({id:f.id,at:f.at,kind:"appointment",channel:"lived",tag:f.tag,
+            text:label+"："+stamp(booking.time)+" "+life.actions[offer.action]!.label});
+        }
+      }
+    }
     if(e.kind==="turn"&&e.result?.mind)out.push({id,at,channel:"personal",kind:"mind",text:e.result.mind});
     if(e.kind==="review"){
       for(const [i,c] of e.value.memory_cards.entries()){
@@ -235,7 +251,7 @@ export function surroundings(r:View,life:LifeConfig,actor:PersonId){
   const commitments=Object.values((r.getAttribute(STORY) as StoryState).active).flatMap(c=>{
     const a=c.slot;
     return a?.actors.includes(actor)?[{约定:life.actions[a.action]?.label,地点:life.places[a.place]?.label,时间:stamp(a.start),
-      状态:{soft:"已约好，还没出发",travel:"赴约中，未开始",actual:"已开始，未结束"}[a.stage]}]:[];
+      状态:a.absent?.includes(actor)?"自己打算不去，未通知对方":{soft:"已约好，还没出发",travel:"赴约中，未开始",actual:"已开始，未结束"}[a.stage]}]:[];
   });
   return {site,nearby,weather,public:!!extras||!!nearby.length,action,frame:{
     时间:stamp(now),星期:"日一二三四五六"[new Date(now).getUTCDay()],地点:site?life.places[site]?.label:"路上",

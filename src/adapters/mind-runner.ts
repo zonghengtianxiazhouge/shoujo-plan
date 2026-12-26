@@ -24,6 +24,7 @@ import { eligible } from "../interaction/work.ts";
 import type { InteractionOptions,Job,Sent } from "../interaction/types.ts";
 import { START,edition,enrolled } from "../interaction/school-days.ts";
 import { COMMIT,MODE,log,live,stamp,type Cue,type View,type Source } from "../interaction/mind/types.ts";
+import { itinerary } from "../interaction/mind/agency.ts";
 import { asleep,candidates,occasion } from "../interaction/mind/opportunities.ts";
 import { STORY } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
@@ -90,6 +91,7 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
     ...slip?{这件事的便签:noteWords(stateOf(r),slip)}:{},
     近期原话与自己的念头:recent.map(time),incoming_messages:actor==="lead"&&scene==="voice"?cue.incoming:undefined,
     提醒键:[...castIds.filter(id=>id!==actor),...reminders],candidates:candidates(r,life,cue,entries).map(({candidateId,label})=>({candidateId,label})),
+    可自定时间:cue.notice||cue.sent?.paper?undefined:itinerary(life,cue).map(({id,activity,where,minutes})=>({id,activity,where,minutes})),
     说话节奏:rhythm};
   return {data,system:characterSystem(actor,scene,p.habits,!!cue.notice,thawed,{heard:known,privacyKnown:!!privacyKnown,friendship:!!status.friendship,
     safe:status.safe,signed:!!status.signed,notes:status.notes}),sources,public:env.public};
@@ -161,10 +163,11 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
     const r=view(engine),t=ticket(r,cue.actor);
     const frame=characterFrame(r,life,cue);
     const opening=cue.actor==="lead"&&cue.scene==="voice"&&!meetingState(engine).completed;
-    const system=opening?frame.system+"\n"+meetingPrompt:frame.system;
+    const system=opening?frame.system+"\n"+meetingPrompt:cue.planning?
+      frame.system+"\n这是独自考虑安排，say 留空。照旧就让 do 为 null。不必为了变化而作选择。":frame.system;
     let value:Json=null,error="unavailable",intent:Json|undefined;
     try{
-      const raw=await request(t,cue.notice?"notice":cue.scene,system,frame.data,signal,frame.sources,cue.queued??cue.retry);
+      const raw=await request(t,cue.notice&&!cue.planning?"notice":cue.scene,system,frame.data,signal,frame.sources,cue.queued??cue.retry);
       if(!valid(t,signal))return;
       if(raw!==undefined){
         error="invalid";

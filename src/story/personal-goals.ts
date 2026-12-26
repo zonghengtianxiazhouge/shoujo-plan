@@ -63,6 +63,18 @@ function adopt(life: LifeConfig, ctx: SimulationContext, actor: string, p: Perso
   p.development!.focus = {id,key:goal.key,steps:[],lastDay:null};
 }
 
+/** A voluntary withdrawal closes only the speaker's active goal. Keep the
+ * original focus and all earned steps as the history of this attempt. */
+export function putAside(life:LifeConfig,ctx:SimulationContext,actor:string){
+  const focus=lifeActor(ctx,actor).development?.focus;
+  const goal=life.personal?.[actor]?.goals.find(g=>g.key===focus?.key);
+  if(!focus||!goal||getStory(ctx).active[focus.id]?.definition!==goalDefinition(actor,goal.key))return false;
+  recordChainEvidence(life,ctx,focus.id,actor,goalTags.putAside,{reason:"自己改变了主意",
+    description:life.actors[actor]!.label+"决定放下「"+goal.label+"」。"});
+  applyStoryInput(life,ctx,{op:"cancel",request:"withdraw-"+focus.id,id:focus.id});
+  return true;
+}
+
 function reviewActor(life: LifeConfig, ctx: SimulationContext, actor: string, day: number, mayStart: boolean) {
   const rules = life.personal![actor]!, p = lifeActor(ctx,actor), money = life.economy!.currency;
   const d = p.development ??= emptyDevelopment(day-1);
