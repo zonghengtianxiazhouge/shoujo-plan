@@ -75,6 +75,9 @@ function compact(mesh:BatchedMesh){
    tile?.texture.dispose();
    let width=16;
    while(width*width<count)width*=2;
+   // A nearly full selection must not upload the next power-of-two
+   // square when the original atlas already fits all placements.
+   width=Math.min(width,original.image.width);
    const ids=new Uint32Array(width*width);
    const texture=new DataTexture(ids,width,width,RedIntegerFormat,UnsignedIntType);
    tiles[key]=tile={ids,texture};

@@ -28,6 +28,7 @@ test("远景片区累计移动按原距离换档，切镜和借还保持原型�
   for(const d of [0,16,32,48,64,76.5,77,82.5,83,119,120.5,121,221,353.5,354,459.5,460,900,120]){
     streets.update(d,0);
     assert.deepEqual(visible(front),expected(d));
+    assert.deepEqual(visible(front.clone()),expected(d)); // same clip, independent camera
     assert.deepEqual(visible(back),[false,false,false]);
     assert.deepEqual(visible(front),expected(d));
   }

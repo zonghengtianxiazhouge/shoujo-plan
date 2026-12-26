@@ -74,23 +74,51 @@ const river={
   }
  `
 };
-export function liveWater(geometry:T.BufferGeometry,clock:{value:number},day:Daylight,banks:[number,number][][]){
- const bed=geometry.clone().translate(0,2.48,0).rotateX(Math.PI*.5);
- // The Blender bed has an inner contour 2.84 m off the bank. Interpolate
- // edge depth over that strip, not an axis-aligned box around an old river.
- const vertex=bed.getAttribute('position'),depth=new Float32Array(vertex.count);
- for(let k=0;k<vertex.count;k++){
-  const x=vertex.getX(k),z=-vertex.getY(k);
-  let reach=2.84**2;
-  for(const ring of banks)for(let j=1;j<ring.length;j++){
-   const [u,v]=ring[j-1]!,[X,Z]=ring[j]!;
-   if(x<Math.min(u,X)-3||x>Math.max(u,X)+3||z<Math.min(v,Z)-3||z>Math.max(v,Z)+3)continue;
-   const a=X-u,b=Z-v,t=Math.max(0,Math.min(1,((x-u)*a+(z-v)*b)/(a*a+b*b||1)));
-   reach=Math.min(reach,(x-u-a*t)**2+(z-v-b*t)**2);
+type Banks=[number,number][][];
+type Edge={x:number;z:number;dx:number;dz:number;span:number};
+
+// A vertex only cares about shorelines within the authored transition
+// width. Bin segments, not vertices: preserve the original closest point
+// calculation even for elbows, crossings and duplicate survey points.
+export function bankDepth(lines:Banks){
+ const radius=2.84,cell=(v:number)=>Math.floor(v/8);
+ const columns=new Map<number,Map<number,Edge[]>>();
+ for(const ring of lines)for(let i=1;i<ring.length;i++){
+  const [x,z]=ring[i-1]!,[u,v]=ring[i]!,dx=u-x,dz=v-z;
+  const seg={x,z,dx,dz,span:dx*dx+dz*dz||1};
+  const right=cell(Math.max(x,u)+3),end=cell(Math.max(z,v)+3);
+  for(let col=cell(Math.min(x,u)-3);col<=right;col++){
+   let rows=columns.get(col);
+   if(!rows)columns.set(col,rows=new Map());
+   for(let row=cell(Math.min(z,v)-3);row<=end;row++){
+    const edges=rows.get(row);
+    if(edges)edges.push(seg);else rows.set(row,[seg]);
+   }
   }
-  depth[k]=Math.sqrt(reach);
  }
+ return (x:number,z:number)=>{
+  let reach=radius*radius;
+  const edges=columns.get(cell(x))?.get(cell(z));
+  if(edges)for(const edge of edges){
+   const u=x-edge.x,v=z-edge.z;
+   const t=Math.max(0,Math.min(1,(u*edge.dx+v*edge.dz)/edge.span));
+   reach=Math.min(reach,(u-edge.dx*t)**2+(v-edge.dz*t)**2);
+  }
+  return Math.sqrt(reach);
+ };
+}
+
+function shoreline(geometry:T.BufferGeometry,banks:Banks){
+ const bed=geometry.clone().translate(0,2.48,0).rotateX(Math.PI*.5);
+ const vertex=bed.getAttribute('position'),depth=new Float32Array(vertex.count);
+ const at=bankDepth(banks);
+ for(let k=0;k<vertex.count;k++)depth[k]=at(vertex.getX(k),-vertex.getY(k));
  bed.setAttribute('depthToLand',new T.BufferAttribute(depth,1));
+ return bed;
+}
+
+export function liveWater(geometry:T.BufferGeometry,clock:{value:number},day:Daylight,banks:Banks){
+ const bed=shoreline(geometry,banks);
  const surface=new Reflector(bed,{color:0xffffff,textureWidth:896,textureHeight:512,clipBias:.00019,multisample:0,shader:river});
  surface.name='riverWater';
  surface.rotation.x=-Math.PI*.5;surface.position.y=-2.48;

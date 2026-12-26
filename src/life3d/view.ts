@@ -164,6 +164,7 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
           if(!notice.hidden)message("");
           prev=timestamp;
           if(!presented){presented=true;reportScene(null);}
+          if(last.paused&&!privateShot)stage.prepareWalk();
         }
       }
       request=requestAnimationFrame(render);
@@ -269,8 +270,12 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
       const origin=view.town.id==="lead"&&stage?.ready&&last.town?.id==="lead"
         ? stage.walkOrigin : view.town.location??undefined;
       visiting=true;stop();
-      try{await openWalk(false,origin,view,listeners.signal,stage?.walkAssets())}
-      finally{
+      let shared:ReturnType<LifeStage["walkAssets"]>;
+      try{
+        shared=stage?.walkAssets();
+        await openWalk(false,origin,view,listeners.signal,shared);
+      }finally{
+        shared?.visit?.dispose();
         visiting=false;
         if(!destroyed&&!failed)syncQuality();
         if(focus&&!destroyed&&!failed)toggle.focus({preventScroll:true});

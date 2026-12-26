@@ -36,8 +36,14 @@ export class Daylight {
   roofCenter:{value:new Vector2(Infinity,Infinity)},
   lightRecords:{value:null as DataTexture|null},
  };
- constructor(plan:Plan){
-  this.uniforms.lightRecords.value=lightTable(plan.lamps);
+ // Only the static lookup is borrowed. Indoor overrides, work and roof
+ // targets, tracing, weather and car headlights belong to each scene.
+ readonly lamps:DataTexture;
+ private ownsLamps:boolean;
+ constructor(plan:Plan,shared?:DataTexture){
+  this.ownsLamps=!shared;
+  this.lamps=shared??lightTable(plan.lamps);
+  this.uniforms.lightRecords.value=this.lamps;
   const hub=plan.items.find(item=>item[0]==='millWheel');
   if(hub)this.uniforms.millAxis.value.set(hub[1],hub[3],Math.cos(hub[4]),-Math.sin(hub[4]));
   this.task=new WorkLight(plan.lamps);
@@ -53,6 +59,7 @@ export class Daylight {
   this.camera.layers.set(1);
   this.camera.up.set(0,0,-1);
  }
+ get overrides(){return {roof:this.solid,low:this.occupied,work:this.task.surface};}
  sample(render:WebGLRenderer,scene:Scene,x:number,y:number,z:number,refresh:boolean){
   this.uniforms.lead.value.set(x,y+1.108,z);
   this.trace.sample(render.domElement,x,y,z);
@@ -84,7 +91,16 @@ export class Daylight {
   }
 
  }
- dispose(){this.trace.dispose();this.task.dispose();this.uniforms.lightRecords.value?.dispose();this.solid.dispose();this.roof.dispose();this.low.dispose();this.occupied.dispose();}
+ useLights(records?:Plan["lamps"]){
+  const table=this.uniforms.lightRecords;
+  if(table.value!==this.lamps)table.value?.dispose();
+  table.value=records?lightTable(records):this.lamps;
+ }
+ dispose(){
+  this.useLights();
+  if(this.ownsLamps)this.lamps.dispose();
+  this.trace.dispose();this.task.dispose();this.solid.dispose();this.roof.dispose();this.low.dispose();this.occupied.dispose();
+ }
 }
 export const ambient=`
  uniform float dusk,wet,sheen;

@@ -1,10 +1,10 @@
 import {frameRateMenu,qualityMenu,selectedFrameRate,tracingMenu} from "../quality.ts";
 import { weekDay } from '../../life/places.ts';
-import { loadWorld,type WalkAssets } from './world.ts';
+import { enterWalk,loadWorld,type WalkAssets } from './world.ts';
+import type {OpeningSurface} from '../opening-surface.ts';
 import { steering } from './controls.ts';
 import { address, atPlace, nameOf } from './atlas.ts';
-import type { Plan, Point } from './path.ts';
-import { fetchGameAsset } from '../../adapters/game-assets.ts';
+import type { Point } from './path.ts';
 import { mountAtlas } from '../../player/paper-map.ts';
 import { fromPaper,toPaper } from './geography.ts';
 import skySymbol from '../../player/wind-symbol.html';
@@ -13,7 +13,7 @@ import markup from './town.html';
 
 // Separate visit: no ability to observe a private frame, run the life clock,
 // change a save, or communicate with a model.
-export function openWalk(standalone=false,origin?:string|{point:Point;yaw:number},air?:{time:number,weather:string},owner?:AbortSignal,shared?:WalkAssets){
+export function openWalk(standalone=false,origin?:string|{point:Point;yaw:number},air?:{time:number,weather:string},owner?:AbortSignal,shared?:WalkAssets,opening?:OpeningSurface){
  const shell=document.createElement('dialog');
  shell.id='town-walk';shell.setAttribute('aria-label','青庭町 · 自由探索');
  shell.style.cssText='padding:0;max-width:none;max-height:none;inset:0;width:100%;height:100%;border:none;margin:0;background:#ece9dc;overflow:hidden';
@@ -25,13 +25,25 @@ export function openWalk(standalone=false,origin?:string|{point:Point;yaw:number
  const $=(id:string)=>root.getElementById(id)!;
  const load=$('load'),back=$('back'),keys=new Set<string>(),dialog=root.querySelector('dialog')!;
  const scope=new AbortController(),opts={signal:scope.signal};
- const ready=new Promise<void>(resolve=>{
-  shell.onclose=()=>{scope.abort();shell.remove();resolve()};
- });
- owner?.addEventListener('abort',()=>{scope.abort();shell.close()},opts);
+ let resolve!:()=>void;
+ const ready=new Promise<void>(done=>{resolve=done;});
+ function finish(){
+  shell.onclose=null;
+  scope.abort();
+  shell.remove();
+  resolve();
+ }
+ shell.onclose=finish;
+ // Native close dispatches an event on a later task. On our own exits
+ // return the canvas now; don't run another walk frame in a closed modal.
+ function leave(){
+  shell.close();
+  finish();
+ }
+ owner?.addEventListener('abort',leave,opts);
  back.hidden=standalone;
  if(air)back.querySelector("span")!.textContent="返回生活";
- back.onclick=()=>shell.close();
+ back.onclick=leave;
  shell.oncancel=e=>{if(standalone)e.preventDefault()};
  // Prevent life and player hotkeys from leaking through the modal.
  shell.onkeydown=e=>e.stopPropagation();shell.onkeyup=e=>e.stopPropagation();
@@ -40,10 +52,9 @@ export function openWalk(standalone=false,origin?:string|{point:Point;yaw:number
   // embedded binary resources. Wait for those script elements to exist.
   if(standalone&&document.readyState==='loading')
    await new Promise<void>(resolve=>document.addEventListener('DOMContentLoaded',()=>resolve(),{once:true}));
-  const plan:Plan=shared?.plan??await (await fetchGameAsset('life3d/plan.json')).json();
-  if(scope.signal.aborted)return;
+  if(scope.signal.aborted){opening?.dispose();return;}
   const slot=root.querySelector('canvas')!;
-  const canvas=shared?.renderer.domElement??slot;
+  const canvas=shared?.renderer.domElement??opening?.canvas??slot;
   if(shared){
    // A single live WebGL context; never clone the observer's drawing
    // buffer into a second canvas. Move it back even on cancel/load error.
@@ -57,8 +68,12 @@ export function openWalk(standalone=false,origin?:string|{point:Point;yaw:number
     canvas.ariaLabel=label;
     marker.replaceWith(canvas);
    },{once:true});
+  }else if(canvas!==slot){
+   canvas.tabIndex=slot.tabIndex;canvas.ariaLabel=slot.ariaLabel;
+   slot.replaceWith(canvas);
   }
-  const game=await loadWorld(canvas,plan,scope.signal,shared);
+  const game=await (shared?loadWorld(canvas,shared.plan,scope.signal,shared):enterWalk(canvas,scope.signal,opening));
+  const {plan}=game;
   if(scope.signal.aborted){game.dispose();return;}
   let task=0;
   scope.signal.addEventListener('abort',()=>{cancelAnimationFrame(task);game.dispose()},{once:true});
@@ -168,7 +183,7 @@ export function openWalk(standalone=false,origin?:string|{point:Point;yaw:number
   const retreat=()=>{
    if(hints.hidden)hide();
    else if(dest)cancel();
-   else if(!standalone)shell.close();
+   else if(!standalone)leave();
   };
   canvas.addEventListener('contextmenu',e=>{e.preventDefault();if(e.button===2&&e.pointerType!=='touch')retreat()},opts);
   shell.addEventListener('keydown',e=>{
@@ -194,6 +209,7 @@ export function openWalk(standalone=false,origin?:string|{point:Point;yaw:number
   const meter=new URLSearchParams(location.search).has('meter');
   let lastSpot:Point|undefined;
   function tick(now:number){
+   if(!shell.open)return;
    // Don't render 240 copies per second when left at a viewpoint.
    const step=selectedFrameRate()==='display'?0:1000/(dest&&!mark||keys.size||steer.active?60:30);
    if(step&&now<next-.8||!game.available()){task=requestAnimationFrame(tick);return}

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {cone,hiddenFrom,type Panel,type Point3,type SightMap} from '../src/life3d/walk/sight-cones.ts';
+import {cone,hiddenFrom,sceneSight,type Panel,type Point3,type SightMap} from '../src/life3d/walk/sight-cones.ts';
+import {watchVehicle} from '../src/life3d/walk/motoring.ts';
 import {makeSightMap,sightCache} from '../src/life3d/walk/sight.ts';
 import type {Plan} from '../src/life3d/walk/path.ts';
 
@@ -64,12 +65,56 @@ test('中心方向分组在八个卦限、主轴并列和墙面两侧都与逐�
  }
 });
 
+function motor(geometry:T.BufferGeometry,z:number){
+ const material=new T.MeshLambertMaterial();
+ material.customProgramCacheKey=()=>"motor";
+ const car=new T.Mesh(geometry,material);
+ car.position.z=z;car.updateMatrixWorld();
+ return car;
+}
+test("轮胎在前后轴都按全周取界，车身未知涂层、变形和资源替换一律照画",()=>{
+ const plan={items:[["houseA",0,0,0,0]]} as Plan;
+ const map=makeSightMap(plan,new Map([["houseA",quad(1)]]),[]);
+ const {walls}=sceneSight(map,[0,0,4]);
+ const sight={moving:()=>walls};
+ const camera=new T.PerspectiveCamera(70,1.8,.02,80);
+ camera.position.z=4;camera.updateMatrixWorld();
+ const f=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+ for(const sign of [-1,1]){
+  // At rest this tip is behind the wall. A quarter turn about the
+  // corresponding axle puts it at y=1.689, z=-2, above the wall's edge.
+  const tip=(finish:number)=>motor(quad(.01,finish).translate(0,.289,sign*2.512),-2-sign*1.112);
+  const still=tip(0),wheel=tip(18.3);
+  watchVehicle(still,sight);watchVehicle(wheel,sight);
+  assert.equal(still.intersectsFrustum(f),false);
+  assert.equal(wheel.intersectsFrustum(f),true);
+  wheel.position.z-=12;wheel.updateMatrixWorld();
+  assert.equal(wheel.intersectsFrustum(f),false);
+  wheel.geometry.getAttribute("_surface").needsUpdate=true;
+  assert.equal(wheel.intersectsFrustum(f),true);
+  still.material.displacementMap=new T.Texture();
+  assert.equal(still.intersectsFrustum(f),true);
+  still.material.displacementMap=null;
+  still.material=new T.MeshLambertMaterial();
+  assert.equal(still.intersectsFrustum(f),true);
+ }
+ for(const finish of [4,18.211,18.4,34,73,121]){
+  const car=motor(quad(.1,finish),-3);
+  watchVehicle(car,sight);
+  assert.ok(car.intersectsFrustum(f));
+ }
+ const changed=motor(quad(.1),-3);
+ changed.geometry.morphAttributes.position=[changed.geometry.getAttribute("position")];
+ watchVehicle(changed,sight);
+ assert.ok(changed.intersectsFrustum(f));
+});
+
 test('远山树与云追加遮挡槽位；云沿本地 X 预留全风幅，只有当帧六个平面完全匹配才读取',t=>{
  let map:SightMap;
  class Fake{
   onmessage?:(event:{data:unknown})=>void;
   postMessage(data:SightMap|{eye:Point3}){
-   if('eye' in data)this.onmessage!({data:{eye:data.eye,hidden:hiddenFrom(map,data.eye)}});
+   if('eye' in data)this.onmessage!({data:{eye:data.eye,...sceneSight(map,data.eye)}});
    else map=data;
   }
   terminate(){}
@@ -95,8 +140,15 @@ test('远山树与云追加遮挡槽位；云沿本地 X 预留全风幅，只�
   cam.updateMatrixWorld();
   f.setFromProjectionMatrix(clip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
  }
+ const car=motor(quad(.1),-3);
+ watchVehicle(car,sight);
  project();sight.view(cam,0,0);assert.equal(sight.readFrustum(f),undefined);
+ assert.ok(car.intersectsFrustum(f));
  sight.view(cam,0,0);
+ assert.equal(car.intersectsFrustum(f),false);
+ car.position.x=3;car.updateMatrixWorld();
+ assert.ok(car.intersectsFrustum(f));
+ car.position.x=0;car.updateMatrixWorld();
  assert.deepEqual([...sight.windows(cam)!],[1]);
  assert.deepEqual([...sight.readFrustum(f)!],[1,1,1,0,0]);
  assert.equal(sight.readFrustum(new T.FrustumArray()),undefined);
@@ -110,7 +162,9 @@ test('远山树与云追加遮挡槽位；云沿本地 X 预留全风幅，只�
  cam.rotation.y=.4;
  sight.view(cam,0,0);
  assert.equal(sight.readFrustum(prior),undefined);
+ assert.ok(car.intersectsFrustum(prior));
  project();assert.equal(sight.readFrustum(f),sight.read(cam));
+ assert.equal(car.intersectsFrustum(f),false);
  assert.ok(sight.readFrustum(f));
  sight.view(new T.ArrayCamera([cam]),0,0);
  assert.equal(sight.readFrustum(f),undefined);
@@ -118,4 +172,5 @@ test('远山树与云追加遮挡槽位；云沿本地 X 预留全风幅，只�
  sight.view(cam,0,-36.01);assert.equal(sight.readFrustum(f),undefined);
  sight.view(cam,0,-36);assert.ok(sight.readFrustum(f));
  sight.dispose();assert.equal(sight.readFrustum(f),undefined);
+ assert.ok(car.intersectsFrustum(f));
 });
