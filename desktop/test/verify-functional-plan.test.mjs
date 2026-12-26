@@ -56,16 +56,17 @@ test("window transitions still require actual helper states after maximize, F11 
   assert.deepEqual(Object.keys(passed.checks),["normal","maximized","restored","fullscreen","exited"]);
 });
 
-test("cloud verifies text play, native I/O, reload and assets without a GPU verdict",()=>{
+test("cloud verifies rendered play, native I/O, reload and assets without a GPU verdict",()=>{
   const cloud=acceptancePlan("cloud","smoke","swiftshader",{},0);
+  assert.deepEqual(acceptancePlan("cloud","smoke","software",{},0),cloud);
   assert.deepEqual(cloud,{lane:"cloud-functional",jobs:["interaction","native-files","model","model-persistence","restart","assets"],
-    perf:false,dpi:false,textOnly:true});
+    perf:false,dpi:false});
   assert.throws(()=>acceptancePlan("cloud","full","swiftshader",{},900),/Cloud/);
   assert.throws(()=>acceptancePlan("cloud","smoke","software",{"functional-scope":"restart"},0),/scope/);
 });
 test("GPU acceptance keeps the complete frame, interaction, scale and endurance checks and rejects shortcuts",()=>{
   assert.deepEqual(acceptancePlan("gpu","full","hardware",{},900),{
-    lane:"hardware-full",jobs:["interaction","endurance"],perf:true,dpi:true,textOnly:false});
+    lane:"hardware-full",jobs:["interaction","endurance"],perf:true,dpi:true});
   const smoke=acceptancePlan("gpu","smoke","hardware",{},0);
   assert.deepEqual(smoke.jobs,["interaction"]);assert.equal(smoke.lane,"hardware-smoke");
   for(const graphics of ["swiftshader","software"])assert.throws(()=>acceptancePlan("gpu","full",graphics,{},900),/hardware/);
@@ -74,9 +75,8 @@ test("GPU acceptance keeps the complete frame, interaction, scale and endurance 
   assert.equal(acceptancePlan("perf","full","software",{},0).lane,"diagnostic");
 });
 
-test("hosted text does not start a GPU or a software rasterizer; real scene commands keep ANGLE",()=>{
-  const cloud=acceptancePlan("cloud","smoke","swiftshader",{},0);
-  assert.deepEqual(graphicsArgs({graphics:"swiftshader",textOnly:cloud.textOnly}),["--disable-gpu","--disable-software-rasterizer"]);
+test("only the explicit no-WebGL fault disables both renderers; scene commands keep ANGLE",()=>{
+  assert.deepEqual(graphicsArgs({noWebGL:true}),["--disable-gpu","--disable-software-rasterizer"]);
   assert.deepEqual(graphicsArgs({graphics:"hardware"}),["--use-angle=d3d11"]);
   assert.ok(graphicsArgs({graphics:"software"}).includes("--use-angle=d3d11-warp"));
   assert.throws(()=>graphicsArgs({graphics:"text"}),/Unknown graphics mode/);

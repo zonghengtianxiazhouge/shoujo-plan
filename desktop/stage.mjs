@@ -12,18 +12,37 @@ const stage=join(desktop,".stage"),app=join(stage,"app"),renderer=join(app,"rend
 // Only delete our own generated work area. Never delete source assets or userData.
 await rm(stage,{force:true,recursive:true});
 await mkdir(renderer,{recursive:true});await mkdir(resources,{recursive:true});
-await build({absWorkingDir:root,entryPoints:["src/life3d/entry.ts"],outfile:join(renderer,"game.js"),bundle:true,format:"iife",platform:"browser",target:"es2022",loader:{".html":"text"},define:{__SHOUJO_MODEL_DEBUG__:String(process.env.SHOUJO_HIDE_MODEL_DIAGNOSTICS!=="1")},minify:true,legalComments:"inline",charset:"utf8"});
+const game=await build({
+  absWorkingDir:root,entryPoints:["src/life3d/desktop.ts"],outfile:join(renderer,"game.js"),
+  bundle:true,format:"iife",platform:"browser",target:"es2022",loader:{".html":"text"},
+  define:{__SHOUJO_DESKTOP__:"true",__SHOUJO_MODEL_DEBUG__:String(process.env.SHOUJO_HIDE_MODEL_DIAGNOSTICS!=="1")},
+  minify:true,legalComments:"inline",charset:"utf8",metafile:true,
+});
+// The Web entry and paragraph generators must not survive as hidden desktop code.
+const webOnly=new Set(["src/player/browser.ts","src/player/text-renderer.ts","src/player/panels.ts","src/player/mio-panels.ts",
+  "src/observation/town-prose.ts","src/observation/player-prose.ts","src/observation/scene-prose.ts",
+  "src/observation/detail-prose.ts","src/observation/prose-transition.ts"]);
+for(const output of Object.values(game.metafile.outputs)){
+  for(const [file,info] of Object.entries(output.inputs)){
+    if(info.bytesInOutput&&webOnly.has(file))throw Error("Web-only code in the Windows renderer: "+file);
+  }
+}
 await build({absWorkingDir:root,entryPoints:["src/life3d/walk/town-worker.ts"],outfile:join(renderer,"town-worker.js"),bundle:true,format:"iife",platform:"browser",target:"es2022",minify:true,legalComments:"inline"});
 await writeFile(join(renderer,"game.css"),await playerCSS(true));
 await copyFile(join(root,"src/player/JasonHandwriting1.woff2"),join(renderer,"JasonHandwriting1.woff2"));
 await copyFile(join(root,"src/player/diary-mio.png"),join(renderer,"diary-mio.png"));
 await copyFile(join(root,"src/player/JasonHandwriting1-OFL.txt"),join(resources,"JasonHandwriting1-OFL.txt"));
 const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob:; media-src 'self' blob:; font-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'";
-let html=await readFile(join(root,"src/player/index.html"),"utf8");
-function replaceOnce(match,to){if(html.split(match).length!==2)throw Error("Web entry contract changed: "+match);html=html.replace(match,to);}
-replaceOnce(html.match(/<meta http-equiv="Content-Security-Policy"[^>]+>/)?.[0]??"CSP NOT FOUND",'<meta http-equiv="Content-Security-Policy" content="'+csp+'">');
-replaceOnce('<style id="player-style">/* INLINE_STYLE */</style>','<link id="player-style" rel="stylesheet" href="./game.css">');
-replaceOnce('<script><!-- INLINE_SCRIPT --></script>','<script src="./game.js"></script>');
+const html=`<!doctype html>
+<html lang="zh-CN"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="${csp}">
+  <meta name="theme-color" content="#f6efe6"><title>少女计划 · 观察</title>
+  <link id="player-style" rel="stylesheet" href="./game.css">
+</head><body>
+  <main id="player" hidden></main>
+  <script src="./game.js"></script>
+</body></html>`;
 await writeFile(join(renderer,"index.html"),html);
 const manifest=await stageResources(root,resources);
 await buildTrace(stage);

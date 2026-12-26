@@ -6,7 +6,7 @@
 
 从全新档进入常规用例时，脚本通过真实按钮连接临时回环服务（Web 用 Playwright 在本机截获并回复精确探测），走完五屏，主动断开后进行三轮示例。缓存恢复也从标题验证后续玩。回放实录则从开局就使用指定回环服务。确认框关闭前输入框仍有旧稿，合发窗口内按钮也能点击；必须等旧稿清空且按钮回到可用的「发送」，再检查首句提示并继续。凭证回显用例只在界面明确显示「等待澪有空」时推进一小时。初次连接和重开后各核对一次请求总数及本轮来话，不能把之后的自主开口算作本次测试。
 
-- **云端 Windows**：`G0 packaged Windows` 对正式 ZIP 做零参数启动、崩溃恢复和 `--only cloud`。后者按同提交的桌面资源登记表检查解压后的实际文件，走客户端清单的路径、长度与完整性校验，再检查文字观察、暂停、窗口切换、120× 跨日、系统文件框、模型凭证隔离、重开和离线补算。只有文字用例和恢复测试在临时进程里禁用硬件及软件 WebGL，并实际探测 WebGL2 不可用，仍通过玩家按钮切换到文字，重开后也核对文字和画布可见性；缺模型回退使用正常图形路径和真实缺文件副本。CI 产物 `shoujo-G0-windows-evidence/cloud/report.json` 标记 `hardware: not-assessed`。即使全绿也不能签收画面。
+- **云端 Windows**：`G0 packaged Windows` 对正式 ZIP 做零参数启动、崩溃恢复和 `--only cloud`。崩溃恢复和功能检查用 Windows 自带的 D3D11 WARP（`--graphics software`），验证真实场景出帧、暂停、窗口、120× 跨日、系统文件框、模型凭证隔离、重开和离线补算。另核对资源清单、缺件后原地重试和禁用 WebGL 后的提示与退出。CI 产物 `shoujo-G0-windows-evidence/cloud/report.json` 标记 `hardware: not-assessed`，不替代显卡实测。
 - **真实显卡 Windows**：解压本次 ZIP。定位问题用 smoke，发布验收用 full，无需每次两者都跑。两种预设都保留首次进入游戏后 55 秒内可见画布完成 GPU 工作、真实鼠标切换与新帧、1280×720 / DPR 1 青庭町高清 60 帧上限采样、四档应用缩放和原生窗口检查。只接受实际 WebGL 后端，缺失、软件回退或配对条件不符都会失败。四档是应用模拟，不替代物理高 DPI 显示器。
 - **看结果**：`report.json` 的 `acceptance` 区分 `smoke-only`、`failed` 和 `awaiting-human-review`。full 在客户端各测一次 1× / 120×（每段 45 秒）和单独 900 秒耐久；交付时附同包标识、主报告和 `dpi/` 下的报告、场景截图，人工对照画质与操作。只有云端或短测报告时，硬件验收仍未完成。临时诊断用下方单项参数，不能覆盖正式预设。
 
@@ -19,7 +19,7 @@ node desktop/verify/windows.mjs --exe "$exe" --only gpu --mode full --out dist/g
 
 默认 EXE `desktop/release/win-unpacked/少女计划.exe`；`--exe` 可指向安装目录里的**实际游戏可执行文件**（带 resources/app.asar 和 resources/game-assets）。勿传 NSIS 或自解压 portable 启动器。其安装、卸载、自解压耗时和 SmartScreen 需另行验证，不混入纯游戏启动计时。历史对照命令只供旧记录复查。当前客户端报告的 `comparisonStatus` 为 `not-requested`，只读实际帧间隔，不使用跨端差值。正式 `--only gpu` 和 `--only cloud` 不接受自定画质、帧率、尺寸或时长。
 
-- `--only functional`：只要实际游戏 EXE、Node、安装好的仓库依赖。不需要浏览器/HTML。打开欢迎页、实际三维出帧、文字切换、暂停时间不漂移、原生导入与导出（比较完整引擎快照）、120× 自然跨日、系统正常关闭并重开同一隔离档案。模型页拒绝脚本伪造的点击，玩家真实点击直接从临时本机确定性服务读取模型列表、验证连接，不再操作二次授权窗，查出只驻留内存的测试密钥不在导出、运行缓存、localStorage 或 sessionStorage。资源破损用临时复制的实际包**不复制**清单中列出的澪 GLB，验证返回 404 且玩家能切文字继续。原产物不变。
+- `--only functional`：只要实际游戏 EXE、Node、安装好的仓库依赖。不需要浏览器/HTML。打开欢迎页、实际三维出帧、翻页后重绘、暂停时间不漂移、上下文中断后保留草稿、原生导入与导出（比较完整引擎快照）、120× 自然跨日、系统正常关闭并重开同一隔离档案。模型页拒绝脚本伪造的点击，玩家真实点击直接从临时本机确定性服务读取模型列表、验证连接，不再操作二次授权窗，查出只驻留内存的测试密钥不在导出、运行缓存、localStorage 或 sessionStorage。资源破损用临时复制的实际包**不复制**清单中列出的澪 GLB，验证返回 404、再次重试仍提示缺件；把原件补回副本后，从同一局重新载入画面，不多发验证请求。仅另一个独立故障进程同时禁用硬件和软件 WebGL，确认无 WebGL 2 时可重试、退出。原产物不变。
 - `--only perf`：只测客户端。`smoke` 默认 1×、120× 各 8 秒，只测工具链，不能下性能结论。`full` 每个速率 45 秒；含功能的 full 运行另用新进程做 900 秒 120× 耐久采样。`--only perf` 不含耐久或功能；可调整 `--pairs N --seconds N --soak-seconds N`。
 - 独立 Node 计算/证据守卫测试：`node --test desktop/test/verify*.test.mjs`。结果不等同于 GUI 验收。
 
@@ -82,7 +82,7 @@ node desktop/verify/distributions.mjs --release desktop/release --installed-chec
 
 `--installed-check smoke` 只检查安装版的基本交互。记录包大小/SHA、安装和退出时间、安装前后应用注册范围；逐文件比对安装版与未封装目录的 game-assets、资源清单、app.asar，再启动安装版和自解压 portable 文件，保存真实首帧证据。没有可用 GUI/驱动时不会冒称通过。即使游戏失败也会尝试仅卸载此次私有安装，并独立检查便携版。报告位于 `distribution-report.json`。
 
-图形后端：客户端显式指定 ANGLE 设置。默认 `--graphics hardware` 为 D3D11。无硬件的 Windows QA 使用 `--graphics software`（D3D11 WARP）或 GitHub 托管一次性 Windows 专用 `--graphics swiftshader`（ANGLE 的 SwiftShader 驱动，未关闭 sandbox 或启用不安全的 WebGL 回退）。软件结果不能代表真实独显。分发 CLI 同样支持 `--graphics`；连续 3D 失败将留存场景提示、可见性、实际 canvas/WebGL 探针、资源与 meter 就绪及 GPU/驱动诊断，不假设必然是硬件问题。独立文字、导入导出、模型发现、跨日、关闭/恢复测试不以首帧为前提。窗口模式用操作系统最大化/恢复该进程的真实窗口，并通过游戏的 F11/Escape 验证全屏进出；核对窗口样式与显示器矩形，不用 CSS 模拟。DPI 用例另在所属窗口的系统辅助树中核对「游戏」「窗口」菜单的位置。
+图形后端：客户端显式指定 ANGLE 设置。默认 `--graphics hardware` 为 D3D11。无硬件的 Windows QA 使用 `--graphics software`（D3D11 WARP）或 GitHub 托管一次性 Windows 专用 `--graphics swiftshader`（ANGLE 的 SwiftShader 驱动，未关闭 sandbox 或启用不安全的 WebGL 回退）。软件结果不能代表真实独显。分发 CLI 同样支持 `--graphics`；连续 3D 失败将留存场景提示、可见性、实际 canvas/WebGL 探针、资源与 meter 就绪及 GPU/驱动诊断，不假设必然是硬件问题。正常玩法、导入导出、模型发现、跨日和重开检查要求实际场景可用，不再转到其他观察方式。窗口模式用操作系统最大化/恢复该进程的真实窗口，并通过游戏的 F11/Escape 验证全屏进出；核对窗口样式与显示器矩形，不用 CSS 模拟。DPI 用例另在所属窗口的系统辅助树中核对「游戏」「窗口」菜单的位置。
 
 ### 独立复核实际重启
 

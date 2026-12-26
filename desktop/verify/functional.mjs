@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
 import {randomUUID} from "node:crypto";
-import {mkdir,cp,access,readFile} from "node:fs/promises";
+import {mkdir,cp,access,copyFile} from "node:fs/promises";
 import {dirname,join,basename,resolve} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {hitClick,go,settings,checkpoint,resumeTestTown} from "../../tools/frontend-browser.mjs";
+import {entryServer} from "../../tools/model-entry-fixture.mjs";
 import {readManualSave,readRuntimeCache} from "../../src/storage/schemas.ts";
-import {fixture,restore,openGame,selectText,returnToScene,hash,initializeBenchmarkFixture,requireBenchmarkProfile,benchmarkCheckpoint,runtimeFixtureProof} from "./game.mjs";
+import {fixture,restore,openGame,assertSceneOnly,requireScene,returnToScene,initializeBenchmarkFixture} from "./game.mjs";
 import {exportedNative as exported} from "./manual-json-observation.mjs";
 import {windowTransitions} from "./native-ui.mjs";
-import {launch,ps,normalExit,requireCleanExit} from "./process.mjs";
+import {launch,normalExit,requireCleanExit} from "./process.mjs";
 
 async function mock(){
   const marker="fixture-"+randomUUID(),id="g0-local-fixture",seen={lists:0,queries:0,wrongAuth:0,other:0};
@@ -51,19 +52,7 @@ async function modelCheck(app,tmp,mark){
 }
 const isoDay=t=>new Date(t).toISOString().slice(0,10);
 const waitPaused=(p,ms)=>p.waitForFunction(t=>document.querySelector("#clock-pause")?.getAttribute("aria-pressed")==="true"&&Date.parse(document.querySelector("#time").dateTime)===t,ms,{polling:200,timeout:25_000});
-async function prepareFunctionalFixture(app,tmp,fx,can3d){
-  const p=app.page;
-  if(can3d)return initializeBenchmarkFixture(app,{quality:app.options.quality??"high"},fx,tmp);
-  // A broken 3D renderer must not block independent clock/IDB/restart behavior.
-  requireBenchmarkProfile(app,tmp);const seeded=benchmarkCheckpoint(fx);
-  await go(p,"observe");if(await p.locator("#clock-pause").getAttribute("aria-pressed")!=="true")await hitClick(p.locator("#clock-pause"));
-  await checkpoint(p,seeded.text);assert.equal(await checkpoint(p),seeded.text);await p.reload({waitUntil:"domcontentloaded"});
-  await resumeTestTown(p);
-  if(app.options.textOnly)await selectText(p);
-  await waitPaused(p,fx.nowMs);return runtimeFixtureProof(seeded,await checkpoint(p),fx.sha256);
-}
-// Executed in a top-level isolated launch. There must be no second game
-// behind its native modal. Text is selected with the public UI, not a renderer flag.
+// The native modal must have one isolated game window, with no second app behind it.
 export async function runNativeRole(app,tmp,role,mark){
   const p=app.page;assert.equal(app.kind,"electron");
   if(role==="model"){
@@ -79,11 +68,11 @@ export async function runNativeRole(app,tmp,role,mark){
     await p.locator("#entry-back").click();
   }
   await mark("formal-start-via-welcome-button");const startup=await openGame(app,{meter:false});
-  await mark("formal-renderer-ready");await selectText(p);
+  await mark("formal-renderer-ready");await requireScene(p);
   const pause=p.locator("#clock-pause");if(await pause.getAttribute("aria-pressed")!=="true")await hitClick(pause);
   assert.equal(await pause.getAttribute("aria-pressed"),"true");
-  await mark("real-text-interface-active-and-paused");
-  if(role==="model")return {startup,textMode:true,...await modelCheck(app,tmp,mark)};
+  await mark("real-scene-active-and-paused");
+  if(role==="model")return {startup,observation:"scene",...await modelCheck(app,tmp,mark)};
   // Keep a sub-minute timestamp in the paused native round trip. The dial shows HH:mm, not the seconds.
   assert.equal(role,"native-files");const fx=fixture(1,865.125);
   await mark("existing-manual-schema-fixture-ready");await mark("await-native-json-open-and-confirm");
@@ -97,35 +86,54 @@ export async function runNativeRole(app,tmp,role,mark){
   assert.equal(await p.locator("#time").getAttribute("datetime"),iso,"Wind clock must preserve the exact checkpoint instant");
   assert.equal(await p.locator("#time .clock-label").textContent(),iso.slice(11,16));
   await mark("exact-world-roundtrip-verified");
-  return {startup,textMode:true,fixtureSha256:fx.sha256,engineSaveEqual:true,fixtureSource:"official town in existing native/web manual-save format"};
+  return {startup,observation:"scene",fixtureSha256:fx.sha256,engineSaveEqual:true,fixtureSource:"official town in existing native/web manual-save format"};
 }
-export async function walkthrough(app,tmp,add,{can3d=true}={}){
+export async function walkthrough(app,tmp,add){
   const p=app.page;
-  if(!app.options.textOnly)await add("offline-formal-3d",async()=>{const f=await p.evaluate(()=>window.g0Bench.last);
-    assert.ok(f?.triangles>0&&f?.drawCalls>0,"Formal 3D did not render; text-only cases remain independent");return {place:f.place,action:f.action,drawCalls:f.drawCalls,triangles:f.triangles};});
-  await add("text-pause-without-file-picker",async()=>{
-    await go(p,"observe");const pause=p.locator("#clock-pause");if(await pause.getAttribute("aria-pressed")!=="true")await hitClick(pause);
-    const before=await p.locator("#time").getAttribute("datetime");await hitClick(p.locator('[data-mode=text]'));await p.locator("#text-view").waitFor();
-    assert.ok(await p.locator("#life-canvas").isHidden()&&(await p.locator("#text-place").innerText()).trim());await sleep(1100);
-    assert.equal(await p.locator("#time").getAttribute("datetime"),before);
-    if(can3d)await returnToScene(p,65_000,true);
-    return {time:before,switchedBackTo3D:can3d};});
-  await add("native-window-modes",async()=>{
-    // Exercise the same native window without a concurrent software-rendered frame loop.
-    // The 3D frame, 3D/text switching and clock paths have separate checks.
-    await go(p,"observe");
-    const pause=p.locator("#clock-pause"),text=p.locator('[data-mode="text"]');
+  await add("offline-formal-3d",async()=>{
+    await requireScene(p);
+    const f=await p.evaluate(()=>window.g0Bench.last);
+    assert.ok(f?.triangles>0&&f?.drawCalls>0,"Formal 3D did not render");
+    return {place:f.place,action:f.action,drawCalls:f.drawCalls,triangles:f.triangles};
+  });
+  await add("scene-pause-across-settings",async()=>{
+    const pause=p.locator("#clock-pause");
     if(await pause.getAttribute("aria-pressed")!=="true")await hitClick(pause);
-    await hitClick(text);await p.locator("#text-view").waitFor();
-    assert.equal(await pause.getAttribute("aria-pressed"),"true");
-    assert.equal(await text.getAttribute("aria-pressed"),"true");
-    assert.ok(await p.locator("#life-canvas").isHidden()&&(await p.locator("#text-place").innerText()).trim(),
-      "Native window check needs the actual paused text observation");
-    return {observation:"paused-text",...await windowTransitions(app)};
+    const before=await p.locator("#time").getAttribute("datetime");
+    await settings(p,"appearance");
+    assert.equal(await p.locator('#settings-appearance input[name="text-size"]').count(),2);
+    await sleep(1100);
+    await returnToScene(p,65_000,true);
+    assert.equal(await p.locator("#time").getAttribute("datetime"),before);
+    return {time:before,freshFrame:true};
+  });
+  await add("native-window-modes",async()=>{
+    await requireScene(p);
+    assert.equal(await p.locator("#clock-pause").getAttribute("aria-pressed"),"true");
+    return {observation:"paused-scene",...await windowTransitions(app)};
+  });
+  await add("context-loss-retry",async()=>{
+    await requireScene(p);
+    const before=await p.locator("#time").getAttribute("datetime");
+    const draft="等一下，刚才说到哪儿了？";
+    await hitClick(p.locator("#scene-talk-toggle"));await p.locator("#words").fill(draft);
+    await p.locator("#life-canvas").evaluate(c=>c.getContext("webgl2").getExtension("WEBGL_lose_context").loseContext());
+    await p.locator("#scene-recovery[open]").waitFor();
+    await assertSceneOnly(p);
+    await hitClick(p.locator("#scene-saves"));
+    await p.locator("#save-file").waitFor();
+    await go(p,"observe");
+    await hitClick(p.locator("#scene-retry"));
+    await requireScene(p);
+    assert.equal(await p.locator("#time").getAttribute("datetime"),before);
+    assert.equal(await p.locator("#clock-pause").getAttribute("aria-pressed"),"true");
+    assert.equal(await p.locator("#words").inputValue(),draft);
+    await p.locator("#words").fill("");await p.locator("#fold-chat").click();
+    return {draftPreserved:true,pausedAt:before,savesReachable:true};
   });
   const midnight=fixture(1,359.75);
   await add("120x-real-rollover",async()=>{
-    await prepareFunctionalFixture(app,tmp,midnight,can3d);await go(p,"observe");await waitPaused(p,midnight.nowMs);
+    await initializeBenchmarkFixture(app,app.options,midnight,tmp);await go(p,"observe");await waitPaused(p,midnight.nowMs);
     await p.locator("#speed").selectOption("custom");await p.locator("#speed-value").fill("120");await p.locator("#speed-value").press("Enter");
     await hitClick(p.locator("#clock-pause"));
     await p.waitForFunction(day=>document.querySelector("#time").dateTime.slice(0,10)!==day,isoDay(midnight.nowMs),{timeout:30_000});
@@ -134,10 +142,10 @@ export async function walkthrough(app,tmp,add,{can3d=true}={}){
     assert.ok(isoDay(s.world.nowMs)>isoDay(midnight.nowMs));return {before:isoDay(midnight.nowMs),after:isoDay(s.world.nowMs),rate:120};
   });
 }
-export async function verifyRestart(app,opts,profile,tmp,{can3d=true}={}){
+export async function verifyRestart(app,opts,profile,tmp){
   // Dedicated profile seeded immediately before closing. No 120x sample, native
   // chooser, or earlier failed test can change this checkpoint under our feet.
-  const start=fixture(1);await prepareFunctionalFixture(app,tmp,start,can3d);
+  const start=fixture(1);await initializeBenchmarkFixture(app,opts,start,tmp);
   await go(app.page,"observe");await waitPaused(app.page,start.nowMs);
   const before=readRuntimeCache(await checkpoint(app.page)),expected=readManualSave(start.data);
   assert.deepEqual(before.snapshot,expected);assert.ok(before.timeline?.id,"No pre-close game timeline");
@@ -150,7 +158,7 @@ export async function verifyRestart(app,opts,profile,tmp,{can3d=true}={}){
     assert.equal(await next.page.locator("#clock-pause").getAttribute("aria-pressed"),"true");
     const reopened=readRuntimeCache(await checkpoint(next.page));assert.deepEqual(reopened.snapshot,expected);
     assert.equal(reopened.timeline?.id,before.timeline.id,"Relaunch lost its timeline");
-    if(opts.textOnly)await selectText(next.page);
+    await requireScene(next.page);
     // Set a different offline multiplier via the genuine settings page. A same-seed fresh
     // start or a missed shutdown checkpoint cannot explain >=60 virtual seconds in the idle gap.
     await settings(next.page,"general");const off=next.page.locator("#offline-rate");
@@ -162,7 +170,7 @@ export async function verifyRestart(app,opts,profile,tmp,{can3d=true}={}){
     await sleep(2600);
     const resumed=await launch("electron",opts,profile);
     try{
-      await resumeTestTown(resumed.page);
+      await resumeTestTown(resumed.page);await requireScene(resumed.page);
       await resumed.page.waitForFunction(t=>Date.parse(document.querySelector("#time").dateTime)>=t,preClose+60_000,{timeout:30_000});
       const after=Date.parse(await resumed.page.locator("#time").getAttribute("datetime"));
       return {cleanOsWindowClose:true,closeEvidence:[close,secondClose],sameProfile:true,sameTimeline:true,fixtureSha256:start.sha256,restoredSnapshotEqual:true,restoredSeed:start.seed,restoredTimeMs:start.nowMs,
@@ -176,13 +184,39 @@ export async function missingAsset(opts,tmp){
   await access(src);const clone=join(tmp,"missing-copy");await mkdir(clone,{recursive:true});
   await cp(original,clone,{recursive:true,filter:p=>resolve(p)!==src});
   const app=await launch("electron",{...opts,exe:join(clone,basename(opts.exe))},join(tmp,"profile-missing"));
+  const service=await entryServer();
   try{
-    await openGame(app,{meter:false});const p=app.page;
+    const p=app.page;
+    await openGame(app,{meter:false,meeting:true,connected:true,service});
+    await p.locator("#scene-recovery[open]").waitFor({timeout:50_000});
     const status=await p.evaluate(async()=>(await fetch("./life3d/mio.glb")).status);
-    assert.equal(status,404);
-    const note=p.locator(".scene-notice");await note.getByRole("button",{name:"切到文字"}).waitFor({timeout:50_000});
-    await note.getByRole("button",{name:"切到文字"}).click();await p.locator("#text-view").waitFor();
-    assert.ok((await p.locator("#text-place").innerText()).trim().length>0);
-    return {missing:"life3d/mio.glb",actualHttpStatus:status,textStillPlayable:true,originalUnmodified:true};
+    assert.equal(status,404);await assertSceneOnly(p);
+    const before=await p.locator("#time").getAttribute("datetime");
+    await hitClick(p.locator("#scene-retry"));
+    await p.locator("#scene-recovery[open] #scene-retry:enabled").waitFor({timeout:50_000});
+    await copyFile(src,join(clone,missing));
+    await hitClick(p.locator("#scene-retry"));
+    await requireScene(p);
+    assert.equal(await p.locator("#time").getAttribute("datetime"),before);
+    assert.equal(await p.locator("#player[data-first-meeting]").count(),1);
+    assert.deepEqual(service.counts,{probes:1,unexpected:0});
+    return {missing:"life3d/mio.glb",actualHttpStatus:status,retryAfterRepair:true,originalUnmodified:true,probes:service.counts.probes};
+  }finally{await service.close();await app.close();}
+}
+
+export async function noWebGL(opts,tmp){
+  const app=await launch("electron",{...opts,noWebGL:true},join(tmp,"profile-no-webgl"));
+  try{
+    const p=app.page;
+    await openGame(app,{meter:false,meeting:true,connected:true});
+    await p.locator("#scene-recovery[open]").waitFor();
+    assert.equal(await p.evaluate(()=>!!document.createElement("canvas").getContext("webgl2")),false);
+    await assertSceneOnly(p);
+    assert.match(await p.locator("#scene-help").innerText(),/图形加速/);
+    await hitClick(p.locator("#scene-retry"));
+    await p.locator("#scene-recovery[open] #scene-retry:enabled").waitFor();
+    assert.equal(await p.locator("#life-canvas[data-life-ready]").count(),0);
+    await Promise.all([p.waitForEvent("close",{timeout:20_000}),p.locator("#scene-exit").click()]);
+    return {webgl2:false,canRetry:true,exitFromDialog:true};
   }finally{await app.close();}
 }

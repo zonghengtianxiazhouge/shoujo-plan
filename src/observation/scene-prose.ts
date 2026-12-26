@@ -31,11 +31,15 @@ const scenes:Readonly<Record<string,string>> = {
   transit:"{时}的小镇路上|脚下是镇上的一段路|地点和地点之间，由这样的路连着|这一程还在途中|小镇的路还在向前延伸|还没到要去的地方|这是一段步行的路程",
 };
 
-const entries = Object.fromEntries(Object.entries(scenes).map(([id,s])=>[id,s.split("|").map(line=>{
-  const tag=/^\[([^\]]+)\]/.exec(line);
-  return {requires:tag?.[1]?.split(",")??[],text:line.slice(tag?.[0].length??0)+"。"};
-})]));
-export const sceneProse=Object.fromEntries(Object.entries(entries).map(([id,lines])=>[id,lines.map(x=>x.text)]));
+function readScenery() {
+  return Object.fromEntries(Object.entries(scenes).map(([id,s])=>[id,s.split("|").map(line=>{
+    const tag=/^\[([^\]]+)\]/.exec(line);
+    return {requires:tag?.[1]?.split(",")??[],text:line.slice(tag?.[0].length??0)+"。"};
+  })]));
+}
+const entries=/* @__PURE__ */ readScenery();
+const sceneryLines=()=>Object.fromEntries(Object.entries(entries).map(([id,lines])=>[id,lines.map(x=>x.text)]));
+export const sceneProse=/* @__PURE__ */ sceneryLines();
 export function timeWord(at:number) {
   const hour=new Date(at).getUTCHours();
   return hour<5?"凌晨":hour<8?"清晨":hour<11?"上午":hour<13?"中午":hour<17?"下午":hour<19?"傍晚":hour<23?"晚上":"深夜";

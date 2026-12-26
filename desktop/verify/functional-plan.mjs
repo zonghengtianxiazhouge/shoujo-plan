@@ -37,5 +37,5 @@ export function acceptancePlan(only,mode,graphics,values,soak){
     throw Error("--pacing display|uncapped is limited to --only perf on hardware");
   const jobs=only==="perf"?[]:gpu?["interaction",...(soak?["endurance"]:[])]:functionalPlan(values["functional-scope"]??"all",soak);
   return {lane:cloud?"cloud-functional":gpu?"hardware-"+mode:"diagnostic",jobs,
-    perf:gpu||only==="perf"||only==="both",dpi:gpu,textOnly:cloud};
+    perf:gpu||only==="perf"||only==="both",dpi:gpu};
 }

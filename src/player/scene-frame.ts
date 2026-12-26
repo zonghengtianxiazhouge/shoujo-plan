@@ -63,7 +63,6 @@ export const sceneFrame = (wind:boolean) => `<a class="skip-link" href="#page-ob
   <div id="runtime-notice" class="runtime-notice" hidden><span id="runtime-message" role="status"></span>
     <span id="offline-actions" hidden><button type="button" class="ui-button" id="offline-connect">连接模型</button>
     <button type="button" class="ui-button" id="offline-program">暂不连接，继续生活</button></span></div>
-  <div class="scene-hud" id="scene-render-mode"></div>
   <div id="scene-bottom-left" class="scene-hud"><div id="scene-transport" role="group" aria-label="虚拟时间控制">
     <button id="clock-pause" aria-keyshortcuts="Space" type="button" aria-label="暂停时间">${icon("pause")}</button>
     <select id="speed" aria-label="时间倍率" aria-describedby="speed-status"><option value="current" disabled hidden></option>

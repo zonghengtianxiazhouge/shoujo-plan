@@ -4,7 +4,7 @@ import type { HistoryEntry } from "../core/world.ts";
 import type { Fact,LifeConfig } from "../life/types.ts";
 import { records,contact,note,type RecordPart,type SchoolPolicy,type Entry } from "../interaction/school-days.ts";
 import { heardBy } from "../interaction/school-hearing.ts";
-import { isPrivateAction } from "../observation/player-prose.ts";
+import { isPrivateAction } from "../observation/activity-labels.ts";
 import type { Sight } from "../storage/schemas.ts";
 import type { Leaf } from "./scrapbook.ts";
 

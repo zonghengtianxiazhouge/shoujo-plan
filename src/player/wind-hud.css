@@ -121,46 +121,31 @@
 #player[data-wind] .town-discovery{font:450 15px/1.45 var(--sans);color:var(--milk);background:none;border:0;padding:0;text-shadow:0 1px 4px #26182a,0 0 14px #322841bf}
 #player[data-wind] .town-discovery .text-button{font:450 .98em var(--sans);color:var(--sun);text-shadow:inherit}
 #player[data-wind] .town-discovery-row{justify-content:flex-start}
-#player[data-wind] :is(.wind-tools,.scene-tools){position:absolute;top:auto;bottom:calc(var(--y) - 6px);height:48px;opacity:0;transition:opacity .23s;align-items:center}
-#player[data-wind] .wind-tools{display:flex;left:calc(50% + 24px);translate:-50%;gap:8px;z-index:4;max-width:74vw;color:var(--milk)}
-/* Keep the toolbar glow inside the viewport. Its centre is 24px right of centre. */
-#player[data-wind] .wind-tools::before{content:"";position:absolute;inset:-68px max(-170px,calc(50% - 50vw + 24px)) -76px -170px;pointer-events:none;z-index:-1;background:radial-gradient(ellipse closest-side,#282338b0,#28233889 42%,#31294200)}
-#player[data-wind] #life-scene .scene-tools{left:calc(50% - 217px);right:auto;z-index:5;}
-#player[data-wind] .wind-tools :is(#scene-bottom-left,#scene-render-mode,#watch-target,#scene-hud-toggle){position:static;transform:none;translate:none;opacity:1;inset:auto;clip-path:none;margin:0;padding:0;white-space:nowrap;max-width:none}
-#player[data-wind] .wind-tools :is(#scene-transport,.life-modes){display:flex;gap:0;border:0;background:none;box-shadow:none;backdrop-filter:none}
-#player[data-wind] :is(.wind-tools button,#speed,#scene-camera-toggle){background:none;min-width:40px;height:44px;width:auto;padding:0 7px;border:none;box-shadow:none;backdrop-filter:none;font:450 16px var(--sans);letter-spacing:.04em;color:var(--milk);text-shadow:var(--shadow)}
-#player[data-wind] :is(.wind-tools button:hover,.wind-tools [aria-pressed=true],#scene-camera-toggle:hover){color:var(--gold)}
-#player[data-wind] #life-scene #scene-camera-toggle,#player[data-wind] .wind-tools #scene-hud-toggle{min-width:44px}
+#player[data-wind] .wind-tools{position:absolute;top:auto;bottom:calc(var(--y) - 6px);height:48px;opacity:0;transition:opacity .23s;align-items:center}
+#player[data-wind] .wind-tools{display:flex;left:50%;translate:-50%;gap:8px;z-index:4;max-width:74vw;color:var(--milk)}
+/* Keep the toolbar glow inside the viewport. */
+#player[data-wind] .wind-tools::before{content:"";position:absolute;inset:-68px max(-170px,calc(50% - 50vw)) -76px;pointer-events:none;z-index:-1;background:radial-gradient(ellipse closest-side,#282338b0,#28233889 42%,#31294200)}
+#player[data-wind] .wind-tools .scene-tools{position:relative;display:flex;align-items:center;opacity:1}
+#player[data-wind] .wind-tools :is(#scene-bottom-left,#watch-target,#scene-hud-toggle){position:static;transform:none;translate:none;opacity:1;inset:auto;clip-path:none;margin:0;padding:0;white-space:nowrap;max-width:none}
+#player[data-wind] .wind-tools #scene-transport{display:flex;gap:0;border:0;background:none;box-shadow:none;backdrop-filter:none}
+#player[data-wind] :is(.wind-tools button:not(#scene-camera-panel *),#speed,#scene-camera-toggle){background:none;min-width:40px;height:44px;width:auto;padding:0 7px;border:none;box-shadow:none;backdrop-filter:none;font:450 16px var(--sans);letter-spacing:.04em;color:var(--milk);text-shadow:var(--shadow)}
+#player[data-wind] :is(.wind-tools button:not(#scene-camera-panel *):hover,#clock-pause[aria-pressed=true],#scene-camera-toggle[aria-expanded=true]){color:var(--gold)}
+#player[data-wind] .wind-tools #scene-camera-toggle,#player[data-wind] .wind-tools #scene-hud-toggle{min-width:44px}
 #player[data-wind] .wind-tools .icon{display:inline-block;width:22px;height:22px}
 #player[data-wind] .wind-tools :is(kbd,#clock-pause span,#scene-hud-toggle span){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #player[data-wind] #speed{width:72px}
 #player[data-wind] #watch-target{font-size:15px;max-width:132px;overflow:hidden;text-overflow:ellipsis}
 #player[data-wind] #watch-menu{left:50%;right:auto;bottom:calc(var(--y) + 54px);top:auto;translate:-50%;margin:0}
-#player[data-wind]:is([data-clock-paused],:has(.wind-tools:is(:hover,:focus-within),.scene-tools:is(:hover,:focus-within),#scene-camera-panel:not([hidden]),#watch-menu:popover-open)) :is(.wind-tools,.scene-tools){opacity:1}
-#player[data-wind]:not([data-page=observe]) :is(.scene-tools,.wind-tools,#scene-bottom-right,.town-notices),
-#player[data-wind][data-chat-open] :is(.scene-tools,.wind-tools,#hud-place),
+#player[data-wind]:is([data-clock-paused],:has(.wind-tools:is(:hover,:focus-within),#scene-camera-panel:not([hidden]),#watch-menu:popover-open)) .wind-tools{opacity:1}
+#player[data-wind]:not([data-page=observe]) :is(.wind-tools,#scene-bottom-right,.town-notices),
+#player[data-wind][data-chat-open] :is(.wind-tools,#hud-place),
 #player[data-wind][data-hud-hidden] .wind-tools::before{visibility:hidden}
-#player[data-wind]:not(:has([data-3d])) .wind-tools{opacity:1}
-/* Switching to the text view puts the same controls over paper. Keep the composer dark. */
-#player[data-wind][data-page=observe]:not(:has(#page-observe[data-3d])){
- & :is(#wind-frame,.wind-tools,#scene-talk-toggle){
-  --milk:var(--ui-ink);--gold:var(--ui-strong);--sun:var(--ui-accent);--hour-light:var(--ui-accent);--shadow:none
- }
- & :is(#wind-time,#date,#hud-place,#scene-talk-toggle,.wind-tools button,#speed,#wind-nav button,#wind-nav span){color:var(--ui-ink);text-shadow:none}
- & .wind-air,& #date::before,& #wind-nav span::before{display:none}
- & #wind-nav i{background:var(--ui-line);box-shadow:none}
- & :is(#wind-nav svg,#place-map svg,#scene-talk-toggle svg,.wind-reading,#date i){filter:none}
- & #date i{background:currentColor}
- & :is(.wind-tools button:hover,.wind-tools [aria-pressed=true],#wind-time:hover,#place-map:enabled:hover){color:var(--ui-strong)}
-}
-#player[data-wind]:not(:has([data-3d])) .wind-tools::before{display:none}
-#player[data-wind] .life-scene:fullscreen .scene-tools{opacity:1;left:24px}
 @media(max-width:900px){
  #player[data-wind]{--y:clamp(18px,3.65vh,32px);--x:clamp(16px,3.5vw,32px)}
  #wind-frame #place-map{font-size:16px;letter-spacing:.05em;gap:6px}
  #wind-frame #hud-place{max-width:46vw}
  #player[data-wind] #scene-talk-toggle{font-size:16px;gap:5px}
- #player[data-wind] :is(.wind-tools,#life-scene .scene-tools){bottom:calc(var(--y) + 44px)}
+ #player[data-wind] .wind-tools{bottom:calc(var(--y) + 44px)}
 }
 @media(max-width:745px){
  #wind-nav{right:calc(var(--x) - 4px)}
@@ -168,14 +153,13 @@
  #wind-nav button:not([hidden]){width:44px}
  #wind-nav button:last-child span{left:auto;right:0;transform:none}
  #player[data-wind] .town-notices{top:calc(var(--y) + 84px);max-width:calc(100vw - var(--x)*2)}
- #player[data-wind] :is(.wind-tools,#life-scene .scene-tools){bottom:calc(var(--y) + 46px)}
+ #player[data-wind] .wind-tools{bottom:calc(var(--y) + 46px)}
  #player[data-wind] .wind-tools{gap:3px}
- #player[data-wind] :is(.wind-tools button,#speed){font-size:14px;min-width:32px;padding:0 4px}
- #player[data-wind] #life-scene .scene-tools{left:max(5px,calc(50% - 188px))}
+ #player[data-wind] :is(.wind-tools button:not(#scene-camera-panel *),#speed){font-size:14px;min-width:32px;padding:0 4px}
  #player[data-wind] #watch-target{max-width:80px;font-size:13px}
  #player[data-wind] #speed{width:56px}
 }
-#player[data-wind][data-hud-hidden] :is(.wind-tools,#life-scene .scene-tools){left:auto;right:var(--x);bottom:calc(var(--y) - 6px);translate:none}
+#player[data-wind][data-hud-hidden] .wind-tools{left:auto;right:var(--x);bottom:calc(var(--y) - 6px);translate:none}
 @media(max-width:480px){
  #player[data-wind] #scene-talk-toggle::after{display:none}
  #player[data-wind] .wind-tools #watch-target{font-size:0;gap:0;min-width:44px}
@@ -187,7 +171,7 @@
  #player[data-wind] .wind-tools{max-width:calc(100vw - 62px)}
  #player[data-wind] .wind-tools #watch-target{min-width:38px}
 }
-@media(pointer:coarse){#player[data-wind] .scene-tools{opacity:.9}}
+@media(pointer:coarse){#player[data-wind] .wind-tools{opacity:.9}}
 @media(max-height:485px){
  #player[data-wind]{--y:10px}
  #player[data-wind] .town-notices{top:78px}

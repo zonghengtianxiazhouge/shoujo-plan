@@ -6,7 +6,7 @@ import {tap} from "../verify/game.mjs";
 import {frameMetrics} from "../verify/metrics.mjs";
 
 // Execute the same self-contained listener that Playwright injects. The canvas
-// and data-life-ready survive both mode changes, just as they do in view.ts.
+// and data-life-ready survive opening and closing a folio, just as they do in view.ts.
 function harness(){
   const callbacks=[],events={},window={},deleted=[];
   let now=0,visible=true,status=1;
@@ -24,21 +24,20 @@ function harness(){
   return {state,deleted,gl,window,
     submit(time){now=time;events["life-frame"]({target:canvas,detail:{time,triangles:100,drawCalls:2,paused:true}});},
     poll(time,next){now=time;status=next;callbacks.shift()();},
-    mode(mode){
-      const button={dataset:{mode},closest:selector=>selector===".life-modes button[data-mode]"?button:null};
-      events.click({target:button,isTrusted:true});visible=mode==="3d";
+    sheet(open){
+      events.beforetoggle({target:{id:"scene-sheet"}});visible=!open;
     }
   };
 }
 
-test("a hidden old fence cannot make the same canvas ready on return to 3D",()=>{
+test("a hidden old fence cannot make the same canvas ready on return from a folio",()=>{
   const h=harness(),s=h.state;
   s.buffer={submissions:[],completions:[]};
   h.submit(1);
-  h.mode("text");
+  h.sheet(true);
   h.poll(2,h.gl.TIMEOUT_EXPIRED);
   const before=s.generation;
-  h.mode("3d");
+  h.sheet(false);
   assert.equal(s.generation,before+1);
   h.poll(3,h.gl.CONDITION_SATISFIED);
   assert.equal(s.last,null);assert.equal(s.firstReady,null);
