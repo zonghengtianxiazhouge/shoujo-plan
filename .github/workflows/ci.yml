@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: simulation-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
     runs-on: ubuntu-24.04
@@ -17,46 +21,103 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
-      - name: Restore fixtures for shared simulation and desktop tests
+      - name: Check the changed scope
+        id: scope
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
+          # Compare the PR merge tree with its base, including both sides of moves.
+          # Manual runs and unavailable bases keep the complete historical checks.
+          level=full
+          extra=()
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch && -n "$BASE" ]] && git diff --no-renames --name-only -z "$BASE" HEAD > "$RUNNER_TEMP/changed"; then
+            level=docs
+            while IFS= read -r -d '' file; do
+              case "$file" in
+                docs/*|*.md|.gitignore) continue ;;
+                src/core/*|src/life/*|src/story/*|src/divine/*|src/storage/*|src/content/*|\
+                src/interaction/*|src/app/*session.ts|src/adapters/*-runner.ts|\
+                src/adapters/offline-simulation.ts|src/adapters/first-meeting.ts|src/adapters/divine-*.ts|\
+                src/model/*mock.ts|src/model/tasks.ts|\
+                tools/*experiment*|tools/simulate.ts|tools/p*-replay.mjs|tools/p4-review.ts|\
+                tools/p5-joint.mjs|research/persona/*)
+                  level=full; break ;;
+                tests/*.test.ts)
+                  if [[ -f "$file" && "$file" =~ ^tests/[a-zA-Z0-9_-]+\.test\.ts$ ]]; then
+                    extra+=("$file")
+                  else
+                    level=tests
+                  fi ;;
+                src/player/*|src/*.css|src/app/model-*.ts|src/app/mio-connection.ts|src/adapters/model-*.ts|\
+                src/adapters/provider-api.ts|desktop/*|tools/player-theme.mjs|.github/workflows/*|package.json) ;;
+                *) level=tests ;;
+              esac
+              if [[ "$level" == docs ]]; then level=quick; fi
+            done < "$RUNNER_TEMP/changed"
+            # The merged result gets all unit tests, not a second set of experiments.
+            if [[ "$GITHUB_EVENT_NAME" == push && "$level" != docs ]]; then level=tests; fi
+          fi
+          echo "level=$level" >> "$GITHUB_OUTPUT"
+          echo "Simulation checks: **$level**" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$level" == docs ]]; then
+            git -c core.whitespace=-trailing-space diff --check "$BASE" HEAD
+            exit 0
+          fi
           git lfs install --local
           git lfs pull --include="assets/game-content/**,assets/life3d/atlas/*.webp"
-      - run: npm ci
-      - run: npm run check
-      - run: node tools/p5-joint.mjs
-      - run: npm run simulate:town
-      - run: npm run simulate:p1
-      - run: npm run replay:p0
+          npm ci
+          # Assemble the desktop styles even when a CSS-only change skips the Windows ZIP.
+          node --input-type=module -e "import {playerCSS} from './tools/player-theme.mjs'; await playerCSS(true)"
+          case "$level" in
+            quick) npm run check:pr -- "${extra[@]}" ;;
+            tests) npm run typecheck; npm test ;;
+            full) npm run check ;;
+          esac
+      - name: Run long simulations and replay
+        if: steps.scope.outputs.level == 'full'
+        run: |
+          node tools/p5-joint.mjs
+          npm run simulate:town
+          npm run simulate:p1
+          npm run replay:p0
       - uses: actions/upload-artifact@v6
+        if: steps.scope.outputs.level == 'full'
         with:
           name: shoujo-p1-evidence
           path: dist/p1-evidence/
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
+        if: steps.scope.outputs.level == 'full'
         with:
           name: shoujo-p0-evidence
           path: dist/p0-evidence/
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
+        if: steps.scope.outputs.level == 'full'
         with:
           name: shoujo-p2-evidence
           path: dist/p2-evidence/
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
+        if: steps.scope.outputs.level == 'full'
         with:
           name: shoujo-p3-evidence
           path: dist/p3-evidence/
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
+        if: steps.scope.outputs.level == 'full'
         with:
           name: shoujo-p4-evidence
           path: dist/p4-evidence/
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
+        if: steps.scope.outputs.level == 'full'
         with:
           name: shoujo-p6-evidence
           path: dist/p6-evidence/
