@@ -28,7 +28,7 @@ import { nearCover } from "./occlusion.ts";
 import {paintLayouts} from "./paint-layout.ts";
 import {backdrop,cloudBounds} from "./backdrop.ts";
 import {addRibbon} from "./static-ribbons.ts";
-import {staticLots} from "./static-lots.ts";
+import {distanceGates,staticLots} from "./static-lots.ts";
 import {solidPanels,watchFixed} from "./sight.ts";
 import {installShadowCover} from "./shadow-cover.ts";
 import {StreetSun} from "./street-sun.ts";
@@ -160,16 +160,17 @@ export function linkTownCoats(render:T.WebGLRenderer,pass:ReturnType<typeof town
  };
  const walls=batch("architecture"),instance=new T.InstancedMesh(layout,ink("architecture",clock,axis,day),1);
  const plain=new T.Mesh(layout,ink("architecture",clock,axis,day));
+ const bed=new T.Mesh(bedding,ink("architecture",clock,axis,day));
+ const road=batch("architecture"),ground=new T.Mesh(layout,ink("architecture",clock,axis,day));
+ const motor=new T.Mesh(layout,ink("motor",clock,axis,day,driver));
+ const commuters=new T.Mesh(layout,ink("commuters",clock,axis,day,driver));
+ for(const mesh of [walls,plain,instance,bed])mesh.material.defines={COAT_TOWN:1};
+ for(const mesh of [road,ground])mesh.material.defines={COAT_LAND:1};
+ for(const mesh of [motor,commuters])mesh.material.defines={COAT_VEHICLE:1};
  const skin=new T.SkinnedMesh(layout,ink("walkby",clock,axis,day));
  const solid=new T.SkinnedMesh(layout,ink("walkby",clock,axis,day));
  solid.material.defines={CROWD_BAND:1,FULL_COVER:1};
- variants.add(
-  walls,batch("canopy"),instance,
-  new T.Mesh(bedding,ink("architecture",clock,axis,day)),
-  plain,skin,solid,
-  new T.Mesh(layout,ink("motor",clock,axis,day,driver)),
-  new T.Mesh(layout,ink("commuters",clock,axis,day,driver)),
- );
+ variants.add(walls,batch("canopy"),instance,bed,plain,skin,solid,motor,commuters,road,ground);
  const compile=()=>{
   const camera=new T.PerspectiveCamera();
   render.compile(variants,camera,scene);
@@ -374,7 +375,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  pass.street.includeFixed(scene.children.slice(firstFixed));
  for(const [name,groups] of horizon)scene.add(backdrop(name,shapes.get(name)!,material(name),groups,scenery.sight));
  if(next)await next();
- let chunkX=Infinity,chunkZ=Infinity;
+ const ranges=distanceGates(chunks);
  function moving(name:string,controls?:{value:T.Vector4}){
   const o=new T.Mesh(shapes.get(name)!,controls?ink('motor',clock,axis,day,controls):material(name));
   o.castShadow=o.receiveShadow=!o.material.transparent;
@@ -482,17 +483,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   if(mill)mill.rotation.z+=dt*(rain?.447:.328);
   if(rotor)rotor.rotation.y+=dt*(2.24+Math.sin(clock.value*.733)+(rain?1.91:0));
   (visit??scenery).update(x,z);
-  if(x!==chunkX||z!==chunkZ){
-   chunkX=x;chunkZ=z;
-   for(const b of chunks){
-    const d=(b.x-x)**2+(b.z-z)**2;
-    const visible=d<b.max*b.max;
-    if(b.mesh.visible!==visible){
-     b.mesh.visible=visible;
-     pass.street.fixedChanged();
-    }
-   }
-  }
+  if(ranges(x,z))pass.street.fixedChanged();
   doorways(point,dt,cut,corridor);
   const announcement=shapes.get('railNote'+traffic.announcement)!;
   for(const sign of notices)sign.geometry=announcement;
@@ -653,7 +644,9 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   pass.dispose(owner);if(!borrowed)release(city.scene);
  }
  // The suspended observer already holds the linked town programs on this renderer.
- layouts.install(scene,mats.values());
+ const changing=new Set<T.BufferGeometry>();
+ for(const [name,shape] of shapes)if(/^(linen|asleep|railNote)/.test(name))changing.add(shape);
+ layouts.install(scene,mats.values(),{shared:scenery.wallBatches,changing});
  if(uniformCrowd)opaque=opaqueCrowd(scene,cloth);
  try{if(!borrowed&&!signal?.aborted)await prepareDistrict(render,scene,contact,prepared?.actor,
   contact&&prepared?.pass?{day,facade:layouts.facade}:undefined,opaque?.sample);}

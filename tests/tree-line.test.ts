@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {BatchedMesh,BoxGeometry,Group,MeshLambertMaterial,PerspectiveCamera,Scene,type WebGLRenderer} from "three";
+import {BatchedMesh,BoxGeometry,Float32BufferAttribute,Group,Matrix4,MeshLambertMaterial,PerspectiveCamera,Scene,type WebGLRenderer} from "three";
 import {streetscape} from "../src/life3d/walk/grove.ts";
 import type {Plan} from "../src/life3d/walk/path.ts";
 
@@ -40,4 +40,28 @@ test("远景片区累计移动按原距离换档，切镜和借还保持原型�
   assert.equal(far.parent,scene);assert.equal(far.material,material);
   assert.deepEqual(visible(front),expected(120));
   assert.equal(rewrites,0);
+});
+
+test("树列两个矩阵列可还原远近批次完整放置，不重算旋转角",()=>{
+  const items:Plan["items"]=[["meadow",0,0,0,0],["house1",31,0,12,.4]];
+  for(const [i,angle] of [0,.33,-2.4,Math.PI,Math.PI/2,4.33].entries())
+    items.push(["tree1",12.34-i,1.23+i,-9.3*i,angle]);
+  const shapes=new Map(["tree1","mid_tree1","distantTree1","meadow","house1","distantHome1"].map(k=>{
+    const g=new BoxGeometry();
+    g.setAttribute("_surface",new Float32BufferAttribute(new Float32Array(g.getAttribute("position").count),1));
+    return [k,g];
+  }));
+  const scene=new Scene(),canopy=new MeshLambertMaterial();
+  streetscape(scene,{items} as Plan,shapes,new MeshLambertMaterial(),canopy);
+  const m=new Matrix4();
+  for(const name of ["avenue","treeLine"]){
+    const batch=scene.getObjectByName(name);
+    assert.ok(batch instanceof BatchedMesh);
+    assert.equal(batch.material,canopy);
+    for(let i=0;i<batch.instanceCount;i++){
+      batch.getMatrixAt(i,m);
+      const e=m.elements;
+      assert.deepEqual(e.slice(4,12).map(v=>v+0),[0,1,0,0,-e[2]+0,0,e[0]+0,0]);
+    }
+  }
 });

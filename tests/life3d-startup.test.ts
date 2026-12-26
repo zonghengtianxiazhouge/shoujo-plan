@@ -98,11 +98,11 @@ test("标题只预链接一次；未进入即取消不再创建光照，进入�
   const warm=warmTown(renderer,early);
   assert.deepEqual(calls.slice(2),["./life3d/town.glb"]);
   await assert.rejects(warm.take(),/town\.glb.*404/);
-  early.dispose();warm.dispose();assert.equal(links,1);assert.equal(disposed,9);
+  early.dispose();warm.dispose();assert.equal(links,1);assert.equal(disposed,11);
 });
 
 test("首帧：提前链接只描述顶点布局，不提交临时画面，释放前保留材质",()=>{
-  const previous={},layouts:string[]=[];
+  const previous={},layouts:string[]=[],programs:string[]=[];
   let target:unknown=previous,disposed=0,surveys=0,shadows=0;
   const renderer={
     extensions:{has:()=>true},
@@ -131,6 +131,7 @@ test("首帧：提前链接只描述顶点布局，不提交临时画面，释�
         const kind=m instanceof BatchedMesh?"batches":m instanceof InstancedMesh?"instances":
           m instanceof SkinnedMesh?"skin":m.geometry.morphAttributes.position?.length===2?"bedding":"plain";
         layouts.push(kind+":"+m.material.customProgramCacheKey()+(m.material.defines?.FULL_COVER?":opaque":""));
+        for(const k of Object.keys(m.material.defines??{}))if(k.startsWith("COAT_"))programs.push(kind+":"+k);
         m.material.addEventListener("dispose",()=>{disposed++;});
       }
     },
@@ -139,11 +140,14 @@ test("首帧：提前链接只描述顶点布局，不提交临时画面，释�
   const initial=pass.scene.children.slice();
   const clear=linkTownCoats(renderer,pass);
   assert.deepEqual(layouts,["batches:architecture","batches:canopy","instances:architecture","bedding:architecture",
-    "plain:architecture","skin:walkby","skin:walkby:opaque","plain:motor","plain:commuters"]);
+    "plain:architecture","skin:walkby","skin:walkby:opaque","plain:motor","plain:commuters",
+    "batches:architecture","plain:architecture"]);
+  assert.deepEqual(programs,["batches:COAT_TOWN","instances:COAT_TOWN","bedding:COAT_TOWN","plain:COAT_TOWN",
+    "plain:COAT_VEHICLE","plain:COAT_VEHICLE","batches:COAT_LAND","plain:COAT_LAND"]);
   assert.equal(target,previous);assert.equal(disposed,0);
   assert.equal(surveys,3);assert.equal(shadows,4);
   assert.deepEqual(pass.scene.children,initial);
-  clear();assert.equal(disposed,9);pass.dispose();
+  clear();assert.equal(disposed,layouts.length);pass.dispose();
 });
 
 test("首帧：角色灯光使用真实布局，不改父节点或材质；只读取已完成链接的程序",async()=>{
