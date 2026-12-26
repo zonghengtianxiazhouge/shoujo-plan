@@ -1,8 +1,8 @@
 // Measure the first real page turns, not steady-state FPS or a screen recording.
 // Run from the repository root after generating the lived-stories fixtures.
 import assert from "node:assert/strict";
-import {mkdir,mkdtemp,readFile,writeFile} from "node:fs/promises";
-import {tmpdir} from "node:os";
+import {mkdir,readFile,writeFile} from "node:fs/promises";
+import {temporary} from "../storage.mjs";
 import {join,resolve} from "node:path";
 import {parseArgs} from "node:util";
 import {beginFolio,endFolio} from "./folio-meter.mjs";
@@ -15,12 +15,13 @@ const exe=resolve(values.exe??"desktop/release/win-unpacked/少女计划.exe");
 const out=resolve(values.out??"dist/folio-performance");
 const [width,height]=values.hd?[1920,1080]:[1280,720];
 const sample=await readFile("dist/lived-stories/24 书签多了一行.json","utf8");
-const tmp=await mkdtemp(join(tmpdir(),"shoujo-g0-"));
+await using job=await temporary();
+const tmp=job.path;
 const app=await launch("electron",{exe,width,height,graphics:"hardware"},join(tmp,"profile"));
-const page=app.page,errors=[];
-page.on("pageerror",e=>errors.push(e.message));
-await app.context.route(/^https?:/,r=>{errors.push("Unexpected network request");return r.abort();});
 try{
+  const page=app.page,errors=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  await app.context.route(/^https?:/,r=>{errors.push("Unexpected network request");return r.abort();});
   await openGame(app);
   await restore(app,sample,tmp);
   await go(page,"observe");

@@ -1,4 +1,5 @@
 import {spawn} from "node:child_process";
+import {scratch} from "../storage.mjs";
 import {access,mkdir,readFile,unlink} from "node:fs/promises";
 import {resolve,join} from "node:path";
 import {pathToFileURL,fileURLToPath} from "node:url";
@@ -33,7 +34,10 @@ export function boundedChild(child,timeout,label){
   });
 }
 export async function ps(file,args,timeout=30_000){
-  const cp=spawn("powershell.exe",["-NoProfile","-NonInteractive","-File",helper(file),...args.map(String)],{stdio:["ignore","pipe","pipe"],windowsHide:true});
+  // dialog.ps1 still requires a direct shoujo-g0-* child of GetTempPath().
+  // Scope that temp root to the helper, not Windows or the player's client.
+  const env=file==="dialog.ps1"?{...process.env,TMP:scratch,TEMP:scratch}:process.env;
+  const cp=spawn("powershell.exe",["-NoProfile","-NonInteractive","-File",helper(file),...args.map(String)],{stdio:["ignore","pipe","pipe"],windowsHide:true,env});
   const {code,signal,out,err}=await boundedChild(cp,timeout,"Windows "+file);
   if(code!==0||signal){
     const marker=out.split(/\r?\n/).find(x=>x.startsWith("G0-DIAG:"));

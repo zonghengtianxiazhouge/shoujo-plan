@@ -1,4 +1,7 @@
 node_modules/
 .stage/
+.stage-inventory.json
 release/
 verify-output/
+.scratch/
+.space-lock/

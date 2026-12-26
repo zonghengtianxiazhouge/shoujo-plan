@@ -1,8 +1,8 @@
 // Run from the repository root against a packaged Windows client. No external service or player profile.
 import assert from "node:assert/strict";
-import {mkdtemp,mkdir} from "node:fs/promises";
+import {mkdir} from "node:fs/promises";
 import {createServer} from "node:http";
-import {tmpdir} from "node:os";
+import {temporary} from "../storage.mjs";
 import {resolve} from "node:path";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
 import {openGame,exported,restore,expectNavigation} from "./game.mjs";
@@ -50,7 +50,8 @@ async function run(name,exercise){
       res.end(JSON.stringify({choices:[{finish_reason:"stop",message:{role:"assistant",content:JSON.stringify(reply)}}]}));
     }catch(e){errors.push(e.message);res.writeHead(400);res.end();}
   });
-  const profile=await mkdtemp(resolve(tmpdir(),"shoujo-first-week-"));
+  await using job=await temporary("first-week-");
+  const profile=job.path;
   await new Promise(r=>server.listen(0,"127.0.0.1",r));
   const service={url:"http://127.0.0.1:"+server.address().port+"/v1",model:"first-week"};
   const app=await launch("electron",{exe,nativeViewport:true,out:screenshots?resolve(out):undefined},profile).catch(e=>{server.close();throw e;});
@@ -267,7 +268,9 @@ await run("load",async({app,p,loc,click,esc,service})=>{
   await loc("canvas[data-life-ready]").first().waitFor({timeout:25000});
   await loc("#words").fill("你好");await loc("#words").press("Enter");await click(".slip-send");
   await loc(".narrator-hint").waitFor();
-  const before=performance.now(),dir=await mkdtemp(resolve(tmpdir(),"shoujo-g0-"));
+  const before=performance.now();
+  await using manual=await temporary();
+  const dir=manual.path;
   const save=await exported(app,dir);
   await restore(app,save,dir);await esc();
   await loc("#wind-time").waitFor();
@@ -324,7 +327,8 @@ await run("school",async({app,p,loc,click,shot,service,counts})=>{
   await click("#ordinary-off");await enabled(false);
   await click("#ordinary-connect");await loc("#ordinary-off:enabled").waitFor();await enabled(false);
   assert.equal(counts.probe,2);
-  const dir=await mkdtemp(resolve(tmpdir(),"shoujo-g0-"));
+  await using manual=await temporary();
+  const dir=manual.path;
   const save=await exported(app,dir),before={...counts};
   await restore(app,save,dir);await settings(p,"models");
   await enabled(false);assert.match(await state.innerText(),/本局曾开启/);
