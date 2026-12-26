@@ -190,14 +190,18 @@
  background:none;clip-path:none;transform:none;box-shadow:none;color:var(--gold);padding:0;border-radius:0 8px 8px 0
 }
 #player[data-wind] #scene-composer #dialogue:not([data-writing]) :is(button:enabled:hover,button:focus-visible){background:#ffffff12;color:var(--gold)}
-#scene-composer #failed-line:not([hidden]){
-  display:flex;align-items:center;gap:.6em;margin-bottom:6px;padding:4px 8px 4px 16px;
+#scene-composer :is(#failed-line,#voice-notice):not([hidden]){
+  display:flex;flex-wrap:wrap;align-items:center;gap:4px .6em;margin-bottom:6px;padding:4px 8px 4px 16px;
   color:#fff5ed;background:#241f32eb;border-radius:10px;font:440 max(15px,var(--wind-small,15px))/1.5 var(--sans);
 }
-#failed-line .original-line{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#scene-composer #failed-line button{font:inherit;border:0;background:none;padding:.35em .55em;color:inherit;border-radius:6px;cursor:pointer}
-#scene-composer #failed-line .retry-line{background:#ffdea9;color:#352438}
+#failed-line .original-line{flex:1 1 4em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#failed-line .original-line::before{content:"「"}
+#failed-line .original-line::after{content:"」"}
+#voice-notice span{flex:1}
+#player #conversation-log :is(.retry-conversation,.edit-conversation):not([hidden]){display:inline-block;margin:8px 8px 0 0}
+#scene-composer :is(#failed-line,#voice-notice) button{font:inherit;border:0;background:none;padding:.35em .55em;color:inherit;border-radius:6px;cursor:pointer}
+#scene-composer #failed-line .retry-line,#scene-composer #voice-notice #voice-settings{background:#ffdea9;color:#352438}
 #scene-composer #failed-line button:disabled{opacity:.56;cursor:default}
-#scene-composer #failed-line button:enabled:hover{background:#fff3df;color:#352438}
+#scene-composer :is(#failed-line,#voice-notice) button:enabled:hover{background:#fff3df;color:#352438}
 #player[data-wind] #scene-composer :is(.talk-about,#composer-status){font:440 var(--wind-small)/1.53 var(--sans)}
 #player[data-wind] dialog #wind-frame #wind-time:hover:not(:focus-visible){color:var(--milk)}

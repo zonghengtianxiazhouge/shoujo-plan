@@ -136,27 +136,37 @@ await run("edit",async ctx=>{
 await run("rules",async({p,loc,click,shot,counts,service,esc})=>{
   const select=(id,value)=>loc("#mc-"+id).selectOption(value);
   const connect=()=>click("#ordinary-connect");
+  const budget=async()=>{
+    if(!await loc("#mc-policy").isVisible())await click("#mc-advanced > summary");
+    await click("#mc-policy");
+  };
   const pending=async()=>{
-    await click("#mc-policy");await select("kind","all");await loc("#mc-f-cap").fill("0");
+    await budget();await select("kind","all");await loc("#mc-f-cap").fill("0");
     await click("#mc-usage");await click("#mc-connect");await connect();
     await loc("#mc-pending").waitFor();
   };
   await click("#town-start");
   await loc("#ordinary-provider").selectOption("custom");
   await loc("#ordinary-base").fill(service.url);await loc("#ordinary-model").fill(service.model);
+  await budget();await click("#mc-presets > summary");
+  await loc("#mc-import").setInputFiles({name:"draft.json",mimeType:"application/json",
+    buffer:Buffer.from(JSON.stringify({version:1,rules:{all:{cap:0}}}))});
+  await loc("#mc-confirm").waitFor();await click("#mc-connect");await connect();
+  assert.equal(counts.probe,0);assert.ok(!await loc("#mc-save").isVisible());
+  await click("#mc-edit");await loc("#mc-accept").waitFor();await click("#mc-cancel");
   await pending();await shot("pending");
   await click("#mc-edit");assert.equal(await loc("#mc-f-cap").inputValue(),"0");
   await click("#entry-back");await click("#town-start");
   await loc("#mc-pending").waitFor();assert.equal(counts.probe,0);
-  await click("#mc-save");await connect();
+  await click("#mc-save");assert.match(await loc("#mc-status").innerText(),/已应用，未联网/);await connect();
   const blocked=loc("#ordinary-status[data-error]");
   await blocked.waitFor();assert.match(await blocked.innerText(),/单价未知/);
-  await click("#mc-policy");
+  await budget();
   await loc("#mc-rate").locator("..").locator("summary").click();
   await loc("#mc-f-prices").fill("1 1 1 1");await click("#mc-apply");await click("#mc-connect");
   await connect();await blocked.waitFor();assert.match(await blocked.innerText(),/预算不足/);
   assert.equal(counts.probe,0);
-  await click("#mc-policy");await click("#mc-reset");
+  await budget();await click("#mc-reset");
   await select("kind","express");await select("f-enabled","false");await click("#mc-apply");
   await click("#mc-connect");await connect();await loc("#mc-editor").waitFor();
   assert.equal(await loc("#mc-actor").inputValue(),"lead");assert.equal(counts.probe,0);
@@ -177,7 +187,7 @@ await run("rules",async({p,loc,click,shot,counts,service,esc})=>{
   await p.reload({waitUntil:"domcontentloaded"});
   await loc("#town-start[data-ready]:enabled").waitFor();
   await walkTitle(p,{counts,shot});
-  await click("#entry-change");await click("#mc-policy");await loc("#mc-f-cap").fill("0");
+  await click("#entry-change");await budget();await loc("#mc-f-cap").fill("0");
   await click("#entry-back");
   await walkTitle(p,{counts});
   await click("#town-start");await loc("#mc-pending").waitFor();
@@ -188,7 +198,7 @@ await run("rules",async({p,loc,click,shot,counts,service,esc})=>{
   await click(".opening-model");await click("#ordinary-off");
   await loc("#ordinary-connect:enabled").waitFor();
   await pending();assert.equal(counts.probe,2);
-  await click("#mc-drop");await click("#mc-policy");await select("kind","express");await select("actor","lead");
+  await click("#mc-drop");await budget();await select("kind","express");await select("actor","lead");
   await select("f-enabled","false");await click("#mc-apply");await click("#mc-connect");
   await connect();await loc("#mc-editor").waitFor();assert.equal(counts.probe,2);
   await esc();await p.reload({waitUntil:"domcontentloaded"});

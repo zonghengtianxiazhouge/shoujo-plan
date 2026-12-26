@@ -11,10 +11,15 @@
 #player.town-opening #town-start[data-ready]{
   width:clamp(245px,20vw,460px);max-width:100%;letter-spacing:.19em;padding-left:.19em
 }
-.entry-saved,.entry-change{
-  font:430 clamp(13px,1.01vw,19px)/1.6 var(--sans);letter-spacing:.04em;
+#player.town-opening .town-opening-links:has(#town-backup){
+  max-width:calc(100vw - 28px);white-space:nowrap
+}
+#player.town-opening .town-opening-links #town-backup{width:8.4em;letter-spacing:.08em}
+#town-backup-status,.entry-saved,.entry-change{
+  font:450 clamp(15px,1.1vw,20px)/1.55 var(--sans);letter-spacing:.04em;
   max-width:100%;text-shadow:0 1px 4px #150f1c,0 0 12px #231731
 }
+#town-backup-status:not(:empty){color:#fff6e8;text-wrap:balance;margin-top:.35em}
 .entry-saved{margin-top:.7em;color:#fff6e8}
 #player.town-opening .entry-change{
   background:none;border:0;color:var(--start-gold);box-shadow:none;cursor:pointer;
@@ -24,7 +29,7 @@
 #player.town-opening .entry-change:hover{color:#fff}
 .entry-sheet{
   --ui-line:#ffeace36;--ui-ink:#fff8f0;--ui-strong:#ffdfa9;--ui-muted:#d8d2de;--ui-surface:#fff7e70a;
-  --ui-tint:#ffe2aa12;--ui-control-radius:5px;--ui-accent:var(--start-gold);
+  --ui-hover:#fff2;--ui-tint:#ffe2aa12;--ui-control-radius:5px;--ui-accent:var(--start-gold);
   --gutter:clamp(20px,2.2vw,48px);
   display:grid;grid-template-rows:auto minmax(0,1fr) auto;
   width:clamp(470px,36vw,780px);max-width:calc(100vw - 30px);max-height:100%;
@@ -58,16 +63,17 @@
 .entry-sheet #entry-back,.entry-sheet #ordinary-local-settings button{
   color:var(--ui-muted);border:none;background:none;min-height:2em;padding:0
 }
-.entry-sheet #entry-back::before{content:"‹";font-size:1.25em;margin-right:.35em}
-.entry-sheet .mc-tabs{
-  display:flex;justify-content:space-between;gap:.3em;margin:0 0 .9em;
-  border-bottom:1px solid var(--ui-line)
-}
-.entry-sheet .mc-tabs button{
-  border:0;border-radius:0;background:none;color:var(--ui-muted);padding:0 .15em .5em;
-  letter-spacing:.09em;border-bottom:2px solid transparent;margin-bottom:-1px
-}
+.entry-sheet .mc-tabs{gap:.45em;margin:.35em 0 .65em}
 .entry-sheet .mc-tabs .settings-primary{color:var(--start-gold);border-color:currentColor}
+.entry-sheet #mc-pending:not([hidden]),.entry-sheet #mc-status:not(:empty){
+  color:var(--ui-ink);background:#242235;border-left:3px solid var(--start-gold);
+  margin:0 0 .7em;padding:.55em .65em;gap:.5em;border-radius:4px;overflow-wrap:anywhere
+}
+.entry-sheet #mc-pending button{padding:0 .45em;min-height:2em}
+.entry-sheet #mc-pending #mc-save{background:var(--start-gold);color:#2b2434}
+.entry-sheet #mc-pending #mc-save:hover{color:#211c2c;background:#fff0d3}
+.entry-sheet #mc-receipts #mc-check-bill>output:not(:empty){color:#ffcab9}
+.entry-sheet #entry-back::before{content:"‹";font-size:1.25em;margin-right:.35em}
 #player.town-opening .entry-sheet :is(button:enabled,summary,.settings-file):hover{color:var(--start-gold)}
 #player.town-opening .entry-sheet :focus-visible{outline:1px solid var(--start-gold);outline-offset:2px}
 .entry-sheet .settings-field{
@@ -105,15 +111,15 @@
 .entry-sheet .settings-tasks{padding-inline:0}
 .entry-sheet #ordinary-local-settings{justify-content:flex-start;gap:.85em;margin-top:.45em;font-size:.94em;flex-wrap:wrap}
 .entry-sheet #ordinary-local-settings button:last-child{margin-left:auto}
-.entry-sheet :is(.settings-help,#mc-current,#mc-groups,#mc-summary,pre,.mc-field){font:inherit;font-size:.92em;overflow-wrap:anywhere;margin:.7em 0;white-space:pre-wrap}
+.entry-sheet :is(.settings-help,#mc-current,#mc-groups,#mc-summary,pre,.mc-field){font:inherit;overflow-wrap:anywhere;margin:.7em 0;white-space:pre-wrap}
 .entry-sheet :is(#mc-report,#mc-editor) .settings-actions{margin-block:.6em}
-.entry-sheet :is(#mc-status,#ordinary-status):not(:empty){
+.entry-sheet #ordinary-status:not(:empty){
   display:block;color:var(--start-gold);margin:0 0 .6em;line-height:1.55;overflow-wrap:anywhere
 }
 .entry-sheet #ordinary-status[data-error]{color:#ffb8ae}
 .entry-sheet:has(#mc-routes[hidden])>footer{display:none}
 .entry-sheet>footer{margin-top:.65em;padding-top:.95em;border-top:1px solid var(--ui-line)}
-.entry-submit span{font-size:.9em;line-height:1.65;color:var(--ui-muted);text-wrap:balance}
+.entry-submit span{line-height:1.55;color:var(--ui-muted);text-wrap:balance}
 .entry-sheet #ordinary-connect{
   padding:0 1.15em;min-height:2.65em;flex:none;color:#342b3b;
   background:#ffdfa9;font-weight:550;letter-spacing:.12em;border:0
@@ -123,14 +129,17 @@
   #player.town-opening:has(.entry-sheet:not([hidden])){padding:7px 0 7px 2.4vw}
   .entry-sheet{--gutter:18px;padding-block:10px;font-size:14px;width:430px}
   .entry-sheet h2{font-size:1.3em}
-  .entry-sheet>header,.entry-sheet .mc-tabs{margin-bottom:.35em}
-  .entry-sheet .mc-tabs button{min-height:1.9em;padding-bottom:.25em}
+  .entry-sheet>header{margin-bottom:.35em}
   .entry-sheet .settings-field,.entry-sheet #entry-tasks{margin-block:.35em}
   .entry-sheet .entry-model .settings-field{margin-block:0}
   .entry-sheet #ordinary-local-settings,.entry-sheet details{margin-block:.1em}
   .entry-sheet>footer{margin-top:.12em;padding-top:.5em}
   .entry-saved{margin-top:.2em}
   #player.town-opening .entry-change{min-height:26px;padding:0}
+}
+@media(max-width:720px){
+  #player.town-opening .town-opening-links:has(#town-backup) button:not(#town-backup){letter-spacing:.04em;width:5.5em}
+  #player.town-opening .town-opening-links #town-backup{width:7.3em}
 }
 @media(max-width:590px){
   #player.town-opening:has(.entry-sheet:not([hidden])){padding-inline:8px}

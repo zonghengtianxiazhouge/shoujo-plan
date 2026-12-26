@@ -28,9 +28,11 @@ export type Receipt = { scene?:SceneLink; scope?: SpeechScope; appraisal?: Enhan
   // null: current literal listener; absent: historical unassisted receipt.
   association?:import("../model/voice-hearing.ts").Association|null;
   dependencyChange?: number; chain: string | null };
+// Submitted composition only. Draft text and connection settings never enter the world.
+export type Sent = { replaces?:string; paper?:boolean; service?:true };
 export type Turn = { id: string; actor: string; at: number; input: string | null; choice: Choice | null;
   encounter?:Encounter; reaction?:Reaction; hand?:import("./voice-scenes.ts").Hand;
-  opening?:string; pointedAt?:string;
+  opening?:string; pointedAt?:string; sent?:Sent;
   hearing?:HearingFrame;
   intentDelivery?:IntentDelivery;
   listeningTo?: string; completedSupport?: { at: number; actionRef: string; dependencyChange: number };

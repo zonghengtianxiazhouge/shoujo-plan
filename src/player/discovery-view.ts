@@ -37,7 +37,6 @@ export function createDiscoveryView(root:HTMLElement, world:PlayerRuntime, fresh
   },options);
   skip.onclick = () => { guide.skip();prefs.skip();redraw();search("#page-heading").focus({preventScroll:true}); };
   dismiss.onclick = () => { guide.dismissPower();redraw();search("#page-heading").focus({preventScroll:true}); };
-  const scripted = world.opening;
   let id:string|undefined, guided=false, available = {town:true,records:true,power:false};
   const allows = (route:string) => route === "town" ? available.town : route === "power" ? available.power :
     route === "diary" || route === "scrapbook" || route === "archive" ? available.records : true;
@@ -53,7 +52,7 @@ export function createDiscoveryView(root:HTMLElement, world:PlayerRuntime, fresh
       }
       const journal = world.game?.journal();
       const result = guide.read({lineage:id,guided,start:live.from,time,
-        contact:world.opening ? "opening" : scripted || journal?.conversation.some(t=>!!t.input?.trim()) ? "met" : "watching",
+        contact:world.opening ? "opening" : journal?.heardPlayer ? "met" : "watching",
         diaryDates:journal?.diaryEntries.filter(p=>p.complete && !!p.text.trim()).map(p=>p.date) ?? [],
         powers}, active, prefs.skipped);
       const changed = available.town !== result.town || available.records !== result.records || available.power !== result.power;
