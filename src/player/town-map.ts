@@ -10,7 +10,7 @@ import { TOWN_BUILDINGS_SVG } from "./town-map-art.ts";
 import { pointOnTownRoad, TOWN_BOUNDS, TOWN_ROADS, TOWN_REGIONS, TOWN_SITES, townInk } from "./town-map-layout.ts";
 import type { MapBox, MapPoint } from "./town-map-layout.ts";
 
-type MapWorld = Pick<PlayerRuntime, "formal" | "town" | "walks">;
+type MapWorld = Pick<PlayerRuntime, "town" | "walks">;
 type PublicPlace = Readonly<{
   id?: string; label: string; lines: string; status?:string; hours?:readonly number[]|undefined;
 }>;
@@ -54,37 +54,6 @@ function makeSearch() {
   search.autocomplete = "off";
   search.setAttribute("aria-label", "查找小镇地点");
   return search;
-}
-
-// The older campus saves have their own geography and public catalogue.
-function campusDirectory(world: MapWorld, view: () => Observation) {
-  const node = pageSection("town");
-  const title = element("h2", "", "校园地点"), search = makeSearch();
-  const list = element("ul", "town-campus-list");
-  list.id = "town-directory";
-  const status = element("p", "muted");
-  status.setAttribute("role", "status");
-  const content = element("div", "town-campus-directory");
-  content.append(title, search, status, list);
-  node.append(content);
-  let key = "";
-  function refresh() {
-    const query = search.value.trim().toLocaleLowerCase(), current = view().place;
-    const places = world.town().filter(p => p.label.toLocaleLowerCase().includes(query));
-    const next = JSON.stringify([query, current, places]);
-    if (key === next) return;
-    key = next;
-    setText(status, query ? `找到 ${places.length} 个地点` : "现在在" + current);
-    list.replaceChildren(...places.map(p => {
-      const item = element("li");
-      item.append(element("strong", "", p.label));
-      if (p.label === current) item.append(element("span", "here-badge", "在这里"));
-      if (p.lines) item.append(element("p", "", p.lines));
-      return item;
-    }));
-  }
-  search.addEventListener("input", refresh);
-  return { node, refresh, reset() { search.value = ""; key = ""; }, destroy() { search.removeEventListener("input", refresh); } };
 }
 
 /** The camera only knows image coordinates. Its scale is CSS pixels per unit of the drawing. */
@@ -242,7 +211,6 @@ const mioPin = `<g class="town-map-pin-art">
 
 /** Read-only, public map presentation. No command, model, save or engine ports are needed. */
 export function createTownMap(world: PlayerRuntime, view: () => Observation, close: () => void,wind=false) {
-  if (!world.formal) return campusDirectory(world, view);
   const node=pageSection("town");
   node.setAttribute("aria-label","小镇地图");
   node.dataset.noSwipe="";
@@ -284,7 +252,7 @@ export function createTownMap(world: PlayerRuntime, view: () => Observation, clo
     }};
 }
 
-// Pre-survey saves and campus demos keep their original place and access lists.
+// Pre-survey saves keep their original place and access lists.
 function printedDirectory(world:MapWorld,view:()=>Observation,node:HTMLElement){
   node.classList.add("town-map-page");
   node.setAttribute("aria-label", "小镇地图");

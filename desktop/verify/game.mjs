@@ -98,7 +98,7 @@ export async function openGame(app,{fresh=true,meter=true,onScreen,meeting=false
   if(gated&&!connected)await disconnectFixture(p);
   if(!meeting&&await p.locator("#player[data-first-meeting]").count()){
     // Normal smoke fixtures have no model connection. Never drive a paid profile.
-    assert.match(await p.locator(".opening-model").innerText(),/离线示例/);
+    assert.equal(await p.locator(".opening-model").innerText(),"连接模型");
     for(const [i,text] of scripts.H1.entries()){
       await p.locator("#words").fill(text);await p.locator("#words").press("Enter");
       if(!i)await p.locator(".slip-send").click();

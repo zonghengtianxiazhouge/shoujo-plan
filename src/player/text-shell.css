@@ -602,10 +602,10 @@ html[data-text-shell][data-motion="reduced"] .text-shell button:enabled:is(:hove
 
 /* In the compact HUD the open composer spans both columns. Keep the actions
    above its subject/draft and scroll the events, not the whole note. */
-@media (max-width:960px) {
+@media (max-width:1250px) {
   #player[data-chat-open] #page-observe[data-3d] > .observation-reviews:has(> #offline-review:not([hidden])) {
     --review-floor:calc(var(--edge-b) + 123px + var(--extra-lines,0px));
-    --review-room:calc(100dvh - var(--review-floor) - 88px);
+    --review-room:calc(100dvh - var(--review-floor) - max(118px,var(--y,0px) + 90px));
     bottom:var(--review-floor);max-height:var(--review-room);
   }
   #player[data-chat-open] [data-3d] #offline-review {padding:15px 16px 8px;transform:none}

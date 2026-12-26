@@ -1,5 +1,5 @@
 import { finishMeeting,meetingState } from "../adapters/first-meeting.ts";
-import { hasHeardPlayer,narratorNote } from "./narrator.ts";
+import { firstExchange,hasHeardPlayer,narratorNote } from "./narrator.ts";
 import { PresentationClock } from "../app/presentation-clock.ts";
 import { observationLiveCue, witnessWorkTable, type WorkTableWitness } from "./observation-live-cue.ts";
 import { completedDiaryDates, offlineReviewBook } from "./offline-review.ts";
@@ -582,6 +582,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     get opening(){return !!releaseOpening;},
     get awaitingFirstLine(){return !!releaseOpening&&!hasHeardPlayer(current);},
     meeting:()=>meetingState(current),
+    firstExchange:()=>firstExchange(current),
     narrator:()=>narratorNote(current,life()),
     finishOpening(){finishMeeting(current);releaseOpening?.();releaseOpening=undefined;},
     get watch(){return watch;},

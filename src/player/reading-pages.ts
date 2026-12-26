@@ -192,7 +192,7 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     const weekday=calendar.show(dates,chosen,view().time);
     if(datesIndex){
       const i=Math.max(0,Math.min(dates.length-6,dates.indexOf(chosen??"")-2));
-      const titles=new Map(entries.map(e=>[e.date,e.text.trim().split(/[。！？\n]/u)[0]?.slice(0,28)??""]));
+      const titles=new Map(entries.filter(e=>e.complete).map(e=>[e.date,e.text.trim().split(/[。！？\n]/u)[0]?.slice(0,28)??""]));
       datesIndex.show(dates.slice(i,i+6),chosen,titles);
       calendar.index.querySelector<HTMLElement>(".diary-months")!.hidden=dates.length<=6;
       calendar.pages.hidden=dates.length<=1;
@@ -205,7 +205,14 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     if(!entry)setText(dayName,"今日尚未记录");
     setText(diaryText,entry?.text??"");
     const papers=entry?.complete?world.diaryPapers(entry.date):[];
-    keepsakes.replaceChildren(...papers.map(p=>{const slip=paperDetail();slip.show(p);return slip.node;}));
+    const sheets=papers.map(p=>{const slip=paperDetail();slip.show(p);return slip.node;});
+    if(wind&&sheets.length>1){
+      const pocket=element("details","diary-pocket");
+      const previous=keepsakes.querySelector<HTMLDetailsElement>(".diary-pocket");
+      pocket.dataset.date=displayDay;pocket.open=previous?.dataset.date===displayDay&&previous.open;
+      pocket.append(element("summary","","翻看夹页（"+sheets.length+" 张）"),...sheets);
+      keepsakes.replaceChildren(pocket);
+    }else keepsakes.replaceChildren(...sheets);
   }
 
   const archive=pageSection("archive");archive.append(pageHeading("档案"));

@@ -3,7 +3,7 @@ import { windGeneral, windSaves, windSettings } from "./wind-settings.ts";
 import { wing } from "./scene-frame.ts";
 import { bindModelCenter,modelCenterHTML } from "./model-center.ts";
 import { icon } from "./icons.ts";
-import { schoolHTML,bindSchoolLife } from "./school-life.ts";
+import { schoolHTML,bindSchoolLife,explainPace } from "./school-life.ts";
 import { modelDiagnosticsAvailable } from "../model/diagnostics.ts";
 import { createModelDiagnosticsPanel } from "./model-diagnostics-panel.ts";
 import { desktopBridge, desktopDocument } from "../adapters/desktop-client.ts";
@@ -240,7 +240,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       if(channel==="online"&&getView().paused)world.submit({type:"pause",paused:false});
       return "";
     });
-  }):undefined;
+  },()=>explainPace(world.game)):undefined;
   input("transparent-mode").onchange=()=>{
     world.setTransparent(input("transparent-mode").checked);
     changed("update");
