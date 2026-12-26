@@ -11,10 +11,10 @@ export const modules={
   understand:{slot:"understand",label:"理解",personal:true,note:"青庭联网：只在关键节点核对澪的心态。旧局沿用来话理解。"},
   express:{slot:"express",label:"表达",personal:true,note:"青庭联网：一次人物回应，可翻阅自己的记录。关闭时不生成这段回应。"},
   initiative:{slot:"express",label:"主动交流",personal:true,note:"人物主动向玩家开口。关闭时可保留本地发言或跳过新话题。已经答应的交流照常。"},
-  autonomy:{slot:"express",label:"自主生活",personal:true,note:"独白、行动、提醒同调。也是社交和修订的总开关；关闭继续程序生活。须另勾同学生活。"},
-  social:{slot:"express",label:"同学社交",personal:true,note:"碰面、多人旁听、回答、结构化转述与当下选择同调。关闭跳过这类机会。"},
+  autonomy:{slot:"express",label:"自主生活",personal:true,note:"管理独白、行动和提醒。关闭会一并停止社交与人格修订。同学生活需单独开启。"},
+  social:{slot:"express",label:"同学社交",personal:true,note:"同学碰面时可以开口、倾听或回应。关闭后跳过这类交谈。"},
   growth:{slot:"express",label:"人格修订",personal:true,note:"青庭联网：独立周审，按此项选择模型，不与扮演合并。旧学校局仍可合并。关闭保留原稿。"},
-  daily:{slot:"daily",label:"日记与整理",personal:true,note:"日结时日记、记忆摘要、个人目标及适用的私人回顾同调。关闭仍写程序日记，可跳过额外记忆摘要。"},
+  daily:{slot:"daily",label:"日记与整理",personal:true,note:"每晚一起整理日记、记忆摘要、目标和适用的私人回顾。关闭后仍有本机日记。"},
   director:{slot:"story",label:"学校导演",personal:false,note:"学校日结有新机会才判断。须先配置候选故事，否则用本地规则。"},
   story:{slot:"story",label:"故事候选与规划",personal:false,note:"世界日结，提出或调整支线。须先配置候选故事，否则用本地规则。"},
   plan:{slot:"plan",label:"许愿规划",personal:false,note:"按需查证并提案。关闭后仅剩程序可判定的愿望。"},
@@ -94,8 +94,10 @@ export function resolve(policy:Policy,kind:JobKind,actor?:string,legacy:Layer={}
 }
 export const bounds={input:[256,1050000],output:[16,32768],start:[0,23],end:[1,24],times:[1,10000],cap:[0,1000000]} as const;
 export function rates(text:string){
-  const prices=text.trim().split(/[,，\s]+/).map(Number);
-  if(prices.length!==4||prices.some(x=>!Number.isFinite(x)||x<0||x>1e6)||/^[,，]|[,，]$|[,，]\s*[,，]/.test(text.trim()))
+  const fields=text.trim().split(/[,，\s]+/),prices=fields.map(Number);
+  // A nonzero rate must remain nonzero even for one token.
+  if(prices.length!==4||prices.some((x,i)=>!Number.isFinite(x)||x<0||x>1e6||
+    x/1e6===0&&/[1-9]/.test(fields[i]!.split(/[eE]/,1)[0]!))||/^[,，]|[,，]$|[,，]\s*[,，]/.test(text.trim()))
     throw Error("请填普通输入、读取、写入、输出四项单价，用空格分隔。");
   return prices as [number,number,number,number];
 }
