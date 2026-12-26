@@ -68,6 +68,7 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
   });
   const settings=createSettingsPage(world,()=>view,kind=>{
     if(kind==="load"){
+      settings.sound?.reset();
       narration?.reset();
       releaseReading=undefined; // load() invalidates every hold on the previous world.
       if(wind)sheetFocus=el("page-heading"); // Space resumes the loaded scene, not the file picker.
@@ -97,7 +98,7 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
       hudHidden||chatOpen||experience?.active()||album.active()||root.querySelector("dialog[open]"))return;
     const release=world.holdExploration();
     if(!release)return;
-    exploring=true;
+    exploring=true;settings.sound?.reset();
     try{
       // holdExploration settles the fraction since the last UI pulse. A door
       // may have closed during that fraction, including at high time rates.
@@ -521,6 +522,8 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
     if(skyline)skyline.refresh(view,site,settings.category==="saves");
     else setText(placeMap,site);
     const privateShot=!!view.town&&shotFor(view.town).private;
+    settings.sound?.update(view,active==="observe"&&!recovering&&!world.opening&&!world.catchingUp&&
+      !world.game?.advancing&&!privateShot,world.bellAt);
     if(compass){
       compass.hidden=active!=="observe"||!view.town||privateShot||recovering||world.ended;
       compass.disabled=world.busy||world.catchingUp||!!world.presentationHold;
@@ -606,7 +609,7 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
   if(world.opening)showComposer(true,true);
   refresh();world.checkpoint();
   const pulse=setInterval(()=>{world.tick();refresh();},500),checkpoint=setInterval(()=>world.checkpoint(),5000);
-  const onPageHide=()=>{experience?.dismiss();conversation.suspend();if(!exploring)observer.reset();world.suspend();};
+  const onPageHide=()=>{settings.sound?.reset();experience?.dismiss();conversation.suspend();if(!exploring)observer.reset();world.suspend();};
   const onDocumentHide=(event:PageTransitionEvent)=>{onPageHide();if(!event.persisted)world.close();};
   const onPageShow=()=>{if (!closing && !document.hidden) void world.resume().then(refresh);};
   const onVisibility=()=>document.hidden ? onPageHide() : onPageShow();

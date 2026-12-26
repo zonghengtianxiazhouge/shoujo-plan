@@ -15,6 +15,7 @@ import { TownSaveError } from "../content/town/simulation.ts";
 import { DAY_MS, maxClockRate } from "../core/clock.ts";
 import type { Observation } from "../observation/types.ts";
 import { createAppearance } from "./appearance.ts";
+import { bindTownSound } from "./town-sound.ts";
 import type { Motion, TextSize, Theme } from "./appearance.ts";
 import { downloadFile, pageSection, setText } from "./reading-pages.ts";
 import type { PlayerRuntime } from "./runtime.ts";
@@ -94,7 +95,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     ${wind?'<h2 class="wind-heading">设置</h2>':""}
     <div class="${wind?"wind-tabs":"settings-menu"}" role="tablist" aria-label="设置分类">
     ${order.map(([key,label]) => `<button type="button" id="settings-tab-${key}" role="tab" data-settings-category="${key}"
-      ${wind&&key==="saves"?"hidden":""} aria-controls="settings-${key}">${wind?"":icon(categoryGlyph[key])}${label}</button>`).join("")}</div>
+      ${wind&&key==="saves"?"hidden":""} aria-controls="settings-${key}">${wind?"":icon(categoryGlyph[key])}${wind&&key==="appearance"?"外观与声音":label}</button>`).join("")}</div>
     <div class="${wind?"wind-body":"settings-content"}"><p id="settings-note" role="status"></p>
     ${order.map(([key]) => `<div id="settings-${key}" role="tabpanel" aria-labelledby="settings-tab-${key}">${body[key]}</div>`).join("")}
     </div></div>`;
@@ -104,6 +105,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   const tabs = Array.from(node.querySelectorAll<HTMLButtonElement>('[role="tab"]:not([hidden])'));
   const radioInputs = Array.from(node.querySelectorAll<HTMLInputElement>(".settings-segment input"));
   const appearance = createAppearance();
+  const sound=wind?bindTownSound(el("settings-appearance")):undefined;
   const modelDebug=modelDiagnosticsAvailable?createModelDiagnosticsPanel(()=>world.game?.diagnostics):undefined;
   if(modelDebug) el("mc-advanced").append(modelDebug.node);
   const narrow = matchMedia("(max-width: 760px), (max-height: 520px)");
@@ -586,13 +588,14 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       refresh();
     }).catch(()=>{ /* Do not fall back to browser storage. */ });
   }
-  return { node, refresh, select,focusVoice:center.focusVoice,focusWish,shareWish,get category(){return active;},
+  return { node, sound, refresh, select,focusVoice:center.focusVoice,focusWish,shareWish,get category(){return active;},
     previewLoad:()=>windowView?.previewFile("load"),handleKey:(e:KeyboardEvent)=>windowView?.handleKey(e)??false,settled:()=>pendingRun, destroy() {
     disposed = true;
     for (const id of [...channels,...allTasks.map(task=>"task-"+task)]) input(id + "-key").value = "";
     narrow.removeEventListener("change",updateOrientation);
     modelDebug?.destroy();
     glassTabs?.destroy();
+    sound?.destroy();
     appearance.destroy();
     node.remove();
   }};

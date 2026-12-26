@@ -39,6 +39,8 @@
 
 相机和自由探索里还可以打开「光追」。它会给桌底、墙角和屋檐下补一层局部阴影，默认关闭。显示「光追 · CUDA」时由 NVIDIA 显卡计算；不支持时会改用多核 CPU。多核加载和快速进出自由探索不需要开光追。
 
+在「设置 → 外观与声音」开启环境音，调节音量。观察小镇时能听见雨声，在校园里还有上下课铃。暂停、翻书、切出窗口和自由探索时静音，快进不补响错过的铃声。声音默认关闭，只记在本机。
+
 [小镇与制作方法](docs/research/walkable-town.md) · [地图操作](docs/architecture/town-map.md) · [游戏界面](docs/architecture/page-edge.md)
 
 **此前公开的版本（不含本分支改动）：** 在 [GitHub Release](https://github.com/zonghengtianxiazhouge/shoujo-plan/releases/tag/v0.1.0-g0-preview.2) 的附件中下载 `Shoujo-Unpacked-…-x64.zip`，选择「全部解压」，再双击解压目录里的 `少女计划.exe`。请保留同目录的资源和 DLL。后续 Windows 版本只发布 ZIP，旧版本的安装包不必下载。该旧版 ZIP 包含文字与 3D，离线可玩，无需安装 Node。当前构建未签名。
