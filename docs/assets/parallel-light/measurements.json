@@ -1,0 +1,1304 @@
+{
+  "commit": "04a2cb9",
+  "exploration": {
+    "earlier4b6b989Ms": [
+      3957,
+      2339.3,
+      2311,
+      2328.3,
+      2259.3
+    ],
+    "zipMs": [
+      150.1,
+      103.8,
+      102.8,
+      119.5,
+      112.6
+    ],
+    "size": [
+      1280,
+      720
+    ],
+    "where": [
+      -179.03482056311506,
+      0,
+      -107.62019190482127
+    ],
+    "additionalGlbRequests": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "reference": "13113d0",
+  "classroom": {
+    "comparisons": [
+      {
+        "file": "13113d0-cast.png",
+        "changedPixelsVs13113d0": 0,
+        "maximumChannelDelta": 0,
+        "changedBounds": null,
+        "maxCameraDelta": 0
+      },
+      {
+        "file": "04a2cb9-cast.png",
+        "changedPixelsVs13113d0": 0,
+        "maximumChannelDelta": 0,
+        "changedBounds": null,
+        "maxCameraDelta": 7.105427357601002e-15
+      },
+      {
+        "file": "04a2cb9-return.png",
+        "changedPixelsVs13113d0": 20,
+        "maximumChannelDelta": 4,
+        "changedBounds": [
+          946,
+          831,
+          984,
+          843
+        ],
+        "maxCameraDelta": 7.105427357601002e-15
+      }
+    ],
+    "captures": {
+      "13113d0-cast": {
+        "seed": 20261206,
+        "roster": [
+          {
+            "id": "chinatsu",
+            "action": "morning-class"
+          },
+          {
+            "id": "rina",
+            "action": "morning-class"
+          },
+          {
+            "id": "shiori",
+            "action": "morning-class"
+          },
+          {
+            "id": "teacher",
+            "action": null
+          },
+          {
+            "id": "classmates",
+            "action": null
+          }
+        ],
+        "frame": {
+          "place": "classroom",
+          "anchor": "desk",
+          "clip": "lesson__prop",
+          "family": "lesson",
+          "elapsed": 2.7272727272727275,
+          "at": 2.5373813538414915,
+          "frame": "cast",
+          "visible": true,
+          "camera": {
+            "mode": "auto",
+            "eye": [
+              46.3881260467415,
+              4.8950109947019085,
+              -91.52670306036858
+            ],
+            "rotation": [
+              -0.079518593530373,
+              0.5509906302987141,
+              0.05284962767589201,
+              0.8290313838815131
+            ],
+            "fov": 51,
+            "aspect": 1.7777777777777777,
+            "focusDistance": 3.0914854494652912
+          },
+          "ink": [],
+          "action": "morning-class",
+          "serial": 22,
+          "progress": 0.022727272727272728,
+          "peers": 3,
+          "castAssets": [
+            "chinatsu",
+            "rina",
+            "new_friend"
+          ],
+          "partners": [],
+          "position": [
+            44.23330000000001,
+            3.655,
+            -93.386
+          ],
+          "yaw": 1.5707963267948966,
+          "time": 1796631900000,
+          "rain": false,
+          "rate": 1,
+          "paused": true,
+          "drawCalls": 1320,
+          "triangles": 15836268,
+          "textures": 90,
+          "geometries": 308,
+          "renderQuality": "high",
+          "frameRate": "standard",
+          "sceneModel": "town",
+          "umbrella": false,
+          "files": 1,
+          "props": [
+            "prop_notes"
+          ],
+          "size": [
+            1600,
+            900
+          ],
+          "tracing": "off",
+          "cast": "true",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+        }
+      },
+      "04a2cb9-cast": {
+        "seed": 20261206,
+        "roster": [
+          {
+            "id": "chinatsu",
+            "action": "morning-class"
+          },
+          {
+            "id": "rina",
+            "action": "morning-class"
+          },
+          {
+            "id": "shiori",
+            "action": "morning-class"
+          },
+          {
+            "id": "teacher",
+            "action": null
+          },
+          {
+            "id": "classmates",
+            "action": null
+          }
+        ],
+        "frame": {
+          "place": "classroom",
+          "anchor": "desk",
+          "clip": "lesson__prop",
+          "family": "lesson",
+          "elapsed": 2.7272727272727275,
+          "at": 2.5373813538414915,
+          "frame": "cast",
+          "visible": true,
+          "camera": {
+            "mode": "auto",
+            "eye": [
+              46.3881260467415,
+              4.895010994701907,
+              -91.52670306036858
+            ],
+            "rotation": [
+              -0.07951859353037286,
+              0.5509906302987138,
+              0.05284962767589187,
+              0.8290313838815133
+            ],
+            "fov": 51,
+            "aspect": 1.7777777777777777,
+            "focusDistance": 3.091485449465284
+          },
+          "ink": [],
+          "action": "morning-class",
+          "serial": 22,
+          "progress": 0.022727272727272728,
+          "peers": 3,
+          "castAssets": [
+            "chinatsu",
+            "new_friend",
+            "rina"
+          ],
+          "partners": [],
+          "position": [
+            44.23330000000001,
+            3.655,
+            -93.386
+          ],
+          "yaw": 1.5707963267948966,
+          "time": 1796631900000,
+          "rain": false,
+          "rate": 1,
+          "paused": true,
+          "drawCalls": 1263,
+          "triangles": 15439162,
+          "textures": 91,
+          "geometries": 307,
+          "renderQuality": "high",
+          "frameRate": "standard",
+          "sceneModel": "town",
+          "umbrella": false,
+          "files": 1,
+          "props": [
+            "prop_notes"
+          ],
+          "size": [
+            1600,
+            900
+          ],
+          "tracing": "off",
+          "cast": "true",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+        }
+      },
+      "04a2cb9-return": {
+        "seed": 20261206,
+        "roster": [
+          {
+            "id": "chinatsu",
+            "action": "morning-class"
+          },
+          {
+            "id": "rina",
+            "action": "morning-class"
+          },
+          {
+            "id": "shiori",
+            "action": "morning-class"
+          },
+          {
+            "id": "teacher",
+            "action": null
+          },
+          {
+            "id": "classmates",
+            "action": null
+          }
+        ],
+        "frame": {
+          "place": "classroom",
+          "anchor": "desk",
+          "clip": "lesson__prop",
+          "family": "lesson",
+          "elapsed": 2.7272727272727275,
+          "at": 2.5373813538414915,
+          "frame": "cast",
+          "visible": true,
+          "camera": {
+            "mode": "auto",
+            "eye": [
+              46.3881260467415,
+              4.895010994701907,
+              -91.52670306036858
+            ],
+            "rotation": [
+              -0.07951859353037286,
+              0.5509906302987138,
+              0.05284962767589187,
+              0.8290313838815133
+            ],
+            "fov": 51,
+            "aspect": 1.7777777777777777,
+            "focusDistance": 3.091485449465284
+          },
+          "ink": [],
+          "action": "morning-class",
+          "serial": 22,
+          "progress": 0.022727272727272728,
+          "peers": 3,
+          "castAssets": [
+            "chinatsu",
+            "new_friend",
+            "rina"
+          ],
+          "partners": [],
+          "position": [
+            44.23330000000001,
+            3.655,
+            -93.386
+          ],
+          "yaw": 1.5707963267948966,
+          "time": 1796631900000,
+          "rain": false,
+          "rate": 1,
+          "paused": true,
+          "drawCalls": 1263,
+          "triangles": 15439162,
+          "textures": 91,
+          "geometries": 338,
+          "renderQuality": "high",
+          "frameRate": "standard",
+          "sceneModel": "town",
+          "umbrella": false,
+          "files": 1,
+          "props": [
+            "prop_notes"
+          ],
+          "size": [
+            1600,
+            900
+          ],
+          "tracing": "off",
+          "cast": "true",
+          "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+        }
+      }
+    }
+  },
+  "street": {
+    "fixture": "fixture(1,816)",
+    "seed": 20261206,
+    "pacing": "uncapped",
+    "wallMs": 12000,
+    "commonStart": {
+      "time": 1796628960000,
+      "position": [
+        -179.03482056311506,
+        -0.008999999612569809,
+        -107.62019190482127
+      ],
+      "serial": 17,
+      "place": "street",
+      "action": "walk",
+      "frame": "life",
+      "anchor": "walkway",
+      "yaw": 1.6615965291612942,
+      "rain": false,
+      "visible": true,
+      "renderQuality": "high",
+      "frameRate": "display",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "rate": 1,
+      "paused": true,
+      "viewport": [
+        2560,
+        1440
+      ],
+      "canvas": [
+        2560,
+        1440
+      ],
+      "dpr": 1,
+      "tracing": "off",
+      "sceneModel": "town",
+      "camera": {
+        "mode": "auto",
+        "eye": [
+          -176.57582056311506,
+          1.2920000003874301,
+          -109.00119190482127
+        ],
+        "rotation": [
+          -0.021079800322237618,
+          0.8622869922796541,
+          0.036015303156245,
+          0.5046976153126208
+        ],
+        "fov": 41,
+        "aspect": 1.7777777777777777,
+        "focusDistance": 2.8301127186032744
+      },
+      "clip": "walk__hand",
+      "peers": 0,
+      "progress": 0.35294117647058826
+    },
+    "commonAfterPause": {
+      "time": 1796628972000,
+      "serial": 17,
+      "place": "street",
+      "action": "walk",
+      "frame": "life",
+      "rate": 1,
+      "paused": true,
+      "visible": true,
+      "clip": "walk",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 Laptop GPU (0x00002C19) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "tracing": "off",
+      "progress": 0.36470588235294116,
+      "frameRate": "display",
+      "renderQuality": "high",
+      "viewport": [
+        2560,
+        1440
+      ],
+      "canvas": [
+        2560,
+        1440
+      ]
+    },
+    "median": {
+      "beforeFix": {
+        "base": {
+          "fps": 385.917,
+          "low": 141.141,
+          "p95": 4.8,
+          "p99": 5.5
+        },
+        "next": {
+          "fps": 380.417,
+          "low": 155.985,
+          "p95": 4.9,
+          "p99": 5.6
+        },
+        "changePercent": {
+          "fps": -1.425,
+          "low": 10.517
+        }
+      },
+      "zip": {
+        "base": {
+          "fps": 382.583,
+          "low": 139.716,
+          "p95": 4.8,
+          "p99": 5.65
+        },
+        "next": {
+          "fps": 387.167,
+          "low": 154.78,
+          "p95": 4.9,
+          "p99": 5.65
+        },
+        "changePercent": {
+          "fps": 1.198,
+          "low": 10.782
+        }
+      }
+    },
+    "beforeFix": [
+      {
+        "run": "pre-street-base1",
+        "gpuFrames": 4596,
+        "fps": 383,
+        "low": 147.483,
+        "p95": 4.8,
+        "p99": 5.5,
+        "peak": 16.5,
+        "gpuBusy": 89,
+        "cpu": 2.618,
+        "atLastFenceMs": 11749,
+        "advanced": 12000,
+        "pulses": 24,
+        "pauseDelay": 4.6,
+        "renderedEnd": {
+          "position": [
+            -189.40341904710561,
+            -0.008999999612569809,
+            -106.67612512857262
+          ],
+          "at": 0.09050000000024738,
+          "cameraEye": [
+            -186.96001998911504,
+            1.2920000003874301,
+            -108.05570465394898
+          ]
+        },
+        "worldStampsMs": [
+          0,
+          248,
+          748,
+          1248,
+          1748,
+          2249,
+          2749,
+          3248,
+          3750,
+          4249,
+          4749,
+          5254,
+          5749,
+          6248,
+          6748,
+          7251,
+          7749,
+          8250,
+          8748,
+          9250,
+          9750,
+          10249,
+          10751,
+          11248,
+          11749
+        ]
+      },
+      {
+        "run": "pre-street-merge1",
+        "gpuFrames": 4592,
+        "fps": 382.667,
+        "low": 155.985,
+        "p95": 4.9,
+        "p99": 5.6,
+        "peak": 18.7,
+        "gpuBusy": 89,
+        "cpu": 2.565,
+        "atLastFenceMs": 11748,
+        "advanced": 12000,
+        "pulses": 24,
+        "pauseDelay": 1.5,
+        "renderedEnd": {
+          "position": [
+            -189.40341904710561,
+            -0.008999999612569809,
+            -106.67612512857262
+          ],
+          "at": 0.09050000000024738,
+          "cameraEye": [
+            -186.95968982685778,
+            1.2920000003874301,
+            -108.05573471540987
+          ]
+        },
+        "worldStampsMs": [
+          0,
+          248,
+          749,
+          1248,
+          1748,
+          2249,
+          2748,
+          3250,
+          3748,
+          4248,
+          4748,
+          5248,
+          5749,
+          6249,
+          6748,
+          7249,
+          7748,
+          8249,
+          8749,
+          9250,
+          9748,
+          10248,
+          10748,
+          11249,
+          11748
+        ]
+      },
+      {
+        "run": "pre-street-merge2",
+        "gpuFrames": 4522,
+        "fps": 376.833,
+        "low": 148.819,
+        "p95": 4.9,
+        "p99": 5.8,
+        "peak": 22.6,
+        "gpuBusy": 87.5,
+        "cpu": 2.468,
+        "atLastFenceMs": 11751,
+        "advanced": 12000,
+        "pulses": 24,
+        "pauseDelay": 0.3,
+        "renderedEnd": {
+          "position": [
+            -189.47269249420745,
+            -0.008999999612569809,
+            -106.66981774190064
+          ],
+          "at": 0.016500000000235104,
+          "cameraEye": [
+            -187.02935580835916,
+            1.2920000003874301,
+            -108.04939158825805
+          ]
+        },
+        "worldStampsMs": [
+          0,
+          251,
+          751,
+          1253,
+          1750,
+          2249,
+          2750,
+          3250,
+          3750,
+          4249,
+          4749,
+          5251,
+          5751,
+          6250,
+          6749,
+          7251,
+          7749,
+          8250,
+          8750,
+          9249,
+          9750,
+          10250,
+          10749,
+          11250,
+          11751
+        ]
+      },
+      {
+        "run": "pre-street-base2",
+        "gpuFrames": 4686,
+        "fps": 390.5,
+        "low": 141.141,
+        "p95": 4.3,
+        "p99": 5.3,
+        "peak": 18.6,
+        "gpuBusy": 86,
+        "cpu": 3.032,
+        "atLastFenceMs": 11751,
+        "advanced": 12000,
+        "pulses": 24,
+        "pauseDelay": 1.2,
+        "renderedEnd": {
+          "position": [
+            -189.4020148556103,
+            -0.008999999612569809,
+            -106.67625298100516
+          ],
+          "at": 0.09200000000024033,
+          "cameraEye": [
+            -186.95856738414895,
+            1.2920000003874301,
+            -108.05583691445551
+          ]
+        },
+        "worldStampsMs": [
+          0,
+          251,
+          751,
+          1250,
+          1750,
+          2250,
+          2750,
+          3250,
+          3751,
+          4249,
+          4750,
+          5252,
+          5749,
+          6249,
+          6750,
+          7250,
+          7751,
+          8251,
+          8750,
+          9252,
+          9750,
+          10250,
+          10750,
+          11250,
+          11751
+        ]
+      },
+      {
+        "run": "pre-street-base3",
+        "gpuFrames": 4631,
+        "fps": 385.917,
+        "low": 140.006,
+        "p95": 4.8,
+        "p99": 5.5,
+        "peak": 18.6,
+        "gpuBusy": 88,
+        "cpu": 2.677,
+        "atLastFenceMs": 11749,
+        "advanced": 12000,
+        "pulses": 24,
+        "pauseDelay": 1.3,
+        "renderedEnd": {
+          "position": [
+            -189.47924538785222,
+            -0.008999999612569809,
+            -106.66922109721546
+          ],
+          "at": 0.009500000000230102,
+          "cameraEye": [
+            -187.03570383465598,
+            1.2920000003874301,
+            -108.04881359686115
+          ]
+        },
+        "worldStampsMs": [
+          0,
+          250,
+          750,
+          1251,
+          1750,
+          2250,
+          2749,
+          3249,
+          3750,
+          4250,
+          4749,
+          5249,
+          5750,
+          6249,
+          6751,
+          7250,
+          7749,
+          8249,
+          8750,
+          9250,
+          9750,
+          10251,
+          10749,
+          11250,
+          11749
+        ]
+      },
+      {
+        "run": "pre-street-merge3",
+        "gpuFrames": 4565,
+        "fps": 380.417,
+        "low": 158.402,
+        "p95": 4.9,
+        "p99": 5.6,
+        "peak": 18.6,
+        "gpuBusy": 92,
+        "cpu": 2.533,
+        "atLastFenceMs": 11750,
+        "advanced": 12000,
+        "pulses": 24,
+        "pauseDelay": 0,
+        "renderedEnd": {
+          "position": [
+            -189.40107872794675,
+            -0.008999999612569809,
+            -106.6763382159602
+          ],
+          "at": 0.09300000000024511,
+          "cameraEye": [
+            -186.95772837745463,
+            1.2920000003874301,
+            -108.05591330649118
+          ]
+        },
+        "worldStampsMs": [
+          0,
+          251,
+          749,
+          1250,
+          1751,
+          2249,
+          2752,
+          3252,
+          3749,
+          4250,
+          4749,
+          5250,
+          5751,
+          6251,
+          6749,
+          7252,
+          7751,
+          8251,
+          8752,
+          9251,
+          9750,
+          10250,
+          10750,
+          11249,
+          11750
+        ]
+      }
+    ],
+    "zip": [
+      {
+        "run": "street-base-1",
+        "gpuFrames": 4610,
+        "fps": 384.167,
+        "low": 139.425,
+        "p95": 4.8,
+        "p99": 5.7,
+        "peak": 16.9,
+        "gpuBusy": 90,
+        "cpu": 2.538,
+        "atLastFenceMs": 11751,
+        "advanced": 12000,
+        "pulses": 24,
+        "pauseDelay": 0.2,
+        "renderedEnd": {
+          "position": [
+            -189.39948731091877,
+            -0.008999999612569809,
+            -106.67648311538373
+          ],
+          "at": 0.09470000000021628,
+          "cameraEye": [
+            -186.95605433173233,
+            1.2920000003874301,
+            -108.05606572930422
+          ]
+        },
+        "worldStampsMs": [
+          0,
+          252,
+          751,
+          1251,
+          1752,
+          2252,
+          2750,
+          3250,
+          3751,
+          4250,
+          4751,
+          5250,
+          5750,
+          6251,
+          6750,
+          7250,
+          7750,
+          8251,
+          8751,
+          9250,
+          9751,
+          10250,
+          10751,
+          11251,
+          11751
+        ]
+      },
+      {
+        "run": "street-04a2cb9-1",
+        "gpuFrames": 4645,
+        "fps": 387.083,
+        "low": 150.883,
+        "p95": 4.9,
+        "p99": 5.7,
+        "peak": 18.9,
+        "gpuBusy": 88,
+        "cpu": 2.561,
+        "atLastFenceMs": 11749,
+        "advanced": 12000,
+        "pulses": 24,
+        "pauseDelay": 0.6,
+        "renderedEnd": {
+          "position": [
+            -189.45584219626375,
+            -0.008999999612569809,
+            -106.67135197109113
+          ],
+          "at": 0.03450000000026421,
+          "cameraEye": [
+            -187.01249257243157,
+            1.2920000003874301,
+            -108.0509269954593
+          ]
+        },
+        "worldStampsMs": [
+          0,
+          250,
+          749,
+          1255,
+          1751,
+          2251,
+          2749,
+          3251,
+          3750,
+          4249,
+          4750,
+          5250,
+          5751,
+          6249,
+          6750,
+          7249,
+          7750,
+          8249,
+          8750,
+          9250,
+          9751,
+          10250,
+          10752,
+          11251,
+          11749
+        ]
+      },
+      {
+        "run": "street-04a2cb9-2",
+        "gpuFrames": 4647,
+        "fps": 387.25,
+        "low": 158.677,
+        "p95": 4.9,
+        "p99": 5.6,
+        "peak": 18.5,
+        "gpuBusy": 87.5,
+        "cpu": 2.427,
+        "atLastFenceMs": 11750,
+        "advanced": 12000,
+        "pulses": 24,
+        "pauseDelay": 1.1,
+        "renderedEnd": {
+          "position": [
+            -189.45509329413292,
+            -0.008999999612569809,
+            -106.67142015905515
+          ],
+          "at": 0.03530000000023392,
+          "cameraEye": [
+            -187.01177642090852,
+            1.2920000003874301,
+            -108.0509922014619
+          ]
+        },
+        "worldStampsMs": [
+          0,
+          250,
+          750,
+          1251,
+          1751,
+          2251,
+          2750,
+          3251,
+          3750,
+          4249,
+          4750,
+          5251,
+          5751,
+          6251,
+          6750,
+          7251,
+          7750,
+          8249,
+          8752,
+          9250,
+          9749,
+          10251,
+          10750,
+          11251,
+          11750
+        ]
+      },
+      {
+        "run": "street-base-2",
+        "gpuFrames": 4535,
+        "fps": 377.917,
+        "low": 144.745,
+        "p95": 4.9,
+        "p99": 5.6,
+        "peak": 16.7,
+        "gpuBusy": 83,
+        "cpu": 2.56,
+        "atLastFenceMs": 11750,
+        "advanced": 12000,
+        "pulses": 24,
+        "pauseDelay": 0.2,
+        "renderedEnd": {
+          "position": [
+            -189.39827034495613,
+            -0.008999999612569809,
+            -106.67659392082527
+          ],
+          "at": 0.09600000000025943,
+          "cameraEye": [
+            -186.95490057276436,
+            1.2920000003874301,
+            -108.05617077971303
+          ]
+        },
+        "worldStampsMs": [
+          0,
+          252,
+          751,
+          1252,
+          1750,
+          2252,
+          2750,
+          3249,
+          3749,
+          4249,
+          4750,
+          5252,
+          5749,
+          6249,
+          6749,
+          7251,
+          7750,
+          8251,
+          8749,
+          9249,
+          9751,
+          10251,
+          10749,
+          11250,
+          11750
+        ]
+      },
+      {
+        "run": "street-04a2cb9-3",
+        "gpuFrames": 4615,
+        "fps": 384.583,
+        "low": 150.593,
+        "p95": 4.9,
+        "p99": 5.7,
+        "peak": 21.3,
+        "gpuBusy": 87,
+        "cpu": 2.463,
+        "atLastFenceMs": 11749,
+        "advanced": 12000,
+        "pulses": 24,
+        "pauseDelay": 0.7,
+        "renderedEnd": {
+          "position": [
+            -189.45013181751617,
+            -0.008999999612569809,
+            -106.67187190431679
+          ],
+          "at": 0.040600000000239334,
+          "cameraEye": [
+            -187.00683762104035,
+            1.2920000003874301,
+            -108.05144188199272
+          ]
+        },
+        "worldStampsMs": [
+          0,
+          250,
+          749,
+          1250,
+          1751,
+          2249,
+          2749,
+          3249,
+          3749,
+          4250,
+          4749,
+          5249,
+          5750,
+          6250,
+          6751,
+          7250,
+          7750,
+          8250,
+          8750,
+          9250,
+          9751,
+          10249,
+          10749,
+          11249,
+          11749
+        ]
+      },
+      {
+        "run": "street-base-3",
+        "gpuFrames": 4572,
+        "fps": 381,
+        "low": 135.894,
+        "p95": 4.8,
+        "p99": 5.7,
+        "peak": 21.9,
+        "gpuBusy": 86.5,
+        "cpu": 2.447,
+        "atLastFenceMs": 11751,
+        "advanced": 12000,
+        "pulses": 24,
+        "pauseDelay": 0.2,
+        "renderedEnd": {
+          "position": [
+            -189.40772523435788,
+            -0.008999999612569809,
+            -106.6757330477795
+          ],
+          "at": 0.08590000000023679,
+          "cameraEye": [
+            -186.96423963414824,
+            1.2920000003874301,
+            -108.05532045287401
+          ]
+        },
+        "worldStampsMs": [
+          0,
+          250,
+          749,
+          1249,
+          1750,
+          2251,
+          2749,
+          3250,
+          3750,
+          4249,
+          4750,
+          5254,
+          5750,
+          6249,
+          6749,
+          7252,
+          7752,
+          8251,
+          8751,
+          9250,
+          9749,
+          10251,
+          10750,
+          11249,
+          11751
+        ]
+      },
+      {
+        "run": "street-base-4",
+        "gpuFrames": 4662,
+        "fps": 388.5,
+        "low": 140.006,
+        "p95": 4.4,
+        "p99": 5.2,
+        "peak": 21.8,
+        "gpuBusy": 91,
+        "cpu": 2.987,
+        "atLastFenceMs": 11750,
+        "advanced": 12000,
+        "pulses": 24,
+        "pauseDelay": 0.7,
+        "renderedEnd": {
+          "position": [
+            -189.4083805237224,
+            -0.008999999612569809,
+            -106.67567338331098
+          ],
+          "at": 0.08520000000021355,
+          "cameraEye": [
+            -186.96495203206928,
+            1.2920000003874301,
+            -108.05525558863901
+          ]
+        },
+        "worldStampsMs": [
+          0,
+          250,
+          750,
+          1252,
+          1750,
+          2251,
+          2750,
+          3250,
+          3751,
+          4251,
+          4751,
+          5256,
+          5751,
+          6252,
+          6750,
+          7250,
+          7750,
+          8252,
+          8752,
+          9250,
+          9750,
+          10250,
+          10750,
+          11250,
+          11750
+        ]
+      },
+      {
+        "run": "street-04a2cb9-4",
+        "gpuFrames": 4756,
+        "fps": 396.333,
+        "low": 161.834,
+        "p95": 4.6,
+        "p99": 5.4,
+        "peak": 20.2,
+        "gpuBusy": 88,
+        "cpu": 2.758,
+        "atLastFenceMs": 11749,
+        "advanced": 12000,
+        "pulses": 24,
+        "pauseDelay": 4.5,
+        "renderedEnd": {
+          "position": [
+            -189.4777475835906,
+            -0.008999999612569809,
+            -106.66935747314349
+          ],
+          "at": 0.011100000000197952,
+          "cameraEye": [
+            -187.0344322636647,
+            1.2920000003874301,
+            -108.04892937412153
+          ]
+        },
+        "worldStampsMs": [
+          0,
+          248,
+          748,
+          1249,
+          1747,
+          2248,
+          2747,
+          3248,
+          3748,
+          4250,
+          4747,
+          5249,
+          5749,
+          6248,
+          6749,
+          7247,
+          7748,
+          8247,
+          8748,
+          9248,
+          9749,
+          10248,
+          10748,
+          11249,
+          11749
+        ]
+      }
+    ],
+    "reopened": [
+      {
+        "run": "street-base-1",
+        "time": 1796628972000,
+        "seed": 20261206,
+        "journal": 541,
+        "paused": true,
+        "snapshotMatchesFirst": true
+      },
+      {
+        "run": "street-04a2cb9-1",
+        "time": 1796628972000,
+        "seed": 20261206,
+        "journal": 541,
+        "paused": true,
+        "snapshotMatchesFirst": true
+      },
+      {
+        "run": "street-04a2cb9-2",
+        "time": 1796628972000,
+        "seed": 20261206,
+        "journal": 541,
+        "paused": true,
+        "snapshotMatchesFirst": true
+      },
+      {
+        "run": "street-base-2",
+        "time": 1796628972000,
+        "seed": 20261206,
+        "journal": 541,
+        "paused": true,
+        "snapshotMatchesFirst": true
+      },
+      {
+        "run": "street-04a2cb9-3",
+        "time": 1796628972000,
+        "seed": 20261206,
+        "journal": 541,
+        "paused": true,
+        "snapshotMatchesFirst": true
+      },
+      {
+        "run": "street-base-3",
+        "time": 1796628972000,
+        "seed": 20261206,
+        "journal": 541,
+        "paused": true,
+        "snapshotMatchesFirst": true
+      },
+      {
+        "run": "street-base-4",
+        "time": 1796628972000,
+        "seed": 20261206,
+        "journal": 541,
+        "paused": true,
+        "snapshotMatchesFirst": true
+      },
+      {
+        "run": "street-04a2cb9-4",
+        "time": 1796628972000,
+        "seed": 20261206,
+        "journal": 541,
+        "paused": true,
+        "snapshotMatchesFirst": true
+      }
+    ]
+  }
+}
