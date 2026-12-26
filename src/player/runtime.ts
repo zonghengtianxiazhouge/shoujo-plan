@@ -1,10 +1,11 @@
 import { finishMeeting,meetingState } from "../adapters/first-meeting.ts";
-import { hasHeardPlayer,narratorNote } from "./narrator.ts";
+import { firstExchange,hasHeardPlayer,narratorNote } from "./narrator.ts";
 import { PresentationClock } from "../app/presentation-clock.ts";
 import { observationLiveCue, witnessWorkTable, type WorkTableWitness } from "./observation-live-cue.ts";
 import { completedDiaryDates, offlineReviewBook } from "./offline-review.ts";
 import { diaryPapers,liveMoments,notePoint,publicBeats,replySlip } from "./town-moments.ts";
 import { scrapbookReader } from "./scrapbook.ts";
+import { schoolBellAt } from "./town-sound.ts";
 import { playerEntries } from "./archive-presentation.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { initialVirtualTime, OnlineSession, reserveOfflineTarget, resumeCached } from "../app/session.ts";
@@ -581,6 +582,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     get opening(){return !!releaseOpening;},
     get awaitingFirstLine(){return !!releaseOpening&&!hasHeardPlayer(current);},
     meeting:()=>meetingState(current),
+    firstExchange:()=>firstExchange(current),
     narrator:()=>narratorNote(current,life()),
     finishOpening(){finishMeeting(current);releaseOpening?.();releaseOpening=undefined;},
     get watch(){return watch;},
@@ -668,6 +670,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     },
     get waitingForModel() { return waitingForModel; },
     get catchingUp() { return offlineTarget !== undefined; },
+    bellAt:(at:number)=>!!game?.aoniwa&&schoolBellAt(current,at),
     suspend, resume, settled, continueOffline,
     async useProgramOffline() {
       if (!waitingForModel) return;

@@ -1,7 +1,7 @@
 import {test,type TestContext} from "node:test";
 import assert from "node:assert/strict";
 import {parsePolicy,resolve, classify, type Policy} from "../src/app/model-policy.ts";
-import {cost,ledger,meter,reconcile,reserve,settle,totals,type Entry} from "../src/app/model-meter.ts";
+import {cost,inputSamples,ledger,meter,reconcile,reserve,sampleRoutes,settle,totals,type Entry} from "../src/app/model-meter.ts";
 import {reportedUsage,providerPayload,providerPresets} from "../src/adapters/provider-api.ts";
 import {portraitGuide} from "../src/interaction/school-portrait.ts";
 import {circleGuide} from "../src/interaction/school-hearing.ts";
@@ -28,6 +28,33 @@ test("三级逐字段覆盖、旧入口和个人恢复，不给导演套人物",
 });
 const attempt={day:"2026-12-07",actor:"rina",kind:"social" as const,probe:false,merged:true,bytes:2000,output:600,astra:false,rule:{prices:"8 .4 10 40"}};
 const u={input:100,output:10,cacheRead:30,cacheWrite:20};
+test("输入试算只读同连接同线路的可比回执，不还原旧账、不混任务或人物",()=>{
+  const route=sampleRoutes(),provider={protocol:"chat",baseURL:"https://private.invalid/custom"} as const;
+  const group=route(provider,"private-model");
+  assert.equal(route(provider,"private-model"),group);
+  for(const other of [route(provider,"other"),route({...provider,protocol:"responses"},"private-model"),
+    route({...provider,baseURL:"https://other.invalid"},"private-model"),route(provider,"private-model","express"),
+    sampleRoutes()(provider,"private-model")])assert.notEqual(group,other);
+  const rows:Entry[]=[],p:Policy={version:1,rules:{}};
+  const create=()=>reserve(rows,p,{...attempt,sampleGroup:group,rule:{input:8064}});
+  settle(reserve(rows,p,attempt),u,null); // v1 without a route
+  assert.deepEqual(inputSamples(rows),[]);
+  for(const input of [500,20000])settle(create(),{...u,input},null);
+  const first=rows[1]!;
+  for(const change of [{kind:"daily" as const},{actor:"lead"},{merged:false},{probe:true},{status:"pending" as const},
+    {status:"missing" as const},{usage:{input:0,output:2}},{bytes:0}])rows.push({...first,...change});
+  const pending=create();
+  assert.equal(inputSamples(rows)[0]!.rate,null);
+  settle(create(),{...u,input:400},null);
+  const estimate=inputSamples(rows)[0]!;
+  assert.equal(estimate.n,3);assert.equal(estimate.rate,.25);assert.equal(estimate.last.inputLimit,8064);
+  assert.equal(pending.status,"pending");assert.equal(totals(rows).cost,null);
+  assert.doesNotMatch(JSON.stringify(rows),/private/);
+  for(let i=0;i<21;i++)settle(create(),{...u,input:i<11?400:800},null);
+  assert.equal(inputSamples(rows)[0]!.n,20);assert.equal(inputSamples(rows)[0]!.rate,(.2+.4)/2);
+  settle(reserve(rows,p,{...attempt,sampleGroup:route(provider,"other")}),u,null);
+  assert.equal(inputSamples(rows)[0]!.rate,null);
+});
 function localLedger(t:TestContext){
   let saved:string|null=null;
   const storage={getItem:()=>saved,setItem:(_key:string,value:string)=>{saved=value;}};

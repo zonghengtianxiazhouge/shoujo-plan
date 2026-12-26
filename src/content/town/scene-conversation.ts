@@ -513,6 +513,7 @@ export function supportsIdea(key:string,quote:string,text:string){
 // manual restore. Don't re-ask a provider, re-evaluate consent or replay a plan.
 export function assertSceneReplies(state:InteractionState,story:StoryState,linked:boolean){
   const plans=new Map<string,NarrativeFact>();
+  const written=new Set<string>();
   for(const f of story.facts){
     if(f.chain!==null||!f.tag.startsWith("episode-"))continue;
     const key=f.tag.slice("episode-".length);
@@ -528,7 +529,10 @@ export function assertSceneReplies(state:InteractionState,story:StoryState,linke
     const link=t.receipt?.scene;
     if(!link)continue;
     const from=seen.get(link.fact);
-    if(t.pointedAt&&focus(experiences(story,t.at,linked),state,t)?.fact.id!==link.fact)
+    // A requested slip can stay on the exact receipt even if a later
+    // appointment update would change the conversational focus.
+    const exactSlip=t.sent?.paper&&link.idea==="memo"&&link.fact===t.pointedAt;
+    if(t.pointedAt&&!exactSlip&&focus(experiences(story,t.at,linked),state,t)?.fact.id!==link.fact)
       throw Error("这次交流与玩家指出的那一幕不符");
     if(!from||from.fact.at>t.at||t.actor!=="lead"||link.idea&&(!Object.hasOwn(ideas,link.idea)||!linked&&isNext(link.idea)))
       throw Error("来话引用了不属于当时的经历");
@@ -537,8 +541,11 @@ export function assertSceneReplies(state:InteractionState,story:StoryState,linke
     if(!plan||plan.tag!=="episode-"+link.idea||plan.at!==t.reply.at||plan.actors.length!==1||plan.actors[0]!=="lead"||
       plan.causes.length!==1||plan.causes[0]!.id!==from.fact.id)
       throw Error("做法与本人答应尝试的内容不一致");
-    if(link.idea==="memo"&&(!linked||!noteWords(state,plan)||(plan.data as {action?:string}).action!==from.action))
-      throw Error("便签与两人当时的原话不符");
+    if(link.idea==="memo"){
+      if(!linked||written.has(link.fact)||!noteWords(state,plan)||(plan.data as {action?:string}).action!==from.action)
+        throw Error("便签与两人当时的原话不符");
+      written.add(link.fact);
+    }
     const until=(plan.data as {until?:string}).until;
     if(until!==undefined&&(link.idea!=="follow"||!t.input||requestedReport(from,t.input,t.at)!==until))
       throw Error("报信的条件和当时说好的不一致");

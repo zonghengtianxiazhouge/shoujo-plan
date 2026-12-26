@@ -117,6 +117,8 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
   if(datesIndex)calendar.index.prepend(element("h2","wind-heading","澪的日记"),datesIndex.list);
   const diarySheet=element("article","diary-sheet"),diaryDate=element("h3","diary-title"),diaryText=element("div","diary-prose");diaryText.id="diary";
   const diaryRetry=element("button","ui-button","重试");diaryRetry.type="button";diaryRetry.id="diary-retry";diaryRetry.setAttribute("aria-label","重试日记");diaryRetry.hidden=true;
+  const diaryActions=element("div","diary-actions"),confirmDiary=element("button","ui-button","确认补写");
+  confirmDiary.type="button";confirmDiary.id="diary-confirm";confirmDiary.hidden=true;diaryActions.append(diaryRetry,confirmDiary);
   const diaryNotice=element("p","inline-notice");diaryNotice.setAttribute("role","status");
   const keepsakes=element("div","diary-keepsakes");
   const dayName=element("span","diary-weekday"),dateline=element("header","diary-dateline");
@@ -129,12 +131,14 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
   sketch.src=embedded?"data:image/png;base64,"+embedded:"diary-mio.png";
   // A hidden background would start decoding on the first visible frame.
   void sketch.decode().catch(()=>console.warn("日记插图加载失败。"));
-  ink.append(diaryText,keepsakes,diaryRetry,diaryNotice,sketch);
+  ink.append(diaryText,diaryActions,diaryNotice,keepsakes,sketch);
   diarySheet.append(dateline,ink);
   diaryLayout.append(calendar.index,diarySheet);diary.append(diaryLayout);
-  let selectedDate:string|null=null,diaryKey="";
+  let selectedDate:string|null=null,diaryKey="",supplementDay:number|undefined,confirmDay:number|undefined;
+  function clearConfirmation(){confirmDay=undefined;setText(diaryNotice,"");}
   function chooseDate(date:string){
     const previous=selectedDate??diarySheet.dataset.date;
+    if(date!==previous)clearConfirmation();
     selectedDate=date;renderDiary();
     if(previous&&date!==previous){
       ink.scrollTop=0;
@@ -146,34 +150,69 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
   }
   diaryRetry.onclick=async()=>{
     if(world.busy||world.ended)return;
+    if(confirmDay!==undefined){clearConfirmation();renderDiary();return;}
+    if(supplementDay!==undefined){
+      if(!world.game?.models.ordinary){setText(diaryNotice,"请先在设置里连接「交流与日记」。");return;}
+      confirmDay=supplementDay;
+      setText(diaryNotice,"日记模型会收到澪的角色资料和当天经历，可能计费。补写不会改变记忆。");
+      renderDiary();diaryNotice.scrollIntoView({block:"nearest"});return;
+    }
     diaryRetry.disabled=true;setText(diaryNotice,"正在生成日记…");
     try{world.activate();await world.interact(g=>g.retryDiary());setText(diaryNotice,world.game?.journal().diaryRetry?"日记尚未生成，可以稍后重试。":"");}
     catch{setText(diaryNotice,"日记生成失败，请稍后重试。");}
     finally{renderDiary();}
   };
+  confirmDiary.onclick=async()=>{
+    const day=confirmDay,game=world.game,date=diarySheet.dataset.date;
+    if(day===undefined||day!==supplementDay||!game||world.busy||world.ended)return;
+    clearConfirmation();confirmDiary.hidden=true;diaryRetry.disabled=true;
+    setText(diaryNotice,"正在补写…");
+    let message:string;
+    try{world.activate();message=await world.interact(g=>g.supplementDiary(day));}
+    catch{message="没能补写，原页已保留。";}
+    if(world.game===game&&diarySheet.dataset.date===date)setText(diaryNotice,message);
+    renderDiary();
+  };
   function renderDiary(){
-    diaryRetry.hidden=!world.game?.journal().diaryRetry;diaryRetry.disabled=world.busy||world.ended;
     const entries=world.game?.journal().diaryEntries??[],dates=entries.map(p=>p.date).sort().reverse();
     if(selectedDate&&!dates.includes(selectedDate))selectedDate=null;
     const chosen=selectedDate??dates[0],entry=entries.find(p=>p.date===chosen);
+    supplementDay=entry?.supplementDay;
+    if(confirmDay!==undefined&&confirmDay!==supplementDay)clearConfirmation();
+    const supplement=supplementDay!==undefined;
+    confirmDiary.hidden=confirmDay===undefined;
+    diaryRetry.hidden=supplement?world.ended:!world.game?.journal().diaryRetry;
+    diaryActions.hidden=diaryRetry.hidden;
+    diaryRetry.disabled=world.busy||world.ended;
+    const action=supplement?(confirmDiary.hidden?"补写这一天":"取消"):"重试";
+    if(diaryRetry.textContent!==action){
+      setText(diaryRetry,action);diaryRetry.setAttribute("aria-label",supplement?action:"重试日记");
+    }
     const key=JSON.stringify([entries,chosen,new Date(view().time).toISOString().slice(0,10)]);if(key===diaryKey)return;diaryKey=key;
     const weekday=calendar.show(dates,chosen,view().time);
     if(datesIndex){
       const i=Math.max(0,Math.min(dates.length-6,dates.indexOf(chosen??"")-2));
-      const titles=new Map(entries.map(e=>[e.date,e.text.trim().split(/[。！？\n]/u)[0]?.slice(0,28)??""]));
+      const titles=new Map(entries.filter(e=>e.complete).map(e=>[e.date,e.text.trim().split(/[。！？\n]/u)[0]?.slice(0,28)??""]));
       datesIndex.show(dates.slice(i,i+6),chosen,titles);
       calendar.index.querySelector<HTMLElement>(".diary-months")!.hidden=dates.length<=6;
       calendar.pages.hidden=dates.length<=1;
     }
     diarySheet.dataset.date=chosen??"";
-    setText(dayName,entry?weekday:"");
+    setText(dayName,entry?weekday+(supplement?" · 本机记录":entry.source==="补写"?" · 补写":""):"");
     diarySheet.classList.toggle("is-empty",!entry);
     const displayDay=chosen??new Date(view().time).toISOString().slice(0,10);
     if(wind)setText(diaryDate,dateLabel(displayDay));else stampDate(diaryDate,displayDay);
     if(!entry)setText(dayName,"今日尚未记录");
     setText(diaryText,entry?.text??"");
     const papers=entry?.complete?world.diaryPapers(entry.date):[];
-    keepsakes.replaceChildren(...papers.map(p=>{const slip=paperDetail();slip.show(p);return slip.node;}));
+    const sheets=papers.map(p=>{const slip=paperDetail();slip.show(p);return slip.node;});
+    if(wind&&sheets.length>1){
+      const pocket=element("details","diary-pocket");
+      const previous=keepsakes.querySelector<HTMLDetailsElement>(".diary-pocket");
+      pocket.dataset.date=displayDay;pocket.open=previous?.dataset.date===displayDay&&previous.open;
+      pocket.append(element("summary","","翻看夹页（"+sheets.length+" 张）"),...sheets);
+      keepsakes.replaceChildren(pocket);
+    }else keepsakes.replaceChildren(...sheets);
   }
 
   const archive=pageSection("archive");archive.append(pageHeading("档案"));
@@ -226,8 +265,8 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     leaveMap(){if("leave" in map)map.leave();},
     backMap(){return "back" in map&&map.back();},
     locateScene(){if("locateScene" in map)map.locateScene(view());},
-    refresh(id:string){renders[id]?.();},
+    refresh(id:string){if(id!=="diary"&&confirmDay!==undefined)clearConfirmation();renders[id]?.();},
     destroy(){map.destroy();},
     modeChanged(){clearInspector();dateArchive.clear();for(const node of folders.values())node.remove();folders.clear();},
-    reset(){dismissGood=false;setText(diaryNotice,"");selectedDate=null;clearInspector();dateArchive.reset();map.reset();diaryKey="";}};
+    reset(){dismissGood=false;clearConfirmation();selectedDate=null;clearInspector();dateArchive.reset();map.reset();diaryKey="";}};
 }

@@ -105,8 +105,7 @@
  padding:.22em .68em .36em .08em;color:var(--milk);background:none;
  font:420 var(--wind-text)/1.6 var(--sans);text-shadow:var(--shadow);letter-spacing:.055em
 }
-.wind-body #settings-appearance:not([hidden]){display:block;max-width:38em}
-.wind-body #settings-advanced:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6vw 6.85vw}
+.wind-body :is(#settings-appearance,#settings-advanced):not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6vw 6.85vw}
 .wind-body .settings-group{padding:0;margin:.35em 0 1.2em;min-width:0}
 .wind-body .settings-group h3{font:465 1.15em/1.6 var(--sans);color:var(--gold);letter-spacing:.12em;border-bottom:1px solid var(--hair);padding:.17em 0 .58em;margin:0 0 .78em}
 .wind-body .settings-group h3::before{display:none}
@@ -129,6 +128,11 @@
 }
 .wind-body #settings-appearance .settings-segment input:checked+span{color:var(--gold);background:linear-gradient(transparent,#ffdd9c1c);border-bottom-color:var(--gold)}
 .wind-body #settings-appearance .settings-segment label:hover input:enabled+span{color:var(--gold)}
+.wind-body .town-sound :is(.wind-switch,div){display:flex;align-items:center;gap:1em;min-height:2.7em}
+.wind-body .town-sound .wind-switch{justify-content:space-between;cursor:pointer;padding:0}
+.wind-body .town-sound .wind-switch input{margin:0;flex:none}
+.wind-body #town-volume{accent-color:var(--gold);background:none;flex:1;min-width:0;cursor:pointer;padding:0;box-shadow:none;border:0}
+.wind-body .town-sound output{min-width:4ch;text-align:right;font:inherit;color:var(--gold);font-variant-numeric:tabular-nums}
 .wind-body .settings-group .settings-actions{gap:.4em 1em}
 .wind-body #settings-models{
  --ui-tint:#332f42;font-size:var(--wind-text)

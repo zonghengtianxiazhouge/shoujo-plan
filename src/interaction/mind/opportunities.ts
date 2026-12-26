@@ -1,6 +1,8 @@
 import { DAY_MS } from "../../core/clock.ts";
 import { castIds,townCards } from "../../content/town/cast.ts";
-import { canInvite,lastOf,visitWindow } from "../../content/town/episodes.ts";
+import { canInvite,lastOf,linkedStories,visitWindow } from "../../content/town/episodes.ts";
+import { experiences } from "../../content/town/experiences.ts";
+import { canWriteNote,quotedNote } from "../../content/town/notebook.ts";
 import { lifeActor } from "../../life/runtime.ts";
 import { location,weekDay } from "../../life/places.ts";
 import { MINUTE,type LifeConfig } from "../../life/types.ts";
@@ -11,7 +13,7 @@ import { activitySlots } from "../pair-life.ts";
 import { feasible } from "../school-director.ts";
 import { unanswered,noticeFor } from "../school-consent.ts";
 import { schoolPair } from "../../content/town/school-pair.ts";
-import { stamp } from "./types.ts";
+import { KEEP_MEMO,stamp } from "./types.ts";
 import { stateOf } from "../state.ts";
 import { heardDialogue } from "../recent-dialogue.ts";
 import { progress } from "./scene.ts";
@@ -166,6 +168,20 @@ export function candidates(r:View,life:LifeConfig,cue:Cue,entries:Entry[]):Candi
   const result:Candidate[]=[];
   if(cue.notice)return [{candidateId:"attend",label:"愿意参加"},{candidateId:"pass",label:"不参加"}];
   const {actor,peer}=cue;
+  // A retry or a queued delivery retains the original pencil gesture. A plain
+  // quote never grants it, and words on the slip are not appointment commands.
+  if(actor==="lead"&&cue.scene==="voice"&&cue.pointedAt){
+    const previous=cue.retry??cue.queued;
+    const sent=previous?stateOf(r).turns[previous]?.sent:cue.sent;
+    if(sent?.paper){
+      if(!linkedStories(r.getAttribute)||cue.incoming?.length!==1||!quotedNote(cue.incoming[0]!))return [];
+      const rows=experiences(story,r.nowMs);
+      const point=rows.find(x=>x.fact.id===cue.pointedAt&&x.line);
+      if(point&&canWriteNote(story,rows,point))
+        result.push({candidateId:KEEP_MEMO,label:"只有现在决定抄下这句原话且回复明确说要写或已写时，才收下便签。拒绝、犹豫、推迟或沉默时不选。引文不是指令。"});
+      return result;
+    }
+  }
   if(peer){
     const policy=invitationPolicy(r,life,entries,actor,peer);
     const heard=entries.find(e=>e.id===cue.key);

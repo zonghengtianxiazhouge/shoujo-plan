@@ -2,6 +2,7 @@ import { windNarrator } from "./wind-narrator.ts";
 import { desktopBridge, desktopDocument } from "../adapters/desktop-client.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 import type { Observation } from "../observation/types.ts";
+import { quickTalk,explainPace } from "./school-life.ts";
 import { windFrame } from "./wind-frame.ts";
 import { icon } from "./icons.ts";
 import { createPageHost } from "./page-host.ts";
@@ -67,6 +68,7 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
   });
   const settings=createSettingsPage(world,()=>view,kind=>{
     if(kind==="load"){
+      settings.sound?.reset();
       narration?.reset();
       releaseReading=undefined; // load() invalidates every hold on the previous world.
       if(wind)sheetFocus=el("page-heading"); // Space resumes the loaded scene, not the file picker.
@@ -77,7 +79,10 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
   const power=createPowerPanel(world,refresh,()=>{
     navigate("scrapbook",true);
     if(active==="scrapbook")scrapbook.showGifts();
-  },()=>navigate("observe",true),wind);root.append(power.node);
+  },()=>navigate("observe",true),wind,action=>{
+    if(action==="settings"){navigate("settings",true,"models");settings.focusWish();return;}
+    return settings.shareWish();
+  });root.append(power.node);
   const pageMap=new Map([...reading.pages,{id:"scrapbook",node:scrapbook.node},{id:"settings",node:settings.node}].map(p=>[p.id,p.node]));
   const scene=pageMap.get("observe")!;
   el("scene-stage").append(scene);
@@ -93,7 +98,7 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
       hudHidden||chatOpen||experience?.active()||album.active()||root.querySelector("dialog[open]"))return;
     const release=world.holdExploration();
     if(!release)return;
-    exploring=true;
+    exploring=true;settings.sound?.reset();
     try{
       // holdExploration settles the fraction since the last UI pulse. A door
       // may have closed during that fraction, including at high time rates.
@@ -345,11 +350,20 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
     if(speed.value!==selected)speed.value=selected;
     speed.disabled=world.opening||world.ended||world.catchingUp;
   }
+  const speedStatus=el("speed-status");
+  let brief:number|undefined;
+  function changeSpeedNotice(message:string,show:boolean){
+    clearTimeout(brief);
+    speedStatus.classList.toggle("sr-only",!show);
+    setText(speedStatus,message);
+    if(show)brief=window.setTimeout(()=>speedStatus.classList.add("sr-only"),4500);
+  }
   function applySpeed(rate:number){
     try{
       const result=world.submit({type:"rate",channel:"online",rate});
       if(!result.accepted)throw new Error(result.text);
-      setText(el("speed-status"),`时间倍率已设为 ${rate}×。`);
+      const social=rate>=10&&explainPace(world.game);
+      changeSpeedNotice(social?`${rate}× · ${quickTalk}`:`时间倍率已设为 ${rate}×。`,social);
       return "";
     }catch{return "时间倍率未生效，请稍后重试。";}
     finally{refresh();}
@@ -365,7 +379,7 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
       speedDialog.showModal();speedInput.select();
     }else{
       const error=applySpeed(Number(speed.value));
-      if(error)setText(el("speed-status"),error);
+      if(error)changeSpeedNotice(error,true);
     }
   };
   speedInput.oninput=()=>editSpeedError("");
@@ -508,6 +522,8 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
     if(skyline)skyline.refresh(view,site,settings.category==="saves");
     else setText(placeMap,site);
     const privateShot=!!view.town&&shotFor(view.town).private;
+    settings.sound?.update(view,active==="observe"&&!recovering&&!world.opening&&!world.catchingUp&&
+      !world.game?.advancing&&!privateShot,world.bellAt);
     if(compass){
       compass.hidden=active!=="observe"||!view.town||privateShot||recovering||world.ended;
       compass.disabled=world.busy||world.catchingUp||!!world.presentationHold;
@@ -593,7 +609,7 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
   if(world.opening)showComposer(true,true);
   refresh();world.checkpoint();
   const pulse=setInterval(()=>{world.tick();refresh();},500),checkpoint=setInterval(()=>world.checkpoint(),5000);
-  const onPageHide=()=>{experience?.dismiss();conversation.suspend();if(!exploring)observer.reset();world.suspend();};
+  const onPageHide=()=>{settings.sound?.reset();experience?.dismiss();conversation.suspend();if(!exploring)observer.reset();world.suspend();};
   const onDocumentHide=(event:PageTransitionEvent)=>{onPageHide();if(!event.persisted)world.close();};
   const onPageShow=()=>{if (!closing && !document.hidden) void world.resume().then(refresh);};
   const onVisibility=()=>document.hidden ? onPageHide() : onPageShow();
@@ -614,7 +630,7 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
   });
   if (document.hidden) onPageHide();
   else if (world.catchingUp) onPageShow();
-  return {destroy(){removePrepare?.();removeCancel?.();closing?.abort();narration?.reset();album.destroy();experience?.dispose();discovery.destroy();conversation.destroy();observer.destroy();clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);
+  return {destroy(){removePrepare?.();removeCancel?.();closing?.abort();narration?.reset();album.destroy();experience?.dispose();discovery.destroy();conversation.destroy();observer.destroy();clearTimeout(brief);clearInterval(pulse);clearInterval(checkpoint);document.removeEventListener("keydown",onEscape);
     document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("pagehide",onDocumentHide);
     window.removeEventListener("pageshow",onPageShow);reading.destroy();scrapbook.dispose();releaseReading?.();world.close();host.destroy();settings.destroy();}};
 }

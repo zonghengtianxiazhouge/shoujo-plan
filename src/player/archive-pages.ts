@@ -44,9 +44,20 @@ export function createDateArchive(world:PlayerRuntime,wind=false) {
     files.append(element("summary","","档案管理"),actions,explain);
     index.append(element("h2","wind-heading","生活档案"),days.list,reader,files,notice);
   }else index.append(reader,picture,actions,notice,explain);
-  paper.append(entries,empty);page.append(fields,paper);
+  const visibility=element("p","archive-visibility");
+  visibility.hidden=true;
+  const eye=()=>{
+    const mark=element("span","archive-private");
+    mark.innerHTML=icon("observe");mark.title="仅全知视角可见";
+    mark.setAttribute("role","img");mark.setAttribute("aria-label",mark.title);
+    return mark;
+  };
+  paper.append(visibility,entries,empty);page.append(fields,paper);
   node.append(index,page);
   let selectedId="",selectedDate="",choicesKey="",entriesKey="",pageKey="",message="";
+  // A day export and the complete timeline may share an origin. Number the
+  // actual records, not their origins or their changing positions in the menu.
+  const history=new Map<string,number>();
   const book=world.timelines;
   node.hidden=!book;
   function refresh() {
@@ -59,13 +70,14 @@ export function createDateArchive(world:PlayerRuntime,wind=false) {
     }
     const choices=book.choices(), selected=choices.find(c=>c.key===selectedId)??choices[0]!;
     selectedId=selected.key;
-    const label=(id:string)=>id.slice(-6).toUpperCase();
-    const options=choices.map(c=>[c.key,(c.live?"当前时间线 · ":"历史时间线 · ")+label(c.origin.id)+" · "+isoDate(c.through)+(c.live?"":" "+timeLabel(c.through))] as const);
+    for(const c of choices.slice().reverse())if(!c.live&&!history.has(c.key))history.set(c.key,history.size+1);
+    const label=(c:typeof selected)=>c.live?"当前时间线":"历史 "+history.get(c.key);
+    const options=choices.map(c=>[c.key,label(c)+" · "+isoDate(c.through)+(c.live?"":" "+timeLabel(c.through))] as const);
     const key=JSON.stringify(options);
     if (choicesKey!==key) {branch.replaceChildren(...options.map(([id,text])=>new Option(text,id)));choicesKey=key;}
     branch.value=selectedId;
     branch.title=branch.selectedOptions[0]?.textContent??"";
-    timeline.dataset.caption=selected.live?"当前时间线":"历史 · "+label(selected.origin.id);
+    timeline.dataset.caption=label(selected);
     date.min=isoDate(selected.from);date.max=isoDate(selected.through);
     if (selectedDate && (selectedDate<date.min || selectedDate>date.max)) selectedDate="";
     const chosen=selectedDate||date.max;
@@ -81,8 +93,10 @@ export function createDateArchive(world:PlayerRuntime,wind=false) {
     if (document.activeElement!==date || !date.value) date.value=chosen;
     earlier.disabled=chosen===date.min;later.disabled=chosen===date.max;latest.disabled=!selectedDate;
     const origin=selected.origin;
+    const parents=choices.filter(c=>c.origin.id===origin.parent);
+    const source=parents.length===1?label(parents[0]!)+" 的存档":"手动存档";
     const lineage=origin.forkAt===null ? "这条时间线从开局开始。" :
-      (origin.parent?"从 "+label(origin.parent)+" 的存档":"从手动存档")+"继续，起点是 "+isoDate(origin.forkAt)+" "+timeLabel(origin.forkAt)+"。";
+      "从"+source+"继续，起点是 "+isoDate(origin.forkAt)+" "+timeLabel(origin.forkAt)+"。";
     setText(info,lineage+" 本机只保留最近的时间线，下载后可长期保存。");
     const day=Math.floor(Date.parse(chosen+"T00:00:00Z")/DAY_MS);
     const rows=book.day(selectedId,day).filter(e=>!kind.value || e.id===kind.value);
@@ -100,13 +114,20 @@ export function createDateArchive(world:PlayerRuntime,wind=false) {
       picture.hidden=!photo;
       if(photo)picture.replaceChildren(photo.art?print(photo.art):readingPrint(photo)??map(photo.site),
         element("figcaption","",(photo.place??"小镇")+"　"+timeLabel(photo.at)));
+      const privateCount=rows.filter(e=>e.visibility).length;
+      visibility.hidden=!privateCount;
+      if(privateCount)visibility.replaceChildren(eye(),"仅全知视角可见");
+      else visibility.replaceChildren();
       entries.replaceChildren(...rows.map(e=>{
         const row=element("li"),clock=element("time","",timeLabel(e.atMs)),text=element("div");
         clock.dateTime=new Date(e.atMs).toISOString();clock.title=clock.dateTime;
         const place=items.find(i=>i.place&&i.at===e.atMs&&i.line===e.payload)?.place;
         const kindLabel=fullArchiveKinds[e.id as keyof typeof fullArchiveKinds];
-        const tag=element("span","archive-kind",(place?place+" · ":"")+kindLabel+(e.visibility?" · 全知视角":""));
-        text.append(tag,element("p","",String(e.payload)));row.append(clock,text);return row;
+        const tag=element("span","archive-kind",[place,kind.value?"":kindLabel].filter(Boolean).join(" · "));
+        const line=element("p","",String(e.payload));
+        if(e.visibility&&privateCount<rows.length)(tag.hasChildNodes()?tag:line).prepend(eye());
+        if(tag.hasChildNodes())text.append(tag);
+        text.append(line);row.append(clock,text);return row;
       }));
       // One DOM replacement keeps the current scroll offset if new rows
       // arrive. Only an explicit change of day, branch or filter starts over.
@@ -150,7 +171,7 @@ export function createDateArchive(world:PlayerRuntime,wind=false) {
     selectedId=live.key;selectedDate=day;
     return true;
   }
-  function clear(){entries.replaceChildren();entriesKey=pageKey="";kind.replaceChildren();full=undefined;}
+  function clear(){entries.replaceChildren();visibility.hidden=true;visibility.replaceChildren();entriesKey=pageKey="";kind.replaceChildren();full=undefined;}
   return {node,pager:dateButtons,refresh,clear,selectLiveDay,reset(){selectedId="";selectedDate="";message="";clear();}};
 }
 
