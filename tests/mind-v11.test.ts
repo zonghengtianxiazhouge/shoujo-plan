@@ -6,6 +6,8 @@ import { view,characterFrame } from "../src/adapters/mind-runner.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { interactionView } from "../src/interaction/state.ts";
 import { mioPlayer } from "../src/player/mio.ts";
+import { diaryPapers,notePoint,replySlip } from "../src/player/town-moments.ts";
+import { scrapbook } from "../src/player/scrapbook.ts";
 import { townChronicle } from "../src/player/town-chronicle.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { DAY_MS } from "../src/core/clock.ts";
@@ -199,6 +201,62 @@ test("即时来话失败：断开、读档、关闭表达都不能代答；重�
       await ui.say("你好。");
       assert.equal(latestTurn(loaded).reply?.mode,"mock","主动发起的独立离线示例仍可用");
     }finally{ui.close();}
+  }finally{s.close();}
+});
+
+test("只听见、拒绝、沉默、普通引述都不算收下便签",async()=>{
+  const e=town.start(20261206,"aoniwa");e.advanceVirtual(at(7,19,5)-e.nowMs);
+  const s=bindMioSession(e,town),point=moment(e,"study-outline")!.id,input="给下次留张便签「别急着翻答案」";
+  const replies=[reply("我记下了。"),reply("不想记。","keep_memo"),reply("","keep_memo"),reply("嗯。","keep_memo")];
+  try{
+    s.ordinary({async respond(r){
+      return r.data.mind==="voice"?replies.shift()!:{text:'{"changes":[]}'};
+    }});
+    for(const paper of [true,true,true,false]){
+      await s.say(input,point,{paper});
+      assert.ok(latestTurn(e).receipt&&!moment(e,"episode-memo"));
+    }
+    assert.equal(replies.length,0);
+    assert.ok(notePoint(town.restore(saved(e)),{id:point}));
+  }finally{s.close();}
+});
+
+test("联网便签：排队未送达，读档重试后同一件事只留一张，跨日仍可查且只在澪本人经历中",async()=>{
+  const e=town.start(20261206,"aoniwa");e.advanceVirtual(at(7,8,15)-e.nowMs);
+  const s=bindMioSession(e,town),point=moment(e,"happening-tried-eat-bread")!.id;
+  const words="放学去公园还是图书馆",input="给下次留张便签「"+words+"」";
+  const offered:string[][]=[];
+  const connect=(session:typeof s)=>session.ordinary({async respond(r){
+    if(r.data.mind!=="voice")return {text:'{"changes":[]}'};
+    offered.push(JSON.parse(r.prompt).candidates.map((c:{candidateId:string})=>c.candidateId));
+    return offered.length===1?{text:"invalid"}:reply("我写在这儿，忘不了。","keep_memo");
+  }});
+  try{
+    connect(s);await s.say(input,point,{paper:true});assert.equal(offered.length,0);
+    e.advanceVirtual(at(7,12)-e.nowMs);await s.drain();
+    assert.ok(!latestTurn(e).receipt&&!moment(e,"episode-memo"));
+    const loaded=town.restore(saved(e)),resume=bindMioSession(loaded,town),owner=latestTurn(loaded).id;
+    try{
+      connect(resume);await resume.retry({kind:"conversation",owner});
+      const memo=moment(loaded,"episode-memo")!;
+      assert.equal(memo.causes[0]?.id,point);assert.ok(!JSON.stringify(memo).includes(words));
+      assert.deepEqual(replySlip(loaded,owner),{yourWords:words});
+      assert.equal(notePoint(loaded,{id:point}),undefined);
+      await resume.retry({kind:"conversation",owner});
+      await resume.say(input,point,{paper:true});
+      assert.deepEqual(offered,[["keep_memo"],["keep_memo"],[]]);
+      resume.ordinary();await resume.advance(at(8,12)-loaded.nowMs);
+      const later=town.restore(saved(loaded));
+      assert.equal(storyView(later).facts.filter(f=>f.tag==="episode-memo").length,1);
+      assert.deepEqual(diaryPapers(later,at(7,0)),[{yourWords:words}]);
+      assert.deepEqual(scrapbook(later).flatMap(l=>l.items).find(i=>i.id===memo.id)?.note,{yourWords:words});
+      assert.equal(characterFrame(view(later),life,{...voice,pointedAt:point}).data.这件事的便签,words);
+      for(const actor of ["lead","chinatsu","rina","shiori"] as const)
+        assert.equal(ledger(view(later),life,actor,log(later)).some(x=>x.tag==="memo"&&x.text.includes(words)),actor==="lead");
+      const forged=saved(later);
+      (forged.world.attributes["interaction.world"] as unknown as ReturnType<typeof interactionView>).turns[owner]!.reply!.takeIdea=false;
+      assert.throws(()=>town.restore(forged));
+    }finally{resume.close();}
   }finally{s.close();}
 });
 

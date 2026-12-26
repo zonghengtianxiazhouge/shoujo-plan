@@ -1,3 +1,4 @@
+import { diarySupplements } from "../interaction/mind/diary.ts";
 import { heardDialogue } from "../interaction/recent-dialogue.ts";
 import { attitudeChanges,usesMind } from "./attitude.ts";
 import { endingHeading } from "./archive-presentation.ts";
@@ -113,10 +114,11 @@ export function townChronicle(engine: SimulationEngine, definition: LifeConfig|(
       if (heard && t.receipt) entries.push({atMs:t.receipt.at,kind:"note",id:"life.conversation",payload:"你说："+archiveText(heard)});
       if (t.reply) entries.push({atMs:t.reply.at,kind:"note",id:"life.conversation",payload:"澪说："+archiveText(t.reply.text)});
     }
+    const supplements=mind ? diarySupplements(engine) : undefined;
     for (const p of Object.values(s.pages)) if ((p.actor==="lead" || transparent) && p.result) {
-      const other=p.actor!=="lead";
+      const other=p.actor!=="lead",added=other ? undefined : supplements?.get(p.day)?.text;
       entries.push({atMs:(p.day+1)*DAY_MS-1,kind:"note",id:"life.diary",...(other?{visibility:"transparent"}:{}),
-        payload:(other?(life.actors[p.actor]?.label??"镇上的同学")+"的日记：" : "")+archiveText(p.result.diary)});
+        payload:(other?(life.actors[p.actor]?.label??"镇上的同学")+"的日记：" : "")+archiveText(added ? "【补写】"+added : p.result.diary)});
     }
     wordRevision=engine.historySize;wordVisibility=transparent;
     return words=entries;

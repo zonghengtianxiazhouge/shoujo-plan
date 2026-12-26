@@ -58,12 +58,13 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
   let runner: InteractionRunner | undefined;
   let dayRunner: InteractionRunner | undefined;
   let ordinaryPort: TaskPort | undefined;
-  type SchoolLink={
+  type OrdinaryLink={
     verify:(at:number)=>Promise<void>;
     voice?:(at:number)=>boolean;
     talk:(at:number)=>"off"|"outside"|"allowed";
+    oracle?:{label:string; issue?:string; bind?:(report:(reason:string)=>void)=>WishModel}|undefined;
   };
-  let schoolLink:SchoolLink|undefined;
+  let ordinaryLink:OrdinaryLink|undefined;
   let historyRoute:HistoryRoute|undefined;
   let ordinaryRedactor:TraceRedactor|undefined, wishRedactor:TraceRedactor|undefined;
   const trace=diagnostics?(info:Parameters<typeof diagnostics.begin>[0])=>{
@@ -110,7 +111,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
   }
   function voiceIssue(route?:VoiceRoute,retrying=false) {
     if(route==="mind"&&!mind.active||route==="service"&&(!ordinaryPort||mind.active))return "connect";
-    if(mind.active&&schoolLink?.voice?.(engine.nowMs)===false)return "express";
+    if(mind.active&&ordinaryLink?.voice?.(engine.nowMs)===false)return "express";
     if(mind.active&&mind.sleeping)return "asleep";
     if(mind.speaking)return "busy";
     if(retrying&&route==="mind"&&mind.occupied)return "occupied";
@@ -124,14 +125,15 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
   }
   const liveWork: WorkScope = {contact:true, accepts:j => legacy(j)&&(!isDaily(j) || j.created > deferredThrough)};
   function idle() { runner?.close(); runner = undefined; }
-  function ordinary(port?: TaskPort, story = false, history?:HistoryRoute, redact?:TraceRedactor, link?:SchoolLink) {
+  function ordinary(port?: TaskPort, story = false, history?:HistoryRoute, redact?:TraceRedactor, link?:OrdinaryLink) {
     if (lifetime.signal.aborted) throw Error("这一局已关闭。");
     if (options.rSeriesIntents && port) throw Error("本邀约试验还未开放联网调用。");
+    if(sharingWish)wish();
     runner?.cancelGeneration();runner=undefined;dayRunner?.cancelGeneration();
     pairs.stop();
     mind.connect(port,link?.voice);
     ordinaryPort = port;
-    schoolLink=port?link:undefined;
+    ordinaryLink=port?link:undefined;
     ordinaryRedactor = port?redact:undefined;
     historyRoute = port&&(options.rSeriesContext||options.voiceBook) ? history : undefined;
     onlineStory = story;
@@ -143,14 +145,14 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
   const schoolLife={
     get enrolled(){return canEnablePairs&&enrolled(engine);},
     get active(){return mind.active?mind.schoolActive:pairs.active;},
-    get talk(){return schoolLink?.talk(engine.nowMs)??"allowed";},
+    get talk(){return ordinaryLink?.talk(engine.nowMs)??"allowed";},
     // Called from the same serialized player transaction as connect/disconnect.
     // An opt-out stops new decisions; never erase past conversations or plans.
     async setActive(on:boolean){
       if(!on){mind.stopSchool();pairs.stop();return;}
       if(!canEnablePairs||!ordinaryPort)throw Error("请先连接交流模型。");
       const port=ordinaryPort;
-      await schoolLink?.verify(engine.nowMs);
+      await ordinaryLink?.verify(engine.nowMs);
       if(lifetime.signal.aborted||port!==ordinaryPort)throw Error("连接已变更，请重新确认。");
       enablePairs();
     },
@@ -256,7 +258,11 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       ...mind.aoniwa?{repairs:0,querySteps:2,localExact:true}:{} },
       bridge.memories, exact, bridge.relations);
   }
-  let wishes = planner(), externalWish=false;
+  let wishes = planner(), externalWish=false, sharingWish=false;
+  function wish(port?: WishModel, redact?:TraceRedactor) {
+    wishes.replaceWorld(engine); wishes=planner(port);
+    externalWish=!!port;sharingWish=false;wishRedactor=port?redact:undefined;
+  }
   return { config, engine, ordinary, useHistoryCapacity:Boolean(options.rSeriesContext), useVoiceWindow:Boolean(options.voiceBook),
     localIntentionOnly:Boolean(options.rSeriesIntents),
     canEnablePairs,aoniwa:mind.aoniwa,appendLine:mind.append,get merging(){return mind.merging;},
@@ -297,10 +303,23 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       return !engine.paused&&(mind.active?mind.ready():pairs.ready()) || !mind.active&&Object.keys(s.intents).some(actor=>contactReady(s,options,actor,engine.nowMs)) ||
         Object.values(s.jobs).some(j => liveWork.accepts(j) && eligible(s,j,engine.nowMs));
     },
-    wish(port?: WishModel, redact?:TraceRedactor) {
-      wishes.replaceWorld(engine); wishes=planner(port); externalWish=!!port; wishRedactor=port?redact:undefined;
+    wish,
+    get sharingWish(){return sharingWish;},
+    get wishOffer(){
+      const source=ordinaryLink?.oracle;
+      return source&&{label:source.label,issue:source.issue};
+    },
+    shareWish(report:(reason:string)=>void){
+      const source=ordinaryLink?.oracle;
+      if(externalWish)throw Error("神谕已有连接，请先断开。");
+      if(engine.ended||config.wishAllowed&&!config.wishAllowed(id=>engine.attribute(id)))throw Error("神谕尚未觉醒。");
+      if(!source?.bind||lifetime.signal.aborted)throw Error(source?.issue??"请先连接交流服务。");
+      wish(source.bind(report),ordinaryRedactor);
+      sharingWish=true;
+      return source.label;
     },
     async submit(id: string, text: string) {
+      if(lifetime.signal.aborted)return {status:"switched" as const};
       const release=externalWish?holdGeneration?.():undefined;
       try{return await wishes.submit(id,text);}finally{release?.();}
     },
@@ -338,6 +357,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
         if (!engine.ended && !lifetime.signal.aborted) await work().run();
       } finally { advancing = false; }
     },
+    supplementDiary:mind.supplementDiary,
     async retry(scope?: { kind: "conversation"; owner: string } | { kind: "diary" }) {
       const s=interactionView(engine),linked=revisions(s);
       if(scope?.kind==="conversation"){
@@ -362,7 +382,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       }finally{if(runner===active)idle();}
     },
     close() {
-      mind.cancel();pairs.stop();lifetime.abort(); idle(); dayRunner?.close(); wishes.replaceWorld(engine);
+      mind.cancel();pairs.stop();lifetime.abort(); idle(); dayRunner?.close(); wish();ordinaryLink=undefined;
       ordinaryRedactor=wishRedactor=undefined;
     }
   };

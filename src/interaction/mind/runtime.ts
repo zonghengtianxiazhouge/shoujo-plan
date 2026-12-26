@@ -23,11 +23,12 @@ import { enrolled } from "../school-days.ts";
 import { Earshot } from "../school-hearing.ts";
 import type { Fact } from "../../life/types.ts";
 import { schoolPair } from "../../content/town/school-pair.ts";
-import { NOTE,MODE,COMMIT,DELIVERY,live,log,person,type Cue,type Entry,type PersonId,type TurnNote,type View } from "./types.ts";
+import { NOTE,MODE,COMMIT,DELIVERY,KEEP_MEMO,live,log,person,type Cue,type Entry,type PersonId,type TurnNote,type View } from "./types.ts";
 import { check,turnResult,words } from "./protocol.ts";
 import { ledger,surroundings } from "./memory.ts";
 import { asleep,available,candidates,occasion,isInvitation,canMeet,invitationPolicy } from "./opportunities.ts";
 import { growth,judge,judgment,nightly,review,revision } from "./review.ts";
+import { DIARY,registerDiary,verifyDiary } from "./diary.ts";
 
 export type Ticket={actor:PersonId;timeline:string;at:number;cursor:number;version:Entry["v"]};
 export function ticket(r:View,actor:PersonId):Ticket{
@@ -36,6 +37,13 @@ export function ticket(r:View,actor:PersonId):Ticket{
 export type Decision=Ticket&{value:Json;error?:string}&(
   {kind:"turn";cue:Cue}|{kind:"judge";night:boolean}|{kind:"review"|"growth";day:number});
 const record=(ctx:SimulationContext,entry:Entry)=>ctx.note(NOTE,entry);
+
+// A reply alone can never authorize a note. A contradictory refusal or
+// silence also vetoes the structured choice, just as for an invitation.
+function memoRefused(say:string){
+  const spoken=say.replace(/「[^」]*」|“[^”]*”|"[^"]*"/gu,"");
+  return !say||/(?:算了|不愿意|拒绝|没空|[不没别](?:太想|想|会|打算|要|能)?(?:写|记|留|抄|收|答应)|(?:^|[，。])(?:再说|不要|不用了|不行|不了|不想)(?:[了吧啊呀。！…，]|$))/u.test(spoken);
+}
 
 // Project only the delivered line into the established conversation / diary UI.
 // These two job records describe local hearing and delivery, not two API calls.
@@ -75,6 +83,14 @@ function publish(ctx:SimulationContext,life:LifeConfig,options:InteractionOption
     if(t.result.say){
       turn.reply={at,mode:"model",text:t.result.say,refs:[]};
       remember(s,actor,at,"reply",own,"我说："+t.result.say,.25);
+      if(t.result.do.action===KEEP_MEMO&&!t.ignored){
+        check(options.scenes&&turn.sent?.paper&&turn.pointedAt&&turn.receipt);
+        turn.receipt.scene={fact:turn.pointedAt,idea:"memo"};
+        turn.reply.takeIdea=true;
+        // Publish the same single fact as the local notebook, scoped to the
+        // exact episode. Its public payload carries a turn ID, never the quote.
+        options.scenes.adopt(ctx,life,turn);
+      }
     }else turn.silence={at,mode:"model"};
     delete s.intents[actor];
   }
@@ -104,7 +120,8 @@ function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions
       const selected=action?candidates(ctx,life,cue,entries).find(c=>c.candidateId===action):undefined;
       const refusal=/^(?:算了|不去|没空|不行|不了|不想去|不去了|再说)(?:了|吧|啊)?[。!！…]*$/u.test(result.say);
       const needsYes=isInvitation(action)||action==="accept_invite";
-      if(action&&(!selected||needsYes&&(!result.say||refusal)||action==="decline_invite"&&!result.say))t.ignored=action;
+      if(action&&(!selected||needsYes&&(!result.say||refusal)||action==="decline_invite"&&!result.say||
+        action===KEEP_MEMO&&memoRefused(result.say)))t.ignored=action;
       if(selected?.offer&&!t.ignored)t.offer=selected.offer;
       if(cue.scene==="voice"&&!result.say)t.pause=outside?"glance":"pause";
       if(selected?.slot||selected?.cancel){
@@ -209,16 +226,18 @@ export const consent:ChoiceGate=({ctx,chain},slot)=>{
 };
 
 export function registerMind(reg:SimulationRegistry,life:LifeConfig,options:InteractionOptions){
+  registerDiary(reg);
   reg.registerBehavior({id:MODE,run(ctx,raw){check(lifeEnvironment(ctx).circulation===circulation&&typeof raw==="boolean");}});
   reg.registerBehavior({id:COMMIT,run(ctx,raw){commit(ctx,life,options,raw as Decision);}});
   reg.registerEvent({id:DELIVERY,handle(ctx,raw){deliver(ctx,life,raw);}});
 }
 
 export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig){
-  if(!snapshot.journal.some(h=>[COMMIT,NOTE,DELIVERY,MODE].includes(h.id))&&
+  if(!snapshot.journal.some(h=>[COMMIT,NOTE,DELIVERY,MODE,DIARY].includes(h.id))&&
     !snapshot.world.events.some(e=>e.id===DELIVERY||String(e.payload).startsWith("pair-mind-")))return;
   const space=new Earshot(),entries:Entry[]=[];
   const s=snapshot.world.attributes[STATE] as InteractionState;
+  verifyDiary(snapshot,s);
   const turns=new Map<string,Entry>(),pending=new Set<string>();
   const departures=new Map<string,number>();
   let outstanding:Entry|undefined;
@@ -250,6 +269,11 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig){
           if(e.cue.queued)check(e.cue.queued===e.owner&&!e.cue.retry&&turn.pointedAt===e.cue.pointedAt&&
             sameJson(s.jobs["u-"+e.owner]?.mindLines,e.cue.incoming));
           if(e.result)check((turn.reply?.text??"")===e.result.say&&(turn.reply?.at??turn.silence?.at)===e.at);
+          if(e.result?.do.action===KEEP_MEMO&&!e.ignored){
+            check(e.cue.scene==="voice"&&!memoRefused(e.result.say)&&turn.sent?.paper&&turn.pointedAt&&
+              turn.pointedAt===e.cue.pointedAt&&turn.receipt?.scene?.idea==="memo"&&turn.receipt.scene.fact===turn.pointedAt&&
+              turn.reply?.mode==="model"&&turn.reply.takeIdea===true);
+          }
         }
       }else if(e.kind==="heard"){
         const t=turns.get(e.turn);
