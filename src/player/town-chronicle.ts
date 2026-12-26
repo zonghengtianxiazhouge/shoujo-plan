@@ -1,4 +1,6 @@
+import { diarySupplements } from "../interaction/mind/diary.ts";
 import { heardDialogue } from "../interaction/recent-dialogue.ts";
+import { attitudeChanges,usesMind } from "./attitude.ts";
 import { endingHeading } from "./archive-presentation.ts";
 import { portraitNote } from "../content/town/portraits.ts";
 import { playerMetric } from "./town-labels.ts";
@@ -33,7 +35,7 @@ const granted:Record<string,string> = {"chain.create":"登记了一次机会","c
 const object = (p:Json|undefined):p is Record<string,Json> => p !== null && typeof p === "object" && !Array.isArray(p);
 
 // Imported journals may contain older or unrecognised notes. Only registered, finite numeric fields enter a portrait.
-function datedPortraits(at:number,data:Record<string,Json>,life:LifeConfig):ArchiveEntry[] {
+function datedPortraits(at:number,data:Record<string,Json>,life:LifeConfig,mind:boolean):ArchiveEntry[] {
   if (data.version!==1 || !object(data.people)) return [];
   const rows:ArchiveEntry[]=[];
   for (const [id,p] of Object.entries(data.people)) {
@@ -48,7 +50,7 @@ function datedPortraits(at:number,data:Record<string,Json>,life:LifeConfig):Arch
     const relations=fields(p.relations,names,k=>names[k]);
     if (!attrs || typeof p.trust!=="number" || typeof p.dependency!=="number") continue;
     rows.push({atMs:at,id:"life.portrait",kind:"note",visibility:"transparent",payload:person.label+" · "+attrs+
-      "。此刻心情："+mood+"。长期心境："+lasting+"。对他人的关系："+relations+"。对你的信任"+p.trust+"、依赖"+p.dependency+"。"});
+      "。此刻心情："+mood+"。长期心境："+lasting+"。对他人的关系："+relations+"。"+(mind?"":"对你的信任"+p.trust+"、依赖"+p.dependency+"。")});
   }
   return rows;
 }
@@ -94,15 +96,17 @@ function powerWords(raw: Json, life: LifeConfig): string {
 
 // The log selection excludes model work, objective story payloads, private memories and the future event queue.
 export function townChronicle(engine: SimulationEngine, definition: LifeConfig|(()=>LifeConfig)) {
-  const from=townStats(engine).started;
+  const from=townStats(engine).started,mind=usesMind(engine);
   let wordRevision=-1, wordVisibility=false, words:ArchiveEntry[]=[];
   function spokenAndWritten(life:LifeConfig, transparent:boolean) {
     if (wordRevision === engine.historySize && wordVisibility===transparent) return words;
     const s=interactionView(engine);
     const entries:ArchiveEntry[]=[];
+    if(transparent&&mind)for(const change of attitudeChanges(engine))
+      entries.push({atMs:change.atMs,kind:"note",id:"life.change",visibility:"transparent",payload:change.text});
     for (const t of Object.values(s.turns)) {
       if (t.actor!=="lead") continue;
-      if (transparent && t.receipt && finite(t.receipt.trustChange) && t.receipt.trustChange!==0) {
+      if (transparent && !mind && t.receipt && finite(t.receipt.trustChange) && t.receipt.trustChange!==0) {
         const delta=Number(t.receipt.trustChange.toPrecision(12));
         entries.push({atMs:t.receipt.at,kind:"note",id:"life.change",visibility:"transparent",payload:"澪对你的信任"+signed(delta)});
       }
@@ -110,10 +114,11 @@ export function townChronicle(engine: SimulationEngine, definition: LifeConfig|(
       if (heard && t.receipt) entries.push({atMs:t.receipt.at,kind:"note",id:"life.conversation",payload:"你说："+archiveText(heard)});
       if (t.reply) entries.push({atMs:t.reply.at,kind:"note",id:"life.conversation",payload:"澪说："+archiveText(t.reply.text)});
     }
+    const supplements=mind ? diarySupplements(engine) : undefined;
     for (const p of Object.values(s.pages)) if ((p.actor==="lead" || transparent) && p.result) {
-      const other=p.actor!=="lead";
+      const other=p.actor!=="lead",added=other ? undefined : supplements?.get(p.day)?.text;
       entries.push({atMs:(p.day+1)*DAY_MS-1,kind:"note",id:"life.diary",...(other?{visibility:"transparent"}:{}),
-        payload:(other?(life.actors[p.actor]?.label??"镇上的同学")+"的日记：" : "")+archiveText(p.result.diary)});
+        payload:(other?(life.actors[p.actor]?.label??"镇上的同学")+"的日记：" : "")+archiveText(added ? "【补写】"+added : p.result.diary)});
     }
     wordRevision=engine.historySize;wordVisibility=transparent;
     return words=entries;
@@ -145,7 +150,7 @@ export function townChronicle(engine: SimulationEngine, definition: LifeConfig|(
             payload:archiveText(p.action===life.travelAction ? name+"从"+place+"出发了。" : name+"在"+place+(p.phase==="resume"?"继续":"开始")+action+"。")});
         }
       } else if (transparent && e.id===portraitNote && e.kind==="note") {
-        entries.push(...datedPortraits(e.atMs,p,life));
+        entries.push(...datedPortraits(e.atMs,p,life,mind));
         if(previous && e.atMs-previous.at===DAY_MS) entries.push(...portraitRelationships(e.atMs,p,previous.data,life));
         previous={at:e.atMs,data:p};
       } else if (e.id==="story.fact" && e.kind==="note" && typeof p.tag==="string" && typeof p.id==="string") {
@@ -163,7 +168,7 @@ export function townChronicle(engine: SimulationEngine, definition: LifeConfig|(
         const name=life.actors[p.actor]?.label;
         if (label && name) entries.push({atMs:e.atMs,id:"life.change",kind:"note",visibility:"transparent",
           payload:archiveText(name+" · "+label+" "+(p.delta>0?"+":"")+p.delta+"，现有 "+p.balance)});
-      } else if (e.kind==="note" && transparent && e.id==="interaction.dependency" && typeof p.actor==="string" && typeof p.change==="number") {
+      } else if (e.kind==="note" && transparent && !mind && e.id==="interaction.dependency" && typeof p.actor==="string" && typeof p.change==="number") {
         const name=life.actors[p.actor]?.label;
         if (name) entries.push({atMs:e.atMs,id:"life.change",kind:"note",visibility:"transparent",
           payload:name+"对你的依赖"+(p.change>=0?"+":"")+p.change+"（"+(p.kind==="listened"?"心事得到倾听":"约好的支持已经发生")+"）"});

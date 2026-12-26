@@ -10,6 +10,7 @@ import { claims,opening } from "../../content/town/stories.ts";
 import { openingMind } from "../../content/town/mind-opening.ts";
 import { schoolWords } from "../../content/town/school.ts";
 import { moment } from "../../content/town/moments.ts";
+import { quotedNote } from "../../content/town/notebook.ts";
 import { castIds,townCards } from "../../content/town/cast.ts";
 import { stateOf } from "../state.ts";
 import { heardDialogue } from "../recent-dialogue.ts";
@@ -137,7 +138,16 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
       }
     }
     if(e.actor!==actor)continue;
-    if(!classic&&e.kind==="turn"&&e.result&&e.owner)exchange(s.turns[e.owner]!);
+    if(!classic&&e.kind==="turn"&&e.result&&e.owner){
+      const turn=s.turns[e.owner]!;
+      exchange(turn);
+      // The suggestion is already a player claim. Only the act of copying it
+      // is an event, visible to its writer from this receipt onward.
+      if(turn.sent?.paper&&turn.reply?.takeIdea&&turn.receipt?.scene?.idea==="memo"){
+        const words=quotedNote(turn.input!);
+        if(words)out.push({id:id+"-memo",at,kind:"event",channel:"personal",tag:"memo",text:"我把「"+words+"」抄在便签上。"});
+      }
+    }
     if(e.kind==="turn"&&e.result?.mind)out.push({id,at,channel:"personal",kind:"mind",text:e.result.mind});
     if(e.kind==="review"){
       for(const [i,c] of e.value.memory_cards.entries()){

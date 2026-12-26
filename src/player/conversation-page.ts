@@ -46,7 +46,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     <span class="note-quote" aria-hidden="true">「</span>
     <label for="words" id="speech-label" class="sr-only">和澪说句话</label><textarea id="words" rows="1" placeholder="和澪说点什么…" maxlength="240"></textarea>
     <span class="note-quote" aria-hidden="true">」</span>
-    <button type="button" id="write-note" aria-pressed="false" hidden>${icon("pencil")}<span>写便签</span></button>
+    <button type="button" id="write-note" aria-pressed="false" hidden>${icon("pencil")}<span>请她记下</span></button>
     <button type="button" id="fold-chat" title="收起交流（Esc）" aria-label="折叠输入框"><svg viewBox="0 0 24 24" aria-hidden="true" class="icon"><path d="M5 9l7 7 7-7" stroke="currentColor" stroke-width="2" fill="none"/></svg></button>
     <button type="submit" class="send-button">${icon("send")}<span>发送</span></button></form>
     <p id="composer-status" class="composer-status" role="status"></p><button type="button" class="text-button" id="retry-send" hidden>发送失败，点击重试</button>
@@ -98,8 +98,8 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     form.toggleAttribute("data-writing",on);
     label.hidden=on;heading.hidden=!on;
     pencil.setAttribute("aria-pressed",String(on));
-    pencil.innerHTML=(on?icon("speech"):icon("pencil"))+"<span>"+(on?"改成说话":"写便签")+"</span>";
-    pencil.title=on?"改成说话，保留输入":"在便签上写一句";
+    pencil.innerHTML=(on?icon("speech"):icon("pencil"))+"<span>"+(on?"改成说话":"请她记下")+"</span>";
+    pencil.title=on?"改成说话，保留输入":"请澪把这句话写在便签上";
     input.placeholder=on?"留给下次的一句话…":"和澪说点什么…";
     if(on)input.setAttribute("aria-describedby",subject.id+" "+count.id);
     else if(pointedAt)input.setAttribute("aria-describedby",subject.id);
@@ -412,7 +412,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     pencil.disabled=locked;
     const mayAdd=sending&&!pointedAt&&world.game?.merging;
     send.disabled=locked&&!mayAdd||!!issue||staleEdit||!!unsent||writing&&(!line||invalid);
-    const action=mayAdd?"补一句":sending?"发送中":writing?"递给澪":"发送";
+    const action=mayAdd?"补一句":sending?"发送中":writing?"请她记下":"发送";
     setText(send.querySelector("span")!,action);send.title=action;
   }
   function refresh(active:boolean) {

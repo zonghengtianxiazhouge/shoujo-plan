@@ -149,6 +149,34 @@ test("拒绝不落约，过期的模型回执不能补写进度",async()=>{
     assert.notEqual(latestTurn(e).reply?.text,"迟到。");
   }finally{s.close();}
 });
+test("公园之约要听双方的决定，周六的日常安排不能替她们同意或重复赴约",async()=>{
+  const source=town.start(83,"aoniwa"),before=bindMioSession(source,town);
+  const replies=(answer:string):TaskPort=>({async respond(r){
+    if(r.data.mind==="judge")return as({changes:[]});
+    return as(speech("",r.data.mind==="notice"?(r.actor==="chinatsu"?"attend":answer):null));
+  }});
+  try{
+    before.ordinary(replies("pass"));before.enablePairs();
+    source.advanceVirtual(at(17,13,5)-source.nowMs);
+    given(source,"campus-safe");
+    source.advanceVirtual(MINUTE);
+    const pending=saved(source);
+    for(const answer of ["pass","attend"]){
+      const e=town.restore(pending),s=bindMioSession(e,town);
+      try{
+        s.ordinary(replies(answer));s.enablePairs();
+        await s.advance(2*MINUTE);
+        const accepted=answer==="attend";
+        assert.ok(storyView(e).facts.some(f=>f.tag===(accepted?"park-invite-yes":"park-invite-declined")));
+        e.advanceVirtual(at(19,18)-e.nowMs);
+        const facts=storyView(e).facts.filter(f=>f.at>=at(19,0));
+        assert.ok(facts.some(f=>f.tag==="try-old-friend-passed"));
+        assert.equal(facts.some(f=>f.tag==="park-invite-done"),accepted);
+        assert.equal(facts.filter(f=>f.tag==="friend-heard").length,accepted?1:0);
+      }finally{s.close();}
+    }
+  }finally{before.close();}
+});
 test("补发立刻撤掉在途请求；沉默、无权动作和失败可以区分，存档仍可读",async()=>{
   const {e,s}=setup();
   try{
