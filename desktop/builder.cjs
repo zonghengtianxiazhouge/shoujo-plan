@@ -6,7 +6,9 @@ const stage=job?".scratch/"+job+"/stage":".stage";
 module.exports={appId:"org.shoujoplan.desktop",productName:"少女计划",electronVersion:devDependencies.electron,
   directories:{app:stage+"/app",output:job?".scratch/"+job+"/candidate":"release"},asar:true,npmRebuild:false,
   files:["**/*"],extraResources:[{from:stage+"/game-assets",to:"game-assets"},{from:stage+"/TownLight.exe",to:"TownLight.exe"}],
-  compression:"normal",forceCodeSigning:false,electronFuses:{runAsNode:false},
+  compression:"normal",forceCodeSigning:false,electronFuses:{runAsNode:false,enableNodeOptionsEnvironmentVariable:false,
+    enableNodeCliInspectArguments:false,grantFileProtocolExtraPrivileges:false,
+    onlyLoadAppFromAsar:true,enableEmbeddedAsarIntegrityValidation:true},
   // The zip target archives the complete win-unpacked app, not another NSIS program.
   win:{target:[{target:"zip",arch:["x64"]}],
     artifactName:"Shoujo-Unpacked-${version}-${arch}.${ext}",icon:stage+"/icon.png",signExecutable:false},

@@ -123,7 +123,7 @@ jobs:
           Expand-Archive -LiteralPath $folderZip[0].FullName -DestinationPath $unzipped
           $exe = @(Get-ChildItem -LiteralPath $unzipped -Recurse -File -Filter '少女计划.exe')
           if ($exe.Count -ne 1) { throw 'Extracted archive does not have exactly one game executable' }
-          node -e "const f=require('./desktop/node_modules/@electron/fuses'),d=require('./desktop/node_modules/@electron/fuses/dist/constants');f.getCurrentFuseWire(process.argv[1]).then(w=>{if(w[f.FuseV1Options.RunAsNode]!==d.FuseState.DISABLE)throw Error('RunAsNode not fused off in actual folder ZIP binary');console.log('Verified extracted RunAsNode fuse disabled')})" $exe[0].FullName
+          node desktop/verify/fuses.cjs $exe[0].FullName
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           "SHOUJO_ZIP_EXE=$($exe[0].FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Open the extracted release from Windows Shell with no app flags
@@ -169,5 +169,8 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: shoujo-G0-windows-evidence
-          path: desktop/verify-output/
+          path: |
+            desktop/verify-output/
+            !desktop/verify-output/ordinary-launch/**
+            !desktop/verify-output/recovery/**
           if-no-files-found: warn
