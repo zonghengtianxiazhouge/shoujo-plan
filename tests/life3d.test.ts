@@ -4,7 +4,8 @@ import {bindings,shotFor,familyOf} from "../src/life3d/catalog.ts";
 import {compose,period,sample,setting,transfer} from "../src/life3d/routine.ts";
 import {along,Playback,type Frame} from "../src/life3d/playback.ts";
 import {main,previewPose} from "../src/life3d/preview.ts";
-import {clips,places,config,moment,coverage} from "../tools/life3d/coverage.ts";
+import {clips,places,townPlaces,config,moment,coverage} from "../tools/life3d/coverage.ts";
+import {footways} from "../src/content/town/footways.ts";
 import {contexts} from "../tools/life3d/decks.ts";
 import {Group,Quaternion,Vector3} from "three";
 import {Attention} from "../src/life3d/attention.ts";
@@ -253,8 +254,7 @@ test("同一动作已播的位置随档携带；换速、暂停或打开新播�
   }
 });
 
-test("正式小镇各行动、两段选购、继承设施、入口和全部有向路段，都有尺度与可用动作",()=>{
-  assert.deepEqual(Object.keys(bindings).sort(),Object.keys(config.actions).sort());
+test("检片室：工坊母版保留各入口的本地标尺和预览姿态",()=>{
   assert.deepEqual(Object.keys(places).sort(),Object.keys(config.places).sort());
   const files=new Set(Object.values(places).map(p=>p.file));
   assert.equal(files.size,18);
@@ -271,15 +271,35 @@ test("正式小镇各行动、两段选购、继承设施、入口和全部有�
       }
     }
   }
-  for(const item of coverage()){
-    assert.ok(item.cases.length);
-    for(const row of item.cases)assert.notEqual(row.status,"验证失败",item.id+" "+row.from+"/"+row.anchor);
-  }
-  assert.equal(shotFor(moment("unknown","room")).generic,"通用站姿");
   const lane=places.street!.anchors.walkway!;
   assert.deepEqual(along(lane,0,false).position,lane.path![0]);
   const end=along(lane,0,true).position;
   assert.ok(end.every((x,i)=>Math.abs(x-lane.path!.at(-1)![i]!)<.001));
+});
+
+test("正式小镇：按现行用餐权限、继承设施、付款阶段和双向实景步道逐一检查",()=>{
+  assert.deepEqual(Object.keys(bindings).sort(),Object.keys(config.actions).sort());
+  assert.deepEqual(Object.keys(townPlaces).sort(),Object.keys(config.places).sort());
+  assert.deepEqual(new Set(Object.values(townPlaces).map(p=>p.file)),new Set(["town.glb"]));
+  const rows=coverage(),cases=(id:string)=>rows.find(row=>row.id===id)!.cases;
+  for(const item of rows){
+    assert.ok(item.registered&&item.cases.length,item.id);
+    for(const row of item.cases)assert.ok(["映射有效","通用动作回退"].includes(row.status),item.id+" "+row.from+"/"+row.anchor);
+  }
+  const homes={room:"table","chinatsu-home":"table","rina-home":"table","shiori-home":"table"};
+  const lunch={...homes,classroom:"desk",canteen:"table",rooftop:"bench",convenience:"table"};
+  for(const [id,venues] of [["eat-home",lunch],["eat-bento",lunch],["eat-bread",{...homes,bakery:"bench"}],
+    ["eat-lunch",{canteen:"table"}]] as const){
+    assert.deepEqual(cases(id).map(c=>[c.from,c.facility,c.anchor]).sort(),
+      Object.entries(venues).map(([place,facility])=>[place,facility,facility]).sort(),id);
+  }
+  assert.ok(cases("drink").some(c=>c.from==="rooftop"&&c.facility==="water"));
+  assert.deepEqual(cases("loaf").map(c=>c.sequence),[["gaze"],["buy"]]);
+  assert.deepEqual(cases("pantry").map(c=>c.anchor),["shelves","counter"]);
+  const expected=footways.flatMap(([a,b,minutes,,metres])=>[
+    [a+" → "+b,minutes*60000,metres],[b+" → "+a,minutes*60000,metres]]);
+  assert.deepEqual(cases("walk").map(c=>[c.from,c.legMs,c.metres]).sort(),expected.sort());
+  assert.equal(shotFor(moment("unknown","room")).generic,"通用站姿");
 });
 
 test("正式观察的私密行动只取门外镜头；并行喝水也不能打开浴室镜头",()=>{

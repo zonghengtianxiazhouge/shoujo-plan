@@ -31,7 +31,6 @@ function fixture(t:TestContext,night?:(prompt:string)=>string){
       if(night&&d.today)content=night(prompt);
       else if(d.incoming_messages)content='{"mind":"嗯。","say":"听见了。","do":null,"mood":null}';
       else if(d.revisions)content="{}";
-      else if(d.director)content='{"candidate":null,"reason":"留白"}';
       else content=(await townInteractionMock.respond({task:"daily",data:d} as Parameters<typeof townInteractionMock.respond>[0])).text;
     }
     return Response.json({choices:[{finish_reason:"stop",message:{content}}]});
@@ -56,7 +55,7 @@ function fixture(t:TestContext,night?:(prompt:string)=>string){
         assert.ok(turn.reply);
       }
     }
-    await connectOfficial(s,"ordinary","local","",reason=>assert.fail(reason),{story:"director"},
+    await connectOfficial(s,"ordinary","local","",reason=>assert.fail(reason),{},
       {protocol:"chat",baseURL:"http://127.0.0.1:18019/v1"},{},undefined,true);
     s.enablePairs();
     return {e,s,start};

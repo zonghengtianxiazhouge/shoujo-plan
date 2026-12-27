@@ -1,8 +1,10 @@
 # 小镇场景：看效果、改镜头、重新导出
 
-在仓库根目录执行 `npm run build:3d`、`npm run serve:town`，打开服务地址下的 `studio.html`。选地点和机位，拖动时间条检查人物与家具的接触。预览用朝仓澪做比例和动作参照，不改变角色在正式游戏里能去哪里。运行只需成品，不需要 Blender。
+当前[青庭町](../../research/walkable-town.md#山川连街的实景与复现)与下面的 V3 分景母本分开维护。检片和 Windows 客户端都用同一个 `town.glb`；改动旧分景不会替换现行城镇。
 
-## 四处住宅
+还原 LFS 资源和锁定依赖后，在根目录执行 `npm run inspect:scenes`，再运行 `node tools/serve-town-model.mjs`，打开终端显示的 `studio.html`。选地点和机位，拖动时间条检查人物与家具的接触。预览用朝仓澪做比例和动作参照，不改变角色在正式游戏里能去哪里。运行只需成品，不需要 Blender。
+
+## 历史分景与四处住宅
 
 从公寓入口看，左边是独立卫浴，右边是灶台、水槽和冰箱。生活区保留了 V2 的电脑书桌与北窗、阳台、单人床。书桌用原有的 1.6 米宽桌板，键盘、手写本和运动中的手各占一块位置。窗外是分层的住宅街区，电线、树木、屋瓦和零星灯窗都有实物距离。
 
@@ -20,7 +22,7 @@
 
 ## 只改镜头
 
-直接编辑 [places.json](../../../assets/life3d/places.json)，再运行 `npm run build:3d`；不用重导模型。17 份 [GLB](../../../assets/life3d/places/) 覆盖 21 个地点：住宅区和商业区使用街道，校园入口使用操场，休闲区入口使用公园。
+[places.json](../../../assets/life3d/places.json) 仍提供局部锚点。修改后用 `npm run inspect:scenes` 更新检片资源。[构建清单](../../../tools/life3d/game-assets.mjs)会把每个地点的模型指向整镇。V3 工坊原有 17 份 [GLB](../../../assets/life3d/places/) 覆盖 21 个地点：住宅区和商业区使用街道，校园入口使用操场，休闲区入口使用公园。
 
 - `position` 是人物脚下的世界坐标，单位米。Y 向上，朝向 `yaw` 绕 Y 轴旋转，单位弧度，零指向 +Z。坐姿、睡姿也从地面定位，具体偏移见[动作对齐](../mio-life/motions.md#对齐场景)。
 - `camera` 是机位，`target` 是取景中心，`fov` 是垂直视角，单位度。人物沿 `path` 移动时，两点一起平移。
@@ -41,7 +43,6 @@ blender -b --factory-startup --disable-autoexec $master --python-exit-code 1 -P 
 ```powershell
 python -B tools/town-art/shops.py
 blender -b --factory-startup --disable-autoexec $master --python-exit-code 1 -P tools/town-art/export.py
-npm run build:3d
 ```
 
 图集生成需要 NumPy、Pillow 和字体，见[商铺重建说明](shops.md#资产与重建)。公寓从 `Mio_Day` 取几何，以 `Mio_Night` 标记原公寓楼的亮灯窗户，其余场景用同名 V2 数据。[导出代码](../../../tools/town-art/)按住宅、室内校园、室外、商铺分别调整原物件并添加新几何，再烘焙短距离接触阴影。网格按表面用途合批，用米制浮点位置、量化法线、线性顶点色；商铺的印刷品带 UV 和内嵌 JPEG。昼夜、雨、木纹、布纹和活动物件由网页实时绘制。

@@ -20,7 +20,7 @@ const guard={dimension:"guard" as const,from:"closed_polite",to:"cracked_wary",r
 const privacy={dimension:"privacy" as const,from:"guarded_rules",to:"respected_space",reason:"测试",evidence_ids:["b-in"]};
 
 test("同日重复来话、仅澪跨日出声都不能卸防或放松隐私；两个来话日只开放候选",()=>{
-  const ruled:Entry={v:3,actor:"lead",timeline:"t",id:"j",at:at(6,19,35),kind:"judge",dayGate:true,through:"a-out",
+  const ruled:Entry={v:3,actor:"lead",timeline:"t",id:"j",at:at(6,19,35),kind:"judge",observations:0,dayGate:true,through:"a-out",
     changes:[{...privacy,from:"untested",to:"guarded_rules",evidence_ids:["a-in"]}]};
   const ask=(day:number)=>judgment([ruled],[...pair(6,"a"),...pair(day,"b")],true)!;
   for(const packet of [ask(6),judgment([ruled],[...pair(6,"a"),...pair(6,"b"),pair(7,"c")[1]!],true)!]){

@@ -2,8 +2,7 @@ import { NOTE as mindNote,type Entry as MindEntry } from "../interaction/mind/ty
 import type { SimulationEngine } from "../core/engine.ts";
 import type { HistoryEntry } from "../core/world.ts";
 import type { Fact,LifeConfig } from "../life/types.ts";
-import { records,contact,note,type RecordPart,type SchoolPolicy,type Entry } from "../interaction/school-days.ts";
-import { heardBy } from "../interaction/school-hearing.ts";
+import type { SchoolPolicy } from "../interaction/school-days.ts";
 import { isPrivateAction } from "../observation/activity-labels.ts";
 import type { Sight } from "../storage/schemas.ts";
 import type { Leaf } from "./scrapbook.ts";
@@ -23,7 +22,7 @@ export function schoolWatch(engine:SimulationEngine,life:LifeConfig,policy:Schoo
 
   // References point at a committed delivery, not an intention or a whole
   // conversation. Rendering a save can never discover the rest of that scene.
-  function read(h:HistoryEntry,index:number,restore?:Map<string,Entry>):Glimpse|undefined{
+  function read(h:HistoryEntry,index:number,restore=false):Glimpse|undefined{
     if(h.kind!=="note")return;
     const row=(site:string,text:string,speech=false)=>{
       const place=life.places[site];
@@ -40,27 +39,11 @@ export function schoolWatch(engine:SimulationEngine,life:LifeConfig,policy:Schoo
       }
       return row(e.place,who+"对"+peer+"说：「"+e.say+"」",true);
     }
-    if(h.id===note){
-      const part=h.payload as RecordPart;
-      if(!contact(part.delivery))return;
-      const e=restore?restore.get(part.id):records(engine,h.atMs).find(x=>x.id===part.id);
-      const t=e?.thought;
-      if(!e||!t?.peer||!e.delivery||h.atMs!==e.delivery.at)return;
-      const name=(id:string)=>life.actors[id]!.label;
-      const who=name(e.actor),peer=name(t.peer);
-      if(!restore&&!watches(e.place,[e.actor,t.peer,...heardBy(e)]))return;
-      if(t.say&&t.scope==="only"){
-        const visible=row(e.place,who+"和"+peer+"压低声音交谈。");
-        return visible&&{...visible,whisper:[who,peer].sort().join("/")};
-      }
-      if(t.say)return row(e.place,who+(t.gesture?t.gesture+"，":"")+"对"+peer+"说：「"+t.say+"」",true);
-      return row(e.place,who+(t.choice==="leave"?"离开了谈话。":t.gesture?t.gesture+"。":e.reply?"没有接话。":"走到"+peer+"身旁。"));
-    }
     if(h.id!=="life.action")return;
     const f=h.payload as Fact;
     if(!policy.actors.includes(f.actor)||!restore&&!watches(f.place,[f.actor])||
       isPrivateAction(f.action)||!["start","complete","interrupt","fail"].includes(f.phase)||
-      !policy.activities.includes(f.action)&&!policy.director?.some(t=>t.action===f.action)&&
+      !policy.activities.includes(f.action)&&!policy.invitations.some(t=>t.action===f.action)&&
       !["compare-roles","shared-reading","talk-old-friend","lunch-seat","team-project"].includes(f.action))return;
     return row(f.place,life.actors[f.actor]!.label+(f.phase==="complete"?"完成了":f.phase==="start"?"开始了":"停下了")+
       "「"+life.actions[f.action]!.label+"」。");
@@ -75,21 +58,21 @@ export function schoolWatch(engine:SimulationEngine,life:LifeConfig,policy:Schoo
     return !continuation;
   }
   if(saved?.seen.length){
-    const history=engine.historyTail(cursor),past=new Map(records(engine).map(e=>[e.id,e]));
+    const history=engine.historyTail(cursor);
     for(const i of saved.seen){
-      const line=history[i]&&read(history[i]!,i,past);
+      const line=history[i]&&read(history[i]!,i,true);
       if(!line)throw Error("手账没有对应的公开见闻");
       if(remember(line))lines.push(line);
     }
   }
-  function sample(onScreen:boolean){
+  function sample(onScreen:boolean,site?:string){
     const start=cursor,wasVisible=visible;
     cursor=engine.historySize;visible=onScreen;
     if(!onScreen||!wasVisible||cursor<=start)return [];
     const added:Glimpse[]=[];
     for(const [i,h] of engine.historyTail(cursor-start).entries()){
       const line=read(h,start+i);
-      if(line&&remember(line))added.push(line);
+      if(line&&(!site||line.site===site)&&remember(line))added.push(line);
     }
     if(added.length){lines=lines.concat(added);lastBook=undefined;}
     return added;
@@ -110,6 +93,6 @@ export function schoolWatch(engine:SimulationEngine,life:LifeConfig,policy:Schoo
     follow(id:string){
       if(!allowed(id))throw Error("不能观察这里");
       if(sight.target===id)return;
-      cursor=engine.historySize;sight.target=id;
+      cursor=engine.historySize;visible=false;sight.target=id;
     }};
 }

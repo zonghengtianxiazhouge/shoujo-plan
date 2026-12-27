@@ -7,9 +7,9 @@ import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {findFolderEntry,copyExactTree,requirePlainEnvironment} from "../verify/ordinary-launch.mjs";
 
-test("ordinary launch refuses to start or install outside disposable hosted Windows",async()=>{
+test("ordinary launch refuses to start outside disposable hosted Windows",async()=>{
  const d=await mkdtemp(join(tmpdir(),"g0-ordinary-refusal-"));
- try{const r=spawnSync(process.execPath,[fileURLToPath(new URL("../verify/ordinary-launch.mjs",import.meta.url)),"--out",d,"--portable","not-run.exe","--setup","not-installed.exe"],{env:{...process.env,GITHUB_ACTIONS:"false"}});
+ try{const r=spawnSync(process.execPath,[fileURLToPath(new URL("../verify/ordinary-launch.mjs",import.meta.url)),"--out",d,"--folder","not-run"],{env:{...process.env,GITHUB_ACTIONS:"false"}});
  assert.equal(r.status,2);const j=JSON.parse(await readFile(join(d,"ordinary-launch-report.json")));assert.deepEqual(j.checks,[]);assert.deepEqual(j.policy.gameArguments,[]);assert.equal(j.status,"unavailable-not-ephemeral-hosted-windows");}
  finally{await rm(d,{recursive:true,force:true});}
 });

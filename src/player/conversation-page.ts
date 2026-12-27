@@ -17,7 +17,7 @@ const actionLines:Record<Gesture,string>={
 
 type Turns=ReturnType<NonNullable<PlayerRuntime["game"]>["journal"]>["conversation"];
 const happening=(t:Turns[number])=>t.pauseAt!==undefined?t.delivery:t.result??(t.motion?actionLines[t.motion.gesture]:"");
-type Message={id:string;owner:string;at:number;speaker:"player"|"mio"|"status";text:string;delivery:string;retry:boolean;edit?:boolean;queued?:boolean|undefined;route?:Turns[number]["route"]};
+type Message={id:string;owner:string;at:number;speaker:"player"|"mio"|"status";name?:string;text:string;delivery:string;retry:boolean;edit?:boolean;queued?:boolean|undefined;route?:Turns[number]["route"]};
 type VoiceIssue=keyof typeof voiceBlocked;
 const actionFor=(issue?:VoiceIssue)=>issue==="connect"?"重新连接":issue==="express"?"去开启":"重试";
 const noteTitle="给下次留张便签";
@@ -138,9 +138,9 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   let rendered:Turns|undefined,disabledLast="";
   let editing:Turns[number]|undefined,attempt=0,retryError="";
   let draftRoute:Turns[number]["route"],queueIssue:VoiceIssue|undefined,staleEdit=false;
-  let inputIds=new Set<string>(),bubbleSpeaker:"你"|"澪"="澪",bubbleUntil=0;
+  let inputIds=new Set<string>(),bubbleSpeaker="澪",bubbleUntil=0;
   let paper:ReturnType<PlayerRuntime["replySlip"]>;
-  function showBubble(speaker:"你"|"澪",text:string,id?:string){
+  function showBubble(speaker:string,text:string,id?:string){
     bubbleSpeaker=speaker;bubbleText=text;
     bubble.querySelector(".voice-sketch")?.remove();
     pose.hidden=answers.hidden=true;trialId="";described=false;
@@ -256,7 +256,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     for(const t of turns){
       const movement=happening(t);
       if(t.input!==null||t.retry&&!t.reply||t.motion?.silent||t.shownAt!==undefined&&!t.reply)rows.push({id:t.id+"-input",owner:t.id,at:t.at,speaker:t.input!==null?"player":"status",text:t.input??"",delivery:movement&&!t.reply?[movement,t.retry?t.delivery:""].filter(Boolean).join(" "):t.undelivered?"未送达 · "+t.undelivered:t.delivery,retry:t.retry,edit:!!t.undelivered,route:t.route,queued:t.queued});
-      if(t.reply)rows.push({id:t.id+"-reply",owner:t.id,at:t.reply.at,speaker:"mio",text:t.reply.text,delivery:movement,retry:false});
+      if(t.reply)rows.push({id:t.id+"-reply",owner:t.id,at:t.reply.at,speaker:"mio",name:t.reply.speaker,text:t.reply.text,delivery:movement,retry:false});
     }
     rows.sort((a,b)=>a.at-b.at);empty.hidden=!!rows.length;
     const ids=new Set(rows.map(m=>m.id));
@@ -270,7 +270,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
         row.append(element("div","message-meta"),element("p","message-text"),element("p","message-delivery"),button,revise);nodes.set(m.id,row);
       }
       const [meta,body,receipt,button,revise]=Array.from(row.children) as [HTMLElement,HTMLElement,HTMLElement,HTMLButtonElement,HTMLButtonElement];
-      setText(meta,`${m.speaker==="player"?"你":m.speaker==="mio"?"澪":"交流状态"}　${dateLabel(new Date(m.at).toISOString().slice(0,10))} ${timeLabel(m.at)}`);
+      setText(meta,`${m.name??(m.speaker==="player"?"你":"交流状态")}　${dateLabel(new Date(m.at).toISOString().slice(0,10))} ${timeLabel(m.at)}`);
       const issue=sending?undefined:m.retry?issueFor(m.route):m.queued?world.game?.voiceIssue(m.route):undefined;
       const delivery=issue?(m.edit?"未送达 · ":"")+voiceBlocked[issue]:m.delivery;
       setText(body,m.text);body.hidden=!m.text;setText(receipt,delivery);receipt.hidden=!delivery;
@@ -452,14 +452,14 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
       if(log.open){if(!atBottom())jump.hidden=false;}
       else{
         if(active){
-          showBubble("澪",body,fresh.reply?fresh.id:undefined);
+          showBubble(fresh.reply?.speaker??"澪",body,fresh.reply?fresh.id:undefined);
           bubble.toggleAttribute("data-silent",!fresh.reply);
           if(fresh.reply&&movement&&!fresh.until){pose.hidden=false;setText(pose,movement);}
           if(fresh.drawing){bubble.append(drawing(fresh.drawing));bubbleUntil=performance.now()+18000;}
         }
         setUnread(true);
       }
-      if(active)setText(announce,movement+(fresh.reply?"澪："+body:""));
+      if(active)setText(announce,movement+(fresh.reply?fresh.reply.speaker+"："+body:""));
     }
     const current=active&&!log.open&&!quiet?world.game!.currentTrial():undefined;
     const retryMove=replay&&replay.id===current?.id?replay:undefined;
@@ -467,7 +467,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     if(current?.reply&&(current.motion||current.invitation)&&current.id!==dismissed){
       const play=current.invitation;
       if(trialId!==current.id||!bubbleText){
-        showBubble("澪",current.reply.text,current.id);
+        showBubble(current.reply.speaker,current.reply.text,current.id);
         answers.dataset.game=play?.game||"sight";
         answers.setAttribute("aria-label",play?.title??"回答澪");
         if(play)answers.replaceChildren(...play.options.map(o=>option(o.label,o.words)));

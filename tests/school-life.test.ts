@@ -49,6 +49,10 @@ async function schoolDay(step:number,{lookUp=false,keepLead=true}={}){
     await session.advance(monday+24*60*MINUTE-engine.nowMs);
     assert.equal(session.schoolLife.decisions().size,0);
     assert.ok(calls.slice(last).every(r=>r.actor==="lead"&&r.data.mind!=="peer"&&r.data.mind!=="notice"));
+    const saved=engine.snapshot();
+    assert.ok(!saved.journal.some(h=>["school.review","school.direction","pair.record","pair.consider","pair.decide"].includes(h.id)));
+    assert.ok(!calls.some(r=>r.task==="story"));
+    assert.deepEqual(log(town.restore(saved)),log(engine));
     return {choices,calls:calls.slice(0,last),counts};
   }finally{session.close();}
 }
@@ -58,6 +62,7 @@ test("同一周一：分段和整段推进的决定时刻、轮数相同，允�
     const {choices,calls,counts}=await schoolDay(step*MINUTE);
     const times=choices.filter(e=>e.actor==="chinatsu").map(e=>new Date(e.at).toISOString().slice(11,16));
     assert.deepEqual(times,["07:51","07:53","07:55","07:57","16:38","16:40","16:42","16:44"]);
+    assert.equal(choices.length,16);
     assert.equal(counts.get("chinatsu"),times.length);
     assert.equal(counts.get("lead"),times.length/2);
     assert.equal(counts.get("rina"),times.length/2);

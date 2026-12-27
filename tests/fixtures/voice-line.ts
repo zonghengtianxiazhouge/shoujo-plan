@@ -1,4 +1,4 @@
-import { officialTown } from "../../src/app/town-session.ts";
+import { mechanismTown } from "./mechanism-town.ts";
 import { bindMioSession } from "../../src/app/mio-session.ts";
 import { InteractionRunner } from "../../src/adapters/interaction-runner.ts";
 import { command } from "../../src/interaction/runtime.ts";
@@ -9,7 +9,7 @@ import { mockSettings } from "../../src/model/tasks.ts";
 import { townInteractionMock } from "../../src/model/town-mock.ts";
 import { readManualSave, writeManualSave } from "../../src/storage/schemas.ts";
 
-export const voiceTown=officialTown();
+export const voiceTown=mechanismTown();
 export const sightQuestion="你现在信我能看见你了吗？";
 export const latest=(engine:ReturnType<typeof voiceTown.start>)=>Object.values(interactionView(engine).turns).at(-1)!;
 export function evening(){

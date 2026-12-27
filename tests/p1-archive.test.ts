@@ -5,6 +5,7 @@ import { bindMioSession } from "../src/app/mio-session.ts";
 import { DAY_MS } from "../src/core/clock.ts";
 import { portraitNote, type DailyPortraits } from "../src/content/town/portraits.ts";
 import { interactionView } from "../src/interaction/state.ts";
+import { log } from "../src/interaction/mind/types.ts";
 import { townStart } from "../src/content/town/simulation.ts";
 import { directPower } from "../src/divine/runtime.ts";
 import { inspectTownPerson, inspectTownPersonDebug } from "../src/player/character-view.ts";
@@ -242,7 +243,7 @@ test("导出继承的日期可早于本条分支；读取不同日期的公开�
 });
 
 
-test("离线交流有回执，但旧信任数值不是青庭人物判断，普通和全知档案均不显示",async()=>{
+test("离线来话有回执但不产生人物判断，普通和全知档案均标明示例且不编造信任变化",async()=>{
   const town=officialTown(),e=town.start(19),session=bindMioSession(e,town);
   try {
     await session.say("晚安。你还好吗？");
@@ -250,12 +251,19 @@ test("离线交流有回执，但旧信任数值不是青庭人物判断，普�
     await session.advance(2*DAY_MS);
     const turn=Object.values(interactionView(e).turns).find(t=>t.input==="晚安。你还好吗？")!;
     const receipt=turn.receipt!;
-    assert.ok(receipt.trustChange>0);
+    assert.equal(receipt.scope,"personal");
+    assert.equal(receipt.trustChange,0);
+    assert.equal(receipt.moodChange,0);
+    assert.equal(turn.reply?.mode,"mock");
+    assert.deepEqual(log(e).filter(entry=>entry.kind==="turn"||entry.kind==="judge"),[]);
     const archive=townChronicle(e,town.config.life);
-    const trust=(all:boolean)=>archive.between(start,e.nowMs,all).filter(row=>row.id==="life.change"&&String(row.payload).startsWith("澪对你的信任"));
-    assert.deepEqual(trust(false),[]);
-    assert.deepEqual(trust(true),[]);
-    assert.ok(archive.between(start,e.nowMs,true).some(row=>row.id==="life.conversation"&&String(row.payload).includes(turn.input!)));
+    for(const all of [false,true]){
+      const rows=archive.between(start,e.nowMs,all);
+      assert.deepEqual(rows.filter(row=>row.id==="life.change"&&String(row.payload).startsWith("澪对你的信任")),[]);
+      assert.deepEqual(rows.filter(row=>row.id==="life.conversation").map(row=>row.payload),[
+        "你说："+turn.input,"澪（离线示例）说：这句我没接上。你换个说法？",
+      ]);
+    }
   }finally{session.close();}
 });
 

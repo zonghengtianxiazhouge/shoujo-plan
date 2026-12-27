@@ -6,7 +6,7 @@
 
 游戏仍使用正式 `officialTown()`、`InteractionRunner`、`packet`、`fitRequest`、结构校验和事务结算。实验只替换 `TaskPort.respond` 的传输部分。
 
-`node tools/p0-agent-experiment.ts --route=neutral --prepare` 会从固定种子和已声明的初始关系运行，导出尚无回复的请求。请求文件保存实际 `system`、`prompt`、任务种类和输入 SHA-256。新建子代理使用 `fork_turns=none`，仅收到这一份模型请求；不允许查阅仓库、完整世界、其他角色材料或父对话。子代理将原始响应写入对应 `.response.txt`，主代理不替它修正文案、JSON 或事件分支。
+当时的[请求准备工具](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/8daab56020c0460640f3029ca3b9e83bd071d8f7/tools/p0-agent-experiment.ts)从固定种子和已声明的初始关系运行，导出尚无回复的请求。请求文件保存实际 `system`、`prompt`、任务种类和输入 SHA-256。新建子代理使用 `fork_turns=none`，仅收到这一份模型请求；不允许查阅仓库、完整世界、其他角色材料或父对话。子代理将原始响应写入对应 `.response.txt`，主代理不替它修正文案、JSON 或事件分支。
 
 再次运行同一命令会重放已有响应，然后导出下一项任务。理解阶段必须先经过程序结算，才会形成表达阶段的提示。日结任务完成后才进入下一天。这个分阶段运行方式将实验调度等待与游戏网络超时分开，不修改生产中的超时策略。
 
@@ -25,25 +25,9 @@
 
 聊天路线的信任、依赖组合是实验初始条件，通过正式存档校验加载，并不开放一个新的玩家属性修改入口。离线路线使用正式开局。
 
-## 复现
+## 复核已留材料
 
-```sh
-node tools/p0-agent-experiment.ts --route=neutral --verify
-node tools/p0-agent-experiment.ts --route=help --verify
-node tools/p0-agent-experiment.ts --route=privacy --verify
-node tools/p0-agent-experiment.ts --route=boundary --verify
-node tools/p0-agent-experiment.ts --route=confide --verify
-node tools/p0-agent-experiment.ts --route=offline --verify
-```
-
-比较改动前后的相同协议 fixture：
-
-```sh
-node tools/p0-comparison.mjs /path/to/original-e92368d-worktree research/p0/before.json
-node tools/p0-comparison.mjs . research/p0/after.json
-```
-
-原始材料在 `research/p0/agent-run/`；对照输入和结果在 `research/p0/before.json`、`after.json`。具体成功、失败、修订与结果以同目录记录和最终验收报告为准。本说明本身不代表实验已经执行。
+读[六条路线和请求清单](../../research/p0/README.md)及[同协议对照](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/8daab56020c0460640f3029ca3b9e83bd071d8f7/tools/p0-comparison.mjs)对应的[改动前](../../research/p0/before.json)、[改动后](../../research/p0/after.json)记录。旧脚本不在主线；本次授权只针对原实验，不据此重跑、补答或覆盖材料。
 
 ## 适用范围
 

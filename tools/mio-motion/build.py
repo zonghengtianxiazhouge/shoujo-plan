@@ -1,4 +1,4 @@
-"""Run in Blender 5.3: blender -b dist/rig/mio_life_rig.blend -P tools/mio-motion/build.py."""
+"""Pre-08 pose studies only: run in Blender background with --preview --out dist/NEW."""
 import argparse
 from importlib import import_module
 import json
@@ -133,21 +133,15 @@ def make_action(rig,name,tracks,info,channels):
     return action
 
 
-def default_view(rig):
-    bpy.context.view_layer.objects.active=rig
-    rig.select_set(True)
-    for a in bpy.context.screen.areas:
-        if a.type=='VIEW_3D':
-            v=a.spaces.active
-            v.overlay.show_overlays=False
-            v.shading.type='MATERIAL'
-            v.region_3d.view_perspective='ORTHO'
-            v.region_3d.view_rotation=poses.rot(84,0,17)
-            v.region_3d.view_location=(0,0,.75)
-            v.region_3d.view_distance=2.28
-        elif a.type=='DOPESHEET_EDITOR':
-            a.ui_type='DOPESHEET'
-            a.spaces.active.mode='ACTION'
+def fresh_output(path):
+    """All motion exports are disposable work copies, never in-place updates."""
+    if not bpy.app.background:
+        raise ValueError('Run in a separate Blender background session (-b)')
+    dest = (ROOT / path).resolve()
+    if ROOT / 'dist' not in dest.parents:
+        raise ValueError('Choose a new output directory under dist/')
+    dest.mkdir(parents=True, exist_ok=False)
+    return dest
 
 
 def share_samples(doc,payload):
@@ -211,13 +205,13 @@ def pack_animation(path,first):
 
 
 def main(args):
-    out = ROOT / args.out
-    out.mkdir(exist_ok=True,parents=True)
-    scene = bpy.context.scene
+    if not args.preview:
+        raise ValueError('This generator only supports --preview')
     rig = bpy.data.objects['Mio_Rig']
-    rig.animation_data_clear()
-    for action in list(bpy.data.actions):
-        bpy.data.actions.remove(action)
+    if len(bpy.data.actions) or 'pivot.skirt.08' in rig.data.bones:
+        raise ValueError('Use the empty pre-08 study rig, not an animated master')
+    out = fresh_output(args.out)
+    scene = bpy.context.scene
     mounts = props.install(rig)
     r = poses.Skeleton(rig,bpy.data.objects['Mio_Mesh'])
     r.mounts = mounts
@@ -254,19 +248,6 @@ def main(args):
     rig.animation_data.action = actions[primary]
     scene.frame_start,scene.frame_end = 0,round(infos[primary]['seconds']*FPS)-1
     scene.frame_set(0)
-    if not args.preview:
-        bpy.context.preferences.filepaths.save_version=0
-        source = ROOT / 'assets/source/mio.blend'
-        source.parent.mkdir(parents=True,exist_ok=True)
-        default_view(rig)
-        # Keep the packed source portable. Do not ship the workstation's
-        # absolute path in either the image or its internal packed copy.
-        for im in bpy.data.images:
-            if im.packed_file:
-                im.filepath_raw = '//' + bpy.path.basename(im.filepath)
-                for packed in im.packed_files:
-                    packed.filepath = im.filepath_raw
-        bpy.ops.wm.save_as_mainfile(filepath=str(source), compress=True,relative_remap=False)
     for im in bpy.data.images:
         if im.size[0] > 4096:
             im.scale(4096,4096)
@@ -291,6 +272,6 @@ if __name__ == "__main__":
     modules=["poses","study","daily","quiet","notes","strides","casual","lounge","desk"]
     p.add_argument("--module",nargs="+",choices=modules,default=modules)
     p.add_argument("--only",nargs="+")
-    p.add_argument("--out",default="assets/life3d")
-    p.add_argument("--preview",action="store_true")
+    p.add_argument("--out",required=True,type=Path)
+    p.add_argument("--preview",action="store_true",required=True)
     main(p.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []))

@@ -20,10 +20,8 @@ const route=(target)=>origin+"/model/provider?target="+encodeURIComponent(target
 const get={headers:{"sec-fetch-site":"same-origin",authorization:"Bearer relay-fixture"}};
 const post={method:"POST",headers:{...get.headers,origin,"content-type":"application/json"},body:"{}"};
 try {
- const ready=await Promise.race([once(child.stdout,"data"),once(child,"exit").then(()=>{throw new Error("本机转发未启动");})]);
- assert.match(String(ready[0]),/正式小镇/);
- const town=await fetch(origin+"/town?mode=campus",{redirect:"manual"});
- assert.equal(town.status,302);assert.equal(town.headers.get("location"),"/life.html?mode=campus");
+ await Promise.race([once(child.stdout,"data"),once(child,"exit").then(()=>{throw new Error("本机转发未启动");})]);
+ assert.equal((await fetch(origin+"/favicon.ico")).status,204);
  assert.equal((await fetch(origin+"/index.html")).status,404);
  const res=await fetch(route(base+"/models"),get);
  assert.equal(res.status,200);assert.deepEqual(await res.json(),{data:[{id:"fixture"}]});

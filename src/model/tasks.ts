@@ -1,4 +1,4 @@
-import { schoolInstructions,storyPlannerInstructions } from "./story-planner.ts";
+import { storyPlannerInstructions } from "./story-planner.ts";
 import { impressionInstructions } from "./self-impression.ts";
 import type { ModelPort, ModelResponse } from "./port.ts";
 import { boundedHearingInstructions, instructions as currentInstructions, tasks } from "./language.ts";
@@ -68,7 +68,7 @@ export type TaskRequest = ModelInput & { actor?:string; pairSelf?:string; social
   history?: readonly HistoryMessage[]; historyFit?: HistoryFit; voiceFit?: VoiceFit; personaAudit?:PersonaAudit; diagnostic?: ModelWireTrace };
 export class ModelBlocked extends Error {}
 export type TaskResult = ModelResponse & { usage?: { input: number; output: number; cacheRead?:number; cacheWrite?:number } };
-export interface TaskPort extends ModelPort<TaskRequest, TaskResult> { local?:(r:TaskRequest)=>boolean; voiceAssociations?:true; unified?:boolean }
+export interface TaskPort extends ModelPort<TaskRequest, TaskResult> { local?:(r:TaskRequest)=>boolean; voiceAssociations?:true }
 
 export function settingsFor(config: ModelConfig, task: Task, review=false): ModelSettings {
   const s = { ...config.defaults, ...config.tasks?.[task], ...(review&&task==="daily"?config.voiceReviewBudget:{}) };
@@ -159,7 +159,6 @@ export function requestFor(config: ModelConfig, input: ModelInput): TaskRequest 
       (personalLimit?' 程序短答标记也必须附 intention:{"decision":"none","offerRef":null}，不可和承诺混用。':"") :
     input.task === "daily" && Array.isArray(data.goalMenu) ? instructions.daily +
     ' 可选附加 goal 字段。仅当当天本人亲历或实际获知的证据与某目标相关时，用 {"key":"goalMenu 中的 key","ref":"本人 evidence 中的一条 ref"} 提议今后想试的事，也可省略或写 null。目标由本人之后决定。' :
-    input.task==="story"&&data.director?schoolInstructions:
     input.task === "story" && data.planner ? storyPlannerInstructions :
     input.task === "understand" && data.associations ? associationGuide+(data.listeningNow===true?listeningGuide:"") :
     input.task === "understand" && input.data.scopeVersion === 1 ?

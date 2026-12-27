@@ -1,3 +1,4 @@
+import { MODE } from "../src/interaction/mind/types.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {townDayEight} from "./fixtures/town-save-cases.ts";
@@ -131,7 +132,7 @@ test("at midnight, a partially completed offline batch resumes exactly once and 
     const pages=Object.values(interactionView(e).pages);
     if(!half&&pages.filter(p=>p.result).length===2) half=e.snapshot();
   });
-  session.ordinary({unified:false,async respond(){paid++;throw Error("paid path entered");}},true);
+  session.ordinary({async respond(){paid++;throw Error("paid path entered");}},true);
   await session.settleOfflineDay(midnight,new Set(),"program");
   stop();session.close();
   const after=e.snapshot();assert.deepEqual(before.world.random,after.world.random);
@@ -140,10 +141,13 @@ test("at midnight, a partially completed offline batch resumes exactly once and 
   const recovered=town.restore(readManualSave(writeManualSave(half)));
   const resume=bindMioSession(recovered,town);
   for(let i=0;i<2;i++) await resume.settleOfflineDay(midnight,new Set(),"program");
-  assert.deepEqual(recovered.snapshot(),after);
+  // A new session starts disconnected. Apart from that mode change, the
+  // remaining program pages and all events must match in the same order.
+  assert.deepEqual(recovered.snapshot(),{...after,journal:[...half.journal,
+    {kind:"behavior",id:MODE,atMs:midnight,payload:false},...after.journal.slice(half.journal.length)]});
   const s=interactionView(recovered);
   assert.ok(Object.values(s.jobs).filter(j=>j.task==="daily").every(j=>j.attempt===1&&j.status==="done"));
-  assert.ok(Object.values(s.jobs).filter(j=>j.task==="story").every(j=>j.attempt===0));
+  assert.ok(!Object.values(s.jobs).some(j=>j.task==="story"));
   assert.ok(Object.values(s.pages).every(p=>p.result?.mode==="mock"&&p.result.diary===write(p).diary));
   assert.equal(paid,0);assert.equal(network.mock.callCount(),0);
   resume.close();

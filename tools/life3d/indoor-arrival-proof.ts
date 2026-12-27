@@ -86,20 +86,22 @@ const restoredFrame=display(reader,frame(restored,read),0);
 same(restoredFrame.point,before);
 assert.ok(restoredFrame.phase);
 same(display(reader,frame(restored,read),.6).point,before);
-for(const speed of [30,120]){
+for(const speed of [6,12,24]){
   const loaded=town.restore(read.snapshot);const cursor=readManualRecord(save);
   const p2=new Playback(clips,locations);same(display(p2,frame(loaded,cursor,speed)).point,before);
   loaded.setPaused(false);
-  for(let i=0;i<4;i++){loaded.advanceVirtual(speed*100);display(p2,frame(loaded,cursor,speed),.10);}
+  for(let elapsed=0;elapsed<12_000;elapsed+=speed*100){
+    loaded.advanceVirtual(speed*100);display(p2,frame(loaded,cursor,speed),.10);
+  }
   assert.equal(cursor.arrival,undefined);assert.equal(p2.current.anchor,"bedding");
 }
 const turn=frame(v,mem);
 v.setPaused(false);
 const reroute={...turn,paused:false,shot:{...turn.shot,anchor:"tidy",sequence:["tidy"]}};
 const re=display(p,reroute,0);same(re.point,before);assert.equal(re.target,"tidy");
-const legacy=town.restore(readManualRecord(writeManualSave(worldAt(day(20,6,20)).snapshot())).snapshot);
-const legacyFirst=display(new Playback(clips,locations),frame(legacy,{}));
-assert.equal(legacyFirst.private,true);assert.equal(legacyFirst.phase,undefined);
+const privacy=town.restore(readManualRecord(writeManualSave(worldAt(day(20,6,20)).snapshot())).snapshot);
+const firstPrivate=display(new Playback(clips,locations),frame(privacy,{}));
+assert.equal(firstPrivate.private,true);assert.equal(firstPrivate.phase,undefined);
 const road=town.start();let travel:Frame|undefined;
 for(let n=0;n<18*60;n++){
   const f=frame(road,{});
@@ -121,4 +123,4 @@ for(const [name,at] of [["tidy",tidyStart],["wash",washStart]]as const){
  const w=worldAt(at);w.setRate("online",1);w.setPaused(true);
  await writeFile(out+"/fixture-"+name+".json",writeManualSave(w.snapshot()));
 }
-console.log("Finite ends, exact seeds, both acts and avatar origins, true 1× frame samples, retarget, paused restore, 30/120×, old privacy save and street regression passed.");
+console.log("Finite ends, exact seeds, both acts and avatar origins, true 1× frame samples, retarget, paused restore, 6/12/24×, private arrival and street regression passed.");

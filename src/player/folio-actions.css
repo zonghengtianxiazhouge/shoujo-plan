@@ -62,7 +62,7 @@
 #player #settings-general .clock-row{display:flex;align-items:center;gap:2vw;min-height:max(48px,9dvh)}
 #player #tick-state{margin-left:auto;color:var(--accent);font-size:.9em}
 #player #tick-state:has(+ [data-paused=true])::before{content:"Ⅱ ";font-weight:900}
-#player #settings-general #pause-world,#player .town-map-page #town-map-locate,#player #panel #call-rain{
+#player #settings-general #pause-world,#player #panel #call-rain{
   display:inline-flex;gap:.6em;align-items:center;justify-content:center;padding:.5em 1.45em;letter-spacing:.05em;color:var(--edge-ink);
   background:linear-gradient(104deg,transparent 89%,#ffedce 90%),var(--edge-ribbon);
   clip-path:polygon(.48em 0,100% 0,calc(100% - .48em) 100%,0 100%);border:0;border-radius:0;box-shadow:none;font:800 var(--type-body) var(--type);cursor:pointer;
@@ -135,7 +135,7 @@
 #player #panel #panel-note:not(:empty){color:var(--pen);background:var(--page);max-height:24dvh;overflow:auto;flex:none}
 #player #panel .power-controls :is(.power-fields label, input, select, .ui-button, textarea, p,summary){font-size:var(--type-body);line-height:1.55}
 #player #panel .power-controls .ui-button:not(#weather-controls *){border-radius:1px;color:var(--edge-ink);background:var(--edge-ribbon);border:0;box-shadow:none;padding:.48em 1.6em;font-weight:750;clip-path:polygon(.5em 0,100% 0,calc(100% - .5em) 100%,0 100%)}
-#player #panel .power-controls .ui-button:enabled:hover,#player #settings-general #pause-world:enabled:hover,#player .town-map-page #town-map-locate:hover{filter:brightness(1.12)}
+#player #panel .power-controls .ui-button:enabled:hover,#player #settings-general #pause-world:enabled:hover{filter:brightness(1.12)}
 #player #panel .power-controls .ui-button:focus-visible{outline:3px solid var(--edge-coral);outline-offset:-4px}
 #player #panel .power-controls .ui-button:disabled{opacity:.6}
 #player #panel :is(#gift-pocket,#chance-pocket){color:var(--accent)}

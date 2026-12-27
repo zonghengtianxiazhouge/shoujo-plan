@@ -14,7 +14,8 @@ import { schoolBellAt } from "../src/player/town-sound.ts";
 import { sendLifeInput } from "../src/life/runtime.ts";
 import { dayNumber } from "../src/life/calendar.ts";
 import { castIds } from "../src/content/town/cast.ts";
-import { townInk } from "../src/player/town-map-layout.ts";
+import { budget, journeyEdges } from "../src/life/network.ts";
+import { weatherAt } from "../src/life/places.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 
 const town=officialTown();
@@ -45,7 +46,15 @@ test("无缓存正式入口开在青庭町，拒载旧测绘不替换当前世�
     assert.equal(env.circulation,circulation);
     assert.equal(env.survey,survey);
     assert.equal(player.mioView().town?.surveyed,true);
-    const nearby=player.walks("classroom")!;
+    function classroomRoutes(){
+      const {world}=readManualSave(player.save()),env=world.attributes["life.environment"] as Environment;
+      const life=town.config.life;
+      return journeyEdges(life,env).filter(edge=>edge.from==="classroom").map(edge=>{
+        const leg=budget(edge,id=>weatherAt(life,env,id)==="rain",world.nowMs);
+        return {to:edge.to,metres:leg.metres,seconds:Math.round(leg.minutes*60),waiting:Math.round((leg.wait?.ms??0)/1000)};
+      });
+    }
+    const nearby=classroomRoutes();
     assert.deepEqual(nearby.find(n=>n.to==="library"),{to:"library",metres:24.2,seconds:19,waiting:0});
     assert.deepEqual(nearby.find(n=>n.to==="canteen"),{to:"canteen",metres:110.5,seconds:86,waiting:0});
     assert.equal(nearby.length,5);
@@ -55,7 +64,7 @@ test("无缓存正式入口开在青庭町，拒载旧测绘不替换当前世�
     assert.throws(()=>player.load(writeManualSave(old)),/动线版本/);
     assert.equal(player.save(),source);
     player.load(source);
-    assert.deepEqual(player.walks("classroom"),nearby);
+    assert.deepEqual(classroomRoutes(),nearby);
   }finally{player.close();}
 });
 
@@ -96,7 +105,6 @@ test("新版地图正反向追踪每一条实测街道，用与三维镜头相�
       same(p.route!.at(-1)!,pin(to));
     }
   }
-  assert.equal(townInk("classroom","library"),undefined);
 });
 
 test("正常世界里澪等车时切换跟拍不改变地点，地图钉停留到开杆后",()=>{

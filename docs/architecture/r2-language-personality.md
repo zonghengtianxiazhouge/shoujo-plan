@@ -1,6 +1,6 @@
 # R2：澪用自己的方式开口
 
-先用[盲评材料](../../research/r2/evidence/blind.md)读同一场景的不同表现。正式玩家入口仍用原来的表达；R2 只在明确选择的试验世界启用。用 `officialTown({appraisalRules:experimentalAppraisal, languageRules:"intent"})` 可把完整切片接到现有交流界面或测试工具；其余三人继续走原流程。
+先用[盲评材料](../../research/r2/evidence/blind.md)读同一场景的不同表现。这是 R2 当时的独立表达试验，不能通过 Windows 客户端选取。下文的正式版指该批对照使用的基线，当前人物规则见[青庭心智](aoniwa-mind.md)。
 
 ## 从作者档案到这一句话
 

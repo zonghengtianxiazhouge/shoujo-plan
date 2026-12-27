@@ -13,6 +13,7 @@ const nativePath = /^desktop\/(?!package(?:-lock)?\.json$)/;
 const nativeTest = /^(?:desktop-renderer\.|storage\.|model-|provider-api\.|player-|life3d-startup\.)/;
 const renderPath = /^(?:src\/life3d\/|tools\/life3d\/|assets\/life3d\/)/;
 const isDoc = name => name.startsWith("docs/") || name.endsWith(".md") || name === ".gitignore";
+const diagnostic = name => name.startsWith("tests/research/") || name.startsWith("research/");
 const isTest = name => /^tests\/[a-zA-Z0-9_-]+\.test\.ts$/.test(name);
 const isCode = name => /^(?:src|tools|research|tests)\/.*\.(?:[cm]?[jt]s|tsx|jsx|json)$/.test(name);
 
@@ -26,6 +27,7 @@ export function planDraftTests(root, changedPaths, trackedPaths) {
   const full = () => ({ mode: "fallback", tests });
   // Configuration, unclassified assets and deletions are deliberately conservative.
   if (changes.some(name => !tracked.has(name) || !fs.existsSync(path.join(root,name)) ||
+      !diagnostic(name) &&
       (!isCode(name) && !renderPath.test(name) && !uiPath.test(name) && !nativePath.test(name)))) return full();
 
   const imports = new Map();
@@ -37,7 +39,11 @@ export function planDraftTests(root, changedPaths, trackedPaths) {
       const abs = path.join(root, name);
       const text = fs.readFileSync(abs, "utf8");
       const info = ts.preProcessFile(text, true, true);
-      for (const {fileName} of [...info.importedFiles, ...info.referencedFiles]) {
+      // Runtime assets read via new URL(relative, import.meta.url) are not imports.
+      // Traverse them from tests and helpers alike, in addition to the render suite.
+      const urls=Array.from(text.matchAll(/\bnew\s+URL\(\s*["'](\.[^"']+)["']\s*,\s*import\.meta\.url\s*\)/g),
+        match=>({fileName:match[1]}));
+      for (const {fileName} of [...info.importedFiles, ...info.referencedFiles, ...urls]) {
         // Never scan dependencies outside the tracked project.
         if (!fileName.startsWith(".")) continue;
         const base = path.resolve(path.dirname(abs), fileName);
@@ -72,7 +78,8 @@ export function planDraftTests(root, changedPaths, trackedPaths) {
   });
   // Render assets and runtime shader/worker entry points can be read indirectly.
   // Always include their established specialist group; otherwise no silent holes.
-  if (changes.some(name => !matched.has(name) && !renderPath.test(name) && !uiPath.test(name) && !nativePath.test(name))) return full();
+  if (changes.some(name => !matched.has(name) && !diagnostic(name) && !renderPath.test(name) && !uiPath.test(name) && !nativePath.test(name))) return full();
+  if (!selected.length && changes.every(diagnostic)) return { mode:"none", tests:[] };
   return selected.length ? { mode: "focused", tests: selected } : full();
 }
 

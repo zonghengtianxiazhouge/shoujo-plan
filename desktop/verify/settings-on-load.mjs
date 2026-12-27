@@ -1,8 +1,7 @@
 // A real cold scene, not the restart test: keep reading long enough for the
 // actor to finish loading while the first town frame would normally be drawn.
 import assert from "node:assert/strict";
-import {mkdtempDisposable} from "node:fs/promises";
-import {tmpdir} from "node:os";
+import {temporary} from "../storage.mjs";
 import {join,resolve} from "node:path";
 import {readRuntimeCache} from "../../src/storage/schemas.ts";
 import {checkpoint,settings} from "../../tools/frontend-browser.mjs";
@@ -11,7 +10,7 @@ import {fixture,benchmarkCheckpoint,requireBenchmarkProfile,requireScene,afterFi
 import {launch} from "./process.mjs";
 
 assert.equal(process.argv.length,3,"Pass the packaged Windows EXE");
-await using tmp=await mkdtempDisposable(join(tmpdir(),"shoujo-settings-"));
+await using tmp=await temporary("settings-");
 const app=await launch("electron",{exe:resolve(process.argv[2]),width:1280,height:720,graphics:"software"},join(tmp.path,"profile"));
 const p=app.page,errors=[];
 p.on("pageerror",e=>errors.push(e.message));

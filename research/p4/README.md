@@ -1,9 +1,9 @@
 # 复看一条真实回复，不必再付费
 
-在仓库根目录用 Node.js 24 运行：
+本页复核 P4 历史试验，不是正式回归中的 `simulate:p4`。在仓库根目录用 Node.js 24 运行：
 
 ```powershell
-node research/p4/replay.mjs
+npm run diagnose:p4
 ```
 
 这会从原始模型回复重走 87 条试验：重建同种子的 P2/P3 世界、重新组装请求，核对每个请求与原记录一致，再检查意图、回复和转述结果。无需 API Key 或网络。想直接读证据，可先看[报告](../../docs/research/p4-expression-memory.md)，也可以在[原始调用](data/run-01/calls.jsonl)中查 `cause-D`（模型把询问误作请求）和 `cause-read`（只读表达对照）。
@@ -23,7 +23,7 @@ node research/p4/replay.mjs
 
 ## 运行一个新实验
 
-从全新的输出目录开始。同一目录一次只运行一个进程。程序只读本地进程环境变量 `OPENAI_API_KEY`，使用官方 Responses API；不需要把 Key 放进命令、配置文件或浏览器。以下示例输出到已忽略的 `dist/p4-run`，不会覆盖提交的证据。需要系统代理的机器可给 Node 加 `--use-env-proxy`。
+下列命令涉及真实模型请求，须另有授权；不属于上面的离线回放。从全新的输出目录开始。同一目录一次只运行一个进程。程序只读本地进程环境变量 `OPENAI_API_KEY`，使用官方 Responses API；不需要把 Key 放进命令、配置文件或浏览器。以下示例输出到已忽略的 `dist/p4-run`，不会覆盖提交的证据。需要系统代理的机器可给 Node 加 `--use-env-proxy`。
 
 ```powershell
 node research/p4/probe.mjs

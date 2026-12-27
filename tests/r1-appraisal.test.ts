@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { officialTown } from "../src/app/town-session.ts";
+import { assembleTown, officialTown } from "../src/app/town-session.ts";
+import { interactionDefaults } from "../src/content/interaction-defaults.ts";
+import { townLife } from "../src/content/town/life.ts";
 import { InteractionRunner } from "../src/adapters/interaction-runner.ts";
 import { evaluateHeard, experimentalAppraisal, heardImpact } from "../src/interaction/appraisal.ts";
 import type { AppraisalSubject, HeardEvent } from "../src/interaction/appraisal.ts";
@@ -17,7 +19,11 @@ import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import { MINUTE } from "../src/life/types.ts";
 
 const start = (enhanced = true) => {
-  const town = officialTown(enhanced ? {appraisalRules:experimentalAppraisal} : {});
+  // Both arms are isolated studies. An empty officialTown() would instead
+  // install the full school, travel and mind systems only in the control.
+  const life = townLife();
+  life.id += ".appraisal-study";
+  const town = assembleTown(life,interactionDefaults(),enhanced ? {appraisalRules:experimentalAppraisal} : {});
   const e = town.start(undefined,"aoniwa");
   e.advanceVirtual(60*MINUTE);
   return {town,e};
@@ -145,6 +151,11 @@ test("a separate real demand after attributed speech is the only pressure eviden
 
 test("only experiment saves carry appraisal, scoped dialogue is frozen and work replay applies once",()=>{
   const old = start(false), experiment=start();
+  const a=old.e.snapshot(), b=experiment.e.snapshot();
+  assert.notEqual(a.world.ruleset,b.world.ruleset);
+  assert.deepEqual({...a,world:{...a.world,ruleset:b.world.ruleset}},b);
+  const player=officialTown();
+  for (const snapshot of [a,b]) assert.throws(()=>player.restore(snapshot),/规则集|存档/);
   const input="你辛苦了。你必须跟我走。";
   for(const {town,e} of [old,experiment]){
     enter(e,input);

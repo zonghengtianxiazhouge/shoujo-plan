@@ -14,7 +14,6 @@ import { newJob } from "./types.ts";
 import { evidence, profile, trustOf } from "./context.ts";
 import { isImpressionExchange, remember } from "./memory.ts";
 import { confideTopic, shareTopic } from "./relationship.ts";
-import { closeSchool } from "./school-director.ts";
 import { freezeStoryFrame } from "./story-planner.ts";
 import { CALENDAR, stateOf, storeState } from "./state.ts";
 import { freezeDossier } from "./actor-dossier.ts";
@@ -48,7 +47,7 @@ export function recordClaims(s: InteractionState, life: LifeConfig, config: Inte
   }
   if (ctx && config.rSeriesAppraisals) appraiseExperiences(s,life,config,ctx,story,first);
   const book=config.voiceBook;
-  if(ctx&&book?.freeMoment&&added.some(o=>o.observer===book.actor&&o.channel==="notified")){
+  if(!config.schoolPair&&ctx&&book?.freeMoment&&added.some(o=>o.observer===book.actor&&o.channel==="notified")){
     const notice=freeMoment(book,s,ctx.nowMs,story),pending=s.intents[book.actor];
     if(notice?.options&&notice.at===ctx.nowMs&&(!pending||pending.topic===shareTopic)){
       const intent=initiative(life,config,ctx,s,book.actor,true);
@@ -88,7 +87,7 @@ export function closeDay(life: LifeConfig, config: InteractionOptions, ctx: Simu
     });
     if(recalled)items.push(recalled.item);
     const goals = life.personal?.[actor]?.goals;
-    const personal=config.voiceBook?.actor===actor&&needsReview(s,config.voiceBook,day);
+    const personal=!config.schoolPair&&config.voiceBook?.actor===actor&&needsReview(s,config.voiceBook,day);
     s.pages[id] = { day, actor, result: null, ...(goals ? {goalMenu:goals.map(({key,label}) => ({key,label}))} : {}),
       ...(personal?{review:{v:1}}:{}),
       frame: { profile: s.dayProfiles[actor]!, recent: [], evidence:items,
@@ -103,12 +102,11 @@ export function closeDay(life: LifeConfig, config: InteractionOptions, ctx: Simu
   }
   // A story draft is valid only for the next virtual day. P3 has already advanced its fixed templates.
   const key = `s-${day}`;
-  if ((config.storyPlanner || Object.keys(config.stories).length || Object.keys(config.activities).length) && !s.jobs[key]) {
+  if (!config.schoolPair && (config.storyPlanner || Object.keys(config.stories).length || Object.keys(config.activities).length) && !s.jobs[key]) {
     s.storyBriefs[key] = report.world.map(p => story.facts[Number(p.anchor.slice(2))]!.tag);
     if (config.storyPlanner) {
       const frame=freezeStoryFrame(story,report,config.storyPlanner);
       (s.storyFrames ??= {})[key]=frame;
-      if(config.schoolPair)closeSchool(ctx,config.schoolPair,life,story,report,frame);
     }
     s.jobs[key] = newJob(key, String(day), null, "story", end, end + DAY_MS);
   }
@@ -148,7 +146,7 @@ export function canReachVoice(config:InteractionOptions,s:InteractionState,actor
 
 export function initiative(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState,
   actor: string, solo=false): Intent | null {
-  if(config.schoolPair&&actor!==config.voiceBook?.actor&&config.schoolPair.supports(ctx.getAttribute))return null;
+  if(config.schoolPair)return null;
   const p = lifeActor(ctx, actor), v = project(life, p, ctx.nowMs);
   if (inInterval(ctx.nowMs, config.quiet) || p.active.some(r => (life.actions[r.id]!.tags ?? []).includes("sleep") || r.plan))return null;
   const moment=solo&&config.voiceBook?.actor===actor?

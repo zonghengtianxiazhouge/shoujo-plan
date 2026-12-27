@@ -384,6 +384,7 @@ export function bindConnectionFields(node:HTMLElement,channels:readonly Channel[
       const route=source?.provider;
       overrides[task]={
         ...(selected?{model:selected}:{}),...(level===undefined?{}:{effort:level}),
+        ...(data.using?{using:data.using}:{}),
         ...(route?{provider:{baseURL:route.baseURL,protocol:route.protocol},
           key:saved?savedModelCredential(channel,saved,task):source?.key??""}:{}),
       };

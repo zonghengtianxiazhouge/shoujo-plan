@@ -28,7 +28,7 @@ const scene=(text:string)=>({speaker:"旁白",text});
 export function albumLines(art:Illustration,item:Clipping):AlbumLine[]{
   const recall=(match:RegExp,otherwise:AlbumLine)=>{
     const found=item.conversations.find(t=>t.reply.length<=62&&match.test(t.reply));
-    return found?{speaker:"澪　·　当时的回话",text:found.reply}:otherwise;
+    return found?{speaker:found.speaker+"　·　当时的回话",text:found.reply}:otherwise;
   };
   switch(art){
     case "after-school":return [

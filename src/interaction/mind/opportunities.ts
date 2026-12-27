@@ -8,7 +8,7 @@ import { location } from "../../life/places.ts";
 import { MINUTE,type LifeConfig } from "../../life/types.ts";
 import { STORY } from "../../story/runtime.ts";
 import type { StoryState } from "../../story/types.ts";
-import { records,type Slot } from "../school-days.ts";
+import type { Slot } from "../school-days.ts";
 import { activitySlots } from "../pair-life.ts";
 import { appointments } from "../appointments.ts";
 import { unanswered,noticeFor } from "../school-consent.ts";
@@ -64,7 +64,7 @@ export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean):
         return {actor:h.peer,peer:h.actor,scene:"peer",reason:"刚听到对方说话",key:h.id,root:h.root,depth:h.depth+1};
     }
   }
-  for(const n of unanswered(r,records(r),entries)){
+  for(const n of unanswered(r,entries)){
     const key="offer-"+n.id+"-"+n.actor;
     if(!person(n.actor)||used(key)||!available(r,life,n.actor)||!social&&n.actor!=="lead")continue;
     const item=noticeFor(r,n.id,n.actor,life);
@@ -98,7 +98,7 @@ export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean):
       !(c.id.startsWith("opening-")&&actor==="chinatsu"&&progress(r.getAttribute(STORY) as StoryState,now,actor).friendship));
     if(social&&waiting&&person(waiting.remind))
       return {actor,peer:waiting.remind,key:"meet-"+waiting.id+":"+waiting.remind,scene:"peer",remind:waiting.remind,
-        reason:"碰见了挂念里的人："+waiting.text};
+        reason:actor==="lead"?"碰见了挂念里的人。":"碰见了挂念里的人："+waiting.text};
     if(social&&nearby.length&&action&&/^(?:park-bench|sit-cafe|browse-books|rooftop|library-read)$/.test(action.id)&&now-action.start>=MINUTE){
       const peer=nearby.find(id=>available(r,life,id)&&lifeActor(r,id).active.some(a=>a.id===action.id&&now-a.start>=MINUTE));
       const key="meet-"+day;

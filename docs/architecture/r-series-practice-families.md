@@ -1,6 +1,6 @@
 # 四类练习，用四种真实结果验证
 
-> 本文提到的 research/r-integrated 脚本及其证据是保留在本机的研究记录，不随本次合入。仓库内可直接复跑的回归在 tests/r-series-*.test.ts。
+> `research/r-integrated` 命令和证据只对应原研究环境，不随仓库提供。[独立诊断](retired-paths.md#哪些结果可以相互比较)用 `npm run diagnose:r-series`。
 
 `rSeriesPracticeFamilies:true` 只在本机研究规则和真实同学邀约上开启。沿用同一个本人、分支、版本、影子预报和检查点。它不发邀约、不扣料、不增长精力，也不把新练习自动写进旧记忆。
 
@@ -16,7 +16,9 @@
 固定开发轨迹（种子 19）：诗织的阅读、澪的休息、莉奈的家常料理和千夏的交谈均接入前瞻记录。分别得到 6/2、11/0、8/2、3/1 个支持/反例；额外排除 5、70、9、2 个近邻。这里的数字只说明授权动作和真实结果到了同一条链；熟悉方法、开发轨和受控反例不充独立留出或训练前未登记的新组合。有无预报两臂的原生活、状态、日程、时间与 RNG 逐项一致。
 
 ```text
-node --test tests/r-series-practice-families.test.ts tests/r-series-evolution.test.ts
+node --test tests/research/r-series-practice-families.test.ts tests/research/r-series-evolution.test.ts
+
+# 以下仅为原研究环境的命令记录
 node research/r-integrated/practice-families-run.mjs
 ```
 

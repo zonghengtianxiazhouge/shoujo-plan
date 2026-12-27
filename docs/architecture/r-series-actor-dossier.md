@@ -13,4 +13,4 @@
 
 记录的编译摘要区分四种用途，实际发给模型的输入另记摘要。人设正文、冻结版本和最终输入不靠摘要判定权限。稿件预算过低时给 `context_insufficient`，不缩短作者正文或让程序代说一段。试验构造为 `officialTown({rSeriesContext:{recentTurns:30},rSeriesPersona:true})`；不修改正式入口，不把研发夹具的容量当真实模型容量。
 
-**复验：** `node --test tests/r-series-actor-dossier.test.ts tests/r-series-recent-dialogue.test.ts`。固定程序依据走现有故事观察账、使用四种角色用途、实际运行器与写/读档；覆盖正文保护、他人隔离、同毫秒新事实和次日审批不倒灌、预算不足后重试原日记。模型真实文体、真人读感和正式旧档迁移未验。#75 的真实容量接入仍是发布前条件；本切片不调大正式预算常量。
+**复验：** `node --test tests/research/r-series-actor-dossier.test.ts tests/r-series-recent-dialogue.test.ts`。固定程序依据走现有故事观察账、使用四种角色用途、实际运行器与写/读档；覆盖正文保护、他人隔离、同毫秒新事实和次日审批不倒灌、预算不足后重试原日记。该研究未验模型真实文体、真人读感和当时拟议的旧档迁移。#75 的容量要求仅指该研究版本。

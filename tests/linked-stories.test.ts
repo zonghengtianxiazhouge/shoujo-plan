@@ -11,7 +11,7 @@ import { storyView } from "../src/story/runtime.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import { publicBeats, episodeHighlights, replySlip } from "../src/player/town-moments.ts";
 import { townChronicle } from "../src/player/town-chronicle.ts";
-import { at, latestTurn, town } from "./fixtures/lived-stories.ts";
+import { at, latestTurn, scenarioTown as town } from "./fixtures/lived-stories.ts";
 import { budgetGraph, musicGraph, withProposal } from "./fixtures/linked-stories.ts";
 
 test("事件回顾按本局的真实凭据还原；内部数值和预约标识不公开",async()=>{
@@ -111,7 +111,7 @@ test("表达对照各组保持同一份见闻，正式新局仍能记得去超�
   const control=memories(officialTown(trial),1);
   assert.deepEqual(memories(officialTown({...trial,languageRules:"intent"}),1),control);
   assert.deepEqual(memories(officialTown({languageRules:"context",appraisalRules:experimentalAppraisal}),1),control);
-  const e=town.start(20261206,"aoniwa");
+  const e=officialTown().start(20261206,"aoniwa");
   e.advanceVirtual(86_400_000);
   const mine=storyView(e).observations.filter(o=>o.observer==="lead");
   const bought=mine.findIndex(o=>o.tag==="happening-tried-pantry");

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
 import { providerPayload, providerPresets } from "../src/adapters/provider-api.ts";
+import { officialTown } from "../src/app/town-session.ts";
 import { connectOfficial } from "../src/app/mio-connection.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { townVoiceBook as book } from "../src/content/town/voice-book.ts";
@@ -68,7 +69,7 @@ test("引用编号还原同一条听到的原话，拒绝越界、重复、隐�
 });
 
 test("正式连接合并来话，按当晚授权只发送澪的日结；不再单独请求旧的听话和回顾",async t=>{
-  const e=evening(),s=bindMioSession(e,town);
+  const current=officialTown(),e=current.start(8,"aoniwa-opening"),s=bindMioSession(e,current);
   const sent:{model:string;effort:string;input:string}[]=[];
   const original=globalThis.fetch;
   t.after(()=>{globalThis.fetch=original;s.close();});
@@ -100,7 +101,7 @@ test("正式连接合并来话，按当晚授权只发送澪的日结；不再�
   const night=JSON.parse(sent[1]!.input);
   assert.equal(night.actor,"lead");
   assert.equal(night.date,"2026-12-06");
-  const pages=Object.values(view(reloaded(e)).pages);
+  const pages=Object.values(view(current.restore(e.snapshot())).pages);
   assert.ok(pages.every(p=>p.actor==="lead"||p.result?.mode!=="model"));
   assert.equal(pages.find(p=>p.actor==="lead")?.result?.diary,"有点困了。");
 });
@@ -125,7 +126,7 @@ test("一次试探的正确、错误和放弃只交给表达；引用、过期�
     const e=town.restore(start),t=latest(e),s=bindMioSession(e,town),tasks:string[]=[];
     if(after)e.advanceVirtual(after);
     try{
-      s.ordinary({unified:false,voiceAssociations:true,async respond(r){
+      s.ordinary({voiceAssociations:true,async respond(r){
         tasks.push(r.task);
         if(r.task==="understand"){
           const {associations}=JSON.parse(r.prompt);
@@ -153,7 +154,7 @@ test("小模型能分清同一句话的不同指向；语义只影响文字选�
   const initial=await recalledTown();
   for(const topic of ["ordinary","privacy"] as const){
     const e=reloaded(initial),s=bindMioSession(e,town);t.after(()=>s.close());
-    s.ordinary({unified:false,voiceAssociations:true,async respond(r){
+    s.ordinary({voiceAssociations:true,async respond(r){
       if(r.task==="understand")return {text:JSON.stringify({items:[],scope:"personal",association:{...base,topic},about:null,idea:null})};
       return townInteractionMock.respond(r);
     }});

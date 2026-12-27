@@ -4,13 +4,14 @@ import { bindMioSession } from "../src/app/mio-session.ts";
 import { publicMoment } from "../src/content/town/moments.ts";
 import { sendLifeInput } from "../src/life/runtime.ts";
 import { MINUTE, type Fact } from "../src/life/types.ts";
+import { leaveForSlot,storyView } from "../src/story/runtime.ts";
 import { observeWorld } from "../src/observation/adapter.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
-import { at,latestTurn,moment,town } from "./fixtures/lived-stories.ts";
+import { lunchInvitation } from "./fixtures/lunch-invitation.ts";
+import { at,latestTurn,moment,scenarioTown as town,town as current } from "./fixtures/lived-stories.ts";
 
-// Dialogue is the shipped offline adapter. It proposes; success requires
-// both consents, both arrivals and both completions under ordinary rules.
-const life=town.config.life;
+// Compare the meal and receipt descriptions in the isolated language fixture.
+// Actual invitations below use the current mind and independent acceptances.
 const snapshot=(e:ReturnType<typeof town.start>)=>readManualSave(writeManualSave(e.snapshot()));
 
 test("便当吃在天台，话题、纸页和活动账都不能误写成食堂；早饭另算",async()=>{
@@ -58,37 +59,56 @@ test("面包店关门，没吃早餐不能拿午饭来补，更不能编一张�
   }finally{s.close();}
 });
 
+// At a classroom invitation both pupils can walk straight to the table.
+// Keep a separate early-departure control for the observable doorway wait;
+// only the departure changes, never the agreement, route or arrival.
+current.registry.registerBehavior({id:"test.leave-early",run(ctx,depart){
+  leaveForSlot(ctx,"episode-seat",Number(depart));
+}});
+
 test("午饭不是约定。提议再坐一次，要真的走到食堂；临时关门不算见面",async()=>{
-  const e=town.start(undefined,"aoniwa"),s=bindMioSession(e,town);
+  const {e,s,until}=lunchInvitation(),life=current.config.life;
   try{
-    await s.advance(at(7,13,5)-e.nowMs);
     await s.say("要不要约千夏一起吃午饭？");
-    assert.equal(latestTurn(e).receipt?.scene?.idea,"seat");
+    assert.equal(moment(e,"lunch-agreed"),undefined);
+    await until(at(7,13,23));
+    s.ordinary(); // the established appointment still has a physical journey
     assert.ok(moment(e,"lunch-agreed"));
     assert.equal(moment(e,"lunch-sat"),undefined);
     await s.advance(at(8,12,38)-e.nowMs);
-    const closed=town.restore(snapshot(e));
+    const before=snapshot(e),closed=current.restore(before);
+    const early=current.restore(before),slot=storyView(early).active["episode-seat"]!.slot!;
+    assert.equal(slot.start,at(8,12,45));
+    early.runBehavior("test.leave-early",slot.depart-15000);
+    early.advanceVirtual(slot.start-15000-early.nowMs);
+    const atDoor=observeWorld(early,life,"lead").town!;
+    assert.equal(atDoor.atDoor,early.nowMs);
+    assert.equal(atDoor.action,null);
+    assert.equal(atDoor.present.find(p=>p.id==="chinatsu")!.atDoor,early.nowMs);
+    assert.equal(moment(early,"lunch-sat"),undefined);
+    current.restore(snapshot(early));
     sendLifeInput(closed,{type:"environment",place:"canteen",closed:true});
     closed.advanceVirtual(at(8,13,30)-closed.nowMs);
     assert.equal(moment(closed,"lunch-sat"),undefined);
     assert.ok(moment(closed,"lunch-missed"));
     await s.advance(at(8,12,44)-e.nowMs);
-    const walking=town.restore(snapshot(e));
+    const walking=current.restore(snapshot(e));
     for(const [actor,other] of [["lead","chinatsu"],["chinatsu","lead"]] as const){
       const frame=observeWorld(walking,life,actor);
       assert.equal(frame.town!.location,null);
       assert.equal(frame.town!.action?.id,"walk");
+      assert.equal(frame.town!.action?.due,slot.start);
       assert.deepEqual(frame.town!.action?.partners,[]);
       assert.deepEqual(frame.town!.passers?.map(p=>p.id),[other]);
       assert.ok(frame.people.some(p=>p.appearance==="student"&&!p.speaking&&p.pose==="walk"));
       assert.match(frame.paragraphs.join(""),actor==="lead"?/千夏/:/澪/);
     }
     assert.equal(moment(walking,"lunch-sat"),undefined);
-    await s.advance(at(8,12,45)-e.nowMs-15000);
-    const atDoor=observeWorld(e,life,"lead").town!;
-    assert.equal(atDoor.atDoor,e.nowMs);
-    assert.equal(atDoor.action,null);
-    assert.equal(atDoor.present.find(p=>p.id==="chinatsu")!.atDoor,e.nowMs);
+    await s.advance(slot.start-e.nowMs);
+    const onTime=observeWorld(e,life,"lead").town!;
+    assert.equal(onTime.atDoor,undefined);
+    assert.equal(onTime.action?.id,"lunch-seat");
+    assert.equal(onTime.action?.started,slot.start);
     assert.equal(moment(e,"lunch-sat"),undefined);
     await s.advance(at(8,12,49)-e.nowMs);
     for(const [actor,other] of [["lead","chinatsu"],["chinatsu","lead"]] as const){
@@ -110,6 +130,6 @@ test("午饭不是约定。提议再坐一次，要真的走到食堂；临时�
       assert.equal(observeWorld(e,life,id).town!.action?.id,"afternoon-class");
     }
     assert.ok(moment(e,"lunch-sat")!.at>=at(8,12,45)+12*MINUTE);
-    town.restore(snapshot(e));
+    current.restore(snapshot(e));
   }finally{s.close();}
 });

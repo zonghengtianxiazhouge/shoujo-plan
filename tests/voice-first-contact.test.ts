@@ -28,7 +28,7 @@ function request(e:TownEngine,id:string){
 async function receive(e:TownEngine,word:string,reply:string|null){
   const session=bindMioSession(e,town);
   try{
-    session.ordinary({unified:false,async respond(r){
+    session.ordinary({async respond(r){
       if(r.task==="understand")return {text:JSON.stringify({scope:"personal",items:[],about:null,idea:null})};
       assert.equal(r.task,"express");
       return {text:JSON.stringify(reply===null?{silence:true}:{say:reply,refs:[]})};

@@ -8,7 +8,7 @@ import { buildTrace } from "./trace/build.mjs";
 import { mkdir,readFile,writeFile,copyFile,readdir } from "node:fs/promises";
 import { join,resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { stageResources } from "./resource-build.mjs";
+import { notices,stageResources } from "./resource-build.mjs";
 import { gameIcon } from "./icon.mjs";
 import { playerCSS } from "../tools/player-theme.mjs";
 
@@ -45,18 +45,17 @@ const excluded=new Set([
   "src/interaction/evolution.ts","src/interaction/mio-narrative-review.ts",
   "src/interaction/practice-choice.ts","src/interaction/practice-isolation.ts",
   "src/interaction/practice-measure.ts","src/interaction/practice-shadow.ts",
-  "src/player/browser.ts","src/player/text-renderer.ts","src/player/panels.ts","src/player/mio-panels.ts",
   "src/observation/town-prose.ts","src/observation/player-prose.ts","src/observation/scene-prose.ts",
   "src/observation/detail-prose.ts","src/observation/prose-transition.ts"]);
 for(const output of [...Object.values(game.metafile.outputs),...Object.values(worker.metafile.outputs)]){
   for(const [file,info] of Object.entries(output.inputs)){
-    if(info.bytesInOutput&&(excluded.has(file)||file.startsWith("src/adapters/r-series-")))throw Error("Non-player code in the Windows renderer: "+file);
+    if(info.bytesInOutput&&(excluded.has(file)||file.startsWith("src/adapters/r-series-")||/^(?:tools|tests|research)\//.test(file)))
+      throw Error("Non-player code in the Windows renderer: "+file);
   }
 }
 await writeFile(join(renderer,"game.css"),await playerCSS(true));
 await copyFile(join(root,"src/player/JasonHandwriting1.woff2"),join(renderer,"JasonHandwriting1.woff2"));
 await copyFile(join(root,"src/player/diary-mio.png"),join(renderer,"diary-mio.png"));
-await copyFile(join(root,"src/player/JasonHandwriting1-OFL.txt"),join(resources,"JasonHandwriting1-OFL.txt"));
 const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob:; media-src 'self' blob:; font-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'";
 const html=`<!doctype html>
 <html lang="zh-CN"><head>
@@ -72,7 +71,7 @@ await writeFile(join(renderer,"index.html"),html);
 const manifest=await stageResources(root,resources);
 await buildTrace(stage);
 await writeFile(join(resources,"manifest.json"),JSON.stringify(manifest,null,2)+"\n");
-await copyFile(join(root,"node_modules/three/LICENSE"),join(resources,"Three-LICENSE.txt"));
+for(const [name,source] of Object.entries(notices))await copyFile(join(root,source),join(resources,name));
 const helpers=(await readdir(desktop)).filter(n=>/^host(?:-[a-z0-9-]+)?\.cjs$/.test(n));
 for(const n of ["main.cjs","preload.cjs","voice-hearing.json",...helpers])await copyFile(join(desktop,n),join(app,n));
 const v=JSON.parse(await readFile(join(root,"package.json"),"utf8")).version;

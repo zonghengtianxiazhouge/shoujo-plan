@@ -1,33 +1,20 @@
 # 相处之后：晚风，你还想猜吗？
 
-后续试玩：[上午最后一节课](school-days.md)。从雨天改课到她自己的安排，再到隔了两天还想起的那个问题。
+后续记录：[上午最后一节课](school-days.md)。从雨天改课到她自己的安排，再到隔了两天还想起的那个问题。
 
 接续[初遇、试探与生活互动](voice-worldbook.md)及[12 月 15 日设计增量](../design/voice-chapters-2026-12-15.md)。程序知道这局发生过什么；澪未必记得，更未必认同。她的回顾、这句话让她想起什么、她现在愿不愿意提，是三个不同的问题。
 
-## 先试一遍
+## 原实验的分组
 
-- **离线**：用 `node tools/voice-samples.mjs` 准备原有试玩档，在「设置 → 存档」读取。02 试着猜她做了什么，11 等到她主动开口，15 问一件说过和一件没说过的事。离线有阶段、游戏、已有的回顾记录和程序关联；不会冒充本人写新的私人回顾。普通界面只看共同经历。
-- **联网**：按[模型设置](model-providers.md)自行连接（有费用）。本轮推荐在「理解」单独选 Terra 中档，表达和日记可继续用 Astra 低档。和澪聊个你们没聊完的小事，过一天再换句话提，或者留出让她自己开口的空档。不要求每次都记住、主动搭话或同意请求。
-- **追出处**：开启模型调试后，在「交流记录」看认知页。相处阶段、这一轮命中的条目、联想候选数、真正带回的片段、开口前的印象和最近三次私人回顾分别列出。后到的生活消息保留在记录里，不会让上一轮对话的诊断消失。请求、回执和新旧片段是调试资料，不是给玩家解锁的数值。
-- **具体复现**：下列命令只跑合成局，默认不联网。多日对照在同一开场处分支，按游戏时钟正常走到下一天，经过手动档往返。工具只单独放行要比较的对话或日记，不把其他人的任务转给付费服务。与前台随时能收到生活消息的自由试玩有所不同。
+[2026-12-15 对照](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/c688cf8c54bc0e4fc729a9dead3edae2da17f742/tools/lived-stories-api.mjs)中的编号样本、独立理解与角色表达分组仅用于解读当时的回执。当前使用[青庭心智](aoniwa-mind.md)和[七项任务](model-center.md)，没有旧档迁移或按此表重跑的入口。
 
-```console
-node tools/lived-stories-api.mjs --voice-decisions
-node tools/lived-stories-api.mjs --voice-decisions transfer
-node tools/lived-stories-api.mjs --voice-recall fresh
-node tools/lived-stories-api.mjs --voice-chapters names
-node tools/lived-stories-api.mjs --voice-chapters nickname
-node tools/lived-stories-api.mjs --voice-chapters week
-node tools/lived-stories-api.mjs --voice-chapters quiet
-node tools/lived-stories-api.mjs --voice-chapters mixed
-node tools/lived-stories-api.mjs --voice-chapters long
-```
+多日对照在同一开场处分支，按游戏时钟正常走到下一天，经过手动档往返。只放行要比较的对话或日记，不把其他人的任务转给付费服务。
 
 `--voice-decisions` 两组分别是 54、48 个独立来话，按当轮真正变化的字段或选项计分。`names`、`nickname` 是两局不同的三日相处，分别穿插改称呼、暂停打扰和宠物；离线走相同日程，不替澪伪造私人回顾。
 
 `fresh` 是同一份已知经历上的 20 个独立追问，`mixed` 是从该起点逐个分出的 6 次实际接话。`week` 对照相处方式，`long` 走到第十六天。`quiet` 等昼夜和活动变化，不给她补一句假来话；没有回顾选中合适的联想时机会明确报告没等到。以上不填充第三方角色卡、私人进度或预编的模型回执。
 
-**可选付费对照**：只在另有联网和费用授权时显式加 `--live`。单测表态选 `--terra`（medium）、`--luna-xhigh` 或 `--luna`（旧低档对照）之一；单测旧事还可以只选 `--sol` 或 `--astra`。完整多日局选 `--astra` 或 `--sol`，可另选一个理解模型。试探分支用 `--voice-story --introduce`。沿用原对照工具的模型、额度上限和明确失败策略；不自动重试。输出在忽略的 `dist/lived-models`，本地原始请求、回执和试玩档不要提交。工具每次运行的上限不是跨运行的总预算。
+原对照用 Terra 中档、Luna 和 Luna xhigh 测表态；旧事另有 Sol、Astra 组。完整多日局另选理解模型，原始回执仅留本机，见[对照记录](../research/voice-boundaries-2026-12-15.md)。
 
 ## 一句话经过哪些判断
 

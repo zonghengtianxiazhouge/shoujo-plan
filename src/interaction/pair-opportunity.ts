@@ -1,6 +1,4 @@
-import { unanswered } from "./school-consent.ts";
-import { pending } from "./school-director.ts";
-import { appointments } from "./appointments.ts";
+// Isolated hearing / conversation study; not registered by the player.
 import { project } from "../life/attributes.ts";
 import { minuteOfDay } from "../life/places.ts";
 import { lifeActor } from "../life/runtime.ts";
@@ -73,19 +71,10 @@ export function opportunity(r:View,life:LifeConfig,policy:SchoolPolicy):Cue|unde
     }).sort((a,b)=>Number(seen.includes(b.thought!.remind!))-Number(seen.includes(a.thought!.remind!)));
   }
   const recall=(me:Free,seen:string[])=>due(me,seen)[0];
-  const notices=policy.director?unanswered(r,rows):[];
-  // Silence is not a vote. It also isn't an invitation to poll the same
-  // participant repeatedly before the current offer expires.
-  const notice=(me:Free)=>notices.find(n=>n.actor===me.actor&&
-    !rows.some(x=>x.actor===me.actor&&x.notice===n.id))?.id;
-  const option=policy.director?pending(r,today):undefined;
-  const fits=(me:Free)=>option?.slot&&option.actor===me.actor&&me.minutes>1&&!me.tired&&
-    me.count+1<dailyLimit&&minute>=510&&!appointments(r,life)(option.slot,[me.actor]);
   function cue(me:Free,seen:string[],parent?:Entry,side=false):Cue{
     const [remind,...rest]=due(me,seen);
     const also=rest.length?{also:rest.map(e=>e.id)}:{};
-    const request=!parent&&notice(me);
-    return {actor:me.actor,at,place:me.p.place,peers:seen,...(request?{notice:request}:!parent&&fits(me)?{opening:option!.id}:{}),...(parent?{thread:threadOf(parent)}:{}),
+    return {actor:me.actor,at,place:me.p.place,peers:seen,...(parent?{thread:threadOf(parent)}:{}),
       why:side?"listen":parent?"reply":remind?"remind":seen.length?"meet":"quiet",
       reply:parent?.id??null,depth:parent?parent.depth+1:0,reminder:remind?.id??null,...also,id:"step-"+rows.length,version:portraitEdition};
   }
@@ -133,7 +122,7 @@ export function opportunity(r:View,life:LifeConfig,policy:SchoolPolicy):Cue|unde
   if(meetings.length)return cue(meetings[0]!.me,meetings[0]!.seen);
   for(const me of free){
     const thought=recall(me,[]);
-    if(thought?.thought?.remind||notice(me)||fits(me))return cue(me,[]);
+    if(thought?.thought?.remind)return cue(me,[]);
     // Lunch and winding down are opportunities, not hourly ticks. A second
     // pause needs something since the last one, or an unresolved thought.
     if(!(minute>=705&&minute<795||minute>=1120))continue;

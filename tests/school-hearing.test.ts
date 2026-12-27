@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { diary } from "../src/model/language.ts";
 import assert from "node:assert/strict";
-import { officialTown } from "../src/app/town-session.ts";
+import { hearingStudy } from "./fixtures/mechanism-town.ts";
 import { pairRunner } from "../src/adapters/pair-runner.ts";
 import { personalScenes,records,scenes,socialEvidence,note,START,ISSUE,ANSWER } from "../src/interaction/school-days.ts";
 import { heardBy,privateReadings } from "../src/interaction/school-hearing.ts";
@@ -10,7 +10,7 @@ import { MINUTE } from "../src/life/types.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 import type { SimulationEngine } from "../src/core/engine.ts";
 
-const town=officialTown(),life=town.config.life;
+const town=hearingStudy(),life=town.config.life;
 const start=()=>{
   const e=town.start(undefined,"aoniwa");
   e.advanceVirtual(Date.UTC(2026,11,9,7,57)-e.nowMs);

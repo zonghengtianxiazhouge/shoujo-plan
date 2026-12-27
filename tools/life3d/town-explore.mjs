@@ -28,7 +28,6 @@ await browserRun(async(page,base,context)=>{
   await click('[data-do=start]');
   await until(([x,y,z])=>{const f=townFrame();return f.x===x&&f.y===y&&f.z===z&&!f.dest},sites[id]);
  };
- await context.route(/^https?:/,route=>route.request().url().startsWith(base)?route.continue():route.abort());
  await page.addInitScript(()=>{
   window.townFrame=()=>JSON.parse(document.querySelector('#town-walk > div').shadowRoot.querySelector('main canvas').dataset.frame);
  });

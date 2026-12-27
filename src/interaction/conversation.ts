@@ -73,7 +73,7 @@ export function matchesMessages(lines:Json,input:string):lines is string[]{
 function defer(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, turn: Turn) {
   const job = s.jobs["u-" + turn.id]!;
   if (expire(job, ctx.nowMs)) return;
-  const busy=job.mindLines?waitsForVoice(life,config,ctx,s):waitsForAttention(life,config,ctx,s,turn.actor);
+  const busy=config.schoolPair?waitsForVoice(life,config,ctx,s):waitsForAttention(life,config,ctx,s,turn.actor);
   job.status = busy ? "waiting" : "ready";
   if (job.status === "waiting") ctx.scheduleAt(Math.min(job.until!, ctx.nowMs + config.deferMin * MINUTE), WAKE, turn.id);
   else if (usesBoundedHearing(config,turn)) turn.hearing=bindHearingFrame(life,config,ctx,s,turn);
@@ -107,7 +107,9 @@ export function begin(life: LifeConfig, config: InteractionOptions, ctx: Simulat
       throw Error("只能指向当时公开、本人也知道的那件事");
     turn.pointedAt=pointedAt;
   }
-  if (!selected && !pointedAt && isListeningReply(config,input)) {
+  if(config.schoolPair&&(selected||turn.sent?.service||live(ctx)!==(o.mindLines!==undefined)))
+    throw Error("这条来话与当前交流方式不符");
+  if (!config.schoolPair && !selected && !pointedAt && isListeningReply(config,input)) {
     const source = recentConfidence(s,actor,ctx.nowMs,config.replyWindowMin);
     if (source) turn.listeningTo = source;
   }

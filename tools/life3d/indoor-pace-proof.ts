@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {mkdir,writeFile} from "node:fs/promises";
 import { Playback,type Frame } from "../../src/life3d/playback.ts";
-import { indoorAnchor,indoorFrame,doorOutside,roomRoute,clearRoomEdge,canStandInRoom,sampleFinite } from "../../src/life3d/indoor-route.ts";
+import { indoorAnchor,indoorFrame,doorOutside,roomRoute,clearRoomEdge,canStandInRoom } from "../../src/life3d/indoor-route.ts";
 import { indoorPace,sampleIndoorPace,settleMs } from "../../src/life3d/indoor-pace.ts";
 import { shotFor,type Vec3 } from "../../src/life3d/catalog.ts";
 import { writeManualSave,readManualRecord,type PlaybackMemory } from "../../src/storage/schemas.ts";
@@ -87,10 +87,7 @@ const loaded=town.restore(precise.snapshot);
 const reopened=pose(new Playback(clips,places),t(loaded,precise),0);
 assert.ok(gap(reopened.point,before.point)<1e-8&&yawGap(reopened.yaw,before.yaw)<1e-8);
 const legacy={...mem.arrival,key:mem.arrival.key.replace(/:indoor-pace-1$/,""),elapsed:850};
-const old=readManualRecord(writeManualSave(w.snapshot(),undefined,undefined,legacy));
-const oldFrame=pose(new Playback(clips,places),t(town.restore(old.snapshot),old),0);
-const expected=sampleFinite(roomRoute(legacy.from,[.66,0,-1.4])!,.85*.94).position;
-assert.ok(gap(oldFrame.point,expected)<1e-6,"old save preserves travelled metres");
+assert.throws(()=>writeManualSave(w.snapshot(),undefined,undefined,legacy),/室内移动记录版本不匹配/);
 
 w.setPaused(false);
 const f=t(w,mem),back={...f,shot:{...f.shot,anchor:"tidy",sequence:["tidy"]}};
@@ -102,4 +99,4 @@ assert.ok(frames.some(f=>f.anchor==="tidy"&&f.phase===null));
 evidence.retarget={before,frames};evidence.corner={points:corner.points,beats:scored.beats};
 await mkdir("polish-evidence",{recursive:true});
 await writeFile("polish-evidence/pace-trace.json",JSON.stringify(evidence,null,2));
-console.log("corner, re-target 180°, same-foot pause/read, legacy metres and inner snapshot verified");
+console.log("corner, re-target 180°, same-foot pause/read, obsolete cursor rejection and inner snapshot verified");

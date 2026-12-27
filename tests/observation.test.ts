@@ -8,7 +8,6 @@ import { campusWorld } from "../src/observation/world.ts";
 import { observeWorld } from "../src/observation/adapter.ts";
 import { perform } from "../src/observation/interactions.ts";
 import { notebookReader } from "../src/observation/notebook.ts";
-import { ViewState } from "../src/observation/view-state.ts";
 import { readManualSave, readRuntimeCache, writeManualSave, writeRuntimeCache } from "../src/storage/schemas.ts";
 import { MINUTE } from "../src/life/types.ts";
 import { storyView } from "../src/story/runtime.ts";
@@ -18,15 +17,16 @@ import { observationCampus } from "../src/content/observation-campus.ts";
 import { playerRuntime as runtime } from "../src/player/runtime.ts";
 
 const afternoon = Date.UTC(2026, 11, 7, 16, 20);
-test("same live world: choosing a view never ticks, writes a save, or changes a future branch", () => {
-  const w = campusWorld(afternoon), e = w.start(), control = w.start(), state = new ViewState(null);
-  assert.equal(state.mode, "scene");
+test("反复观察和查阅笔记不走时、不改存档，也不改变后续分支", () => {
+  const w = campusWorld(afternoon), e = w.start(), control = w.start(), read = notebookReader(e, w.life);
   const initial = e.snapshot();
-  for (const mode of ["text", "scene", "text", "scene"] as const) {
-    state.select(mode);
+  const saved = writeManualSave(initial), notes = read();
+  for (let i = 0; i < 3; i++) {
     const view = observeWorld(e, w.life);
     assert.equal(view.place, "高二教室"); assert.equal(view.people[0].activity, "写作业");
+    assert.deepEqual(read(), notes);
     assert.deepEqual(e.snapshot(), initial);
+    assert.equal(writeManualSave(e.snapshot()), saved);
   }
   e.advanceVirtual(180 * MINUTE); control.advanceVirtual(180 * MINUTE);
   assert.deepEqual(e.snapshot(), control.snapshot());

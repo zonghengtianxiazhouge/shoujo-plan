@@ -3,7 +3,7 @@ import test from "node:test";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { episodeHighlights,publicBeats } from "../src/player/town-moments.ts";
-import { at,latestTurn,moment,playUntil,suggestion,town } from "./fixtures/lived-stories.ts";
+import { at,latestTurn,moment,playUntil,suggestion,scenarioTown as town } from "./fixtures/lived-stories.ts";
 
 for(const scenario of ["sheet","lunch"] as const)test(scenario==="sheet"?
   "没看到表的莉奈不会回应抽屉里的草稿；看到空栏后她可以自己来约，双方完成才签字":

@@ -114,12 +114,12 @@
 #player .archive-actions .icon{width:1.14em;height:1.14em;color:var(--edge-coral)}
 #player .archive-source,#player #page-archive .archive-index p{font-size:var(--type-small);color:#ffcab7}
 #player .archive-source summary{cursor:pointer}
-#player .archive-print,#player .site-print{
+#player .archive-print{
   background:#fff8ee;padding:.5vw;position:relative;transform:rotate(-4deg);margin:3.5dvh .8vw;color:var(--edge-ink);
   box-shadow:1px 5px 12px #160c1840
 }
-#player :is(.archive-print,.site-print)::before{content:"";position:absolute;z-index:2;left:36%;top:-5%;width:31%;height:14%;transform:rotate(-9deg);background:repeating-linear-gradient(-50deg,#ff9680cf 0 9px,#ffbe9bc9 9px 13px)}
-#player :is(.archive-print,.site-print) :is(img,canvas,.scrap-map,.album-print){width:100%;aspect-ratio:16/9;display:block;object-fit:cover}
+#player .archive-print::before{content:"";position:absolute;z-index:2;left:36%;top:-5%;width:31%;height:14%;transform:rotate(-9deg);background:repeating-linear-gradient(-50deg,#ff9680cf 0 9px,#ffbe9bc9 9px 13px)}
+#player .archive-print :is(img,canvas,.scrap-map,.album-print){width:100%;aspect-ratio:16/9;display:block;object-fit:cover}
 #player .archive-print figcaption{padding:.2em .75em 0;font-size:var(--type-small)}
 #player .archive-reader .archive-leaf{display:flex;min-height:0;flex-direction:column;position:relative}
 #player .archive-leaf .archive-fields{padding:0 0 0 1vw;display:flex;gap:0;flex-wrap:nowrap}
@@ -144,61 +144,12 @@
 #player #archive-day-entries li>div p{margin:.3em 0 0;padding:0 0 .8em;border-bottom:1px dashed var(--rule);font:550 1em/1.6 var(--type);overflow-wrap:anywhere}
 #player #archive-day-entries .archive-kind{font:650 var(--type-small) var(--type);color:var(--accent)}
 /* Avoid a system-wide fallback font lookup for the crosshair on first open. */
-#player #archive-day-entries .archive-kind::before,#player .map-current h2::before,#player #town-map-detail-title::before{
+#player #archive-day-entries .archive-kind::before{
   content:"";display:inline-block;width:.9em;height:.9em;vertical-align:-.08em;margin-right:.45em;background:currentColor;
   mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='black' fill='none' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='6'/%3E%3Cpath d='M12 1v7m0 8v7M1 12h7m8 0h7'/%3E%3C/svg%3E") center/contain no-repeat
 }
 #player .archive-folder{background:var(--page);color:var(--pen)}
 #player .archive-paper .muted{font:550 var(--type-body) var(--type)}
-/* A fixed map with its own paper toolbar. Place information never covers the selected road. */
-#player #page-host #page-town.town-map-page{display:grid;grid-template-columns:70% minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:0 4.2vw;padding:1.3dvh 4vw 1.4dvh 3.6vw;overflow:hidden}
-#player .town-map-toolbar{background:var(--page);border-radius:7px 7px 0 0;padding:.55em 1.3em;gap:.8vw}
-#player .town-map-toolbar .districts{display:flex;flex:1;align-items:center;gap:.4vw}
-#player .town-map-toolbar .districts button{flex:1;color:var(--pencil);border:0;box-shadow:none;background:none;cursor:pointer;min-height:40px;font:650 var(--type-body) var(--type);white-space:nowrap;padding:0}
-#player .districts button[aria-pressed=true]{font-weight:850;color:var(--pen);text-decoration:underline .26em #ff9986;text-underline-offset:.12em}
-#player .town-map-page .town-map-region-box{display:none}
-#player .town-map-page .town-map-search-box{width:30%}
-#player .town-map-page .town-map-search{width:100%;border:0;border-bottom:1px solid var(--rule);background:none;border-radius:0;box-shadow:none;font-size:var(--type-small)}
-#player .town-map-page .town-map-frame{grid-column:1;border:0;border-radius:0 0 6px 6px;box-shadow:var(--sheet-shadow);height:100%;min-height:0}
-#player .town-map-page .town-map-stage{background:#f9dfcb;height:100%}
-#player .town-map-page #town-map-svg{background:linear-gradient(#f9d0c0,#ffe8cf)}
-#player .town-map-page .town-map-site text{fill:#472e38;font-family:var(--type)}
-#player .town-map-page .town-map-site.is-here text{fill:#812d29}
-#player .town-map-page .town-map-site:is([aria-expanded=true],:focus-visible) rect{fill:#302638;stroke:#fff4dc;fill-opacity:1}
-#player .town-map-page .town-map-site:is([aria-expanded=true],:focus-visible) text{fill:#fffaef;stroke:none}
-#player .town-map-pin-art text{font-family:var(--type);stroke:none}
-#player .town-map-page #town-map-mio:focus-visible path{stroke:#b54644}
-#player .town-map-page .town-map-position,#player .town-map-page .town-map-controls{background:#fff5ea;color:var(--edge-ink)}
-#player .map-rail{grid-area:1/2/3/3;position:relative;overflow:auto;color:var(--edge-paper);padding:0 .5vw 0 .5vw;scrollbar-width:thin;min-width:0}
-#player .site-print{transform:rotate(2.6deg);margin:2.5dvh auto 3.7dvh;width:min(93%,38dvh)}
-#player .site-print:has(canvas:not([hidden])) .scrap-map{display:none}
-#player #town-map-detail {position:relative;inset:auto;width:auto;max-height:none;overflow:visible;box-shadow:none;border:none;padding:0;background:none;color:inherit}
-#player #town-map-detail header{padding:0;margin:0;align-items:center;container-type:inline-size}
-#player #town-map-detail header #town-map-detail-title{font-size:clamp(22px,10.25cqi,50px);text-wrap:balance}
-#player #town-map-detail-close{border:0;background:none;color:var(--edge-paper);box-shadow:none}
-#player #town-map-detail-title,#player .map-current h2{margin:0;font:850 clamp(22px,2.45vw,52px)/1.4 var(--type);letter-spacing:.02em;color:inherit}
-#player .map-current h2::before,#player #town-map-detail-title::before{color:var(--edge-coral);width:.75em;height:.75em;vertical-align:0;margin-right:.28em}
-#player .town-map-detail-body p{font:500 var(--type-small) var(--type);color:var(--edge-light);margin:.4em 0}
-#player .map-access{display:flex;justify-content:space-between;color:#ffae9e;font-size:var(--type-small);margin:.7em 0;padding-bottom:1.15em;border-bottom:1px solid #ffdae366}
-#player .map-access time{color:var(--edge-paper);font:750 1.12em var(--num)}
-#player .map-links h3{color:var(--edge-light);font:650 var(--type-small) var(--type);margin:1em 0 .4em}
-#player .map-links button{width:100%;padding:.45em 0 .45em 1.35em;display:flex;justify-content:space-between;background:none;border:0;box-shadow:none;color:inherit;cursor:pointer;font:700 var(--type-body) var(--type);position:relative}
-#player .map-links button::before{position:absolute;left:0;content:"○";color:var(--edge-coral)}
-#player .map-links button:is(:hover,:focus-visible){color:#ffa795}
-#player #page-town #town-map-locate{width:98%;margin:2dvh 0;white-space:nowrap}
-@media(max-width:900px){
-  #player .town-map-page .town-map-region-box{display:flex}
-  #player .town-map-toolbar .districts{display:none}
-  #player .town-map-page .town-map-search-box{width:auto;flex:1;min-width:0}
-  #player #page-host #page-town.town-map-page{grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr) auto;gap:0;padding:0 12px}
-  #player .map-rail{grid-area:3/1;display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 .5em;padding:1em 0 0;max-height:27dvh}
-  #player .site-print{display:none}
-  #player .map-links{grid-area:2/1/3/3}
-  #player #page-town #town-map-locate{margin:0;font-size:14px;grid-area:1/2;width:auto;padding:.6em 1.3em}
-  #player .map-access{padding-bottom:.5em;margin:.4em 0}
-  #player .map-current h2,#player #town-map-detail header #town-map-detail-title{font-size:19px}
-  #player .map-links button{min-height:42px}
-}
 @media(max-width:760px){
   #player #page-host #page-scrapbook{padding:0 9px 13px;--pad:16px}
   #player #page-scrapbook .scrap-dateline .scrap-open-day,#player .scrap-caption,#player .scrap-spread::after{display:none}
@@ -237,8 +188,7 @@
   #player #archive-day-entries li>div{padding-left:12px}
 }
 
-/* The surveyed chart owns the entire sheet; it has its own zoom, place
-   popovers and return control. The legacy directory keeps the folio layout. */
+/* The surveyed chart owns the entire sheet, including its return control. */
 #player #scene-sheet[open]:has(#page-town.street-chart:not([hidden])){display:block;background:#473d4c}
 #player #scene-sheet:has(#page-town.street-chart:not([hidden])) > :not(#page-host){display:none}
 #player #scene-sheet:has(#page-town.street-chart:not([hidden])) > #page-host,

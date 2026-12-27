@@ -27,11 +27,11 @@ Linux x86_64，Intel Xeon Platinum 8573C，Node 24.22.3。性能进程固定在�
 
 这轮使用项目锁定的 Chromium 141.0.7390.37 离线验收。覆盖 P4 对话和日记、P5 许愿、两页往返手动存档、重叠选档及展示失败回滚。付费模型调用为零。年度对照覆盖上述 P3 校园种子；P4/P5 的验证窗口、浏览器版本和每轮计时原样记在 [results.json](results.json)。
 
-## 复跑
+## 原审计的复现条件
 
-在审计分支根目录使用 Node 24。年度脚本在内存中保留出错时的原版缓存，再用修复版接着运行。两个对照脚本均可直接运行。
+在审计分支根目录使用 Node 24。年度脚本在内存中保留出错时的原版缓存，再用修复版接着运行。以下命令对应当时的双检出和浏览器环境，不适用于现行工作区。
 
-```sh
+```text
 git worktree add --detach /tmp/shoujo-baseline-c803f33 c803f3373ce5d8b442ba8eaa4affdb284f74e7e2
 node docs/architecture/evidence/audit-c803f33/annual.mjs /tmp/shoujo-baseline-c803f33 .
 taskset -c 2 node --expose-gc docs/architecture/evidence/audit-c803f33/benchmark.mjs /tmp/shoujo-baseline-c803f33 .

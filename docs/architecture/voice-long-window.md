@@ -1,6 +1,6 @@
 # 长聊不重写开头
 
-2026-12-15，正式小镇普通表达。沿用[原话窗口](voice-worldbook.md)的六个游戏小时、听见范围和撤回规则。只改发给模型的分组和已知容量，不改存档、人格、服务商授权或发送次数。
+2026-12-15，历史长聊试验。现行窗口与翻查见[青庭心智](aoniwa-mind.md)。沿用[原话窗口](voice-worldbook.md)的六个游戏小时、听见范围和撤回规则。只改发给模型的分组和已知容量，不改存档、人格、服务商授权或发送次数。
 
 ## 玩家能看到什么
 
@@ -14,7 +14,7 @@
 
 ## 实验记录：虚构相册
 
-在新局写入 99 轮**脚本**相册故事后读回，末段用 Terra 中档理解、Astra 低档或 Sol 中档实际逐轮作答。用项目实验入口 `node tools/lived-stories-api.mjs --voice-chapters long-window` 可以离线核对流程；加 `--astra --terra --live` 或 `--sol --terra --live` 会收费，须另有授权。实验只构造固定虚构局，不读玩家文件。用了桌面的模型容量和实际发包计量，发送走项目测试入口，不是对安装包抓包。轮数指本次表达之前的历史长度。
+在新局写入 99 轮**脚本**相册故事后读回，末段用 Terra 中档理解、Astra 低档或 Sol 中档实际逐轮作答。原实验的 [long-window 对照](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/c688cf8c54bc0e4fc729a9dead3edae2da17f742/tools/lived-stories-api.mjs) 已退役。实验只构造固定虚构局，不读玩家文件。用了桌面的模型容量和实际发包计量，发送走项目测试入口，不是对安装包抓包。轮数指本次表达之前的历史长度。
 
 | Astra 表达前已有 | 旧分组，读缓存 / 输入 token | 新分组，读缓存 / 输入 token |
 |---|---:|---:|

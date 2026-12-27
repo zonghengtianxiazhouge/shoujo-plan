@@ -50,24 +50,7 @@ jobs:
             BASE="$(node tools/ci-proof.mjs base)" || BASE=
           fi
           if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch && -n "$BASE" ]] && git diff --no-renames --name-only -z "$BASE" HEAD > "$RUNNER_TEMP/changed"; then
-            level=docs
-            while IFS= read -r -d '' file; do
-              case "$file" in
-                docs/*|*.md|.gitignore) continue ;;
-                src/core/*|src/life/*|src/story/*|src/divine/*|src/storage/*|src/content/*|\
-                src/interaction/*|src/app/*session.ts|src/adapters/*-runner.ts|\
-                src/adapters/offline-simulation.ts|src/adapters/first-meeting.ts|src/adapters/divine-*.ts|\
-                src/model/*mock.ts|src/model/tasks.ts|\
-                tools/*experiment*|tools/simulate.ts|tools/town-replay.ts|tests/fixtures/first-meeting.ts|tools/current-opening.ts|tools/p4-review.ts|\
-                tools/p5-joint.mjs|research/persona/*)
-                  level=full; break ;;
-                *) level=tests ;;
-              esac
-            done < "$RUNNER_TEMP/changed"
-            if [[ "$level" != docs ]]; then
-              if [[ "$GITHUB_EVENT_NAME" == push ]]; then level=tests
-              elif [[ "$DRAFT" == true ]]; then level=draft; fi
-            fi
+            level="$(node tools/ci-scope.mjs "$RUNNER_TEMP/changed")"
           elif [[ "$DRAFT" == true || "$GITHUB_EVENT_NAME" == push ]]; then
             # Without the base, don't claim a focused selection or skip unit tests.
             level=tests

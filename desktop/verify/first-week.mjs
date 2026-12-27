@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import {mkdir} from "node:fs/promises";
 import {createServer} from "node:http";
+import {setTimeout as sleep} from "node:timers/promises";
 import {temporary} from "../storage.mjs";
 import {resolve} from "node:path";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
@@ -27,7 +28,7 @@ async function run(name,exercise){
   catch(error){console.error(name,error);failures.push(error);}
 }
 async function scenario(name,exercise){
-  const counts={probe:0,voice:0,judge:0,diary:0,activity:0},errors=[];
+  const counts={probe:0,voice:0,judge:0,diary:0,supplement:0,activity:0},errors=[];
   const server=createServer(async(req,res)=>{
     try{
       assert.ok(!req.headers.authorization);
@@ -44,6 +45,11 @@ async function scenario(name,exercise){
         counts.voice++;
         reply=(name==="retry"||name==="edit")&&counts.voice===1?{wrong:true}:{mind:"？",say:name==="edit"?"":"你能不能先别说话了？",
           ...messages[0].content.endsWith(meetingPrompt)?{next:"end"}:{}};
+      }else if(data.actor&&data.date&&messages[0].content.includes("日记正文")){
+        counts.supplement++;
+        assert.deepEqual(Object.keys(data).sort(),["actor","date","persona","today"]);
+        assert.equal(data.actor,"lead");assert.equal(data.date,"2026-12-06");
+        reply={diary:"今晚先写到这儿。"};
       }else if(data.actor&&data.date){
         // Both a failed overnight review and a normal diary must leave the recap usable.
         counts.diary++;reply=name==="day"?{wrong:true}:{diary:"写到这里。",memory_cards:[],friend_updates:[],
@@ -260,6 +266,28 @@ for(const compact of [false,true])await run(compact?"compact":"day",async({app,p
     await click("#fold-chat");await shot("next");
     await click("[data-leaf=town]");await p.keyboard.press("e");
     await loc("#player[data-page=diary]").waitFor();
+    const supplement=loc("#diary-retry"),confirm=loc("#diary-confirm"),notice=loc(".diary-lines .inline-notice");
+    const originalPage=await loc("#diary").innerText();
+    assert.equal(counts.diary,1);assert.equal(counts.supplement,0);
+    await supplement.click();await confirm.waitFor();
+    await sleep(1250); // More than two normal 500 ms shell refreshes.
+    assert.ok(await confirm.isVisible());
+    assert.match(await notice.innerText(),/可能计费/);
+    assert.equal(await supplement.innerText(),"取消");
+    await supplement.click();
+    assert.ok(!await confirm.isVisible());
+    await supplement.click();await confirm.waitFor();
+    await click("[data-leaf=archive]");await loc("#player[data-page=archive]").waitFor();
+    await click("[data-leaf=diary]");await loc("#player[data-page=diary]").waitFor();
+    assert.ok(!await confirm.isVisible());
+    assert.equal(await loc("#diary").innerText(),originalPage);
+    assert.equal(counts.supplement,0,"Opening, waiting, cancelling and leaving must not send a request");
+    await supplement.click();await confirm.waitFor();await sleep(1250);
+    assert.equal(counts.supplement,0);
+    await confirm.click();
+    await loc("#diary").filter({hasText:"今晚先写到这儿。"}).waitFor();
+    assert.equal(counts.supplement,1);assert.equal(counts.diary,1);
+    assert.ok(!await confirm.isVisible()&&!await supplement.isVisible());
     await click("[data-leaf=archive]");await p.keyboard.press("e");
     await loc("#panel[open]").waitFor();
     assert.ok(await loc("#panel [data-power]:not([data-locked]):visible").count()>0);

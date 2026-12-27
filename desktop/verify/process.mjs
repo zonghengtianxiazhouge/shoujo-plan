@@ -1,19 +1,13 @@
 import {spawn} from "node:child_process";
 import {createInterface} from "node:readline";
 import {scratch} from "../storage.mjs";
-import {access,mkdir,readFile,unlink} from "node:fs/promises";
-import {resolve,join} from "node:path";
-import {pathToFileURL,fileURLToPath} from "node:url";
+import {mkdir,readFile,unlink} from "node:fs/promises";
+import {join} from "node:path";
+import {fileURLToPath} from "node:url";
 import {setTimeout as sleep} from "node:timers/promises";
 import {chromium} from "playwright-core";
 
 export const helper=name=>fileURLToPath(new URL(name,import.meta.url));
-export async function edge() {
-  const candidates=[process.env.BROWSER_EXECUTABLE,...["ProgramFiles(x86)","ProgramFiles","LOCALAPPDATA"].filter(k=>process.env[k])
-    .map(k=>join(process.env[k],"Microsoft","Edge","Application","msedge.exe"))].filter(Boolean);
-  for(const p of candidates){try{await access(p);return p;}catch{}}
-  throw Error("Edge not found. Pass --browser C:\\...\\chrome.exe");
-}
 // Timeout must settle even if a blocked COM/UI Automation surrogate inherited a
 // pipe and Windows never emits the helper's 'close'. Accept only OUR spawned ChildProcess.
 export function boundedChild(child,timeout,label){
@@ -143,6 +137,7 @@ async function fitPreview(page,session,{width,height}){
   return ()=>clearInterval(timer);
 }
 export async function launch(kind,opts,profile){
+  if(kind!=="electron")throw Error("Only the packaged Windows client can be launched");
   await mkdir(profile,{recursive:true});
   // Only our mkdtemp-owned profile: a clean relaunch must never attach to its previous endpoint.
   await unlink(join(profile,"DevToolsActivePort")).catch(e=>{if(e.code!=="ENOENT")throw e;});
@@ -152,9 +147,8 @@ export async function launch(kind,opts,profile){
   const scale=opts.scaleOverride??1;if(scale!=="native"){if(![1,1.25,1.5,2].includes(scale))throw Error("Unsupported QA DPI scale");args.push("--force-device-scale-factor="+scale);}
   args.push(...graphicsArgs(opts));
   if(opts.nativeAccessibility)args.push("--force-renderer-accessibility");
-  if(kind==="html")args.push(pathToFileURL(resolve(opts.html)).href+"?meter");
   const spawnAt=Date.now(),startMono=performance.now();
-  const cp=spawn(kind==="html"?opts.browser:opts.exe,args,{stdio:["ignore","ignore","pipe"],windowsHide:false});
+  const cp=spawn(opts.exe,args,{stdio:["ignore","ignore","pipe"],windowsHide:false});
   let earlyError,endpoint;
   cp.once("error",e=>earlyError=e);
   cp.stderr.setEncoding("utf8");let tail="";
@@ -180,7 +174,7 @@ export async function launch(kind,opts,profile){
   try{
     while(!endpoint){
       if(earlyError)throw earlyError;
-      if(cp.exitCode!==null||cp.signalCode!==null)throw Error("Packaged/HTML process exited before CDP attachment");
+      if(cp.exitCode!==null||cp.signalCode!==null)throw Error("Packaged process exited before CDP attachment");
       if(Date.now()-spawnAt>60_000)throw Error("Isolated profile did not expose a local CDP port");
       try{const [p,url]=(await readFile(join(profile,"DevToolsActivePort"),"utf8")).trim().split(/\r?\n/);
         if(/^\d+$/.test(p)&&/^\/devtools\/browser\/[\da-f-]+$/i.test(url))endpoint="ws://127.0.0.1:"+p+url;
@@ -189,7 +183,7 @@ export async function launch(kind,opts,profile){
     browser=await chromium.connectOverCDP(endpoint,{timeout:30_000});
     let page;
     const end=Date.now()+90_000;
-    const isTarget=p=>kind==="html"?p.url().split("?")[0]===pathToFileURL(resolve(opts.html)).href:/^shoujo:\/\/game\/index\.html(?:[?#]|$)/.test(p.url());
+    const isTarget=p=>/^shoujo:\/\/game\/index\.html(?:[?#]|$)/.test(p.url());
     while(!page&&Date.now()<end){
       page=browser.contexts().flatMap(c=>c.pages()).find(isTarget);
       if(!page)await sleep(50);
@@ -212,17 +206,29 @@ export function sampleWindows(ids,seconds){
 export function requireCleanExit(e) {
   const n=e?.native?.exitCode;
   if(!e?.native?.exited || !e?.native?.closeDelivered || !Number.isInteger(n) || n!==0 || !Number.isInteger(e.nodeExitCode) || e.nodeExitCode!==0 || e.nodeSignal!==null){
-    const error=Error("Normal exit is not verified: game/Win32="+(Number.isInteger(n)?n+" ("+e.native.hex+")":"unavailable")+", Node "+(e.wrapper?"wrapper":"game")+"="+String(e?.nodeExitCode)+", signal="+String(e?.nodeSignal)+(e.probeError?", "+e.probeError:""));
+    const error=Error("Normal exit is not verified: game/Win32="+(Number.isInteger(n)?n+" ("+e.native.hex+")":"unavailable")+", Node game="+String(e?.nodeExitCode)+", signal="+String(e?.nodeSignal)+(e.probeError?", "+e.probeError:""));
     error.exitEvidence=e;throw error;
   }
   return e;
 }
-export async function normalExit(app,owner=app.cp.pid) {
-  const e={native:null,nodeExitCode:null,nodeSignal:null,wrapper:owner!==app.cp.pid};
-  try{e.native=JSON.parse(await ps("close-window.ps1",[owner],31_000));}
+async function observeChildExit(app,timeout){
+  const end=performance.now()+timeout;
+  while(app.cp.exitCode===null&&app.cp.signalCode===null&&performance.now()<end)await sleep(100);
+  return {nodeExitCode:app.cp.exitCode,nodeSignal:app.cp.signalCode};
+}
+// The in-game Exit button is the only close request in this path: never
+// send a second WM_CLOSE or let controlled cleanup supply a passing exit.
+export async function requireDialogExit(app,timeout=20_000){
+  const exit=await observeChildExit(app,timeout);
+  if(exit.nodeExitCode!==0||exit.nodeSignal!==null||app.cp.killed){
+    const error=Error("The scene dialog did not close its game process normally");
+    error.exitEvidence={...exit,killed:app.cp.killed};throw error;
+  }
+  return exit;
+}
+export async function normalExit(app) {
+  const e={native:null,nodeExitCode:null,nodeSignal:null};
+  try{e.native=JSON.parse(await ps("close-window.ps1",[app.cp.pid],31_000));}
   catch(error){e.probeError=error.message;}
-  const end=Date.now()+(e.native?.exited?22_000:1500);
-  while(app.cp.exitCode===null&&app.cp.signalCode===null&&Date.now()<end)await sleep(100);
-  e.nodeExitCode=app.cp.exitCode;e.nodeSignal=app.cp.signalCode;
-  return e; // caller records evidence before applying the strict assertion.
+  return {...e,...await observeChildExit(app,e.native?.exited?22_000:1500)};
 }

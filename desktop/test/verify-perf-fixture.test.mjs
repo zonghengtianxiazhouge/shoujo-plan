@@ -52,7 +52,7 @@ test("fixture preparation requires the launched, nested temporary profile and fo
   const root=resolve("benchmark-dir"),profile=join(root,"proof-profile"),s="--user-data-dir=";
   const app=(kind,url,args=[s+profile])=>({kind,page:{url:()=>url},cp:{spawnargs:args}});
   assert.doesNotThrow(()=>requireBenchmarkProfile(app("electron","shoujo://game/index.html?meter"),root));
-  assert.doesNotThrow(()=>requireBenchmarkProfile(app("html","file:///bench/entry.html?meter"),root));
+  assert.throws(()=>requireBenchmarkProfile(app("html","file:///bench/entry.html?meter"),root),/formal game/);
   assert.throws(()=>requireBenchmarkProfile(app("electron","shoujo://game/index.html",[s+root]),root),/outside/);
   assert.throws(()=>requireBenchmarkProfile(app("electron","shoujo://game/index.html",[s+resolve("benchmark-dir-other")]),root),/outside/);
   assert.throws(()=>requireBenchmarkProfile(app("electron","shoujo://game/index.html",[]),root),/isolated/);

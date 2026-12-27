@@ -57,16 +57,13 @@ export async function enterTestTown(page,{walk=false,service}={}){
     await page.locator("#town-walk[open]").waitFor();
     return false;
   }
-  // Legacy fixtures / comparison builds have no model gate.
-  if(!await page.locator(".entry-sheet").count()){await title.click();return false;}
-  if(await title.getAttribute("data-ready")!==null){
-    assert.match(await page.locator(".entry-saved").innerText(),/^已连接 · entry-fixture$/);
-    await title.click();return true;
-  }
+  assert.equal(await page.locator(".entry-sheet").count(),1,"Missing title model verification card");
+  assert.equal(await title.getAttribute("data-ready"),null,"Refusing an unexpected remembered model profile");
   await title.click();
   await page.locator(".entry-sheet").waitFor();
   assert.equal(await page.locator("#ordinary-provider").inputValue(),"","Refusing a non-empty model profile");
   const local=service??await (page.url().startsWith("shoujo:")?entryServer():webService(page));
+  const before=local.counts?.probes;
   try{
     assert.match(local.url,/^http:\/\/127\.0\.0\.1:\d+\/v1$/);
     await page.locator("#ordinary-provider").selectOption("custom");
@@ -79,7 +76,7 @@ export async function enterTestTown(page,{walk=false,service}={}){
       .or(page.locator(".entry-sheet #ordinary-status[data-error]")).first().waitFor({timeout:60_000});
     if(await page.locator(".entry-sheet #ordinary-status[data-error]").count())
       throw Error("Test service connection failed: "+await page.locator("#ordinary-status").innerText());
-    if(!service)assert.deepEqual(local.counts,{probes:1,unexpected:0});
+    if(before!==undefined)assert.deepEqual(local.counts,{probes:before+1,unexpected:0},"Expected one actual title verification");
     return true;
   }finally{if(!service)await local.close();}
 }

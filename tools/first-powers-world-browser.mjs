@@ -1,5 +1,3 @@
-import { playerFixture } from "./player-fixture.mjs";
-import { chooseQuality } from "./life3d/camera-controls.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright-core";
@@ -8,48 +6,31 @@ import { DAY_MS } from "../src/core/clock.ts";
 import { MINUTE } from "../src/life/types.ts";
 import { open, route } from "../src/life/places.ts";
 import { writeManualSave, readManualSave } from "../src/storage/schemas.ts";
-import { startTown, loadFile, openPower, manualSave, go } from "./frontend-browser.mjs";
+import { createFixture, loadFile, openPower, manualSave, go, settings } from "./frontend-browser.mjs";
 
 const issues=[], hits=[];
-const browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE,
-  args:["--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
+const browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE});
 const fixture=officialTown(), initial=fixture.start(undefined,"aoniwa");
 initial.advanceVirtual(5*DAY_MS+8*60*MINUTE);
 initial.setPaused(true);
-const old=fixture.start();
-old.advanceVirtual(10*60*MINUTE); old.setPaused(true);
 const until=initial.nowMs+60*MINUTE;
 const home=(snap)=>snap.world.attributes["life.person.lead"];
 const environment=(snap)=>snap.world.attributes["life.environment"];
 
-async function play(kind) {
-  const context=await browser.newContext({offline:true,acceptDownloads:true,
-    viewport:kind==="3d"?{width:900,height:680}:{width:390,height:844},
+try {
+  const context=await browser.newContext({acceptDownloads:true,viewport:{width:900,height:680},
     timezoneId:"Asia/Shanghai",reducedMotion:"reduce"});
   context.setDefaultTimeout(20_000);
-  const page=await context.newPage();
-  page.on("pageerror",e=>issues.push(e.message));
+  context.on("page",p=>p.on("pageerror",e=>issues.push(e.message)));
   await context.route(/^https?:/,route=>{hits.push(route.request().url());return route.abort();});
-  const url=kind==="3d"?new URL("../dist/少女计划/打开3D.html",import.meta.url).href:await playerFixture();
-  await page.goto(url);
-  await startTown(page);
+  const page=await createFixture(context);
   await loadFile(page,writeManualSave(initial.snapshot()));
   await go(page,"observe");
-  if(kind==="3d"){
-    await page.locator("#life-canvas").waitFor();
-    const quality=page.locator('select[aria-label="画质"]');
-    if(await quality.count())await chooseQuality(page,"low");
-    await page.locator("#life-canvas[data-life-ready]").waitFor({timeout:60_000});
-    const action=page.locator("#hud-action").filter({hasText:/./});
-    await action.waitFor();
-    assert.equal(await action.innerText(),await page.locator("#scene-action").textContent());
-    await page.locator(".scene-notice").waitFor({state:"hidden",timeout:60_000});
-    assert.equal(await page.locator("#life-canvas").evaluate(canvas=>!!canvas.getContext("webgl2")),true);
-  }
   const note=page.locator("#panel-note");
   const outcome=t=>note.filter({hasText:t}).waitFor();
   const click=id=>page.locator("#"+id).click();
   await openPower(page);
+  assert.equal(await page.locator("#holdings").textContent(),"");
   const select=async id=>{
     await click("tab-"+id);
     assert.equal(await page.locator("#"+id+"-controls").isVisible(),true,id);
@@ -70,7 +51,7 @@ async function play(kind) {
   await select("oracle");await page.locator("#wish-text").fill("给澪 20 元");
   await page.locator("#wish-form button").click();await outcome("神谕已生效");
   await mkdir("dist/first-powers-evidence",{recursive:true});
-  await page.screenshot({path:`dist/first-powers-evidence/${kind}-powers.png`});
+  await page.screenshot({path:"dist/first-powers-evidence/component-powers.png"});
   await click("dismiss");
   const save=await manualSave(page), snapshot=readManualSave(save);
   assert.equal(home(snapshot).resources.cny,home(initial.snapshot()).resources.cny+80);
@@ -83,18 +64,12 @@ async function play(kind) {
   await loadFile(page,save);
   const loaded=readManualSave(await manualSave(page));
   assert.deepEqual(loaded.world.attributes["life.environment"],snapshot.world.attributes["life.environment"]);
-  await loadFile(page,writeManualSave(old.snapshot()));
+  await settings(page,"general");
+  await page.locator("#transparent-mode").check();
+  await go(page,"observe");
   await openPower(page);
-  assert.equal(await page.locator("#call-rain").isVisible(),true);
-  assert.equal(await page.locator("#tab-passage").isVisible(),false);
-  await select("oracle");
-  assert.equal(await page.locator("#wish-form").isVisible(),true,"不收回旧档原有神谕资格");
+  assert.equal(await page.locator("#holdings").innerText(),"澪的余额："+home(snapshot).resources.cny+" 元");
   await context.close();
-  console.log(kind+" actual file:// world: all four controls, live ledger and legacy import passed");
-}
-try {
-  await play("text");
-  await play("3d");
   assert.deepEqual(issues,[]);assert.deepEqual(hits,[]);
-  console.log("Four formal powers: actual new ruleset in text + WebGL, save/reload, 0 external HTTP(S).");
+  console.log("Four powers: current town, controls, ledger privacy, save/reload, 0 external HTTP(S).");
 } finally {await browser.close();}

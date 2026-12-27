@@ -33,7 +33,7 @@ async function speak(e:TownEngine,input:string,signals:Signal[],scope:unknown="p
   const s=bindMioSession(e,town);
   let outgoing="",calls=0;
   try{
-    s.ordinary({unified:false,voiceAssociations:true,async respond(r){
+    s.ordinary({voiceAssociations:true,async respond(r){
       if(r.task==="understand"){
         assert.equal(JSON.parse(r.prompt).original,input);
         calls++;

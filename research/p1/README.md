@@ -1,6 +1,6 @@
 # P1 · 三项实现的复现实验
 
-交付说明见 [完整报告](../../docs/architecture/p1-integration-report.md)。数据对应开发基线 `ed24c20efaa7361500a4e282b2a61f54e601ed9b` 上的 P1 实现。GitHub Actions 会在本 PR 上执行同一套检查，并提供完整构建与截图。
+交付说明见 [完整报告](../../docs/architecture/p1-integration-report.md)。数据对应开发基线 `ed24c20efaa7361500a4e282b2a61f54e601ed9b` 上的 P1 实现。以下数据、命令与界面只对应当时的版本。
 
 ## 记录分工
 
@@ -20,26 +20,11 @@
 
 这里没有测量真实服务商的 tokens、费用、网络延迟，也没有据此评估某个低成本模型的质量。线上供应商协议由独立的模拟传输测试覆盖。
 
-## 复现
+## 如何核对原记录
 
-使用 Node.js 24：
+当时先核对 P0 原始文件，再逐字核对 P1 的请求和最终世界。两版危机图和人物状态不同，不能跨版比较世界摘要。另用 ed24c20 的第八日存档测过当时的迁移。[录制工具](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/8daab56020c0460640f3029ca3b9e83bd071d8f7/tools/p1-prepare-recordings.mjs)与[回放工具](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/8daab56020c0460640f3029ca3b9e83bd071d8f7/tools/p1-replay.mjs)仅用于追溯旧记录。
 
-```sh
-npm ci
-npm run check
-node tools/p5-joint.mjs
-npm run simulate:town
-npm run simulate:p1
-npm run replay:p0
-npx --no-install playwright-core install --with-deps chromium
-npm run test:browser
-npm run test:p0-browser
-npm run test:p1-browser
-```
-
-`replay:p0` 先核对旧 P0 全部原始文件，再运行当前 P1 的精确世界回放。P1 改变了正式危机图与人物状态，因此不要求当前世界等于旧规则的世界摘要。实际旧档迁移另由真正的 ed24c20 第八天存档测试。
-
-`node tools/p1-prepare-recordings.mjs` 可导出当前缺失的下一批请求；它不会编造回答。默认只复用逐字相同的旧请求，`--fresh` 可禁用复用。改规则后应另行录制并更新清单与结果，保留所有已经生成的原始答复。
+[现行模拟与回放](../../README.md#构建与测试)只验证当前世界，不再运行上述迁移或网页验收；保留已有请求和原始答复，不因新规则改写它们。
 
 ## 实际界面
 

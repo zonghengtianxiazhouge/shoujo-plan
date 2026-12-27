@@ -13,6 +13,7 @@ import { SCENE_STORY_FOCUS } from "./story-focus.ts";
 import { shotFor } from "./catalog.ts";
 import { createStage, type LifeStage } from "./stage.ts";
 import {takeOpening} from "./opening-surface.ts";
+import { ObservedFrame } from "./observed-frame.ts";
 
 function lensButton(id:Framing,label:string,shape:string) {
   return `<button type="button" data-lens="${id}" aria-label="${label}" title="${label}" aria-pressed="${id==="life"}">
@@ -88,7 +89,10 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
   let active=false, request=0, prev=0, loading=false, failed=false, destroyed=false;
   let stage:LifeStage|undefined, last:Observation, requestedLens:Framing="life";
   const player=page.closest<HTMLElement>("#player");
-  const mapPhoto=player?.querySelector<HTMLCanvasElement>("#map-photo");
+  let observed:ObservedFrame|undefined;
+  const visible=()=>active&&!visiting&&!failed&&!destroyed&&!document.hidden&&!privateShot&&
+    canvas.isConnected&&canvas.clientWidth>0&&canvas.clientHeight>0&&
+    canvas.checkVisibility({opacityProperty:true,visibilityProperty:true})&&!player?.querySelector("dialog[open]");
   const reply=page.querySelector<HTMLElement>("#reply-preview");
   // Snap to a coarse grid so breathing never jiggles the text. Hold the
   // reading position while the player is scrolling or choosing an answer.
@@ -122,6 +126,7 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
     notice.hidden=!text;setText(notice,text);
   }
   function stop() {
+    observed?.clear();canvas.removeAttribute("data-life-ready");
     cancelAnimationFrame(request);request=0;prev=0;stage?.clearReply();stage?.storyFocus(false);inputs.cancel();openPanel(false);
   }
   function failure(error:unknown,help="请检查游戏文件是否完整，然后重新载入场景。") {
@@ -139,22 +144,16 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
     request=0;
     if(visiting || !active || document.hidden || failed || !stage)return;
     try {
+      observed?.poll(last,visible);
       if(stage.ready && stage.due(timestamp)) {
         const speaking=reply&&!reply.hidden&&reply.dataset.speaker==="mio"&&!reply.hasAttribute("data-silent");
         const shown=stage.frame(prev ? Math.min(.1,(timestamp-prev)/1000) : 0,speaking?placeSpeech:undefined);
         if(shown){
-          // One local print per location request, never from a private shot,
-          // another character, or an approach between rooms.
-          if(mapPhoto?.dataset.request&&player?.dataset.page==="town"&&
-            shown==="ordinary"&&!privateShot&&last.town?.id==="lead"&&!last.town.journey&&
-            last.town.location===mapPhoto.dataset.request){
-            const ctx=mapPhoto.getContext("2d");
-            if(ctx){
-              const w=Math.min(canvas.width,canvas.height*16/9),h=w*9/16;
-              ctx.drawImage(canvas,(canvas.width-w)/2,(canvas.height-h)/2,w,h,0,0,480,270);
-              mapPhoto.hidden=false;delete mapPhoto.dataset.request;
-            }
-          }
+          if(shown==="ordinary"&&!privateShot)observed?.submit(last,visible);
+          else observed?.clear();
+          const label=last.station?last.place+"的现场":last.people[0].name+"的生活画面";
+          const current=stage.observerCamera.storyFocus?label+" · 近景":label;
+          if(canvas.getAttribute("aria-label")!==current)canvas.setAttribute("aria-label",current);
           canvas.toggleAttribute("data-life-ready",!privateShot);
           const line=shown==="bath-approach"?"走向浴室门口":shown==="room-approach"?"在房间里走过去":
             shown==="private"||privateShot?"浴室门关着":last.people[0].activity;
@@ -212,7 +211,9 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
         const creating=createStage(canvas,opening);opening=undefined;
         void creating.then(s=>{
           if(destroyed||failed){s.dispose();return;}
-          stage=s;syncQuality();paint();
+          stage=s;
+          observed=new ObservedFrame(canvas.getContext("webgl2")!);
+          syncQuality();paint();
         },error=>{loading=false; if(!destroyed)failure(error);});
       }
       return;
@@ -222,6 +223,7 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
       const pending=stage.update({time,rate,paused,weather,town,shot,...(town.id==="lead"&&!last.station?{memory}:{}),...(focusPeer?{showingSheetTo:focusPeer}:{}),
         presentationHeld:(last as Observation & {presentationHeld?:boolean}).presentationHeld===true},replied);
       if(!stage.ready){
+        observed?.clear();
         canvas.removeAttribute("data-life-ready");
         message("正在载入…");prev=0;
         if(pending && watched!==pending){
@@ -264,6 +266,7 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
   const tools=by(".scene-tools");
   page.closest("#player")?.querySelector(".wind-tools")?.prepend(tools);
   return {
+    shows(view){return !!observed?.matches(last,view)&&visible();},
     async explore(view){
       if(visiting||failed||privateShot||!view.town)return;
       const focus=panel.contains(document.activeElement);
@@ -282,20 +285,17 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
       }
     },
     update(view,show,replied,peer){
+      observed?.update(view);
       if(last&&(last.town?.id!==view.town?.id||last.station!==view.station)){
         canvas.removeAttribute("data-life-ready");
         groupView=undefined;requestedLens="life";setSceneAction(undefined);
       }
-      canvas.setAttribute("aria-label",view.station?view.place+"的现场":view.people[0].name+"的生活画面");
       last=view;active=show;focusPeer=peer;
       if(failed)return;
-      // Settings may open before createStage resolves. Mark the observer
-      // inactive too, so its completion cannot start a draw behind the sheet.
-      // Other sheets (notably the map photo) keep their first-frame path.
-      if(show&&view.presentationHeld&&(stage?.ready||player?.dataset.page==="settings")&&
-        player?.querySelector("#scene-sheet[open],#panel[open]")){
-        active=false;
-        cancelAnimationFrame(request);request=0;prev=0;inputs.cancel();openPanel(false);return;
+      // A sheet may open before stage creation resolves. Never let the
+      // pending scene draw, or count as witnessed, behind it.
+      if(show&&view.presentationHeld&&player?.querySelector("#scene-sheet[open],#panel[open]")){
+        active=false;stop();return;
       }
       if(show)paint(replied);else{stop();setSceneAction(undefined);}
     },

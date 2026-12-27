@@ -5,7 +5,7 @@ const {randomUUID} = require('node:crypto');
 const {app,BrowserWindow,dialog,Menu,ipcMain,protocol,session,safeStorage,powerMonitor} = require('electron');
 const {startupJournal,startupNotice} = require('./host-startup.cjs');
 const log = startupJournal(()=>app.getPath('userData'));
-log.write('main-enter',process.env?.PORTABLE_EXECUTABLE_FILE?'portable':app.isPackaged?'packaged':'dev');
+log.write('main-enter',app.isPackaged?'packaged':'dev');
 let HOME, gameDocument, createAssetHandler, createModelHost, createModelProfiles, createFileHost;
 let win, gameSession, models, files, traceHost, lifecycle, startupFailed=false;
 function isOurFrame(e) {
@@ -95,49 +95,71 @@ function windowLifecycle(w) {
     phase='exiting';stopTimers();
     gameSession.flushStorageData();w.close();
   }
-  async function recover(){
+  async function recover(fileWarning){
     phase='recovering';
     const {response}=await dialog.showMessageBox(w,{type:'warning',title:'游戏画面已停止',
-      message:'要重新打开小镇吗？',detail:'只会使用上一次成功写入的运行记录，不会读取或更改手动存档。模型服务需重新连接。',
+      message:'要重新打开小镇吗？',detail:fileWarning+'只会使用上一次成功写入的运行记录，不会自动读档。模型服务需重新连接。',
       buttons:['重新打开','退出'],defaultId:0,cancelId:1,noLink:true});
     if(!live())return;
     if(response!==0)return exit();
     log.write('recovery-reopen');load();
   }
-  async function settle(ok){
-    if(ok)return exit();
+  async function settle({checkpoint,lost,written}){
+    const fileWarning=written===true?'':written===false?'文件导出失败，原文件未被替换。':'文件导出仍未完成，现在退出可能丢失这次导出。';
+    if(lost)return recover(fileWarning);
+    if(checkpoint&&!fileWarning)return exit();
     phase='warning';
-    const {response}=await dialog.showMessageBox(w,{type:'warning',title:'运行记录尚未确认',
-      message:'尚未确认本次运行记录已写完。',detail:'可以留在游戏中重试。仍然退出时，下次只能从上一次成功写入的运行记录继续；手动存档不会改变。',
+    const {response}=await dialog.showMessageBox(w,{type:'warning',title:fileWarning?'文件导出尚未确认':'运行记录尚未确认',
+      message:fileWarning||'尚未确认本次运行记录已写完。',
+      detail:'可以留在游戏中等待或重试。'+(checkpoint?'':'仍然退出时，下次只能从上一次成功写入的运行记录继续。'),
       buttons:['留在游戏','仍然退出'],defaultId:0,cancelId:0,noLink:true});
     if(!live())return;
     if(response===1)return exit();
     if(phase==='warning-lost'){log.write('recovery-reopen');load();return;}
     phase='active';wc.send('shoujo:close-cancelled');
   }
+  function finish(attempt,timeout=false){
+    if(!live()||pending!==attempt)return;
+    if(!timeout&&(attempt.checkpoint===undefined||attempt.written===undefined))return;
+    clearTimeout(attempt.timer);pending=undefined;
+    void settle(attempt).catch(()=>failStartup('recovery'));
+  }
   function ready(nonce,ok){
-    if(!live()||phase!=='checkpoint'||pending?.nonce!==nonce)return;
-    clearTimeout(pending.timer);pending=undefined;
-    void settle(ok).catch(()=>failStartup('recovery'));
+    if(!pending||pending.nonce!==nonce||pending.checkpoint!==undefined)return;
+    pending.checkpoint=ok;
+    finish(pending);
+  }
+  function beginClose(lost){
+    phase='checkpoint';
+    const writing=files.pendingExport();
+    files.cancelSelection();
+    const nonce=randomUUID();
+    const attempt=pending={nonce,lost,checkpoint:lost?false:undefined,written:writing?undefined:true};
+    attempt.timer=setTimeout(()=>finish(attempt,true),8000);
+    if(writing){
+      const done=ok=>{attempt.written=ok;finish(attempt);};
+      writing.then(()=>done(true),()=>done(false));
+    }
+    if(lost)return finish(attempt);
+    try{wc.send('shoujo:prepare-close',nonce);}catch{ready(nonce,false);}
   }
   w.on('close',e=>{
     if(phase==='exiting'||startupFailed)return;
     e.preventDefault();
     if(phase!=='active'&&!loading())return;
-    phase='checkpoint';
-    files.cancelSelection();
-    const nonce=randomUUID();
-    pending={nonce,timer:setTimeout(()=>ready(nonce,false),8000)};
-    try{wc.send('shoujo:prepare-close',nonce);}catch{ready(nonce,false);}
+    beginClose(false);
   });
   wc.on('render-process-gone',(_e,details)=>{
     log.write('renderer-gone',details?.reason,details?.exitCode);
-    generation++;stopTimers();cleanupHost();
+    generation++;clearTimeout(showTimer);clearTimeout(deadline);cleanupHost();
     if(!live()||phase==='exiting'||phase==='recovering')return;
     if(phase==='starting')return failStartup('window');
     // The existing prompt already offers to leave. Do not stack a second one.
     if(phase==='warning'||phase==='warning-lost'){phase='warning-lost';return;}
-    void recover().catch(()=>failStartup('recovery'));
+    // A renderer failure invalidates the checkpoint, not a confirmed write
+    // in the main process. Keep its deadline and any result already received.
+    if(pending){pending.lost=true;pending.checkpoint=false;return finish(pending);}
+    beginClose(true);
   });
   w.once('closed',()=>{
     phase='exiting';stopTimers();log.write('window-closed');cleanupHost();if(win===w)win=undefined;
@@ -147,7 +169,7 @@ function windowLifecycle(w) {
     allows:cancel=>live()&&(loading()||phase==='active'||cancel&&phase==='checkpoint'),
     clock(event){
       // Sleep/wake still matters if a pending close is cancelled.
-      if(live()&&phase!=='warning-lost'&&phase!=='recovering'&&phase!=='exiting')wc.send('shoujo:clock',event);
+      if(live()&&!pending?.lost&&phase!=='warning-lost'&&phase!=='recovering'&&phase!=='exiting')wc.send('shoujo:clock',event);
     }
   };
 }

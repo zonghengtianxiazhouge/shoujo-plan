@@ -13,8 +13,8 @@ test("fixed benchmark fits the native preview without reducing the game viewport
 });
 function header(w,h){const b=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(b);b.writeUInt32BE(w,16);b.writeUInt32BE(h,20);return b;}
 test("DPI: physical screenshot follows device scale; formal 3D intentionally caps high quality at 1.6 or 1440 lines",()=>{
-  for(const quality of ["town","high","enhanced"])for(const dpr of [1,1.25,1.5,2]){
-    const scale=Math.min(dpr,1.6);
+  for(const dpr of [1,1.25,1.5,2]){
+    const quality="high",scale=Math.min(dpr,1.6);
     const r=scanImage(header(800*dpr,600*dpr),{viewport:[800,600],dpr,canvasCss:[500,350],quality,buffer:[Math.floor(500*scale),Math.floor(350*scale)]});
     assert.ok(r.screenMatches&&r.bufferMatches);
   }
@@ -26,8 +26,9 @@ test("DPI: physical screenshot follows device scale; formal 3D intentionally cap
     assert.ok(u.screenMatches&&u.bufferMatches);
   }
   const small={viewport:[1000,1000],dpr:1,canvasCss:[1000,1200],buffer:[600,720]};
-  assert.equal(scanImage(header(1000,1000),{...small,quality:"town"}).bufferMatches,false);
-  assert.throws(()=>scanImage(header(1000,1000),{...small,quality:"unknown"}),/Unknown rendering preset/);
+  assert.equal(scanImage(header(1000,1000),{...small,quality:"high"}).bufferMatches,false);
+  for(const quality of ["unknown","town","enhanced"])
+    assert.throws(()=>scanImage(header(1000,1000),{...small,quality}),/Unknown rendering preset/);
   const low=scanImage(header(1000,1000),{viewport:[1000,1000],dpr:1,canvasCss:[1000,1200],quality:"low",buffer:[600,720]});assert.ok(low.bufferMatches);
 });
 test("DPI: missing/offscreen/zero native control rectangles do not pass",()=>{
@@ -49,9 +50,9 @@ test("DPI: a visible dialog and a posted Cancel are insufficient until this expo
   await assert.rejects(verifySaveProbe(page("已取消。",false),box,870),/still pending/);
   assert.deepEqual(await verifySaveProbe(page("已取消。"),box,870),{...box,cancelled:true});
 });
-test("normal process shutdown requires both real Win32 and observed Node game/wrapper success",()=>{
-  const ok={native:{exited:true,closeDelivered:true,exitCode:0,hex:"0x00000000"},nodeExitCode:0,nodeSignal:null,wrapper:false};assert.equal(requireCleanExit(ok),ok);
-  for(const changed of [{native:{...ok.native,exitCode:null}},{native:{...ok.native,exitCode:3221225477}},{nodeExitCode:null},{nodeExitCode:1,wrapper:true},{nodeSignal:"SIGTERM"}])
+test("normal process shutdown requires both real Win32 and observed Node game success",()=>{
+  const ok={native:{exited:true,closeDelivered:true,exitCode:0,hex:"0x00000000"},nodeExitCode:0,nodeSignal:null};assert.equal(requireCleanExit(ok),ok);
+  for(const changed of [{native:{...ok.native,exitCode:null}},{native:{...ok.native,exitCode:3221225477}},{nodeExitCode:null},{nodeExitCode:1},{nodeSignal:"SIGTERM"}])
     assert.throws(()=>requireCleanExit({...ok,...changed}),/Normal exit is not verified/);
 });
 

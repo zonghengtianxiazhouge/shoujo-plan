@@ -1,5 +1,5 @@
 """Blender 5.3, on the pre-08 packed Mio source (187 joints):
-blender -b assets/source/mio.blend -P tools/mio-motion/recess.py -- --base <original life3d> --out <fresh directory>
+blender -b <pre-08.blend> -P tools/mio-motion/recess.py -- --base <original life3d> --out dist/NEW
 The original portrait, 304 motions (including the adjusted timing and voice
 gestures) and mesh data are reused verbatim. Export only the added tracks
 and the hand-held props. Never save over the source .blend.
@@ -312,13 +312,10 @@ def main():
     parser.add_argument('--base',required=True,type=Path)
     parser.add_argument('--out',required=True,type=Path)
     args=parser.parse_args(sys.argv[sys.argv.index('--')+1:])
-    dest=args.out.resolve()
-    if dest==args.base.resolve() or (dest/'mio.glb').exists():
-        raise ValueError('Choose a fresh destination')
-    dest.mkdir(exist_ok=True,parents=True)
     rig=bpy.data.objects['Mio_Rig']
     if 'pivot.skirt.08' in rig.data.bones:
         raise ValueError('This is the 08 master: use recess08.py with the contact-baked takes.')
+    dest=build.fresh_output(args.out)
     rig.animation_data_clear()
     r=poses.Skeleton(rig,bpy.data.objects['Mio_Mesh'])
     r.mounts=[b.name[6:] for b in r.bones if b.name.startswith('mount_')]

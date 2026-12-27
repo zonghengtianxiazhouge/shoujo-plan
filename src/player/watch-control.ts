@@ -18,7 +18,7 @@ export function watchControl(root:HTMLElement,world:PlayerRuntime,select:(id:str
     if(menu.matches(":popover-open"))menu.hidePopover();
     lines.hidden=true;lines.replaceChildren();
   }
-  function refresh(visible:boolean,caption:boolean){
+  function refresh(site:string|null|undefined,caption:boolean){
     const w=world.watch;
     if(bound!==w){
       close();bound=w;previous="";cast.replaceChildren();places.replaceChildren();
@@ -33,17 +33,17 @@ export function watchControl(root:HTMLElement,world:PlayerRuntime,select:(id:str
     const {target}=w.sight;
     if(previous!==target){
       close();previous=target;
-      const site=target.startsWith("@"),name=w.options.find(x=>x.id===target)!.name;
+      const atPlace=target.startsWith("@"),name=w.options.find(x=>x.id===target)!.name;
       const shortName=target==="lead"?"澪":name.slice(-2);
-      button.dataset.short=site?"驻点":shortName;
-      setText(button,site?"驻留 · "+name:"跟随 · "+shortName);
+      button.dataset.short=atPlace?"驻点":shortName;
+      setText(button,atPlace?"驻留 · "+name:"跟随 · "+shortName);
       button.setAttribute("aria-label","切换观察对象，当前"+name);
       for(const b of menu.querySelectorAll<HTMLButtonElement>("button"))
         b.setAttribute("aria-pressed",String(b.dataset.watch===target));
     }
-    const added=w.sample(visible);
+    const added=w.sample(!!site,site??undefined);
     const now=performance.now();
-    if(!visible||now-last>16000)lines.replaceChildren();
+    if(!site||now-last>16000)lines.replaceChildren();
     if(added.length){
       last=now;
       for(const row of added){

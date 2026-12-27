@@ -5,6 +5,7 @@ import { lifeActor,lifeEnvironment } from "../../life/runtime.ts";
 import { project } from "../../life/attributes.ts";
 import { location,weatherAt } from "../../life/places.ts";
 import { STORY } from "../../story/runtime.ts";
+import { COMMIT as power } from "../../divine/protocol.ts";
 import type { StoryState } from "../../story/types.ts";
 import { recoveryOutcome } from "../../content/town/crises.ts";
 import { claims,opening } from "../../content/town/stories.ts";
@@ -17,8 +18,7 @@ import { stateOf, WORK } from "../state.ts";
 import { practiceTrait } from "../persona.ts";
 import { heardDialogue } from "../recent-dialogue.ts";
 import { memoryCard } from "./recollection.ts";
-import { records,scenes } from "../school-days.ts";
-import { person,date,stamp,type View,type Source,type Entry,type PersonId,type Concern,type Friend,type Mood,type Revision } from "./types.ts";
+import { NOTE,person,date,stamp,witnessedEffect,type View,type Source,type Entry,type PersonId,type Concern,type Friend,type Mood,type Revision } from "./types.ts";
 
 const scheduleOutcome:Record<string,string>={changed:"改期",missed:"错过",canceled:"取消","change-refused":"未能改期",late:"迟到","on-time":"准时"};
 const historyRules=new Map(opening.history!.map(h=>[h.tag,h.observations]));
@@ -31,12 +31,52 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
   const out:Source[]=[];
   const name=(who:PersonId)=>townCards[who].name;
   const place=(id:string)=>life.places[id]?.label??id;
-  const ids=new Set(["life.action","life.resource","life.schedule"]);
+  // A talk ID names its submission, not the instant its owner finally heard
+  // it. Merge deliveries at their actual receipts, even after a same-tick retry.
+  const order=new Map<string,number>(),settled=new Set<string>();
+  const receipts=new Set(entries.map(e=>e.id));
+  const weatherMarks=story.facts.filter(f=>f.kind==="intervention"&&f.tag==="divine-weather"&&f.at>=s.since);
+  let skyIndex=0,lifeIndex=0;
+  const through=Math.min(r.nowMs,cutoff+(cutoff%DAY_MS===DAY_MS-1?1:0));
+  const ids=new Set(["life.action","life.resource","life.schedule",WORK,NOTE,power]);
   const started=new Map<string,Fact>(),lessons=new Set<number>();
-  for(const [index,h] of r.historyBetween(s.since,cutoff,ids).entries()){
+  for(const [position,h] of r.historyBetween(s.since,through,ids).entries()){
+    if(h.id===WORK){
+      const w=h.payload as {op:string;task:string;id:string;timeline:string;attempt:number};
+      const job=s.jobs[w.id];
+      if(h.kind!=="behavior"||w.op!=="result"||w.timeline!==s.timeline||job?.actor!==actor||
+        job.task!==w.task||job.attempt!==w.attempt||job.status!=="done")continue;
+      if(job.task==="daily")settled.add(job.owner);
+      else if(job.task==="understand"||job.task==="express"){
+        const t=s.turns[job.owner],incoming=job.task==="understand";
+        if(h.atMs===(incoming?t?.receipt?.at:t?.reply?.at))order.set(job.owner+(incoming?"-in":"-out"),position);
+      }
+      continue;
+    }
+    if(h.atMs>cutoff)continue;
+    if(h.id===NOTE){
+      const e=h.payload as Entry;
+      if(!receipts.has(e.id)||e.timeline!==s.timeline)continue;
+      order.set(e.id,position);
+      if(e.kind==="turn"&&e.result&&e.owner){
+        order.set(e.owner+"-in",position);
+        order.set(e.owner+"-out",position);
+      }
+      continue;
+    }
+    if(h.id===power){
+      const {plan}=h.payload as {plan:{operations:{op:string;place?:string}[]}};
+      for(const op of plan.operations)if(op.op==="weather.override"||op.op==="weather"){
+        const f=weatherMarks[skyIndex++];
+        if(f&&f.at===h.atMs&&f.place===op.place)order.set(f.id,position);
+      }
+      continue;
+    }
+    const index=lifeIndex++;
     const f=h.payload as Fact;
     if(f.actor!==actor)continue;
     const base={id:"life-"+index,at:h.atMs,channel:"lived" as const};
+    order.set(base.id,position);
     if(h.id==="life.action"){
       if(f.phase==="progress")continue;
       if(f.phase==="start")started.set(f.action,f);
@@ -82,14 +122,14 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
         salient:true,gist:own,text:own+(quote?"：“"+quote+"”":""),source_ids:[f.id],...peer?{peer}:{}});
       continue;
     }
-    const weather=f.kind==="intervention"&&o.channel==="witnessed"&&o.tag==="divine-weather"&&f.tag===o.tag;
+    const weather=f.kind==="intervention"&&o.channel==="witnessed"&&o.tag==="divine-weather"&&f.tag===o.tag&&order.has(f.id);
     if(!weather&&(f.chain!==null||f.kind!=="objective"||!f.actors.includes(actor)))continue;
     const m=moment(f.tag);
     let text=actor==="lead"?m?.own:m?.peer?.actor===actor?m.peer.own:undefined;
     if(f.tag==="lunch-apart"&&actor==="lead"&&f.place)text="我在"+place(f.place)+"自己吃了午饭。";
     if(weather){
       const sky=(f.data as {sky?:string}).sky;
-      if(sky)text="眼前天气变化："+(sky==="starts"?"下雨了":sky==="stops"?"雨停了":"天晴了");
+      if(sky==="starts"||sky==="stops"||sky==="bright")text="眼前天气变化："+(sky==="starts"?"下雨了":sky==="stops"?"雨停了":"天晴了");
     }
     if(o.tag===f.tag&&Object.hasOwn(schoolWords,f.tag))text=schoolWords[f.tag];
     if((f.tag==="campus-incident"||f.tag==="campus-repeated")&&actor==="lead")text="分组又落单了。";
@@ -99,7 +139,7 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
     if(["friend-heard","friend-returned","work-split-signed","friend-contact-chosen","friend-distance-kept","campus-safe","budget-steady","studies-steady","shared-notes"].includes(f.tag))text=claims[o.tag]??text;
     if(!text)continue;
     const peer=actor==="lead"?m?.peer?.actor:m?.peer?.actor===actor?"lead" as const:undefined;
-    out.push({id:f.id,at:o.at,kind:m?.thread==="lunch"?"appointment":"event",tag:f.tag==="divine-weather"?"weather":outcome??f.tag,
+    out.push({id:f.id,at:o.at,kind:m?.thread==="lunch"?"appointment":"event",tag:weather?"weather":outcome??f.tag,
       channel:o.channel==="told"?"heard_relay":"lived",text,...f.place?{site:f.place}:{},...f.importance>=3?{salient:true,consequence:true}:{},...peer?{peer}:{}});
   }
   // A snapshot has the final turn table, even when replay stops earlier in the same minute.
@@ -107,26 +147,15 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
   function exchange(t:(typeof s.turns)[string]){
     if(t.actor!==actor||actor!=="lead")return;
     const heard=heardDialogue(t,cutoff);
-    if(heard&&t.receipt)out.push({id:t.id+"-in",at:t.receipt.at,kind:"speech",channel:"player_claim",text:heard});
-    if(t.reply&&t.reply.at<=cutoff)out.push({id:t.id+"-out",at:t.reply.at,kind:"speech",channel:"lived",...t.reply.text?{chosen:true}:{},text:"我说："+t.reply.text});
+    if(heard&&t.receipt&&order.has(t.id+"-in"))out.push({id:t.id+"-in",at:t.receipt.at,kind:"speech",channel:"player_claim",text:heard});
+    if(t.reply&&t.reply.at<=cutoff&&order.has(t.id+"-out"))out.push({id:t.id+"-out",at:t.reply.at,kind:"speech",channel:"lived",
+      ...t.reply.mode==="mock"?{example:true}:t.reply.text?{chosen:true}:{},text:"我说："+t.reply.text});
   }
-  const priorOwners=new Set(entries.flatMap(e=>e.kind==="turn"&&e.result&&e.owner?[e.owner]:[]));
-  for(const t of Object.values(s.turns)){
-    const owned=priorOwners.has(t.id)||t.receipt?.disposition==="已听见"||t.id.startsWith("initiative-mind-");
-    if(!owned)exchange(t);
-  }
-  const past=records(r,cutoff);
-  for(const e of past)if(e.actor===actor&&e.thought?.mind)
-    out.push({id:e.id+"-mind",at:e.at,kind:"mind",channel:"personal",text:e.thought.mind});
-  for(const a of scenes(past,life,story,cutoff,actor)){
-    if(a.at>cutoff||!a.who.includes(actor)||a.channel!=="speech")continue;
-    const peer=a.speaker===actor?a.addressed:a.speaker;
-    out.push({id:a.id,at:a.at,kind:"speech",channel:a.kind?"heard_relay":"heard_direct",text:a.text,...person(peer)?{peer}:{}});
-  }
+  for(const t of Object.values(s.turns))exchange(t);
   const cards=new Map<string,Source>();
   const roots=new Map<string,Source>();
   let indexed=0;
-  for(const m of s.memories[actor]??[])if(m.source==="summary"&&m.timeline===s.timeline&&m.at<=cutoff)
+  for(const m of s.memories[actor]??[])if(m.source==="summary"&&m.timeline===s.timeline&&m.at<=cutoff&&settled.has(m.original.split(".")[0]!))
     cards.set(m.ref,{id:m.ref,at:m.at,kind:"card",channel:"personal",text:m.text});
   const first=actor==="lead"?entries.find(e=>e.kind==="turn"&&e.cue.scene==="voice"&&e.result&&e.at<=cutoff):undefined;
   for(const e of entries){
@@ -156,7 +185,6 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
     if(e.actor!==actor)continue;
     if(e.kind==="turn"&&e.result&&e.owner){
       const turn=s.turns[e.owner]!;
-      exchange(turn);
       if(e===first){
         const where=e.place?"在"+place(e.place):"在路上";
         const gist=where+"第一次听见了那道找不到来源的声音。"+(e.result?.mood?"那时觉得"+e.result.mood.feeling+"。":"");
@@ -204,21 +232,14 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
   // Attribution and visibility are distinct. Use only receipts in the replay
   // prefix, never the final page table alone. The boundary includes the
   // midnight settlement for that night, not a later retry or reading copy.
-  const through=Math.min(r.nowMs,cutoff+(cutoff%DAY_MS===DAY_MS-1?1:0));
-  const settled=new Set<string>();
   for(const e of entries)if(e.actor===actor&&e.kind==="review"&&e.at<=through)settled.add("d-"+actor+"-"+e.day);
-  for(const h of r.historyBetween(s.since,through,new Set([WORK]))){
-    if(h.kind!=="behavior")continue;
-    const w=h.payload as {op:string;task:string;id:string;timeline:string};
-    if(w.op==="result"&&w.task==="daily"&&w.timeline===s.timeline)settled.add(w.id);
-  }
   for(const id of settled){
     const p=s.pages[id];
     if(p?.actor!==actor||!p.result)continue;
     const at=(p.day+1)*DAY_MS-1;
     if(at<=cutoff)out.push({id,at,kind:"diary",channel:"personal",text:date(at)+" 睡前日记："+p.result.diary});
   }
-  return out.concat([...cards.values()]).sort((a,b)=>a.at-b.at);
+  return out.concat([...cards.values()]).sort((a,b)=>a.at-b.at||(order.get(a.id)??-1)-(order.get(b.id)??-1));
 }
 
 // Revision IDs and their full history stay in the ledger. The live persona
@@ -236,6 +257,9 @@ function personaView(changes:Map<string,Revision>){
   return new Map([...changes].filter(([id])=>selected.has(id)));
 }
 
+export function habitsText(changes:Revision[]){
+  return changes.length?"后来在自己身上察觉的变化（可以和最初不同）：\n"+changes.map(x=>x.after).join("\n"):"";
+}
 export function personal(entries:Entry[],actor:PersonId,at:number,since=entries[0]?.at??at){
   type Pending=Concern&{at:number;id:string};
   const concerns=new Map<string,Pending[]>(),friends=new Map<PersonId,Friend&{day:number}>();
@@ -284,8 +308,7 @@ export function personal(entries:Entry[],actor:PersonId,at:number,since=entries[
     }
   }
   const visible=personaView(changes);
-  const habits=visible.size?"后来在自己身上察觉的变化（可以和最初不同）：\n"+
-    [...visible.values()].map(x=>x.after).join("\n"):"";
+  const habits=habitsText([...visible.values()]);
   return {version,changes,visible,habits,removed,lastReview,friends,concerns:[...concerns.values()].flat().filter(c=>at-c.at<14*DAY_MS)};
 }
 
@@ -300,10 +323,11 @@ export function moods(entries:Entry[],actor:PersonId,at:number,sources:Source[],
   if(actor==="lead"&&since===firstEvening)add("opening-phone",since,openingMood);
   for(const e of entries)if(e.actor===actor&&e.kind==="turn"&&e.result?.mood)add(e.id,e.at,e.result.mood);
   for(const s of sources){
-    const feeling=s.tag==="unexpected"?"诧异":s.tag==="book-bought"?"有点高兴":s.tag==="lunch-missed"?"扑了个空":
-      s.tag==="campus-incident"?"有点难堪":s.tag==="weather"&&s.text.includes("下雨")?"有点意外":"";
+    if(s.channel!=="lived"||s.kind!=="event"&&s.kind!=="appointment")continue;
+    const feeling=witnessedEffect(s)?(s.tag==="unexpected"?"诧异":s.text.includes("下雨")?"有点意外":""):
+      s.tag==="book-bought"?"有点高兴":s.tag==="lunch-missed"?"扑了个空":s.tag==="campus-incident"?"有点难堪":"";
     if(feeling)add(s.id,s.at,{feeling,about:s.text,intensity:"medium"},s.tag==="campus-incident"&&
-      !sources.some(x=>x.at>=s.at&&x.tag==="campus-safe"));
+      !sources.some(x=>x.at>=s.at&&x.kind==="event"&&x.channel==="lived"&&x.tag==="campus-safe"));
   }
   return pool.sort((a,b)=>a.createdAt-b.createdAt).slice(-3);
 }

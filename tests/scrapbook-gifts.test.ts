@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { characterFrame, view } from "../src/adapters/mind-runner.ts";
+import { ledger } from "../src/interaction/mind/memory.ts";
+import { log } from "../src/interaction/mind/types.ts";
 import { mioPlayer } from "../src/player/mio.ts";
 import { scrapbook, scrapbookReader } from "../src/player/scrapbook.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
-import { at, town } from "./fixtures/lived-stories.ts";
+import { at, latestTurn, town } from "./fixtures/lived-stories.ts";
 
 const afternoon=at(12,12,20);
 const minute=(ms:number)=>ms-ms%60000;
@@ -41,14 +44,41 @@ test("一张电影票：给了没看、看完、回旧档和从未送过分开�
   assert.doesNotMatch(JSON.stringify(movie),/谢谢|收到|花了|余额|divine|movie-ticket/);
   assert.equal(before,writeManualSave(a.e.snapshot()));
   assert.deepEqual(scrapbook(town.restore(readManualSave(before))).flatMap(l=>l.items).filter(i=>i.gift),[movie]);
-  assert.ok(!scrapbook(town.restore(readManualSave(waiting))).some(l=>l.items.some(i=>i.gift)));
+  const pending=town.restore(readManualSave(waiting));
+  assert.ok(!scrapbook(pending).some(l=>l.items.some(i=>i.gift)));
   assert.deepEqual(a.parcels()[0]!.uses,[{id:movie.id,at:movie.at,title:movie.line,leaf:"2026-12-12/电影院"}]);
-  assert.match((await a.ask("那场电影后来怎么样了？",movie.id)).text,/看完|散场/);
-  assert.match((await a.ask("看完了吗？")).text,/看完|看到最后/);
-  assert.match((await a.ask("那张票是谁给你的？")).text,/不知道/);
   await control.until(at(12,14,20));
   assert.deepEqual(control.parcels(),[]);
   assert.ok(!control.all().some(i=>i.line===movie.line||i.gift));
+
+  // The event and provenance come from her own record, not a canned answer.
+  const question="那场电影后来怎么样了？";
+  const record=(e:typeof a.e)=>ledger(view(e),town.config.life,"lead",log(e));
+  for(const e of [a.e,pending,control.e]){
+    const events=record(e);
+    const tickets=events.filter(s=>s.tag==="unexpected"&&s.text.includes("电影票"));
+    assert.equal(tickets.length,e===control.e?0:1);
+    for(const ticket of tickets){
+      assert.match(ticket.text,/来历不明/);
+      assert.doesNotMatch(ticket.text,/你送|神明|买|谢谢/);
+    }
+    assert.deepEqual(events.filter(s=>s.tag==="movie"&&s.phase==="complete").map(s=>s.at),e===a.e?[movie.at]:[]);
+    const point=characterFrame(view(e),town.config.life,{actor:"lead",scene:"voice",key:"voice",
+      reason:"来话",incoming:[question],pointedAt:movie.id}).data.指给你看;
+    if(e===a.e){
+      assert.match(point!,/看完.*电影/);
+      assert.doesNotMatch(point!,/你送|赠|买|谢谢/);
+    }else assert.equal(point,undefined);
+  }
+  for(const input of [question,"看完了吗？","那张票是谁给你的？"]){
+    const response=await a.ask(input,input===question?movie.id:undefined);
+    const turn=latestTurn(a.e);
+    assert.equal(turn.input,input);
+    assert.equal(turn.reply?.mode,"mock");
+    assert.equal(response.text,"这句我没接上。你换个说法？");
+    const reply=record(a.e).find(s=>s.id===turn.id+"-out");
+    assert.ok(reply?.example&&!reply.chosen);
+  }
   a.close();control.close();
 });
 

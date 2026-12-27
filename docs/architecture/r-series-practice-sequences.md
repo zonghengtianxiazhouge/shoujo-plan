@@ -1,6 +1,6 @@
 # 两步候选从本人做过的事里出现
 
-> 本文提到的 research/r-integrated 脚本及其证据是保留在本机的研究记录，不随本次合入。仓库内可直接复跑的回归在 tests/r-series-*.test.ts。
+> `research/r-integrated` 命令和证据只对应原研究环境，不随仓库提供。[独立诊断](retired-paths.md#哪些结果可以相互比较)用 `npm run diagnose:r-series`。
 
 `rSeriesPracticeSequences:true` 是独立的 R5 研究规则，使用既有四类试验、同学社交和 R6 检查点。它给真实行动写上可复核的来源，不安排新行动，不改变玩家入口、正式默认或旧档。
 
@@ -29,7 +29,9 @@
 这里使用已看过的开发种子。只看这条开发轨，诗织仅 1 次事前预报兑现，还不够原方案每条规则至少 2 个独立后续支持的门。
 
 ```text
-node --test tests/r-series-practice-sequences.test.ts
+node --test tests/research/r-series-practice-sequences.test.ts
+
+# 以下仅为原研究环境的命令记录
 node research/r-integrated/practice-sequences-run.mjs <新的本机证据目录>
 ```
 

@@ -6,8 +6,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { officialTown } from "../src/app/town-session.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { DAY_MS } from "../src/core/clock.ts";
-import { directPower, outcome } from "../src/divine/runtime.ts";
-import { supportPlan } from "../src/content/town/interventions.ts";
+import { gift, invite, interventions, settledDays, type Intervention } from "./town-acceptance.ts";
 import type { Support } from "../src/content/town/interventions.ts";
 import { townEnding, townStats } from "../src/content/town/simulation.ts";
 import { crisisIds } from "../src/content/town/stories.ts";
@@ -33,7 +32,7 @@ async function experiment(mode:Scenario,seed:number,replay=false,keepDistance=fa
   let {engine:e}=await opening(def,seed);
   let session=bindMioSession(e,def), peak=0;
 
-  const recorded:string[]=[];
+  const recorded:Intervention[]=[];
   const checkpoints=[];
   const duration=[0,0,0];
   try {
@@ -54,17 +53,12 @@ async function experiment(mode:Scenario,seed:number,replay=false,keepDistance=fa
           if(keepDistance && day===2) sendLifeInput(e,{type:"environment",place:"park",closed:true});
           if(spec.gifts[day]){
             const id="gift-"+day;
-            if(day===4){
-              const r=await session.submit(id,"给澪 "+spec.gifts[day]+" 元");
-              assert.equal(r.status,"applied");
-            }else directPower(e,id,{operations:[{op:"gift",actor:"lead",key:"cny",quantity:spec.gifts[day]!}]});
-            recorded.push(id);
+            recorded.push(await gift(e,id,spec.gifts[day]!,day===4?text=>session.submit(id,text):undefined));
           }
           for(const plan of spec.plans[day]??[]){
             if(keepDistance && plan==="friend") continue;
             const id=plan+"-"+day;
-            directPower(e,id,supportPlan(plan,e.nowMs,id));
-            recorded.push(id);
+            recorded.push(invite(e,id,plan));
           }
           e.advanceVirtual(0);
           await session.drain();
@@ -114,8 +108,10 @@ async function experiment(mode:Scenario,seed:number,replay=false,keepDistance=fa
         }));
         for(const [id,lots] of Object.entries(e.attribute(MARKET) as Stock)) assert.equal(store[id]??0,stockUnits(lots));
         const pages=Object.values(interaction.pages), ended=townEnding(e);
-        assert.ok(pages.every(p=>p.frame.evidence.length<=8 && (p.day+1)*DAY_MS<=now));
-        assert.equal(pages.filter(x=>x.day>Math.floor(firstEvening/DAY_MS)).length%4,0);
+        const days=settledDays(now,interaction,story);
+        assert.ok(days>0,mode);
+        if(!e.ended)assert.equal(days,day);
+        if(mode!=="baseline")assert.ok(recorded.some(x=>"amount" in x)&&recorded.some(x=>"support" in x),mode);
         assert.ok(Object.values(interaction.jobs).filter(x=>["running","waiting","ready","failed"].includes(x.status)).length<=8);
         assert.ok(peak<100);
         checkpoints.push({targetDays:day,actualDays:round((now-firstEvening)/DAY_MS), peak,pending:e.pendingEventCount,
@@ -131,7 +127,7 @@ async function experiment(mode:Scenario,seed:number,replay=false,keepDistance=fa
           missedDiaries:pages.filter(p=>p.actor==="lead"&&!p.result).length,
           memories:Object.fromEntries(Object.entries(interaction.memories).map(([id,ms])=>[id,ms.length])),
           proactive:Object.values(interaction.turns).filter(turn=>turn.actor==="lead"&&turn.input===null&&turn.reply).length,
-          accounts,interventions:Object.fromEntries(recorded.map(id=>[id,outcome(e,id)]))});
+          accounts,settledDays:days,interventions:interventions(e,story,recorded,day===90)});
       }
     }
     const snap=e.snapshot();
@@ -156,14 +152,15 @@ if(process.argv.includes("--distance")){
   console.log("保持距离：",final.endingDay,"日 GOOD END；没有千夏谈话，继续到第 91 日。");
 } else {
   const runs=[];
+  let reference:ReturnType<typeof readManualSave>|undefined;
   for(const mode of modes)for(const seed of seeds){
-    const {snap:_snapshot,...r}=await experiment(mode,seed);
+    const {snap,...r}=await experiment(mode,seed);
+    if(mode==="full"&&seed===19)reference=snap;
     runs.push(r);
     console.log(mode,seed,r.checkpoints.map(p=>[p.targetDays,p.actualDays,p.ending,p.endingDay,p.meals,p.pending,p.diaries]),r.msPer30);
   }
-  const standard=await experiment("full",19);
   const segmentation=await experiment("full",19,true);
-  assert.deepEqual(segmentation.snap,standard.snap);
+  assert.deepEqual(segmentation.snap,reference);
   await writeFile("dist/p6-evidence/simulation.json",JSON.stringify({ ruleset:def.registry.id, seedInitialTime:firstEvening,
     model:"deterministic interaction/wish ports", histories, runs,
     replay:{ mode:"full",seed:19,restoreDay:17,splitHours:[7,17],equivalent:true} },null,2)+"\n");

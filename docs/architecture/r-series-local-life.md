@@ -1,6 +1,6 @@
 # R3-02：四人自己的生活选择（程序切片）
 
-> 本文提到的 research/r-integrated 脚本及其证据是保留在本机的研究记录，不随本次合入。仓库内可直接复跑的回归在 tests/r-series-*.test.ts。
+> `research/r-integrated` 命令和证据只对应原研究环境，不随仓库提供。[独立诊断](retired-paths.md#哪些结果可以相互比较)用 `npm run diagnose:r-series`。
 
 `officialTown({rSeriesAppraisal:true, rSeriesLife:["needs","attention","intentions"]})` 创建独立规则的试验小镇；正式入口不启用。只开 `needs,attention` 是同刻对照：照常记录，但不参与选择，不增加唤醒。无选项的旧档继续走原入口，新试验档只从与其一致的规则读回。
 
@@ -13,7 +13,9 @@
 ## 可复验结果
 
 ```text
-node --test tests/r-series-local-life.test.ts
+node --test tests/research/r-series-local-life.test.ts
+
+# 以下仅为原研究环境的命令记录
 node research/r-integrated/local-life.mjs
 ```
 

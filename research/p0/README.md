@@ -29,12 +29,8 @@
 
 长跑回归使用确定性的交流和许愿适配器。无干预、中等干预、充分干预各跑 3 个种子，观察点为第 30、90 个虚拟日。无干预的 3 组在第 23.17、24.17、26.17 天进入 BAD END，其余 6 组推进到第 90 天，其中 4 组已有 GOOD END，2 组尚无结局。这 9 组只覆盖固定输入下的小镇模拟，真实模型路线中的离线观察期为两天。[长跑原始记录](town-regression.json)
 
-## 重放
+## 历史重放
 
-在仓库根目录使用 Node.js 24 运行
+六条路线只对当时的世界、提示和初始关系成立。当前验收从[青庭初遇](../../README.md#构建与测试)重新造档，不再执行这批回放。
 
-```sh
-npm run replay:p0
-```
-
-重放使用现有回复，逐路线比对调用记录与最终世界快照的 SHA-256，再核对清单中全部 25 组请求和原始输出的哈希。六条路线的最终快照均做了存档恢复比对。[重放脚本](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/8daab56020c0460640f3029ca3b9e83bd071d8f7/tools/p0-replay.mjs)
+当时的重放使用现有回复，逐路线比对调用记录与最终世界快照的 SHA-256，再核对清单中全部 25 组请求和原始输出的哈希。六条路线的最终快照均做了存档恢复比对。[重放脚本](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/8daab56020c0460640f3029ca3b9e83bd071d8f7/tools/p0-replay.mjs)

@@ -21,11 +21,11 @@ Chromium 141.0.7390.37 在离线模式验证了坏缓存保护、用 Tab 和 Ent
 | P3 调试页暂停 10 秒，时钟节点写入 | 102 次 | 0 次 |
 | 同一暂停期间，运行缓存写入 | 2 次 | 2 次 |
 
-## 独立复跑
+## 审计时的对照环境
 
-以下从审计分支根目录运行。两个检出使用 Node 24 和锁文件依赖。浏览器项使用项目锁定的 Playwright Chromium，两版可共用同一浏览器安装。
+以下为旧审计分支使用的命令记录，不是本机检出或现行验收步骤。两个检出使用 Node 24 和锁文件依赖。浏览器项使用项目锁定的 Playwright Chromium，两版可共用同一浏览器安装。
 
-```sh
+```text
 git worktree add --detach /tmp/shoujo-main-5a3658e 5a3658ed436b7b3b60195cbe2a61664d58797f73
 npm ci
 npm --prefix /tmp/shoujo-main-5a3658e ci

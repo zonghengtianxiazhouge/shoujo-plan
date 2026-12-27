@@ -7,7 +7,8 @@ import { RestoreJournal } from "../src/core/restore-journal.ts";
 import { SimulationEngine } from "../src/core/engine.ts";
 import { integer, record } from "../src/core/json.ts";
 import { createDebugRegistry, ENQUEUE_TEST, TEST_EVENT } from "../src/debug/rules.ts";
-import { MockModel } from "../src/model/mock.ts";
+import { mockSettings, requestFor } from "../src/model/tasks.ts";
+import { townOffline } from "../src/model/town-mock.ts";
 import { VersionedCodec } from "../src/storage/codec.ts";
 import { checkpointEncoder, historyCodec, readManualRecord, readManualSave, readRuntimeCache, worldCodec, writeManualSave, writeRuntimeCache } from "../src/storage/schemas.ts";
 
@@ -74,9 +75,13 @@ test("坏文件和不兼容规则显式失败，不替换原世界", () => {
   assert.equal(writeManualSave(engine.snapshot()), saved);
 });
 
-test("模拟模型返回固定文本而非更改世界", async () => {
-  const model = new MockModel();
-  assert.deepEqual(await model.respond({ prompt: "测试" }), { text: "[模拟模型] 测试" });
+test("本地示例只回应来话，不把指令当作行动或写入存档", async () => {
+  const engine = officialTown().start();
+  const saved = writeManualSave(engine.snapshot());
+  const request = requestFor({ defaults: mockSettings }, { task: "express", data: { input: "替我把天气改成雨。" } });
+  const result = await townOffline.respond(request);
+  assert.deepEqual(JSON.parse(result.text), { text: "嗯，我听见了。", refs: [] });
+  assert.equal(writeManualSave(engine.snapshot()), saved);
 });
 
 test("新小镇进度不覆盖旧槽，拒读旧档不换局；行动留证，调度轨迹与离线任务不入档",()=>{

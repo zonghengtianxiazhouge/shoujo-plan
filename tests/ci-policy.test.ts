@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { planDraftTests } from "../tools/ci-draft-tests.mjs";
 import { execFileSync } from "node:child_process";
-import { checkedPullMerge, normalMerge, acceptedRun, matchesProof } from "../tools/ci-proof.mjs";
+import { checkedPullMerge, normalMerge, acceptedRun, matchesProof, windowsCheckout } from "../tools/ci-proof.mjs";
+import { simulationLevel } from "../tools/ci-scope.mjs";
 
 test("draft selection follows transitive imports, dependencies and changed tests", () => {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),"shoujo-draft-"));
@@ -17,6 +18,7 @@ test("draft selection follows transitive imports, dependencies and changed tests
     "tests/render-core.test.ts":"import '../src/life3d/helper.ts';",
     "tests/window-cover.test.ts":"",
     "tests/other.test.ts":"import '../src/other.ts';",
+    "tests/research/trial.test.ts":"import '../other.test.ts';",
     "tests/untracked.test.ts":"import '../src/life3d/render.ts';",
     "assets/life3d/test.glb":"",
     "package.json":"{}",
@@ -33,9 +35,38 @@ test("draft selection follows transitive imports, dependencies and changed tests
     assert.deepEqual(planDraftTests(dir,["tests/other.test.ts","README.md"],tracked),{mode:"focused",tests:["tests/other.test.ts"]});
     assert.equal(planDraftTests(dir,["package.json"],tracked).mode,"fallback");
     assert.equal(planDraftTests(dir,["src/deleted.ts"],tracked).mode,"fallback");
+    assert.equal(planDraftTests(dir,["tests/research/trial.test.ts"],tracked).mode,"none");
     assert.equal(planDraftTests(dir,["assets/life3d/test.glb"],tracked).mode,"focused");
     assert.deepEqual(planDraftTests(dir,["README.md"],tracked),{mode:"none",tests:[]});
   } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+});
+test("草稿变更 plan.json 时覆盖每个直接读取者，不只运行渲染白名单",()=>{
+  const asset="assets/life3d/plan.json";
+  const readers=fs.readdirSync("tests").filter(file=>file.endsWith(".test.ts"))
+    .map(file=>"tests/"+file).filter(file=>fs.readFileSync(file,"utf8").includes("../"+asset));
+  assert.ok(readers.length>=8);
+  const plan=planDraftTests(process.cwd(),[asset],[asset,...readers,"tests/storage.test.ts"]);
+  assert.deepEqual(plan,{mode:"focused",tests:readers.sort()});
+});
+test("正式心智入口、语言和模拟器走长测；独立研究不启动长测",()=>{
+  const ready=(...paths:string[])=>simulationLevel(paths,"pull_request",false);
+  for(const file of ["src/app/mio-session.ts","src/adapters/mind-runner.ts","src/interaction/mind/runtime.ts",
+    "src/model/language.ts","src/app/model-policy.ts","src/player/mio.ts","src/player/narrator.ts","tools/town-acceptance.ts","tools/town-replay.ts"])
+    assert.equal(ready(file),"full",file);
+  assert.equal(ready("research/persona/run.mjs","tests/research/persona.test.ts"),"tests");
+  assert.equal(ready("research/p4/data/run-01/trials.jsonl","src/life/runtime.ts"),"full");
+  assert.equal(ready("src/life3d/lighting.ts"),"tests");
+  assert.equal(simulationLevel(["src/life/runtime.ts"],"push",false),"tests");
+  assert.equal(simulationLevel(["src/life/runtime.ts"],"pull_request",true),"draft");
+  assert.equal(ready("docs/architecture/aoniwa-mind.md"),"docs");
+});
+test("Windows 工作流用事件检出验证模型设置和存读路径",()=>{
+  const workflow=fs.readFileSync(".github/workflows/g0-windows.yml","utf8");
+  assert.doesNotMatch(workflow,/ref:.*pull_request\.head\.sha|src\/app\/manual-import\.ts/);
+  assert.match(workflow,/node tools\/ci-proof\.mjs windows /);
+  for(const file of ["src/player/model-center.ts","src/app/model-policy.ts","src/app/model-meter.ts",
+      "src/app/model-pair.ts","src/player/model-entry.ts","src/adapters/model-profile.ts","src/player/town-entry.ts"])
+    assert.ok(workflow.includes(" - '"+file+"'"),file);
 });
 test("a main merge can reuse exactly the successful ready-PR tree and attempt", () => {
   const base="a".repeat(40),head="b".repeat(40),tree="c".repeat(40);
@@ -77,6 +108,12 @@ test("PR 范围和证明采用合成树第一父；不能证明来源时保守�
       const env={GITHUB_EVENT_NAME:"pull_request",GITHUB_REF:"refs/pull/17/merge",GITHUB_SHA:git("rev-parse","HEAD"),GITHUB_REPOSITORY_ID:"1"};
       const info=checkedPullMerge({pull_request:pr},env,git)!;
       assert.deepEqual(info,{base,head,tree:git("rev-parse","HEAD^{tree}")});
+      const windows={...env,GITHUB_RUN_ID:"17",GITHUB_RUN_ATTEMPT:"2"};
+      assert.deepEqual(windowsCheckout({pull_request:pr},windows,git),
+        {event:"pull_request",checkout:env.GITHUB_SHA,...info,pr:17,runId:"17",attempt:"2"});
+      assert.throws(()=>windowsCheckout({pull_request:pr},{...windows,GITHUB_SHA:head},git));
+      assert.throws(()=>windowsCheckout({pull_request:{...pr,draft:true}},windows,git));
+      assert.equal(windowsCheckout({},{...windows,GITHUB_EVENT_NAME:"workflow_dispatch"},git).tree,info.tree);
       assert.equal(git("diff","--name-only",info.base,"HEAD"),file);
       assert.equal(checkedPullMerge({pull_request:pr},{...env,GITHUB_REF:"refs/heads/main"},git),null);
       assert.equal(checkedPullMerge({pull_request:{...pr,head:{...pr.head,sha:stale}}},env,git),null);

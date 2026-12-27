@@ -1,5 +1,5 @@
 import { firstEvening } from "../../content/town/first-contact.ts";
-import type { Json } from "../../core/json.ts";
+import { json,sameJson,type Json } from "../../core/json.ts";
 import { DAY_MS } from "../../core/clock.ts";
 import { row } from "../../story/schema.ts";
 import { castIds,townCards } from "../../content/town/cast.ts";
@@ -7,7 +7,7 @@ import { stages } from "../../content/town/mind-stages.ts";
 import { corePersona } from "../../content/town/mind-prompts.ts";
 import { check,list,words,concern,reminders,refs } from "./protocol.ts";
 import { moods,personal } from "./memory.ts";
-import { person,date,stamp,type Friend,type Entry,type PersonId,type Review,type Source,type Update } from "./types.ts";
+import { person,date,stamp,witnessedEffect,type Friend,type Entry,type PersonId,type Review,type Source,type Update } from "./types.ts";
 
 type Axis=keyof typeof stages;
 const initial:Record<Axis,string>={voice:"unaware",guard:"closed_polite",privacy:"untested",power:"none"};
@@ -40,15 +40,37 @@ export function stage(entries:Entry[],known=false){
 }
 
 const timed=(s:Source)=>({...s,at:stamp(s.at)});
-export function judgment(entries:Entry[],sources:Source[],night=false,since?:number){
+const reply=(s:Source)=>s.kind==="speech"&&s.channel==="lived"&&!s.example&&s.id.endsWith("-out");
+// Authority and day gates belong to the receipt. Sampling the last few
+// exchanges for the model is a separate, lossy presentation step.
+function decisionContext(entries:Entry[],sources:Source[]){
   const prior=entries.slice().reverse().find(e=>e.kind==="judge");
-  const events=sources.filter(s=>s.channel==="player_claim"||s.kind==="speech"&&s.id.endsWith("-out")||s.tag==="weather"||
-    s.tag==="unexpected"||s.kind==="mind"&&entries.some(e=>e.id===s.id&&e.kind==="turn"&&e.cue.scene==="voice"));
+  const voice=new Set(entries.filter(e=>e.kind==="turn"&&e.actor==="lead"&&e.result&&e.cue.scene==="voice").map(e=>e.id));
+  const events=sources.filter(s=>s.kind==="speech"&&s.channel==="player_claim"||reply(s)||witnessedEffect(s)||
+    s.kind==="mind"&&voice.has(s.id));
   const heard=events.filter(e=>e.channel==="player_claim");
   if(!heard.length)return;
   const start=prior?.kind==="judge"?events.findIndex(s=>s.id===prior.through)+1:0;
+  check(!prior||start>0);
   const recent=events.slice(start),last=recent.at(-1);
   if(!last)return;
+  const view=stage(entries,true);
+  const days=new Set(heard.map(s=>date(s.at))).size,effects=events.filter(witnessedEffect);
+  for(const dim of view)dim.candidates=dim.candidates.filter(c=>{
+    if(c.id==="cracked_wary"||c.id==="respected_space")return days>=2;
+    if(c.id==="steady_presence"||c.id==="thawed_honest"||c.id==="over_reliant")return days>=2;
+    if(c.id==="awed_unseen")return days>=2||effects.length>0;
+    if(c.id==="uncertain_real"||c.id==="re_closed")return heard.length>=2;
+    if(dim.key==="power")return effects.length>=(c.id==="leaning_on_miracle"?2:1);
+    return true;
+  });
+  return {view,heard,effects,recent,evidence:events,through:last.id,fresh:new Set(recent.map(s=>s.id))};
+}
+type Evidence=Pick<NonNullable<ReturnType<typeof decisionContext>>,"view"|"evidence"|"fresh">;
+export function judgment(entries:Entry[],sources:Source[],night=false,since?:number){
+  const packet=decisionContext(entries,sources);
+  if(!packet)return;
+  const {view,heard,effects,recent,evidence:events,through,fresh}=packet;
   const exchange=recent.filter(s=>s.channel==="player_claim");
   // Look for the reply to this input, not just any earlier speech in the same minute.
   const opening=since===firstEvening;
@@ -57,51 +79,40 @@ export function judgment(entries:Entry[],sources:Source[],night=false,since?:num
     recent.some(s=>s.kind==="speech"&&s.id===input.id.slice(0,-3)+"-out");
   const boundary=recent.some(s=>/(别再|不要再|闭嘴|不许|别看|隐私|够了|走开|别盯|监控|偷拍)/u.test(s.text))||
     opening&&heard.length<=3&&exchange.some(s=>/看得[见到]|看着你|盯着你|偷看|摄像头/u.test(s.text));
-  const abnormal=recent.some(s=>s.tag==="weather"||s.tag==="unexpected");
+  const abnormal=recent.some(witnessedEffect);
   if(!night&&!echo&&!boundary&&!abnormal&&exchange.length<6)return;
-  const view=stage(entries,true);
   // A long chat shouldn't erase the earlier event needed to interpret a
   // fresh reaction. Keep a bounded sample of real pairs and witnessed effects
   // alongside the recent exchanges. The judge is not a character lookup tool.
   let evidence=events.slice(-32);
   if(events.length>evidence.length){
     const anchors=new Set(evidence),seenDays=new Set<string>();
-    const replies=new Map(events.filter(s=>s.id.endsWith("-out")).map(s=>[s.id,s]));
+    const replies=new Map(events.filter(reply).map(s=>[s.id,s]));
     for(const s of heard.slice().reverse()){
       const day=date(s.at),reply=replies.get(s.id.slice(0,-3)+"-out");
       if(!s.id.endsWith("-in")||!reply||seenDays.has(day))continue;
       anchors.add(s);anchors.add(reply);seenDays.add(day);
       if(seenDays.size===2)break;
     }
-    for(const fact of events.filter(s=>s.tag==="unexpected"||s.tag==="weather").slice(-2)){
+    for(const fact of effects.slice(-2)){
       anchors.add(fact);
-      const claim=heard.slice().reverse().find(s=>s.at<=fact.at&&fact.at-s.at<=DAY_MS);
+      const claim=events.slice(0,events.indexOf(fact)).reverse().find(s=>s.channel==="player_claim"&&fact.at-s.at<=DAY_MS);
       if(claim)anchors.add(claim);
     }
     evidence=events.filter(s=>anchors.has(s));
   }
-  const days=new Set(heard.map(s=>date(s.at))).size;
-  for(const dim of view)dim.candidates=dim.candidates.filter(c=>{
-    if(c.id==="cracked_wary"||c.id==="respected_space")return days>=2;
-    if(c.id==="steady_presence"||c.id==="thawed_honest"||c.id==="over_reliant")return days>=2;
-    if(c.id==="awed_unseen")return days>=2||events.some(s=>s.tag==="unexpected"||s.tag==="weather");
-    if(c.id==="uncertain_real"||c.id==="re_closed")return heard.length>=2;
-    if(c.id==="leaning_on_miracle")return events.filter(s=>s.tag==="unexpected"||s.tag==="weather").length>=2;
-    return true;
-  });
   // Pair real receipts in the visible evidence window. An unanswered input, a silent
   // reaction or an unrelated initiative is not a conversation, even on a new day.
-  const fresh=new Set(recent.map(s=>s.id));
   const pairs:Record<string,string[][]>={};
   if(view.some(x=>x.key==="voice"&&x.from==="first_heard")){
-    const outputs=new Set(evidence.filter(s=>s.kind==="speech"&&s.id.endsWith("-out")).map(s=>s.id));
+    const outputs=new Set(evidence.filter(reply).map(s=>s.id));
     for(const s of evidence){
       if(s.channel!=="player_claim"||!s.id.endsWith("-in"))continue;
       const reply=s.id.slice(0,-3)+"-out";
       if(outputs.has(reply))(pairs[date(s.at)]??=[]).push([s.id,reply]);
     }
   }
-  return {through:last.id,evidence,fresh,view,data:{
+  return {through,evidence,fresh,view,data:{
     current_slices:view.map(({key,from,description})=>({dimension:key,id:from,description})),
     ...Object.keys(pairs).length>=2?{跨日来回:pairs}: {},
     candidate_transitions:Object.fromEntries(view.map(x=>[x.key,x.candidates])),recent_evidence:evidence.map(timed),
@@ -110,28 +121,12 @@ export function judgment(entries:Entry[],sources:Source[],night=false,since?:num
 // Read a settled receipt, not a new decision. Neither today's prompt window nor a
 // later observation in the same minute can invalidate yesterday's evidence.
 export function settledJudgment(entry:Entry&{kind:"judge"},entries:Entry[],sources:Source[]){
-  const witnessed=sources.filter(s=>s.channel==="player_claim"||s.kind==="speech"&&s.id.endsWith("-out")||
-    s.tag==="weather"||s.tag==="unexpected"||s.kind==="mind"&&entries.some(e=>e.id===s.id&&e.kind==="turn"&&e.cue.scene==="voice"));
-  const end=witnessed.findIndex(s=>s.id===entry.through);
-  check(end>=0&&entry.actor==="lead"&&entry.dayGate===true);
-  const visible=witnessed.slice(0,end+1),heard=visible.filter(s=>s.channel==="player_claim");
-  check(heard.length>0&&Array.isArray(entry.changes)&&entry.changes.length<=4);
-  const axes=stage(entries,true);
-  const keys=new Set<string>();
-  for(const change of entry.changes){
-    const axis=axes.find(a=>a.key===change.dimension);
-    check(axis&&axis.from===change.from&&!keys.has(axis.key)&&axis.candidates.some(a=>a.id===change.to));
-    keys.add(axis.key);
-    const ids=refs(change.evidence_ids,visible);
-    check(words(change.reason,240)===change.reason&&visible.some(s=>s.kind!=="mind"&&ids.includes(s.id)));
-    if(["cracked_wary","respected_space","thawed_honest","steady_presence","over_reliant"].includes(change.to))
-      check(new Set(heard.map(s=>date(s.at))).size>=2);
-    if(axis.key==="power")
-      check(visible.some(s=>ids.includes(s.id)&&(s.tag==="weather"||s.tag==="unexpected")));
-  }
+  const packet=decisionContext(entries,sources);
+  check(packet&&entry.through===packet.through&&entry.actor==="lead"&&entry.dayGate===true);
+  check(sameJson(json(entry.changes),json(judge(json({changes:entry.changes}),packet))));
 }
 
-export function judge(raw:Json,packet:NonNullable<ReturnType<typeof judgment>>):Update[]{
+export function judge(raw:Json,packet:Evidence):Update[]{
   const seen=new Set<string>();
   const changes=list(row(raw,"changes","心态").changes,4,x=>{
     const c=row(x,"dimension from to evidence_ids reason","心态变化"),dim=packet.view.find(s=>s.key===c.dimension);
@@ -140,20 +135,21 @@ export function judge(raw:Json,packet:NonNullable<ReturnType<typeof judgment>>):
     const evidence_ids=refs(c.evidence_ids,packet.evidence),ev=packet.evidence.filter(s=>evidence_ids.includes(s.id));
     check(ev.some(s=>s.kind!=="mind"));
     if(dim.key==="voice"&&c.to==="uncertain_real")
-      check(ev.some(s=>s.id.endsWith("-out"))&&ev.some(s=>s.channel==="player_claim"));
-    const personal=ev.some(s=>s.kind==="mind"||s.id.endsWith("-out"));
+      check(ev.some(s=>s.channel==="player_claim"&&s.id.endsWith("-in")&&
+        ev.some(r=>reply(r)&&r.id===s.id.slice(0,-3)+"-out"&&packet.fresh.has(r.id))));
+    const personal=ev.some(s=>s.kind==="mind"||reply(s));
     if(dim.key==="guard"){
       check(personal&&ev.some(s=>s.channel==="player_claim")&&ev.some(s=>packet.fresh.has(s.id)&&
         (s.kind==="mind"||s.kind==="speech")));
-      if(c.to==="thawed_honest")check(ev.some(s=>s.id.endsWith("-out")));
+      if(c.to==="thawed_honest")check(ev.some(reply));
     }
-    if(c.to==="awed_unseen"||c.to==="steady_presence")check(personal&&ev.some(s=>s.channel==="player_claim"||s.tag==="weather"||s.tag==="unexpected"));
+    if(c.to==="awed_unseen"||c.to==="steady_presence")check(personal&&ev.some(s=>s.channel==="player_claim"||witnessedEffect(s)));
     if(dim.key==="power"){
-      const facts=ev.filter(s=>s.tag==="weather"||s.tag==="unexpected");
+      const facts=ev.filter(witnessedEffect);
       check(facts.length);
       if(c.to==="leaning_on_miracle")check(facts.length>=2&&ev.some(s=>packet.fresh.has(s.id)&&
-        (s.kind==="mind"||s.id.endsWith("-out"))));
-      if(c.to==="shaken_power")check(facts.some(fact=>ev.some(s=>s.channel==="player_claim"&&s.at<=fact.at&&
+        (s.kind==="mind"||reply(s))));
+      if(c.to==="shaken_power")check(facts.some(fact=>ev.slice(0,ev.indexOf(fact)).some(s=>s.channel==="player_claim"&&s.at<=fact.at&&
         (fact.tag==="weather"?/雨|天晴|放晴|天气/u:/钱|给|送|元|块/u).test(s.text))));
     }
     return {dimension:dim.key,from:dim.from,to:words(c.to,40),reason:words(c.reason,240),evidence_ids};
@@ -184,7 +180,7 @@ export function nightly(actor:PersonId,day:number,entries:Entry[],sources:Source
     friends:[...p.friends.values()].map(f=>impression(f,at)),
     concerns:p.concerns.map(c=>({...c,at:stamp(c.at)})),persona:corePersona(actor,p.habits)};
 }
-type ReviewEvidence={actor:PersonId;today:Pick<Source,"id"|"kind"|"peer"|"tag"|"text"|"channel"|"site"|"salient">[];moods:{id:string}[]};
+type ReviewEvidence={actor:PersonId;today:Pick<Source,"id"|"kind"|"peer"|"tag"|"text"|"channel"|"site"|"salient"|"example">[];moods:{id:string}[]};
 export function review(raw:Json,p:ReviewEvidence):Review{
   const v=row(raw,"diary memory_cards friend_updates mood_and_concerns growth_clues","日结");
   const mc=row(v.mood_and_concerns,"drop_moods keep_concerns","过夜");
@@ -221,7 +217,7 @@ export function review(raw:Json,p:ReviewEvidence):Review{
     keep_concerns:list(mc.keep_concerns,6,x=>concern(x)),
   },growth_clues:list(v.growth_clues,3,x=>{
     const c=row(x,"topic text source_ids","成长线索");
-    return {topic:words(c.topic,40),text:words(c.text,180),source_ids:refs(c.source_ids,p.today)};
+    return {topic:words(c.topic,40),text:words(c.text,180),source_ids:refs(c.source_ids,p.today.filter(s=>!s.example))};
   })};
 }
 

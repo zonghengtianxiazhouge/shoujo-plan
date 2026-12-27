@@ -20,7 +20,7 @@ test("门铃：你猜、我猜、问刚才说的话；换到速写不能借书�
   const b=town.restore(readManualSave(writeManualSave(e.snapshot()))),session=bindMioSession(b,town);
   s.close();
   let sent="";
-  session.ordinary({unified:false,async respond(request){
+  session.ordinary({async respond(request){
     if(request.task==="express")sent=JSON.stringify(request.data);
     return townInteractionMock.respond(request);
   }});

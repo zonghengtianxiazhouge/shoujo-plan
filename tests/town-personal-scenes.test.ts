@@ -7,7 +7,7 @@ import { townScenes } from "../src/content/town/scene-conversation.ts";
 import { diaryPapers, publicBeats } from "../src/player/town-moments.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
-import { at, latestTurn, moment, town } from "./fixtures/lived-stories.ts";
+import { at, latestTurn, moment, scenarioTown as town } from "./fixtures/lived-stories.ts";
 
 test("自己想多做几顿，能说原因；下一天真开了火才添第二行。同一种打算重新开始，不能接到上一次上",async()=>{
   const start=town.start(20261206,"aoniwa"),before=bindMioSession(start,town);
@@ -50,7 +50,7 @@ test("模型能指到她自己说的小打算，不能借题读别人的目标�
   await s.advance(at(9,17,40)-e.nowMs);
   const words="最近有什么想坚持做的事？";
   let offered="",view="";
-  s.ordinary({unified:false,async respond(r){
+  s.ordinary({async respond(r){
     if(r.task==="understand"){
       const topics=r.data.topics as Record<string,string>;
       offered=JSON.stringify(topics);

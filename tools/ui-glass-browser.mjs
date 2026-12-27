@@ -14,6 +14,13 @@ page.on("pageerror",error=>errors.push(error.message));
 await context.route(/^https?:/,route=>{requests.push(route.request().url());return route.abort();});
 const settled=()=>page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations===1).map(a=>a.finished.catch(()=>{}))));
 const pause=ms=>page.waitForTimeout(ms);
+async function closeMap(){
+  const chart=page.locator("#scene-sheet[open] #page-town #leaf");
+  await chart.locator("#terrain").waitFor();
+  await chart.locator(".map-return").tap();
+  await page.locator("#scene-sheet").waitFor({state:"hidden"});
+  assert.equal(await page.locator("#page-observe").evaluate(el=>el.inert),false);
+}
 
 async function aligned(selector,itemSelector) {
   await page.waitForFunction(({selector,itemSelector})=>{
@@ -52,8 +59,7 @@ try {
   const scene=await page.locator("#page-observe").boundingBox();
   await page.screenshot({path:out+"/after-1440.png"});
 
-  // V1 maps use the actual modal above the fixed camera. The old horizontal
-  // workspace swipe is not installed on the camera surface.
+  // The atlas owns its own return button and closes to the fixed scene.
   await page.locator('#folio-toggle').tap();
   await page.locator('#folio-menu[open] #shell-nav button[data-page="town"]').tap();
   await page.locator("#scene-sheet[open] #page-town").waitFor();await settled();
@@ -61,7 +67,8 @@ try {
   assert.ok(await page.locator("#scene-sheet").evaluate(el=>el.matches(":modal")));
   assert.ok(await page.locator("#page-observe").evaluate(el=>el.inert));
   await page.screenshot({path:out+"/map-overlay.png"});
-  await page.locator('#scene-sheet .back-menu').tap();
+  await closeMap();
+  await page.locator('#folio-toggle').tap();
   await page.locator('#folio-menu[open] #shell-nav button[data-page="settings"]').tap();
   await page.locator("#scene-sheet[open] #page-settings").waitFor();await settled();
   await settings(page,"appearance");
@@ -82,7 +89,7 @@ try {
     await page.setViewportSize({width,height});await go(page,"observe");await pause(100);
     await layout(width+" observe");
     if(width===390)await page.screenshot({path:out+"/after-390.png"});
-    await go(page,"town");await layout(width+" town");
+    await go(page,"town");await layout(width+" town");await closeMap();
     await settings(page,"models");await layout(width+" models");
     await aligned(".settings-menu",'[aria-selected="true"]');
   }
@@ -90,7 +97,7 @@ try {
   assert.equal(await manualSave(page),initial,"UI motion and appearance preserve the paused world exactly");
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
   await writeFile(out+"/verification.json",JSON.stringify({...evidence,errors,worldUnchanged:true},null,2)+"\n");
-  console.log("Scene UI: touch navigation, modal overlay, settings lens, six widths, light/dark, draft and exact paused-world preservation passed; HTTP(S)=0.");
+  console.log("Component UI: touch navigation, modal overlay, settings lens, six widths, light/dark, draft and paused world preserved. No unstubbed requests.");
 } finally {
   const video=record?page.video():undefined;
   await context.close();

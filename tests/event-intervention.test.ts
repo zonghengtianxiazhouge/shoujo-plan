@@ -85,7 +85,7 @@ test("模型可用玩家原句指认自己见过的事，不能点后台事实�
   const {e,s}=await notebook();
   const words="你留的那个小圈圈，旁边空了几行呀？";
   let menu="",current="",bad=false;
-  s.ordinary({unified:false,async respond(r){
+  s.ordinary({async respond(r){
     if(r.task==="understand"){
       const topics=r.data.topics as Record<string,string>;
       menu=JSON.stringify(topics);

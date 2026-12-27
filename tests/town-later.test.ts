@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { storyView } from "../src/story/runtime.ts";
-import { at, latestTurn, moment, town } from "./fixtures/lived-stories.ts";
+import { at, latestTurn, moment, scenarioTown as town } from "./fixtures/lived-stories.ts";
 
 const suggest="要不约诗织交换一下读书笔记吧。";
 test("同一句话有约不成的时候，不能把别人私下的日程、分数或另一件事的约定当答案",async()=>{

@@ -4,16 +4,19 @@ import { officialTown } from "../src/app/town-session.ts";
 import { MINUTE } from "../src/life/types.ts";
 import { notebookReader } from "../src/observation/notebook.ts";
 import { observeWorld } from "../src/observation/adapter.ts";
+import { timeWord } from "../src/observation/scene-prose.ts";
 import { actionLine, actionProse, actionReadings, environmentLine, sceneProse, shortActivity } from "../src/observation/player-prose.ts";
 
-test("所有正式地点有独立文案组，且每组的七条都可选中",()=>{
+test("每个正式地点只从当地文案选景，按实际时间补足时段",()=>{
   const {config:{life}}=officialTown();
   for(const [id,{label, facilities}] of Object.entries(life.places)){
     const bank=sceneProse[id];
-    assert.ok(bank && bank.length>=7,id);
-    assert.ok(new Set(bank).size>=7,id);
-    const selected=new Set(Array.from({length:7},(_,i)=>environmentLine(id,label,i*240*MINUTE,facilities)));
-    assert.equal(selected.size,7,id);
+    assert.ok(bank?.length,id);
+    for (const [i] of bank.entries()) {
+      const at=i*240*MINUTE;
+      const line=environmentLine(id,label,at,facilities);
+      assert.ok(line.trim() && bank.some(text=>text.replaceAll("{时}",timeWord(at))===line),id);
+    }
   }
   assert.equal(new Set(Object.values(sceneProse).map(lines=>lines.join("|"))).size,Object.keys(sceneProse).length);
   assert.match(environmentLine("new-place","新地点",0),/新地点/);
@@ -24,13 +27,13 @@ test("常见行动随实例变化、使用正确角色和已知同行者，私�
   for(const id of Object.keys(life.actions)){
     if (!["wash","shower"].includes(id)) assert.ok(actionProse[id],id);
   }
-  // With no frame there is exactly one honest sentence, not seven cosmetic rewrites.
+  // Without a frame, only the bare action is known.
   for(const id of Object.keys(actionProse)){
     const sparse=actionReadings(id,"千夏",null,undefined,undefined,"雨");
     assert.equal(sparse.length,1,id);
     assert.doesNotMatch(sparse[0]!.text,/澪|\{[^}]+\}/);
   }
-  assert.match(Array.from({length:7},(_,n)=>actionLine("talk-old-friend","澪",n,"park","千夏")).join(""),/和千夏/);
+  assert.ok(actionReadings("talk-old-friend","澪","park","千夏").some(r=>/和千夏/.test(r.text)));
   for(const id of ["wash","shower"]){
     assert.equal(actionLine(id,"澪",4,"room"),"浴室门关着。");
     assert.equal(shortActivity(id,"私密内容"),"浴室门关着");
@@ -38,7 +41,7 @@ test("常见行动随实例变化、使用正确角色和已知同行者，私�
   assert.doesNotMatch(actionLine("unregistered","澪",0,null),/unregistered/);
 });
 
-test("正式入口的 prose 比 HUD 长且重绘不消耗世界随机流；在途显示前往",()=>{
+test("观察文字与公开活动一致，重绘不消耗世界随机流；在途显示前往",()=>{
   const town=officialTown(), life=town.config.life, engine=town.start(), control=town.start();
   const start=observeWorld(engine,life);
   assert.equal(start.people[0].name,"澪");
@@ -90,12 +93,12 @@ test("正式入口只使用当地实际设施；买电影票不显示成购物",
   const town=officialTown(), life=town.config.life, engine=town.start();
   const place=life.places.room!;
   const restricted={...life,places:{...life.places,room:{...place,facilities:["desk"]}}};
-  for(let i=0;i<7;i++){
+  for(let i=0;i<sceneProse.room!.length;i++){
     const at=observeWorld(engine,life).time + i*240*MINUTE;
     assert.doesNotMatch(environmentLine("room",place.label,at,["desk"]),/阳台|厨房|桌和床|床和书桌|柜子|做饭|餐桌/);
   }
   assert.doesNotMatch(observeWorld(engine,restricted).paragraphs[0]!,/阳台|厨房|床|柜子|做饭|餐桌/);
-  const desc = Array.from({length:7},(_,n)=>actionLine("buy-ticket","澪",n,"cinema"));
+  const desc = actionReadings("buy-ticket","澪","cinema").map(r=>r.text);
   assert.equal(new Set(desc).size,1,"柜台、时刻等都未知时，只写已知购票动作");
   for(const line of desc){
     assert.match(line,/买.*票/);
@@ -126,7 +129,7 @@ test("细节只取同一时刻的公开事实，不把同场写成同行或谈�
 });
 
 test("听雨中的天候变动不会继续凭空下雨；未命名的交谈对象不补上具体人",()=>{
-  for(let serial=0;serial<7;serial++){
+  for(const serial of [0,1,29]){
     for(const w of ["晴","阴",undefined] as const)
       assert.equal(actionLine("listen-rain","澪",serial,"room",undefined,undefined,w),"澪还在窗边。");
     assert.match(actionLine("listen-rain","澪",serial,"room",undefined,undefined,"雨"),/雨/);

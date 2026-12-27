@@ -1,4 +1,3 @@
-import { live as thinking } from "../../interaction/mind/types.ts";
 import type { SimulationContext } from "../../core/registry.ts";
 import type { Json } from "../../core/json.ts";
 import { DAY_MS } from "../../core/clock.ts";
@@ -63,15 +62,15 @@ export const afterEpisodeStep:NonNullable<StoryOptions["afterStep"]>=(ctx,_life,
   }
 };
 
-export const observeEpisodes:NonNullable<StoryOptions["activity"]>=(ctx,life,change,publish)=>{
+export const observeEpisodes=(automaticInvites:boolean):NonNullable<StoryOptions["activity"]>=>(ctx,life,change,publish)=>{
   // Only something the other person actually experienced can prompt a
   // return invitation. A blank sheet in Mio's drawer is not a message.
-  if((change.id==="rina"||change.id==="chinatsu")&&linkedStories(ctx.getAttribute)&&
+  if(automaticInvites&&(change.id==="rina"||change.id==="chinatsu")&&linkedStories(ctx.getAttribute)&&
     change.facts.some(f=>f.phase==="complete"&&["morning-class","afternoon-class"].includes(f.action))){
     const s=ctx.getAttribute(STORY) as StoryState;
     const form=change.id==="rina",key=form?"return-form":"return-seat";
     const prior=lastOf(s,form?"sheet-shown":"lunch-sat");
-    if(prior&&!thinking(ctx)&&ctx.nowMs>prior.at&&ctx.nowMs-prior.at<=3*DAY_MS&&canInvite(s,key)&&
+    if(prior&&ctx.nowMs>prior.at&&ctx.nowMs-prior.at<=3*DAY_MS&&canInvite(s,key)&&
       (!form||!lastOf(s,"work-split-signed")&&!s.active["episode-recheck"])&&
       s.observations.some(o=>o.fact===prior.id&&o.observer===change.id&&o.channel==="experienced"))
       inviteAgain(ctx,life,key,prior.id);
@@ -88,12 +87,12 @@ export const observeEpisodes:NonNullable<StoryOptions["activity"]>=(ctx,life,cha
         publish(witnessed("sheet-shown","classroom",[own]));
     }
   }
-  if((change.id==="lead"||change.id==="chinatsu")&&change.facts.some(f=>f.action==="talk-old-friend"&&f.phase==="complete")&&storyEnabled(ctx.getAttribute)){
+  if(automaticInvites&&(change.id==="lead"||change.id==="chinatsu")&&change.facts.some(f=>f.action==="talk-old-friend"&&f.phase==="complete")&&storyEnabled(ctx.getAttribute)){
     const state=ctx.getAttribute(STORY) as StoryState;
     const conversation=lastOf(state,"friend-heard");
     // After a real conversation, either of them can go back to their old lunch routine.
     // It still needs two willing people, a free table and a successful visit.
-    if(conversation?.at===ctx.nowMs&&!thinking(ctx)&&lastOf(state,"lunch-apart")&&canInvite(state,"seat"))
+    if(conversation?.at===ctx.nowMs&&lastOf(state,"lunch-apart")&&canInvite(state,"seat"))
       inviteAgain(ctx,life,"seat",conversation.id);
   }
   if(change.id!=="lead"||!storyEnabled(ctx.getAttribute))return;

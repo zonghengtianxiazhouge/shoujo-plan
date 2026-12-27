@@ -3,7 +3,7 @@ import test from "node:test";
 import { DAY_MS } from "../src/core/clock.ts";
 import type { SimulationEngine } from "../src/core/engine.ts";
 import type { Json } from "../src/core/json.ts";
-import { officialTown } from "../src/app/town-session.ts";
+import { mechanismTown } from "./fixtures/mechanism-town.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { meetVoice } from "./fixtures/lived-stories.ts";
 import { InteractionRunner } from "../src/adapters/interaction-runner.ts";
@@ -21,7 +21,7 @@ import { mockSettings } from "../src/model/tasks.ts";
 import type { TaskPort } from "../src/model/tasks.ts";
 import { storyView } from "../src/story/runtime.ts";
 
-const town = officialTown(), opening = town.start(20261206).snapshot();
+const town = mechanismTown(), opening = town.start(20261206).snapshot();
 const beforeInitiative = (23 * 60 + 10) * MINUTE;
 function townAxes(trust: number, dependency: number) {
   const snap = structuredClone(opening), state = snap.world.attributes[STATE] as InteractionState;

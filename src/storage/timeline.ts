@@ -29,7 +29,7 @@ export function parseOrigin(value: unknown, through: number): TimelineOrigin {
 }
 function parseEntries(value: unknown, from: number, through: number): ArchiveEntry[] {
   const list = array(value,"档案条目");
-  if (list.length > maxArchiveEntries) throw Error("单份人生档案太大");
+  if (list.length > maxArchiveEntries) throw new RangeError("单份人生档案太大");
   let previous = from;
   return list.map(raw => {
     const e = record(raw,"只读档案条目");
@@ -73,5 +73,19 @@ export function readPlayerArchive(text:string):{kind:"timeline";value:Timeline}|
   return {kind:"timeline",value:timelineCodec.decode(data)};
 }
 export const readTimeline = (text:string):Timeline => timelineCodec.decode(document(text));
-export const encodeArchive = (a:HistoryArchive, pretty=true) => JSON.stringify(history.encode({ruleset:a.ruleset,endedAtMs:a.endedAtMs,entries:packEntries(a.entries)}),null,pretty ? 2 : undefined)+"\n";
+const endingEnvelope = (a:HistoryArchive) => history.encode({ruleset:a.ruleset,endedAtMs:a.endedAtMs,entries:packEntries(a.entries)});
+// The in-memory shelf also identifies long, pending endings. An export limit
+// must never interrupt the game's own checkpoint or discard a readable page.
+export const endingRecord = (a:HistoryArchive) => JSON.stringify(endingEnvelope(a))+"\n";
+export function encodeArchive(a:HistoryArchive,pretty=true) {
+  const envelope=endingEnvelope(a);
+  history.decode(envelope);
+  if(pretty){
+    const file=JSON.stringify(envelope,null,2)+"\n";
+    if(file.length<=maxImportChars)return file;
+  }
+  const compact=JSON.stringify(envelope);
+  if(compact.length>maxImportChars)throw new RangeError("人生档案文件太大");
+  return compact.length===maxImportChars?compact:compact+"\n";
+}
 export const readArchive = (text:string):HistoryArchive => history.decode(document(text));

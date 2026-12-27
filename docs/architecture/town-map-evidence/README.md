@@ -1,6 +1,6 @@
 # 小镇地图验收
 
-2026-12-03。对应[地图实现说明](../town-map.md)。截图来自实际构建的正式玩家页面；不是美术概念图。
+2026-12-03 目录地图的历史验收。截图取自当时实际构建的玩家页面。下表命令与 HTML 包均已停用或改变用途；当前[六区地图](../town-map.md)在 Windows 客户端验收。
 
 ## 实测环境
 
@@ -9,9 +9,9 @@
 - `file://` 直接打开单文件 HTML，浏览器阻断全部 HTTP(S)；本轮地图与导航验证均为 0 次 HTTP(S) 请求、0 个页面异常。
 - 手机尺寸采用 Chromium 触屏模拟，包含真实浏览器双指事件；未声称已在物理手机或 Safari 上验证。
 
-## 结果与复现
+## 当时的结果
 
-先运行 `npm ci`、`npm run build`。浏览器脚本默认使用 Playwright 的 Chromium；也可通过 `BROWSER_EXECUTABLE` 指定本机可执行文件。本次该变量指向安装的官方 Chromium Headless Shell。
+本次用 `BROWSER_EXECUTABLE` 指向已安装的 Chromium Headless Shell。
 
 | 命令 | 实际结果 | 记录 |
 | --- | --- | --- |
@@ -24,7 +24,7 @@
 
 最后正式 HTML：598,562 字节，SHA-256 `35ed14be7d103e08baf33f5d403f5da7a2697a871c79ad9e9712ebd886608ba4`。复现构建所用源码即本 PR；本报告和截图不参与构建。
 
-新地图专项已由 `tools/town-browser.mjs` 调用，现有 `posttest:browser` 和 CI 会继续运行它，无需新加依赖或单独启动服务器。
+地图专项当时由小镇浏览器回归调用；不在现行 CI 中运行。
 
 ## 直接验证的行为
 

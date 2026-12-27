@@ -81,7 +81,7 @@ function placeMood(actor:PersonId,env:Environment,p:Progress){
 }
 
 export function sceneContext(cue:Cue,env:Environment,p:Progress){
-  const {actor}=cue,input=cue.incoming?.join("")??"",action=env.action?.id??"";
+  const {actor}=cue,input=actor==="lead"&&cue.scene==="voice"?cue.incoming?.join("")??"":"",action=env.action?.id??"";
   const interests=["read","sketch","browse-books","library-read"].includes(action)||/推理|小说|画画|速写/.test(input);
   // Topics rank existing moods only. They cannot establish a meeting, knowledge or a fact.
   const topics=new Set<string>();

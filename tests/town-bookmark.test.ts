@@ -18,7 +18,7 @@ test("停电那一晚：读到一半不揭谜，线索不替代约好的答案�
     const rows=experiences(storyView(e),e.nowMs);
     const prior=moment(e,"book-marked")!,request=moment(e,"episode-follow");
     const packets:string[]=[];
-    s.ordinary({unified:false,async respond(q){
+    s.ordinary({async respond(q){
       packets.push(JSON.stringify(q.data));
       return townInteractionMock.respond(q);
     }});

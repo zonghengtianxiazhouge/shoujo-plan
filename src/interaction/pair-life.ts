@@ -8,7 +8,7 @@ import { departure,inInterval,location,minuteOfDay,open,route } from "../life/pl
 import { plansNear } from "../life/calendar.ts";
 import { cancelStoryLife,holdVenue,lifeActor,lifeEnvironment } from "../life/runtime.ts";
 import { MINUTE,type LifeConfig } from "../life/types.ts";
-import { STORY,applyStoryInput,chooseVisit,leaveForSlot,reconsiderChoice } from "../story/runtime.ts";
+import { STORY,applyStoryInput,chooseVisit,leaveForSlot } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
 import { stateOf } from "./state.ts";
 import type { InteractionOptions } from "./types.ts";
@@ -17,8 +17,8 @@ import { observedAwake } from "./speaker-knowledge.ts";
 import { protectedObservation } from "./private-dialogue.ts";
 import { opportunity,together,conversationWindow } from "./pair-opportunity.ts";
 export { opportunity } from "./pair-opportunity.ts";
-import { attendance,checkNotices,invitations,noticeFor,invitationInstructions } from "./school-consent.ts";
-import { checkDirection,pending as pendingOpening } from "./school-director.ts";
+import { checkNotices } from "./school-consent.ts";
+import { checkEnrollment } from "./school-director.ts";
 import { appointments,readyFor } from "./appointments.ts";
 import { audience,isCircle,circleGuide,Earshot,heardBy,privateReadings,reading,threadOf,turnedAway } from "./school-hearing.ts";
 import { START,enrolled,concerns,contact,ANSWER,ARRIVE,ISSUE,dateOf,edition,note,personalScenes,records,selfAt,stamp,
@@ -101,12 +101,7 @@ export function materials(r:View,life:LifeConfig,config:InteractionOptions,c:Cue
   }).slice(-9);
   const label=(slot:Slot)=>({time:stamp(slot.time),minutes:life.actions[slot.action]!.minutes,activity:life.actions[slot.action]!.label,place:life.places[slot.place]!.label});
   const choices=c.why==="listen"||window.lastTurn||invitation||parent?.thought?.choice==="accept"?[]:activitySlots(r,life,policy,c);
-  // Add only the feasible slot to this person's ordinary menu. No source,
-  // reason, classmate's reaction or directive enters the role request.
-  const opening=c.opening?pendingOpening(r,rows.filter(e=>e.id!==c.id)):undefined;
-  const extra=opening?.id===c.opening&&opening?.actor===me?opening.slot:undefined;
   const blocked=appointments(r,life);
-  if(extra&&!window.lastTurn)choices.push(extra);
   const booked=Object.values(story.active).filter(x=>x.slot?.actors.includes(me)).map(x=>({
     id:x.id,...label({action:x.slot!.action,time:x.slot!.start,place:x.slot!.place}),
     with:x.slot!.actors.find(a=>a!==me)??null,
@@ -136,16 +131,15 @@ export function materials(r:View,life:LifeConfig,config:InteractionOptions,c:Cue
     remind,...(c.also?{also:own.filter(e=>c.also!.includes(e.id)).map(e=>e.thought!.concern)}:{}),
     peers:c.peers.map(id=>({id,name:life.actors[id]!.label,doing:lifeActor(r,id).active.map(a=>life.actions[a.id]!.label)})),
     invitation:invitation?label(invitation):null,
-    ...(c.notice?{schoolOffer:noticeFor(r,c.notice,c.actor,life)}:{}),
     // Preserve stable slot numbers even as this person's calendar rules out
     // times. A late/conflicting proposal can be heard but can never be booked.
     choices:choices.flatMap((slot,index)=>blocked(slot,[me])?[]:
-      [{index,...label(slot),...(slot===extra?{soloOnly:true}:{})}]),
+      [{index,...label(slot)}]),
     revisions:menu.offers.filter(x=>x.sources.length).map(({before:_,...proposal})=>
       !proposal.slot.startsWith("with-")&&proposal.slot!=="habit"?
         {slot:proposal.slot,version:proposal.version}:proposal),practice:practice.map(x=>({id:x.id,when:stamp(x.at),did:life.actions[x.action]!.label}))
   };
-  return {self,menu,choices,invitation,booked,data,extra,system:portraitRules+"\n"+circleGuide+"\n\n"+self.body+(c.notice?"\n"+invitationInstructions:"")};
+  return {self,menu,choices,invitation,booked,data,system:portraitRules+"\n"+circleGuide+"\n\n"+self.body};
 }
 
 function reflection(raw:Record<string,Json>,c:Cue,policy:SchoolPolicy,life:LifeConfig){
@@ -179,8 +173,7 @@ function parse(raw:Json,c:Cue,m:ReturnType<typeof materials>,rows:Entry[],policy
   if(!action?.say)delete social.relay;
   if(raw.relay!=null&&!social.relay)ignored.push("relay");
   if(!action)ignored.push("action");
-  const response=attendance(raw,c.notice);
-  return {mind,...inner,...social,...(response?{attendance:response}:{}),gesture:move,edit,...(ignored.length?{ignored}:{}),
+  return {mind,...inner,...social,gesture:move,edit,...(ignored.length?{ignored}:{}),
     ...action??{peer:null,say:null,choice:"pass",plan:null,cancel:null}};
 }
 
@@ -205,7 +198,6 @@ function proposal(raw:Record<string,Json>,c:Cue,m:ReturnType<typeof materials>){
   const selected=choice==="invite"||choice==="solo";
   if(selected?typeof plan!=="number"||!Number.isInteger(plan)||!m.choices[plan]:plan!==null)return null;
   if(selected&&!m.data.choices.some(x=>x.index===plan))return null;
-  if(choice==="invite"&&m.choices[plan as number]===m.extra)return null;
   if(cancel!==null&&typeof cancel!=="string")return null;
   return {peer:peer??(c.reply?c.peers[0]!:null),say,choice:choice as Thought["choice"],
     plan:choice==="accept"?m.invitation:selected?m.choices[plan as number]!:null,cancel};
@@ -279,27 +271,9 @@ function deliver(ctx:SimulationContext,life:LifeConfig,policy:SchoolPolicy,e:Ent
   else bookActivity(ctx,life,e,t,d);
   record(ctx,{id:e.id,delivery:d});
 }
-export function registerPair(registry:SimulationRegistry,life:LifeConfig,config:InteractionOptions){
-  const policy=config.schoolPair!;
+export function registerAppointments(registry:SimulationRegistry,life:LifeConfig,policy:SchoolPolicy){
   registry.registerBehavior({id:START,run(ctx,raw){
     if(raw!==edition||!policy.supports(ctx.getAttribute)||enrolled(ctx))throw Error("这条时间线不能重置同学生活");
-  }});
-  registry.registerBehavior({id:ISSUE,run(ctx,raw){
-    if(!enrolled(ctx))throw Error("这局尚未开启同学生活");
-    const cue=opportunity(ctx,life,policy);
-    if(!cue||!sameJson(json(cue),raw))throw Error("这次机会不在眼前");
-    record(ctx,{id:cue.id,cue});
-  }});
-  registry.registerBehavior({id:ANSWER,run(ctx,raw){
-    const rows=records(ctx),e=rows.at(-1);
-    if(!e||e.at!==ctx.nowMs||e.thought||e.error||!raw||typeof raw!=="object"||Array.isArray(raw)||raw.id!==e.id||
-        raw.cursor!==ctx.journalCursor||raw.actor!==e.actor||raw.timeline!==stateOf(ctx).timeline)throw Error("这份选择已过时");
-    const t=raw.result&&parse(raw.result,e,materials(ctx,life,config,e),rows,policy);
-    if(!t){record(ctx,{id:e.id,error:raw.result?"invalid":"unavailable"});return;}
-    record(ctx,{id:e.id,thought:t});
-    if(t.peer&&!e.reply)ctx.scheduleAt(ctx.nowMs+MINUTE,ARRIVE,e.id);
-    else deliver(ctx,life,policy,e,t);
-    if(e.notice&&t.attendance)reconsiderChoice(ctx,e.notice);
   }});
   registry.registerEvent({id:PREPARE,handle(ctx,raw){
     const id=String(raw),c=storyAt(ctx).active[id],s=c?.slot;
@@ -315,6 +289,36 @@ export function registerPair(registry:SimulationRegistry,life:LifeConfig,config:
     leaveForSlot(ctx,id,depart);
     for(const a of coming)holdVenue(ctx,a,id,depart+1);
   }});
+}
+
+export function checkAppointments(snapshot:EngineSnapshot,policy:SchoolPolicy,history:RestoreJournal){
+  checkEnrollment(history);
+  if([note,ISSUE,ANSWER,ARRIVE].some(id=>history.has(id))||
+    snapshot.world.events.some(e=>e.id===PREPARE&&!String(e.payload).startsWith("pair-mind-")))
+    throw Error("同学生活记录不符合当前规则");
+  checkNotices(snapshot,snapshot.world.attributes[STORY] as StoryState,policy,history);
+}
+
+// Independent conversation study. Only its own registry accepts these inputs.
+export function registerPairStudy(registry:SimulationRegistry,life:LifeConfig,config:InteractionOptions){
+  const policy=config.schoolPair!;
+  registerAppointments(registry,life,policy);
+  registry.registerBehavior({id:ISSUE,run(ctx,raw){
+    if(!enrolled(ctx))throw Error("这局尚未开启同学生活");
+    const cue=opportunity(ctx,life,policy);
+    if(!cue||!sameJson(json(cue),raw))throw Error("这次机会不在眼前");
+    record(ctx,{id:cue.id,cue});
+  }});
+  registry.registerBehavior({id:ANSWER,run(ctx,raw){
+    const rows=records(ctx),e=rows.at(-1);
+    if(!e||e.at!==ctx.nowMs||e.thought||e.error||!raw||typeof raw!=="object"||Array.isArray(raw)||raw.id!==e.id||
+        raw.cursor!==ctx.journalCursor||raw.actor!==e.actor||raw.timeline!==stateOf(ctx).timeline)throw Error("这份选择已过时");
+    const t=raw.result&&parse(raw.result,e,materials(ctx,life,config,e),rows,policy);
+    if(!t){record(ctx,{id:e.id,error:raw.result?"invalid":"unavailable"});return;}
+    record(ctx,{id:e.id,thought:t});
+    if(t.peer&&!e.reply)ctx.scheduleAt(ctx.nowMs+MINUTE,ARRIVE,e.id);
+    else deliver(ctx,life,policy,e,t);
+  }});
   registry.registerEvent({id:ARRIVE,handle(ctx,id){
     const e=records(ctx).find(e=>e.id===id);
     if(e?.thought&&!e.delivery&&e.at+MINUTE===ctx.nowMs)deliver(ctx,life,policy,e,e.thought);
@@ -328,9 +332,7 @@ export function checkPairSave(snapshot:EngineSnapshot,policy:SchoolPolicy,life:L
   const fail=()=>{throw Error("同学交流的来源、版本或接收人不符");};
   const story=snapshot.world.attributes[STORY] as StoryState;
   const s=snapshot.world.attributes["interaction.world"] as import("./types.ts").InteractionState;
-  checkDirection(snapshot,policy,story,s,life,history);
   const actor=(key:string)=>policy.actors.includes(key);
-  const openingAt=(at:number,index:number,previous=rows)=>pendingOpening(history.reader(at,index),previous);
   const space=new Earshot();
   let started=false;
   for(const [index,h] of history.entries("life.action",START,note)){
@@ -347,15 +349,6 @@ export function checkPairSave(snapshot:EngineSnapshot,policy:SchoolPolicy,life:L
       const source=snapshot.journal[index+1],parent=rows.find(e=>e.id===cue.reply);
       const recalled=cue.reminder?[cue.reminder,...cue.also??[]]:[];
       const group=isCircle(cue.version),side=cue.why==="listen";
-      if(cue.notice!==undefined){
-        const offers=invitations(history.reader(h.atMs,index));
-        if(!group||cue.opening||cue.reply||!offers.some(x=>x.chain===cue.notice&&x.until>cue.at&&x.actors.includes(cue.actor))||
-          rows.some(x=>x.actor===cue.actor&&x.notice===cue.notice))fail();
-      }
-      if(cue.opening!==undefined){
-        const offer=openingAt(cue.at,index);
-        if(!group||cue.reply||!offer?.slot||offer.id!==cue.opening||offer.actor!==cue.actor||offer.slot.time<=cue.at)fail();
-      }
       const replies=rows.filter(x=>x.reply===cue.reply&&cue.reply!==null);
       if(!group||
         cue.also&&(!cue.reminder||!Array.isArray(cue.also))||
@@ -380,13 +373,11 @@ export function checkPairSave(snapshot:EngineSnapshot,policy:SchoolPolicy,life:L
       if(thought){
         const input=a.result as Record<string,Json>;
         const invalid=thought.ignored?.includes("action");
-        const extra=e.opening&&openingAt(e.at,index,rows.slice(0,-1))?.slot;
-        const offered=!!extra&&thought.choice==="solo"&&sameJson(json(extra),json(thought.plan));
         const defaultPeer=e.reply&&e.why!=="listen"&&thought.choice!=="leave"?e.peers[0]:null;
-        if(!input||thought.mind!==input.mind||thought.attendance!==attendance(input,e.notice)||
+        if(!input||thought.mind!==input.mind||
           (invalid?!!(thought.peer||thought.say||thought.cancel||thought.plan||thought.choice!=="pass"):
             thought.say!==(input.say??null)||thought.choice!==input.choice||thought.peer!==(input.peer??defaultPeer))||
-          thought.peer&&!e.peers.includes(thought.peer)||thought.plan&&!offered&&(!policy.activities.includes(thought.plan.action)||
+          thought.peer&&!e.peers.includes(thought.peer)||thought.plan&&(!policy.activities.includes(thought.plan.action)||
             life.actions[thought.plan.action]?.place!==thought.plan.place))fail();
         const inner=reflection(input,e,policy,life);
         if(inner.concern!==thought.concern||inner.remind!==thought.remind||inner.floor!==thought.floor)fail();
@@ -418,7 +409,6 @@ export function checkPairSave(snapshot:EngineSnapshot,policy:SchoolPolicy,life:L
       e.delivery=delivery;
     }
   }
-  checkNotices(snapshot,story,policy,rows,history);
   const departures=snapshot.world.events.filter(e=>e.id===PREPARE&&!String(e.payload).startsWith("pair-mind-"));
   const future=rows.filter(e=>e.delivery?.booking&&e.thought?.plan&&preparationAt(e.thought.plan.time)>snapshot.world.nowMs);
   if(departures.length!==future.length||future.some(e=>!departures.some(event=>

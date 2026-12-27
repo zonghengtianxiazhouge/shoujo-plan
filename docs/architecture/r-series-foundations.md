@@ -1,6 +1,6 @@
 # R6-01：先保住一笔真实结算
 
-> 本文提到的 research/r-integrated 脚本及其证据是保留在本机的研究记录，不随本次合入。仓库内可直接复跑的回归在 tests/r-series-*.test.ts。
+> `research/r-integrated` 命令和证据只对应原研究环境，不随仓库提供。[独立诊断](retired-paths.md#哪些结果可以相互比较)用 `npm run diagnose:r-series`。
 
 研究入口可经 `registerRSeriesReceipts` 使用已注册的引擎行为；正式小镇不启用这个入口。待接入邀约时，排程、回执和实际送达记录都在隔离的引擎副本生成，只有运行检查点的 IndexedDB 条件写成功后才可给玩家显示。它不写玩家手动档，也不代替人物判断。
 
@@ -17,4 +17,4 @@
 | AC-28 | 不改旧手动档与 program/model 选择；新收据正式迁移校验待后续。 |
 | AC-30 | 新 Node 进程重读已有账，确认阶段不能重置 150 次开发上限；测试截止、输入/输出/费用、技术重试、定向修复和迟到费用。各调用都是确定性样本，无真实网络。 |
 
-复验：`node --test tests/r-series-commit.test.ts tests/r-series-knowledge.test.ts tests/r-series-call-budget.test.ts`；`node research/r-integrated/commit-browser.mjs`（需要 Playwright Chromium，或设置 `BROWSER_EXECUTABLE`）。全部为程序测试，不计真人体验。
+复验：`node --test tests/r-series-commit.test.ts tests/r-series-knowledge.test.ts tests/research/r-series-call-budget.test.ts`；`node research/r-integrated/commit-browser.mjs`（需要 Playwright Chromium，或设置 `BROWSER_EXECUTABLE`）。全部为程序测试，不计真人体验。

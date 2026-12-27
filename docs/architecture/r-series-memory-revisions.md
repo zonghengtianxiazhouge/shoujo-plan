@@ -1,6 +1,6 @@
 # R4-03：知道约定改了，不等于过去从未约过
 
-> 本文提到的 research/r-integrated 脚本及其证据是保留在本机的研究记录，不随本次合入。仓库内可直接复跑的回归在 tests/r-series-*.test.ts。
+> `research/r-integrated` 命令和证据只对应原研究环境，不随仓库提供。[独立诊断](retired-paths.md#哪些结果可以相互比较)用 `npm run diagnose:r-series`。
 
 在隔离小镇同时启用 `rSeriesRecall`、人格档案和 `rSeriesSocial:"revisions"`，再显式开 `rSeriesMemoryRevisions:true`。正式世界、旧试验档和澪的作者正文不变。首个可更正的条目是本人已经收到的同伴约定：真正同意、排成并收到后续改约通知，或本人确实收到撤回，才更新她对这件事的记忆。提议、拒绝、没排成、听别人转述，以及世界后台改状态但她不在场，都不会偷换她所知。
 
@@ -11,7 +11,9 @@
 ## 可复验结果
 
 ```text
-node --test tests/r-series-memory-revisions.test.ts tests/r-series-recollection.test.ts tests/r-series-memory-sources.test.ts
+node --test tests/research/r-series-memory-revisions.test.ts tests/research/r-series-recollection.test.ts tests/r-series-memory-sources.test.ts
+
+# 以下仅为原研究环境的命令记录
 node research/r-integrated/memory-revision-browser.mjs
 ```
 

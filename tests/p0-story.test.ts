@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { officialTown } from "../src/app/town-session.ts";
+import { mechanismTown } from "./fixtures/mechanism-town.ts";
 import { InteractionRunner } from "../src/adapters/interaction-runner.ts";
 import { DAY_MS } from "../src/core/clock.ts";
 import type { SimulationEngine } from "../src/core/engine.ts";
@@ -17,7 +17,7 @@ import { knownBy } from "../src/story/ledger.ts";
 import type { InteractionState } from "../src/interaction/types.ts";
 
 function midnight(seed?: number) {
-  const town = officialTown(), engine = town.start(seed);
+  const town = mechanismTown(), engine = town.start(seed);
   engine.advanceVirtual(DAY_MS - engine.nowMs%DAY_MS);
   return {town,engine};
 }

@@ -15,7 +15,7 @@ async function checkout(which:string|Parameters<typeof town.restore>[0]){
   const e=town.restore(readManualSave(writeManualSave(snapshot))),s=bindMioSession(e,town);
   const heard:Record<string,unknown>[]=[];
   let topics:unknown;
-  s.ordinary({unified:false,async respond(q){
+  s.ordinary({async respond(q){
     if(q.task==="understand")topics=q.data.topics;
     if(q.task==="express")heard.push(q.data);
     return townInteractionMock.respond(q);
@@ -79,7 +79,7 @@ test("一口气问标价和实付：拆成两句后仍是同一张小票；被�
   const a="草莓牛奶不是五块一盒吗",b="你那盒多少钱啊";
   const c="我刚喝了草莓牛奶",d="帮我查一下牛奶多少钱";
   const packets:Record<string,unknown>[]=[];
-  s.ordinary({unified:false,async respond(q){
+  s.ordinary({async respond(q){
     if(q.task==="express")packets.push(q.data);
     if(q.task!=="understand")return townInteractionMock.respond(q);
     if(q.data.original===a+" "+b){

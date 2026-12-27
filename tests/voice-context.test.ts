@@ -23,7 +23,7 @@ function player(snapshot=samples.together){
   const e=town.restore(snapshot);
   const requests:TaskRequest[]=[];
   const s=bindMioSession(e,town);
-  s.ordinary({unified:false,async respond(r){
+  s.ordinary({async respond(r){
     if(r.task==="express")requests.push(r);
     return townInteractionMock.respond(r);
   }});
@@ -185,7 +185,7 @@ test("长聊跨页只改末页，原话、动作、主动开口和沉默按序�
 test("个人分句仍是唯一入口；撤回后不从近期对话、复述、旧引文或离线摘要捞回原句，不删除原档",async t=>{
   const {e,s}=player();t.after(()=>s.close());
   const sent:TaskRequest[]=[];
-  s.ordinary({unified:false,async respond(r){
+  s.ordinary({async respond(r){
     if(r.task==="understand"&&r.data.original===oneThing+"代写这份报告。")
       return {text:JSON.stringify({items:[],scope:{personal:[oneThing],outside:["代写这份报告。"]}})};
     if(r.task==="express")sent.push(r);
@@ -233,7 +233,7 @@ test("理解为往事仍能找回已玩过的一局；没有共同记录时不�
     const {s,e}=player(hasPlayed?samples.together:await voiceFixture("first"));
     t.after(()=>s.close());
     const requests:TaskRequest[]=[];
-    s.ordinary({unified:false,async respond(r){
+    s.ordinary({async respond(r){
       if(r.task==="understand")return {text:JSON.stringify({scope:"past",items:[]})};
       requests.push(r);
       return townInteractionMock.respond(r);
@@ -270,7 +270,7 @@ test("共同口味不是同一个人的发言，换话题仍保留前一轮的�
 test("没有附带认知选择也能想起自己说过的界限；只在相关话题提起，不能自动变成许可",async t=>{
   const {s,e}=player();
   t.after(()=>s.close());
-  s.ordinary({unified:false,async respond(r){
+  s.ordinary({async respond(r){
     if(r.task==="understand")return townInteractionMock.respond(r);
     return {text:JSON.stringify({say:"我还不想被看着。下次先问我。",refs:[]})};
   }});
@@ -317,7 +317,7 @@ test("隔天能分开头一次听见的和自己第一句回话；没开口的�
 test("开发者看见的是回执的缓存读写，不靠前缀长度猜；不入档",async t=>{
   const d=createModelDiagnostics(),e=town.restore(samples.together),s=bindMioSession(e,town,undefined,d);
   t.after(()=>s.close());d.configure(true);
-  s.ordinary({unified:false,async respond(r){
+  s.ordinary({async respond(r){
     if(r.task==="understand")return townInteractionMock.respond(r);
     return providerCompletion(providerPresets.openai,"gpt-6.2-sol","",r.system,r.prompt,384,r.signal,async()=>Response.json({
       status:"completed",output:[{type:"message",role:"assistant",content:[{type:"output_text",text:'{"say":"哦。","refs":[]}'}]}],

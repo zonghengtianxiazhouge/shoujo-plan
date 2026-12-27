@@ -5,28 +5,29 @@ import { chromium } from "playwright-core";
 
 export const out="dist/life-evidence";
 export const report=(file,data)=>writeFile(out+"/"+file+".json",JSON.stringify(data,null,2)+"\n");
-export async function browserRun(run, size={width:1536,height:864}, {fileOnly=false}={}) {
+export async function browserRun(run, size={width:1536,height:864}, expectedConsoleError=()=>false) {
   const port=process.env.TEST_PORT||"45176", base="http://127.0.0.1:"+port+"/";
-  const server=!fileOnly&&spawn(process.execPath,["tools/serve-town-model.mjs"],{
-    cwd:process.env.TEST_PACK || process.cwd(),
+  const server=spawn(process.execPath,["tools/serve-town-model.mjs"],{
     env:{...process.env,SHOUJO_TOWN_PORT:port},stdio:["ignore","pipe","inherit"],
   });
   let b;
   try{
-    if(server)await new Promise((ok,no)=>{server.once("exit",code=>no(Error("Server: "+code)));server.stdout.once("data",ok);});
+    await new Promise((ok,no)=>{server.once("exit",code=>no(Error("Server: "+code)));server.stdout.once("data",ok);});
     await mkdir(out,{recursive:true});
     b=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE,
       args:process.platform==="win32"?["--use-angle=d3d11"]:[]});
-    const context=await b.newContext({viewport:size,offline:fileOnly,acceptDownloads:true,timezoneId:"Asia/Hong_Kong"});
+    const context=await b.newContext({viewport:size,acceptDownloads:true,timezoneId:"Asia/Hong_Kong"});
     const errors=[];
-    if(fileOnly||process.env.TEST_PACK)await context.route(/^https?:/,route=>{
-      if(!fileOnly&&route.request().url().startsWith(base))return route.continue();
-      errors.push("Non-local request");return route.abort();
+    // The exact connection probe is stubbed at page level by enterTestTown.
+    await context.route(/^https?:/,route=>{
+      const url=route.request().url();
+      if(url.startsWith(base)&&!new URL(url).pathname.startsWith("/model/"))return route.continue();
+      errors.push("Unexpected model or external request");return route.abort();
     });
     context.on("page",page=>{
       page.on("pageerror",e=>errors.push(e.message));
       page.on("console",m=>{
-        if(m.type()==="error"&&!m.text().includes("'http://[::1]:*'")){console.error(m.text());errors.push(m.text());}
+        if(m.type()==="error"&&!m.text().includes("'http://[::1]:*'")&&!expectedConsoleError(m)){console.error(m.text());errors.push(m.text());}
       });
     });
     await context.addInitScript(()=>{
@@ -43,7 +44,7 @@ export async function browserRun(run, size={width:1536,height:864}, {fileOnly=fa
     await run(page,base,context);
     assert.deepEqual(errors,[]);
   }finally{
-    await b?.close();if(server)server.kill();
+    await b?.close();server.kill();
   }
 }
 

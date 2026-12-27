@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { officialTown } from "../../src/app/town-session.ts";
+import { mechanismTown } from "./mechanism-town.ts";
 import { bindMioSession } from "../../src/app/mio-session.ts";
 import { DAY_MS } from "../../src/core/clock.ts";
 import type { Json } from "../../src/core/json.ts";
@@ -9,7 +9,7 @@ import { interactionView, WORK } from "../../src/interaction/state.ts";
 import { storyLifeAction, storyLifeEffects } from "../../src/life/runtime.ts";
 import { at } from "./lived-stories.ts";
 
-export function withProposal(nodes:Json[], town=officialTown()) {
+export function withProposal(nodes:Json[], town=mechanismTown()) {
   const e=town.start(20261206,"aoniwa");
   e.advanceVirtual(DAY_MS-e.nowMs%DAY_MS);
   const state=interactionView(e),job=Object.values(state.jobs).filter(j=>j.task==="story").at(-1)!;
@@ -20,7 +20,7 @@ export function withProposal(nodes:Json[], town=officialTown()) {
   return {town,e,s,until:(to:number)=>s.advance(to-e.nowMs)};
 }
 export function musicGraph(gear:"absent"|"kept"|"lost"="lost"){
-  const town=officialTown(),life=town.config.life,planner=town.options.storyPlanner!;
+  const town=mechanismTown(),life=town.config.life,planner=town.options.storyPlanner!;
   // Extend only the catalogue. The engine chooses, adjusts and records the outcome.
   const a=life.actions["listen-music"]!;
   planner.activities.mono={label:a.label,minutes:a.minutes,action:"listen-music",place:"room",

@@ -1,6 +1,6 @@
 # 自由邀约：排成并写入以后，才算她答应了
 
-> 本文提到的 research/r-integrated 脚本及其证据是保留在本机的研究记录，不随本次合入。仓库内可直接复跑的回归在 tests/r-series-*.test.ts。
+> `research/r-integrated` 命令和证据只对应原研究环境，不随仓库提供。[独立诊断](retired-paths.md#哪些结果可以相互比较)用 `npm run diagnose:r-series`。
 
 隔离构造器 `officialTown({rSeriesContext:{recentTurns:30},rSeriesPersona:true,rSeriesAppraisal:true,rSeriesHearing:true,rSeriesIntents:true})` 使用专用规则集，不是正式玩家入口。首个登记能力是澪自己到学校图书馆读一会儿书；声音没有实体，不能借这个能力带上别人。能力取自原活动和故事登记，不靠固定台词或关键词执行。工程入口把本机回包服务显式传给玩家会话，默认入口不传；这条入口不探测或连接远程模型。
 
@@ -12,9 +12,9 @@
 6. 单人软时段若在出发前被现实挡住、由生活引擎改期，原承诺不重写。程序只向已经答应的本人送一条日程通知，记清原时刻、新时刻和通知时尚未执行；无关角色不收到。表达或日记的下一份档案只有在确实收到后才用新时段。旧档里先前未通知的调整不会补造一条过去的话。
 
 **工程复验**：
-- `node --test tests/r-series-intention.test.ts tests/r-series-intention-player.test.ts`：闭馆、意愿否决、写入失败、跨日开始及完成、弃掉单一收据后的读档拒绝；另查正文与 `none` 错配、一次修复、沉默、取消和回执丢失。
+- `node --test tests/research/r-series-intention.test.ts tests/research/r-series-intention-player.test.ts`：闭馆、意愿否决、写入失败、跨日开始及完成、弃掉单一收据后的读档拒绝；另查正文与 `none` 错配、一次修复、沉默、取消和回执丢失。
 - `node research/r-integrated/intention-player-browser.mjs`（可设置 `BROWSER_EXECUTABLE`）：实际 Edge 玩家界面用 IndexedDB；核验前、写入前均没有对白，确认后显示一条，重开不重发。此脚本产生独立的 `dist/r-integrated/intention-player.html`，不替换产品 HTML。
 - `node research/r-integrated/commit-browser.mjs`：同一来话的双页争写只有一个故事约定与收据。输的一页没有对白。
-- `node --test tests/r-series-spoken-adjustment.test.ts`：在真实玩家时钟的课后轨迹上，模拟回包同意后确实发生了改期。核对本人通知、两时刻、旁人未知、存档重开后的下一次出站。这个受控正轨不当成真实模型同意。
+- `node --test tests/research/r-series-spoken-adjustment.test.ts`：在真实玩家时钟的课后轨迹上，模拟回包同意后确实发生了改期。核对本人通知、两时刻、旁人未知、存档重开后的下一次出站。这个受控正轨不当成真实模型同意。
 
 本机夹具可启用 [R6-04 波次总账](r-series-budget-ledger.md)：任务发出前持久扣账，核对、修复和传输重试仍共用一次机会，额度耗尽时不展示未经确认的稿件。自然语义判定、真实费用和 Dot 独审待验；这里的图书馆能力仍是本人单人约定。

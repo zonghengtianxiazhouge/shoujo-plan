@@ -32,7 +32,7 @@ import { powerEdition } from "../content/town/power-rules.ts";
 import { location } from "../life/places.ts";
 import { townChronicle } from "./town-chronicle.ts";
 import { outsideConversationNotice } from "../model/speech-scope.ts";
-import { offlineDisplayLine } from "./offline-dialogue-copy.ts";
+import { playerReply } from "./offline-dialogue-copy.ts";
 
 const legacyWishes: Record<WishStatus,string> = { applied:"愿望已执行",registered:"机会已登记",impossible:"当前无法满足这个愿望",
   invalid:"方案未通过校验",conflict:"世界已变化，本次未执行",busy:"规划服务繁忙",switched:"存档已切换",timeout:"规划超时",unavailable:"规划服务未能完成请求" };
@@ -90,8 +90,6 @@ const errors = { invalid:"模型格式或引用未通过校验",timeout:"超时"
   context_insufficient:"模型的上下文空间装不下这轮必需的内容",...intentNotices };
 declare const __SHOUJO_DESKTOP__:boolean;
 const mode = (value: string) => value === "model" ? "真实模型" : "离线示例";
-export const conversationReply = (t:Pick<Turn,"reply">) => t.reply ?
-  {text:t.reply.text,at:t.reply.at,source:t.reply.programVoice?"程序短答":mode(t.reply.mode)}:null;
 
 export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeof createDivineInteraction>,
   ordinaryChanged: (connected: boolean) => void = () => {}, trial?:PlayerIntentionFixture, holdGeneration?:()=>()=>void) {
@@ -151,10 +149,6 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       `${input.quantity} 元已到账。` : `已赠予${life.economy?.items[input.key]?.label??"物品"}，数量 ${input.quantity}。`);
     return powerFeedback(`${life.places[input.place]!.label}已临时${input.closed?"关闭":"开放"}，有效期 ${input.durationMinutes} 分钟。`);
   }
-  function displayReply(turn:Turn) {
-    const reply=conversationReply(turn);
-    return reply&&formal?{...reply,text:offlineDisplayLine(turn.input,turn.reply!)}:reply;
-  }
   let journalRevision=-1, journalCache:ReturnType<typeof readJournal>|undefined;
   function journal() {
     if(!journalCache || journalRevision!==engine.historySize){journalCache=readJournal();journalRevision=engine.historySize;}
@@ -199,7 +193,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
         ...(pending===t?{until:t.reply!.at+trialWindow}:{}),
         ...(card?{until:t.reply!.at+offerWindow,invitation:{game:offer,title:card.title,
           options:card.options.map(({label,words})=>({label,words}))}}:{}),
-        reply:displayReply(t),
+        reply:t.reply?playerReply(formal?t.input:null,t.reply):null,
         delivery:revision==="replaced"||revision==="pending"?delivery.text:disabled.has(t.id)&&!t.receipt?disabledMessage:formal ? delivery.text : t.reply ? "" : legacyError ? errors[legacyError] + "，可以重试。" : related.some(j=>j.status==="expired") ?
           "这次没有收到回复。" : "已送达，等待澪回应。", retry:delivery.retry };
     });
@@ -212,8 +206,8 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
         ...copy&&!copy.text&&p.result?.mode==="mock"?{supplementDay:p.day}:{}};
     });
     const diaryPages=diaryEntries.map(p=>({date:p.date,text:p.complete?p.text+" 〔"+p.source+"〕":"这一天的日记还没有写入。"}));
-    return { thread:turns.map(t => [t.input && "你　" + t.input, t.reply ? "澪　" + displayReply(t)!.text + " 〔" + conversationReply(t)!.source + "〕" :
-      (silent.get(t.id)??t.receipt?.disposition ?? "等待回应")].filter(Boolean).join("\n")).join("\n\n"),
+    return { thread:conversation.map(t => [t.input && "你　" + t.input, t.reply ? "澪　" + t.reply.text + " 〔" + t.reply.source + "〕" :
+      (silent.get(t.id)??state.turns[t.id]?.receipt?.disposition ?? "等待回应")].filter(Boolean).join("\n")).join("\n\n"),
       diary:diaryPages.map((p,i)=>p.date+"　"+(diaryEntries[i]!.complete?p.text:"等待写入")).join("\n\n"),
       diaryPages, conversation, diaryEntries,heardPlayer:turns.some(t=>!!heardDialogue(t,engine.nowMs)),
       jobs:jobs.filter(j => ["waiting","ready","running","failed"].includes(j.status)).map(j => j.task + " · " +
@@ -307,7 +301,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       const state = interactionView(engine), t = state.turns[id];
       if (formal) {
         if (!t) return {speaker:"观察",text:"发送失败，点击重试",accepted:false};
-        if (t.reply) return {speaker:"少女",text:displayReply(t)!.text,accepted:true};
+        if (t.reply) return {speaker:"少女",text:playerReply(t.input,t.reply).text,accepted:true};
         if(!t.receipt&&disabledMessages().has(id))return {speaker:"观察",text:disabledMessage,accepted:true};
         return {speaker:"观察",text:conversationDelivery(t,Object.values(state.jobs).filter(j=>j.owner===id),t.silence?pauses().get(id):undefined).text,accepted:true};
       }

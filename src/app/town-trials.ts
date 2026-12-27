@@ -85,7 +85,6 @@ export function prepareTownTrial(life:LifeConfig,options:InteractionOptions,obse
   const socialPlan=localPlan&&rSeriesSocial?withLocalSocial(localPlan,townSocial,townAutonomy,(ctx,s,first)=>observed(ctx,s,first)):localPlan;
   const planning=socialPlan&&options.rSeriesPracticeTrial?withPracticeChoice(socialPlan):socialPlan;
   return {planning,languageTrial:languageRevision!==undefined||options.languageRules!==undefined,
-    allowPair:!rSeriesPersona&&!local&&!rSeriesAppraisal,
     install(registry:SimulationRegistry) {
       if (rSeriesPersona) registerMioNarrativeReview(registry);
       if (rSeriesIntents||options.rSeriesPractice) registerRSeriesReceipts(registry);
