@@ -590,6 +590,7 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
   document.addEventListener("visibilitychange",onVisibility);
   window.addEventListener("pagehide",onDocumentHide);window.addEventListener("pageshow",onPageShow);
   const desktop=desktopDocument() && window.shoujoDesktop ? desktopBridge() : undefined;
+  desktop?.bindModelControls?.();
   const removeClock=desktop?.onClock?.(event=>{
     if(event==="pulse"){if(!closing&&!sleeping&&!parked)world.tick();return;}
     sleeping=event==="sleep";

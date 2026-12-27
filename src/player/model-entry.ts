@@ -86,7 +86,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     <div class="entry-body">${modelCenterHTML}${entryFields()}</div>
     <footer>
       <output id="ordinary-status" role="status" aria-live="polite"></output>
-      <div class="entry-submit"><span>验证不含对话。交流和日记会发送相关经历。验证和使用可能计费。</span><button type="button" class="settings-primary" id="ordinary-connect" data-model-action="connect"></button></div>
+      <div class="entry-submit"><span>验证不含对话。交流和日记会发送相关经历。验证和使用可能计费。</span><button type="button" class="settings-primary" id="ordinary-connect"></button></div>
     </footer>`;
   sheet.hidden=true;
   root.append(sheet);
@@ -96,7 +96,9 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
   const submit=button("connect"),status=el("ordinary-status");
   const school=el<HTMLInputElement>("pair-online");
   const bridge=desktopBridge();
+  let canStart=false;
   let vault:ModelProfiles|undefined,ready:Entry|undefined,busy=false;
+  bridge?.bindModelControls?.(()=>canStart&&!ready&&!busy);
   function lock(value:boolean){
     busy=value;
     card.inert=sheet.inert=value;
@@ -125,9 +127,8 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     button("restore").hidden=!saved||!!active;
     button("forget").hidden=!saved&&!damaged;
     const quick=!!active&&!Object.values(active.tasks).some(row=>row.provider);
-    const canStart=!center.pending&&(!!ready||quick);
+    canStart=!center.pending&&(!!ready||quick);
     start.toggleAttribute("data-ready",canStart);
-    start.dataset.modelAction=canStart?"connect":"";
     setText(start,center.pending?"确认任务设置":!ready&&quick?(fresh?"连接并开始":"连接并继续"):(fresh?"开始":"继续游戏"));
     const current=ready?.fields.root??active?.root;
     summary.hidden=!ready&&!quick;
@@ -246,7 +247,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     start.onclick=()=>{
       if(busy)return;
       setText(backupStatus,"");
-      if(ready||start.dataset.modelAction)void enter();
+      if(ready||canStart)void enter();
       else show();
     };
     backup.onclick=async()=>{
