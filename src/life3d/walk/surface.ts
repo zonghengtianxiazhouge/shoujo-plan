@@ -39,7 +39,8 @@ const coats=`
  float aperture=skyReach(site,N,dist);
  vec3 cover=mix(vec3(.808,.94,1.093),vec3(1.),smoothstep(.28,.934,aperture));
  outgoingLight*=cover*(aperture+.062);
- if(dist<72.)outgoingLight+=D*illumination(site,N,dusk,wet).rgb*(1.-smoothstep(45.,72.,dist));
+ float fill=0.;
+ if(dist<72.)outgoingLight+=D*illumination(site,N,dusk,wet,fill).rgb*(1.-smoothstep(45.,72.,dist));
  int kind=int(finish+.5);
  // Verified once per shared geometry on installation. The generic shader
  // keeps every branch for mixed or newly introduced materials.
@@ -164,7 +165,11 @@ const coats=`
  }else if(equipment&&kind==28){
   outgoingLight+=D*vec3(.371,.338,.261)*(.481+.514*dusk);
  }else if(equipment&&(kind==5||kind==14)){
-  outgoingLight+=D*(kind==5?.65+.622*dusk:.59+.218*dusk);
+  float emit=kind==5?.65+.622*dusk:.59+.218*dusk;
+  // At the first meeting the monitor is still on. At bedtime even the
+  // luminous materials follow the switch, not just their pools of light.
+  if(quietBounds.x>0.&&(kind==5||quietBounds.w>0.))emit*=sqrt(homePower(site));
+  outgoingLight+=D*emit;
  }else if(paving&&(kind==7||kind==8||kind==33)){
   float grit=grain(p*29.)-.5;
   float low=grain(p*.419)-.5;
@@ -322,7 +327,7 @@ const coats=`
   float knit=sin(w.x+.713*sin(w.y))*sin(w.y);
   outgoingLight*=1.+knit*.056*clamp(1.-length(fwidth(p))*213.,0.,1.);
  }
- outgoingLight*=mix(vec3(.064,.082,.166),vec3(1.),softShadows(site,N,dist));
+ outgoingLight*=mix(vec3(.064,.082,.166),vec3(1.),softShadows(site,N,dist,fill));
  if(kind!=7&&kind!=8&&kind!=10&&A.y<.85){
   float floorY=site.y;
   if(site.x>15.9&&site.x<96.1&&site.z< -83.95&&site.z> -98.05)

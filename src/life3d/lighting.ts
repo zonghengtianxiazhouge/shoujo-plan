@@ -174,8 +174,15 @@ export class LightRig {
             // Reconstruct the actual skin/cloth point after morphs and skinning.
             vec3 N=inverseTransformDirection(normal,viewMatrix);
             vec3 p=cameraPosition-vViewPosition*mat3(viewMatrix);
-            vec4 lamp=illumination(p,N,localAir.x,localAir.y);
-            outgoingLight*=mix(vec3(1.),vec3(.686,.746,.877),localAir.x);
+            float fill;
+            vec4 lamp=illumination(p,N,localAir.x,localAir.y,fill);
+            vec3 duskTint=mix(vec3(.686,.746,.877),vec3(1.),.72*fill);
+            // Let nearby warm light replace some of the cool painted fill.
+            // A sleeping face still takes its key from the bedside lamp.
+            float amber=smoothstep(.018,.29,lamp.r-lamp.b);
+            duskTint*=mix(vec3(1.),vec3(1.226,1.042,.887),amber);
+            if(quietBounds.w>0.&&inQuietFlat(p))duskTint*=vec3(.604,.534,.485);
+            outgoingLight*=mix(vec3(1.),duskTint,localAir.x);
             // A near field blocker takes a little of the cel fill too.
             // Otherwise pale paper appears to glow right through the hand.
             outgoingLight*=1.-lamp.a*${page?".326":".158"};

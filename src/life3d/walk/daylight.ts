@@ -40,9 +40,11 @@ export class Daylight {
  // targets, tracing, weather and car headlights belong to each scene.
  readonly lamps:DataTexture;
  private ownsLamps:boolean;
+ private readonly plan:Plan;
  constructor(plan:Plan,shared?:DataTexture){
+  this.plan=plan;
   this.ownsLamps=!shared;
-  this.lamps=shared??lightTable(plan.lamps);
+  this.lamps=shared??lightTable(plan.lamps,plan);
   this.uniforms.lightRecords.value=this.lamps;
   const hub=plan.items.find(item=>item[0]==='millWheel');
   if(hub)this.uniforms.millAxis.value.set(hub[1],hub[3],Math.cos(hub[4]),-Math.sin(hub[4]));
@@ -63,7 +65,10 @@ export class Daylight {
  sample(render:WebGLRenderer,scene:Scene,x:number,y:number,z:number,refresh:boolean){
   this.uniforms.lead.value.set(x,y+1.108,z);
   this.trace.sample(render.domElement,x,y,z);
-  this.task.draw(render,scene,x,y,z,refresh);
+  // The low bedside light has no task cone. Relinquish the old desk map
+  // and let the first enabled lamp draw a fresh shadow on waking.
+  if(this.uniforms.quietBounds.value.x>0)this.task.where.w=0;
+  else this.task.draw(render,scene,x,y,z,refresh);
   const center=this.uniforms.roofCenter.value;
   if(Math.abs(center.x-x)>12||Math.abs(center.y-z)>12){
    center.set(Math.round(x*2)/2,Math.round(z*2)/2);
@@ -94,7 +99,7 @@ export class Daylight {
  useLights(records?:Plan["lamps"]){
   const table=this.uniforms.lightRecords;
   if(table.value!==this.lamps)table.value?.dispose();
-  table.value=records?lightTable(records):this.lamps;
+  table.value=records?lightTable(records,this.plan):this.lamps;
  }
  dispose(){
   this.useLights();
@@ -118,7 +123,7 @@ export const ambient=`
   v=mix(v,shadow.a,smoothstep(.721,1.243,h));
   return v*(1.-smoothstep(1.31,2.01,h));
  }
- float softShadows(vec3 p,vec3 N,float d){
+ float softShadows(vec3 p,vec3 N,float d,float fill){
   vec3 q=p-below;
   float reach=max(abs(q.x),abs(q.z));
   float shade=1.;
@@ -127,7 +132,10 @@ export const ambient=`
    float pool=atSill(textureLod(sill,uv,2.319),q.y);
    float wide=atSill(textureLod(sill,uv,4.429),q.y);
    float broad=atSill(textureLod(sill,uv,5.497),q.y);
-   shade-=min(.764,.299*pool+.322*wide+.324*broad)*(1.-smoothstep(7.,11.3,reach));
+   // The overhead slice sees the top of a shelf, not the light reaching
+   // its front from the aisle. Retain contact, feet and traced occlusion.
+   float overhead=1.-fill*(.78-.36*abs(N.y));
+   shade-=min(.764,.299*pool+.322*wide+.324*broad)*(1.-smoothstep(7.,11.3,reach))*overhead;
   }
   if(skyTile.w>.5){
    // Offset out of solid cells and fade to the existing dynamic contact
