@@ -87,6 +87,7 @@
 #player #meeting-replay .meeting-page>p:only-child{margin-block:auto;animation:evening-ink .32s ease-out both}
 #player #meeting-replay p+p{margin-top:.52em}
 #meeting-replay .meeting-words{border-left:2px solid var(--start-gold);padding-left:1em;margin-top:1em;white-space:pre-wrap}
+#meeting-replay .meeting-then{margin-bottom:1em}
 #player #meeting-replay h3{font:500 16px/1.7 var(--sans);color:var(--start-gold);margin:0}
 #player #meeting-replay p+h3{margin-top:.8em}
 #meeting-replay details{margin:1em 0}

@@ -56,7 +56,12 @@ export function meetingBook(read:()=>ReturnType<typeof firstExchange>){
     steps.forEach((step,i)=>step.toggleAttribute("data-lit",i<=page));
     body.replaceChildren();
     if(last){
-      for(const line of [...narrator.before,...narrator.after])body.append(element("p","",line));
+      // Replay the opening circumstances, never today's stats or an inferred attitude.
+      for(const line of narrator.before)body.append(element("p","",line));
+      const then=element("section","meeting-words meeting-then");
+      then.append(element("h3","","那时压着她的事"),element("p","",narrator.worries.join("、")));
+      body.append(then);
+      for(const line of narrator.after)body.append(element("p","",line));
       const exchange=read();
       if(exchange){
         const words=element("section","meeting-words");
