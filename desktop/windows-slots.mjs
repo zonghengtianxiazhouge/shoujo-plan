@@ -47,20 +47,25 @@ export async function recordStage(dir){
   await writeFile(join(dir,stageReceipt),JSON.stringify({format:2,tree}),{flag:"wx"});
 }
 
+const slotNames=files=>files.filter(n=>[current,previous].includes(n.toLowerCase())||zip.test(n));
+function checkSlotList(dir,slots,saved){
+  if(!Object.hasOwn(saved,current)||slots.filter(n=>zip.test(n)).length!==1||
+      !isDeepStrictEqual(Object.keys(saved).sort(),slots.sort()))
+    throw Error("Slot list changed: "+dir);
+}
+
 export async function readSlots(dir,{preflight=false}={}){
   await mkdir(dir,{recursive:true});
   if(!(await lstat(dir)).isDirectory())throw Error("Refusing redirected release directory");
   const files=await readdir(dir);
   if(files.includes(retiring))throw Error("Interrupted publication; inspect "+join(dir,retiring));
-  const slots=files.filter(n=>[current,previous].includes(n.toLowerCase())||zip.test(n));
+  const slots=slotNames(files);
   if(!files.includes(receipt)){
     if(slots.length)throw Error("原有构建未经接管，不覆盖："+dir);
     return {};
   }
   const {slots:saved}=await readReceipt(join(dir,receipt));
-  if(!Object.hasOwn(saved,current)||slots.filter(n=>zip.test(n)).length!==1||
-      !isDeepStrictEqual(Object.keys(saved).sort(),slots.sort()))
-    throw Error("Slot list changed: "+dir);
+  checkSlotList(dir,slots,saved);
   if(preflight)return;
   for(const name of slots){
     if(!isDeepStrictEqual(await inventory(dir,name),saved[name]))throw Error("Slot modified; review before replacing: "+name);
@@ -152,6 +157,9 @@ async function replace(dir,candidate,old,next,move,{
     if(old[current]&&!isDeepStrictEqual((await readReceipt(join(hold,receipt))).slots,old))
       throw Error("Retiring receipt changed");
     await readSlotsDuringPublish(dir,next);
+    await checkRelease();await guard();
+    // Re-enumerate after the content checks, while rollback is still possible.
+    checkSlotList(dir,slotNames(await readdir(dir)),next);
   }catch(error){
     const failures=[];
     for(const restore of undo.reverse()){
@@ -163,6 +171,5 @@ async function replace(dir,candidate,old,next,move,{
     if(failures.length)throw new AggregateError([error,...failures],"回滚未完成，未覆盖冲突文件；请核对："+hold,{cause:error});
     throw error;
   }
-  await checkRelease();await guard();
   await rm(hold,{recursive:true,maxRetries:3});
 }

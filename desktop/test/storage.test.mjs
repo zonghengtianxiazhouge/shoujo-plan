@@ -112,6 +112,36 @@ test("receipt failure restores the registered older build, and extra files preve
   assert.equal(await version(dir),"b");
   assert.equal(await version(dir,"previous"),"a");
 });
+for(const operation of ["publish","retirePrevious"]){
+  for(const extra of ["Shoujo-Unpacked-unregistered-x64.zip","previous"]){
+    test(operation+" rejects an unregistered "+extra+" appearing after receipt installation",async()=>{
+      await using fixture=await temporary();
+      const root=fixture.path,dir=join(root,"release"),retire=operation==="retirePrevious";
+      if(retire)await previousBuild(root,dir);
+      else await publish(dir,await candidate(root,"b"));
+      const before=await readFile(join(dir,receipt)),hold=join(dir,".retiring");
+      const conflict=retire&&extra==="previous";
+      const foreign=extra==="previous"?join(dir,extra,"keep"):join(dir,extra);
+      const move=async(a,b)=>{
+        await rename(a,b);
+        if(b!==join(dir,receipt))return;
+        if(extra==="previous")await mkdir(join(dir,extra));
+        await writeFile(foreign,"foreign package",{flag:"wx"});
+        await writeFile(join(dir,"notes"),"keep");
+      };
+      await assert.rejects(retire?retirePrevious(dir,move):publish(dir,await candidate(root,"c"),move),
+        conflict?e=>e instanceof AggregateError&&/Slot list changed/.test(e.cause.message):/Slot list changed/);
+      assert.equal(await version(dir),"b");
+      assert.equal(await readFile(join(dir,zip),"utf8"),"b");
+      assert.deepEqual(await readFile(join(dir,receipt)),before);
+      assert.equal(await readFile(foreign,"utf8"),"foreign package");
+      assert.equal(await readFile(join(dir,"notes"),"utf8"),"keep");
+      if(retire)assert.equal(await version(conflict?hold:dir,"previous"),"a");
+      assert.equal((await readdir(dir)).includes(".retiring"),conflict);
+      if(conflict)await assert.rejects(readSlots(dir),/Interrupted/);
+    });
+  }
+}
 test("a transient EPERM on the verified candidate retries only that move",async()=>{
   await using fixture=await temporary();
   const root=fixture.path,dir=join(root,"release"),next=await candidate(root,"b");
