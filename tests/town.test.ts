@@ -8,7 +8,7 @@ import { directPower, divineView, outcome } from "../src/divine/runtime.ts";
 import { interactionView } from "../src/interaction/state.ts";
 import { MARKET, quote } from "../src/life/economy.ts";
 import { route } from "../src/life/places.ts";
-import { createLifeRegistry, giftItem, startLifeWorld } from "../src/life/runtime.ts";
+import { createLifeRegistry, giftItem, startLifeWorld, storyLifeCommand, freshActor, reconsiderLife } from "../src/life/runtime.ts";
 import type { Person, Stock } from "../src/life/types.ts";
 import { MINUTE } from "../src/life/types.ts";
 import { crisisIds } from "../src/content/town/stories.ts";
@@ -213,4 +213,42 @@ test("同处赠送转移真物品，不重复赠送",()=>{
   assert.equal((e.attribute("life.person.shiori") as Person).resources.novel,0);
   assert.equal(e.historyTail(20).filter(x=>x.id==="life.resource" &&
     (x.payload as {source:string}).source==="gift:shiori:lead").length,2);
+});
+
+test("同刻过期先于机会和赠送；失败的试算不发过期回执，唤醒只扣一次",()=>{
+  const {config:{life}}=officialTown(),item="packed-meal";
+  life.actors.lead!.place=life.actors.shiori!.place="library";
+  life.opportunities.consume={label:"用餐",bonus:0,resource:{[item]:-1}};
+  const registry=createLifeRegistry(life);
+  registry.registerBehavior({id:"test.expiry",run(ctx){
+    const p=ctx.getAttribute("life.person.shiori") as Person;
+    p.resources[item]=1;p.supplies!.held[item]=[{units:1,until:ctx.nowMs}];
+    ctx.setAttribute("life.person.shiori",p as unknown as import("../src/core/json.ts").Json);
+    assert.equal(freshActor(ctx,"shiori").resources[item],0);
+    assert.equal(giftItem(life,ctx,"shiori","lead",item),false);
+    storyLifeCommand(life,ctx,{type:"opportunity",actor:"shiori",id:"consume"});
+    assert.equal((ctx.getAttribute("life.person.shiori") as Person).opportunities.includes("consume"),false);
+    reconsiderLife(ctx,"shiori","pending-expiry");
+  }});
+  const e=startLifeWorld(registry,{...townStart,startMs:Date.UTC(2026,11,6,12)});
+  e.runBehavior("test.expiry",null);
+  e.advanceVirtual(0);
+  assert.equal((e.attribute("life.person.shiori") as Person).resources[item],0);
+  assert.equal(e.historyTail(100).filter(x=>x.id==="life.resource"&&
+    (x.payload as {source:string}).source==="expired").length,1);
+});
+
+test("天然降雨和放晴仅在天气有实际变化时通知环境订阅者",()=>{
+  const rain=officialTown().registry.event("town.rain");
+  const env={weather:{}},signals:unknown[]=[];
+  const ctx:import("../src/core/registry.ts").SimulationContext={
+    nowMs:townStart.startMs,journalCursor:0,random:()=>0,
+    getAttribute:id=>id==="life.environment"?env:id==="story.watch"?{environment:["watch"]}:{schoolEdition:true},
+    setAttribute(){},scheduleAt(_at,id,data){if(id==="story.signal")signals.push(data);return 1;},
+    cancelEvent(){},note(){},historyBetween:()=>[]
+  };
+  rain.handle(ctx,null);rain.handle(ctx,null);
+  assert.deepEqual(signals,[{keys:["environment"],cause:null}]);
+  rain.handle(ctx,"clear");rain.handle(ctx,"clear");
+  assert.equal(signals.length,2);
 });

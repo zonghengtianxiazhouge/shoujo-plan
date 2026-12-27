@@ -483,6 +483,7 @@ export function installTown(registry:SimulationRegistry, life:LifeConfig, claims
     r.registerEvent({id:RAIN,handle(ctx,raw) {
       const env=lifeEnvironment(ctx);
       const weather=env.weather??={};
+      const {residential,school}=weather;
       const campus=stateOf(ctx).schoolEdition;
       if (raw==="clear") {
         if (weather.residential==="rain") delete weather.residential;
@@ -497,6 +498,7 @@ export function installTown(registry:SimulationRegistry, life:LifeConfig, claims
         ctx.scheduleAt(ctx.nowMs+DAY_MS,RAIN,null);
       }
       ctx.setAttribute("life.environment",env);
+      if(residential!==weather.residential||school!==weather.school)signal(ctx,["environment"]);
     }});
   }});
 }
