@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {prepareTownConnection} from "../src/app/mio-connection.ts";
 import {totals} from "../src/app/model-meter.ts";
-import {policyKey} from "../src/app/model-policy.ts";
+import {policyKey,tasks} from "../src/app/model-policy.ts";
 import {displayFields} from "../src/adapters/model-profile.ts";
 import {officialTown} from "../src/app/town-session.ts";
 import {bindMioSession} from "../src/app/mio-session.ts";
@@ -73,18 +73,13 @@ test("开局先验证，失败不保存；无可调用任务时不发探测，�
   const {sent,token,localStorage}=setup(t);
   let saves=0;
   const connect=(model:string)=>prepareTownConnection(fresh(),model,token,provider,{},async()=>{saves++;return undefined;});
-  localStorage.setItem(policyKey,JSON.stringify({version:1,rules:{all:{enabled:false}}}));
+  localStorage.setItem(policyKey,JSON.stringify({version:2,rules:Object.fromEntries(tasks.map(([id])=>[id,{enabled:false}]))}));
   await assert.rejects(connect("test"),/任务已关闭/);
-  localStorage.setItem(policyKey,JSON.stringify({version:1,rules:{all:{enabled:false},autonomy:{enabled:true}}}));
   await assert.rejects(prepareTownConnection(fresh(),"test",token,provider,{},undefined,true),/任务已关闭/);
-  // An older school's in-game autonomy-only setting must not turn the new
-  // title checkbox into an unverified way to start a saved life.
-  const source=writeRuntimeCache({checkpointWallMs:firstEvening,snapshot:officialTown().start(undefined,"school").snapshot()});
-  const legacy=entryScope({fresh:false,source});
-  assert.ok(legacy.canEnablePairs&&!legacy.aoniwa);
-  await assert.rejects(prepareTownConnection(legacy,"test",token,provider,{},undefined,true),/任务已关闭/);
+  localStorage.setItem(policyKey,JSON.stringify({version:1,rules:{"daily:chinatsu":{model:"hidden"}}}));
+  await assert.rejects(connect("test"),/任务设置无效/);
   assert.equal(sent.length,0);
-  localStorage.setItem(policyKey,JSON.stringify({version:1,rules:{}}));
+  localStorage.setItem(policyKey,JSON.stringify({version:2,rules:{}}));
   await assert.rejects(connect("failed"),/401|密钥|授权/);
   await assert.rejects(connect("wrong-shape"),/JSON/);
   assert.equal(saves,0);
@@ -128,7 +123,7 @@ test("一次探测交给真实初遇：五屏前不创建运行档，18:45 待�
 });
 
 test("继续进度不回填离开的一晚、不追扣模型费，仍接入下一次交流；参加过同学生活不等于这次授权",async t=>{
-  const {sent,token,localStorage}=setup(t);
+  const {sent,token}=setup(t);
   const town=officialTown(),e=town.start(undefined,"aoniwa");
   const clock=Date.UTC(2026,11,10,6),wall=()=>clock;
   e.setRate("offline",1);
@@ -138,8 +133,8 @@ test("继续进度不回填离开的一晚、不追扣模型费，仍接入下�
   const scope=entryScope({fresh:false,source:raw});
   assert.equal(scope.at,e.nowMs);
   assert.equal(scope.school,false);
-  localStorage.setItem(policyKey,JSON.stringify({version:1,rules:{"daily:chinatsu":{model:"peer"}}}));
-  const connection=await prepareTownConnection(scope,"entry",token,provider,{});
+  const overrides={social:{model:"peer"}};
+  const connection=await prepareTownConnection(scope,"entry",token,provider,overrides);
   const world=playerRuntime(new Date(wall()),()=>0,store,false,{opening:false,connection},undefined,wall);
   try{
     assert.equal(world.busy,false);
@@ -155,7 +150,7 @@ test("继续进度不回填离开的一晚、不追扣模型费，仍接入下�
   previous.enablePairs();
   const paired=entryScope({fresh:false,source:writeRuntimeCache({snapshot:e.snapshot(),checkpointWallMs:clock})});
   assert.ok(paired.school);
-  const again=await prepareTownConnection(paired,"entry",token,provider,{});
+  const again=await prepareTownConnection(paired,"entry",token,provider,overrides);
   assert.deepEqual(sent.slice(1).map(x=>x.model),["entry"]);
   const resumed=bindMioSession(town.restore(e.snapshot()),town);
   try{
@@ -173,7 +168,7 @@ test("继续进度不回填离开的一晚、不追扣模型费，仍接入下�
     resumed.ordinary();
     assert.equal(resumed.schoolLife.active,false);
   }finally{resumed.close();previous.close();}
-  const selected=await prepareTownConnection(paired,"entry",token,provider,{},undefined,true);
+  const selected=await prepareTownConnection(paired,"entry",token,provider,overrides,undefined,true);
   assert.deepEqual(sent.slice(3).map(x=>x.model).sort(),["entry","peer"]);
   const selectedSession=bindMioSession(town.restore(e.snapshot()),town);
   try{
@@ -185,20 +180,18 @@ test("继续进度不回填离开的一晚、不追扣模型费，仍接入下�
 
 test("同学独立线路验证失败时不登记、不丢澪的连接；已关闭的任务不会被代开",async t=>{
   const {sent,token,localStorage}=setup(t);
-  localStorage.setItem(policyKey,JSON.stringify({version:1,rules:{"daily:chinatsu":{model:"failed"}}}));
+  const overrides={social:{model:"failed"}};
   const town=officialTown(),e=town.start(undefined,"aoniwa"),s=bindMioSession(e,town);
   try{
-    const ready=await prepareTownConnection(fresh(),"entry",token,provider,{});
+    const ready=await prepareTownConnection(fresh(),"entry",token,provider,overrides);
     ready.attach(s,()=>assert.fail("局部验证不应覆盖交流状态"));
     await assert.rejects(s.schoolLife.setActive(true),/401|密钥|授权/);
     assert.equal(s.schoolLife.active,false);
     assert.equal(s.schoolLife.enrolled,false);
     assert.deepEqual(sent.map(r=>r.model),["entry","failed"]);
     s.ordinary();
-    localStorage.setItem(policyKey,JSON.stringify({version:1,rules:{
-      "daily:chinatsu":{model:"failed",enabled:false},social:{enabled:false}
-    }}));
-    const next=await prepareTownConnection(fresh(),"entry",token,provider,{},undefined,true);
+    localStorage.setItem(policyKey,JSON.stringify({version:2,rules:{social:{enabled:false}}}));
+    const next=await prepareTownConnection(fresh(),"entry",token,provider,overrides,undefined,true);
     next.attach(s,()=>{});
     assert.equal(s.schoolLife.active,true);
     assert.equal(s.schoolLife.talk,"off");

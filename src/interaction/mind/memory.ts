@@ -13,7 +13,7 @@ import { schoolWords } from "../../content/town/school.ts";
 import { moment } from "../../content/town/moments.ts";
 import { quotedNote } from "../../content/town/notebook.ts";
 import { castIds,townCards } from "../../content/town/cast.ts";
-import { stateOf } from "../state.ts";
+import { stateOf, WORK } from "../state.ts";
 import { heardDialogue } from "../recent-dialogue.ts";
 import { records,scenes } from "../school-days.ts";
 import { person,date,stamp,type View,type Source,type Entry,type PersonId,type Concern,type Friend,type Mood,type Revision } from "./types.ts";
@@ -24,7 +24,7 @@ const participants:Record<string,PersonId>={"old-friend-days":"chinatsu","old-fr
   "chi-distance-mio":"chinatsu","chi-distance-private":"lead","private-chat-mio":"chinatsu","private-chat-chi":"lead"};
 
 // Use only the named observer's statement, never the omniscient fact description.
-export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cutoff=r.nowMs,classic=false){
+export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cutoff=r.nowMs){
   const s=stateOf(r),story=r.getAttribute(STORY) as StoryState;
   const out:Source[]=[];
   const name=(who:PersonId)=>townCards[who].name;
@@ -62,8 +62,7 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
       const run=period&&started.get(period.action);
       if(run&&(a.result==="on-time"||a.result==="late"))lessons.add(run.serial);
       const label=life.actions[a.id]?.label??(a.id==="pe"?"体育课":a.id);
-      if(classic)out.push({...base,kind:"activity",text:(life.actions[a.id]?.label??a.id)+" · "+a.result});
-      else if(scheduleOutcome[a.result]&&a.result!=="on-time")
+      if(scheduleOutcome[a.result]&&a.result!=="on-time")
         out.push({...base,kind:"activity",text:label+" · "+scheduleOutcome[a.result]});
     }
   }
@@ -72,7 +71,7 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
     if(o.observer!==actor||o.at>cutoff||!o.fact)continue;
     const f=byId.get(o.fact);
     if(!f||f.at>cutoff)continue;
-    if(f.kind==="history"&&!classic){
+    if(f.kind==="history"){
       if(!historyRules.get(f.tag)?.some(rule=>rule.actor===actor&&rule.tag===o.tag&&rule.channel===o.channel))continue;
       const own=claims[o.tag],peer=participants[o.tag];
       if(!own)continue;
@@ -93,9 +92,9 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
     if(o.tag===f.tag&&Object.hasOwn(schoolWords,f.tag))text=schoolWords[f.tag];
     if((f.tag==="campus-incident"||f.tag==="campus-repeated")&&actor==="lead")text="分组又落单了。";
     if(f.tag==="work-split-signed"&&actor==="lead")text="分工表签完了。";
-    const outcome=!classic&&o.tag===f.tag?recoveryOutcome(f.tag):undefined;
+    const outcome=o.tag===f.tag?recoveryOutcome(f.tag):undefined;
     if(outcome)text=claims[o.tag];
-    if(!classic&&["friend-heard","friend-returned","work-split-signed","friend-contact-chosen","friend-distance-kept","campus-safe","budget-steady","studies-steady","shared-notes"].includes(f.tag))text=claims[o.tag]??text;
+    if(["friend-heard","friend-returned","work-split-signed","friend-contact-chosen","friend-distance-kept","campus-safe","budget-steady","studies-steady","shared-notes"].includes(f.tag))text=claims[o.tag]??text;
     if(!text)continue;
     const peer=actor==="lead"?m?.peer?.actor:m?.peer?.actor===actor?"lead" as const:undefined;
     out.push({id:f.id,at:o.at,kind:m?.thread==="lunch"?"appointment":"event",tag:f.tag==="divine-weather"?"weather":outcome??f.tag,
@@ -104,7 +103,7 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
   // A snapshot has the final turn table, even when replay stops earlier in the same minute.
   // Mind turns must enter at their own receipt, not before a previous judge's cursor.
   function exchange(t:(typeof s.turns)[string]){
-    if(t.actor!==actor||actor!=="lead"&&!classic)return;
+    if(t.actor!==actor||actor!=="lead")return;
     const heard=heardDialogue(t,cutoff);
     if(heard&&t.receipt)out.push({id:t.id+"-in",at:t.receipt.at,kind:"speech",channel:"player_claim",text:heard});
     if(t.reply&&t.reply.at<=cutoff)out.push({id:t.id+"-out",at:t.reply.at,kind:"speech",channel:"lived",...t.reply.text?{chosen:true}:{},text:"我说："+t.reply.text});
@@ -112,7 +111,7 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
   const priorOwners=new Set(entries.flatMap(e=>e.kind==="turn"&&e.result&&e.owner?[e.owner]:[]));
   for(const t of Object.values(s.turns)){
     const owned=priorOwners.has(t.id)||t.receipt?.disposition==="已听见"||t.id.startsWith("initiative-mind-");
-    if(!owned||classic&&priorOwners.has(t.id))exchange(t);
+    if(!owned)exchange(t);
   }
   const past=records(r,cutoff);
   for(const e of past)if(e.actor===actor&&e.thought?.mind)
@@ -151,7 +150,7 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
       }
     }
     if(e.actor!==actor)continue;
-    if(!classic&&e.kind==="turn"&&e.result&&e.owner){
+    if(e.kind==="turn"&&e.result&&e.owner){
       const turn=s.turns[e.owner]!;
       exchange(turn);
       if(e===first){
@@ -199,13 +198,22 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
       }
     }
   }
-  const reviewed=new Set<number>();
-  if(!classic)for(const e of entries)if(e.actor===actor&&e.kind==="review")reviewed.add(e.day);
-  for(const [id,p] of Object.entries(s.pages)){
-    // Only a committed bedtime review belongs to that day's last instant. Do not
-    // project a later supplement (or a future review during replay) into the past.
-    const at=(p.day+1)*DAY_MS-(reviewed.has(p.day)?1:0);
-    if(p.actor===actor&&p.result&&at<=cutoff)out.push({id,at,kind:"diary",channel:"personal",text:classic?p.result.diary:date(p.day*DAY_MS)+" 睡前日记："+p.result.diary});
+  // Attribution and visibility are distinct. Use only receipts in the replay
+  // prefix, never the final page table alone. The boundary includes the
+  // midnight settlement for that night, not a later retry or reading copy.
+  const through=Math.min(r.nowMs,cutoff+(cutoff%DAY_MS===DAY_MS-1?1:0));
+  const settled=new Set<string>();
+  for(const e of entries)if(e.actor===actor&&e.kind==="review"&&e.at<=through)settled.add("d-"+actor+"-"+e.day);
+  for(const h of r.historyBetween(s.since,through,new Set([WORK]))){
+    if(h.kind!=="behavior")continue;
+    const w=h.payload as {op:string;task:string;id:string;timeline:string};
+    if(w.op==="result"&&w.task==="daily"&&w.timeline===s.timeline)settled.add(w.id);
+  }
+  for(const id of settled){
+    const p=s.pages[id];
+    if(p?.actor!==actor||!p.result)continue;
+    const at=(p.day+1)*DAY_MS-1;
+    if(at<=cutoff)out.push({id,at,kind:"diary",channel:"personal",text:date(at)+" 睡前日记："+p.result.diary});
   }
   return out.concat([...cards.values()]).sort((a,b)=>a.at-b.at);
 }

@@ -99,7 +99,7 @@ test("正式桌面将三种原始协议与旧版官方请求交给宿主；分�
   assert.equal((await officialCompletion("unit","test-only","system","words",80,undefined,new URL("https://unused.invalid/chat/completions"))).text,"fixture");
   assert.equal(calls.length,6);assert.equal(new Set(calls.map(r=>r.id)).size,6);
 });
-test("神谕只在明确选择后沿用当前表达授权，逐次统计实际 Token，断开、换档和独立服务互不串线",async t=>{
+test("神谕只在明确选择后沿用正式默认授权，逐次统计实际 Token，断开、换档和独立服务互不串线",async t=>{
   const seen:DesktopModelRequest[]=[];
   const root={protocol:"chat",baseURL:"http://127.0.0.1:18000/v1"} as const;
   const voice={...root,baseURL:root.baseURL+"/voice"};
@@ -121,7 +121,7 @@ test("神谕只在明确选择后沿用当前表达授权，逐次统计实际 T
   assert.ok(game.powers().oracle);
   const split={express:{provider:voice,model:"speech",key:saved}};
   async function connect(rules={},overrides:Parameters<typeof game.connect>[5]=split){
-    localStorage.setItem(policyKey,JSON.stringify({version:1,rules}));
+    localStorage.setItem(policyKey,JSON.stringify({version:2,rules}));
     await game.connect("ordinary","main",saved,undefined,root,overrides);
   }
   await connect();
@@ -136,22 +136,16 @@ test("神谕只在明确选择后沿用当前表达授权，逐次统计实际 T
   assert.equal(seen.length,before+2);
   assert.deepEqual(totals(),{input:20*seen.length,output:12*seen.length});
   for(const p of seen.slice(before)){
-    assert.deepEqual(p.savedCredential,{...saved,slot:"express"});
+    assert.deepEqual(p.savedCredential,{...saved,slot:"root"});
     assert.equal("apiKey" in p,false);
-    assert.equal(p.baseURL,voice.baseURL);assert.equal(JSON.parse(p.body!).model,"speech");
+    assert.equal(p.baseURL,root.baseURL);assert.equal(JSON.parse(p.body!).model,"main");
   }
   const restored=mioPlayer(town.restore(engine.snapshot()),town);
   try{assert.equal(restored.models.wish,"");assert.throws(()=>restored.shareWish(),/先连接/);}finally{restored.close();}
   fail=true;assert.match(await game.wish(request),/请求失败/);fail=false;
   assert.match(game.status.ordinary,/已连接/);assert.equal(game.powers().coins,initial+63);
   game.disconnect("ordinary");assert.equal(game.models.wish,"");
-  for(const rules of [{plan:{enabled:false}},{verify:{enabled:false}},{plan:{model:"other"}},
-    {plan:{slot:"root"}},{verify:{slot:"root"}},{all:{slot:"root"}},{verify:{effort:"high"}}]){
-    await connect(rules);const count=seen.length;
-    assert.throws(()=>game.shareWish(),/关闭|单独连接/);
-    assert.match(await game.wish(request),/未能生效/);
-    assert.equal(seen.length,count);game.disconnect("ordinary");
-  }
+  await assert.rejects(connect({plan:{model:"other"}}),/任务设置无效/);
   // A task in the old connection form is a real binding too; matching
   // the model or even the URL is insufficient for a different credential.
   for(const overrides of [{...split,plan:{provider:root,model:"speech",key:saved}},
@@ -160,17 +154,6 @@ test("神谕只在明确选择后沿用当前表达授权，逐次统计实际 T
     assert.throws(()=>game.shareWish(),/单独连接/);
     assert.match(await game.wish(request),/未能生效/);
     assert.equal(seen.length,count);game.disconnect("ordinary");
-  }
-  for(const rules of [{all:{slot:"root"}},{plan:{slot:"root"},verify:{slot:"root"}}]){
-    await connect(rules,{});const count=seen.length;
-    game.shareWish();assert.equal(seen.length,count);
-    assert.equal(await game.wish(request),"神谕已生效");
-    assert.equal(seen.length,count+2);
-    for(const p of seen.slice(count)){
-      assert.equal(p.baseURL,root.baseURL);assert.equal(JSON.parse(p.body!).model,"main");
-      assert.equal(p.savedCredential?.profile,saved.profile);
-    }
-    game.disconnect("ordinary");
   }
   // In the new form a voice override must never capture the default oracle.
   for(const oracle of [undefined,{model:"oracle",effort:"medium" as const}]){
@@ -458,5 +441,23 @@ test("三种已记住的协议与旧版手填路线只记录已知状态，不�
   for(const protocol of ["chat","responses","anthropic"] as const){
     assert.equal(diagnosticFinish(protocol,null),"unknown");
     assert.equal(diagnosticFinish(protocol,{toString:()=>short}),"unknown");
+  }
+});
+
+test("两种交流入口：截断、HTTP 错误及正常回复中的服务用量逐次记一次",async t=>{
+  const samples=[{status:200,text:JSON.stringify({usage:{prompt_tokens:11,completion_tokens:4},choices:[{finish_reason:"length"}]})},
+    {status:400,text:JSON.stringify({usage:{prompt_tokens:2,completion_tokens:1}})},
+    {status:200,text:JSON.stringify({usage:{prompt_tokens:6,completion_tokens:1},choices:[{finish_reason:"stop",message:{content:'{"ok":true}'}}]})}];
+  let i=0;
+  fixture(t,{modelRequest:async()=>samples[i++%3]!});
+  const town=officialTown(),game=mioPlayer(town.start(undefined,"aoniwa"),town);
+  t.after(()=>game.close());
+  for(const provider of [undefined,{protocol:"chat" as const,baseURL:"https://api.deepseek.com"}]){
+    const send=()=>game.connect("ordinary","official",crypto.randomUUID(),undefined,provider);
+    await assert.rejects(send(),/截断|完整文本/);
+    await assert.rejects(send(),/HTTP 400/);
+    await send();
+    game.disconnect("ordinary");
+    assert.deepEqual(totals(),{input:19*i/3,output:6*i/3});
   }
 });

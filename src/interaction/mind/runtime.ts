@@ -167,7 +167,7 @@ function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions
   const s=stateOf(ctx);
   if(d.kind==="judge"){
     check(actor==="lead");
-    const packet=judgment(entries,ledger(ctx,life,actor,entries),d.night,3,false,s.since);
+    const packet=judgment(entries,ledger(ctx,life,actor,entries),d.night,s.since);
     check(packet);
     record(ctx,{...base,kind:"judge",dayGate:true,through:packet.through,
       observations:(ctx.getAttribute(STORY) as StoryState).observations.length,changes:d.value===null?[]:judge(d.value,packet)});
@@ -178,13 +178,13 @@ function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions
   const sources=ledger(ctx,life,actor,entries,end-1);
   if(d.kind==="review"){
     check(!page.result&&job.status==="ready");
-    const value=review(d.value,nightly(actor,day,entries,sources,false,s.since));
+    const value=review(d.value,nightly(actor,day,entries,sources,s.since));
     page.result={diary:value.diary,mode:"model",refs:[],summaries:[]};
     job.status="done";job.attempt++;job.error=null;
     storeState(ctx,s);
     record(ctx,{...base,kind:"review",day,value});
   }else{
-    check(d.kind==="growth"&&(page.result?.mode==="model"||job.status==="ready"&&!page.result));
+    check(d.kind==="growth"&&(page.result&&job.status==="done"||job.status==="ready"&&!page.result));
     const packet=growth(actor,day,s.since,entries,sources);
     check(packet);
     const patch=d.value===null?null:revision(d.value,packet);
@@ -275,7 +275,7 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig){
     if(h.id==="life.action")space.observe(h.payload as Fact);
     if(h.id===NOTE){
       const e=h.payload as Entry;
-      check(!outstanding&&(e.v===1||e.v===2||e.v===3)&&e.timeline===s.timeline&&person(e.actor)&&e.at===h.atMs&&h.kind==="note");
+      check(!outstanding&&e.v===3&&e.timeline===s.timeline&&person(e.actor)&&e.at===h.atMs&&h.kind==="note");
       check(!seen.has(e.id));
       seen.add(e.id);
       outstanding=e;
@@ -352,12 +352,12 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig){
           const count=e.observations??story.observations.length;
           check(Number.isSafeInteger(count)&&count>=0&&count<=story.observations.length);
           const all=ledger({...r,getAttribute:id=>id===STORY?
-            {...story,observations:story.observations.slice(0,count)}:r.getAttribute(id)},life,e.actor,entries,e.at,e.v!==3);
+            {...story,observations:story.observations.slice(0,count)}:r.getAttribute(id)},life,e.actor,entries,e.at);
           check(d.value===null?e.changes.length===0:sameJson(json({changes:e.changes}),d.value));
           settledJudgment(e,entries,all);
         }else if((e.kind==="review"||e.kind==="growth")&&d.kind===e.kind){
           check(e.day===d.day&&e.day===Math.floor(e.at/DAY_MS)-1);
-          const src=ledger(r,life,e.actor,entries,(e.day+1)*DAY_MS-1,e.v!==3);
+          const src=ledger(r,life,e.actor,entries,(e.day+1)*DAY_MS-1);
           if(e.kind==="review"){
             const today=src.filter(x=>Math.floor(x.at/DAY_MS)===e.day&&x.kind!=="card"&&x.kind!=="diary");
             const moods=[...src.map(x=>({id:x.id})),{id:"opening-phone"}];

@@ -54,7 +54,6 @@ test("认得声音看跨日成对交流，不拿单向来话、沉默、主动�
   const evidence=[...one,...two],p=judgment([],evidence,true)!;
   assert.deepEqual(p.data.跨日来回,{"2026-12-06":[["a-in","a-out"]],"2026-12-07":[["b-in","b-out"]]});
   assert.equal(p.view.find(d=>d.key==="voice")?.from,"first_heard");
-  assert.ok(!judgment([],evidence,true,2)!.data.跨日来回);
   const transition={dimension:"voice",from:"first_heard",to:"uncertain_real",reason:"能接上话。"};
   assert.throws(()=>judge({changes:[{...transition,evidence_ids:["a-in","b-in"]}]},p));
   const changes=judge({changes:[{...transition,evidence_ids:evidence.map(s=>s.id)}]},p);

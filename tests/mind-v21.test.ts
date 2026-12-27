@@ -173,19 +173,15 @@ test("并非只有签字后或书架旁才可邀约；即使还想疏远也可�
   }
 });
 
-test("旧档好感投影与新证据分开；一天内不得直接解冻，重新关门后只能逐步恢复",()=>{
-  const event=(to:string):Entry=>({...base,v:2,kind:"judge",through:"old",changes:[
-    {dimension:"rapport",from:"stranger",to,evidence_ids:["old"],reason:"旧档"}]});
+test("一天内不得直接解冻，重新关门后只能逐步恢复",()=>{
+  const event=(to:string):Entry=>({...base,v:3,kind:"judge",through:"old",changes:[
+    {dimension:"guard",from:"closed_polite",to,evidence_ids:["old"],reason:"先前经历"}]});
   const guard=(id:string)=>stage([event(id)]).find(s=>s.key==="guard")!;
-  assert.equal(guard("wary_curious").from,"cracked_wary");
-  assert.equal(guard("banter_familiar").from,"thawed_honest");
-  assert.equal(guard("quiet_reliance").from,"cracked_wary");
-  assert.equal(guard("annoyed_distant").from,"re_closed");
-  assert.deepEqual(guard("annoyed_distant").candidates.map(c=>c.id),["cracked_wary"]);
+  assert.deepEqual(guard("re_closed").candidates.map(c=>c.id),["cracked_wary"]);
   const first:Source={id:"old",at:base.at,kind:"speech",channel:"player_claim",text:"我听着呢。"};
   const mine:Source={...first,id:"t-out",channel:"lived",text:"我今天心里真的不好受。"};
   const reply:Source={...first,id:"new",text:"说了实话却得一个人收拾烂摊子，换了我也难受。"};
-  const ask=(delay:number)=>judgment([event("wary_curious")],[first,{...mine,at:mine.at+delay},{...reply,at:reply.at+delay}],true)!;
+  const ask=(delay:number)=>judgment([event("cracked_wary")],[first,{...mine,at:mine.at+delay},{...reply,at:reply.at+delay}],true)!;
   const propose=(evidence_ids:string[])=>({changes:[{dimension:"guard",from:"cracked_wary",to:"thawed_honest",reason:"主动谈起感受，并得到了具体回应。",evidence_ids}]});
   assert.throws(()=>judge(propose(["t-out","new"]),ask(0)));
   assert.throws(()=>judge(propose(["new"]),ask(DAY_MS)));
@@ -208,11 +204,11 @@ test("同一分钟的第三句话不污染前两句的判断，读档后仍是�
     assert.equal(log(e).filter(x=>x.kind==="judge").length,1);
     for(const version of [3,2] as const){
       const save=readManualSave(writeManualSave(e.snapshot()));
-      // Same two-turn evidence contract, including the version-2 order (speeches before thoughts).
       for(const h of save.journal){
-        if(h.id===NOTE)(h.payload as Entry).v=version;
+        if(h.id===NOTE)(h.payload as {v:number}).v=version;
         if(h.id===COMMIT)(h.payload as {version:number}).version=version;
       }
+      if(version===2){assert.throws(()=>town.restore(save));continue;}
       const copy=town.restore(save),entries=log(copy);
       assert.equal(stage(entries).find(x=>x.key==="voice")?.from,"uncertain_real");
       const packet=judgment(entries,ledger(view(copy),life,"lead",entries),true)!;

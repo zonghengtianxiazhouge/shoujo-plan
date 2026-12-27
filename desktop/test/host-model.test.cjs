@@ -190,3 +190,12 @@ test('bound and parse successful replies, strip non-OK bodies',async()=>{
   mode=2;await assert.rejects(host.run(completion(chat)),/数据无效/);
   mode=3;assert.equal(JSON.parse((await host.run(list())).text).data[0].id,'fixture-1');
 });
+
+test('error replies only expose validated integer usage fields',async()=>{
+  const usage={prompt_tokens:2,completion_tokens:1,secret:'private'};
+  const host=createModelHost({fetcher:async()=>Response.json({error:'private',usage},{status:400})});
+  host.select('connect',[route]);
+  assert.deepEqual(await host.run(completion(chat)),{status:400,text:'{"usage":{"prompt_tokens":2,"completion_tokens":1}}'});
+  usage.prompt_tokens=-1;
+  assert.deepEqual(await host.run(completion(chat)),{status:400,text:''});
+});

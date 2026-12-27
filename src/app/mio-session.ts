@@ -1,4 +1,3 @@
-import { loadPolicy,resolve,type afterOff } from "./model-policy.ts";
 import { enrolled,records } from "../interaction/school-days.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { NOTE,log as mindLog,type Entry as MindEntry } from "../interaction/mind/types.ts";
@@ -78,6 +77,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
   const mind=mindRunner(engine,config.life,options,canEnablePairs&&!trial,holdGeneration,trace);
   let onlineStory = false;
   let deferredThrough = -1;
+  let interruptedMidnight:number|undefined;
   const deferredAutonomy=new Set<string>();
   let advancing = false;
   let jump:AbortController|undefined;
@@ -179,24 +179,13 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       return counts;
     },
   };
-  // A local preference can suppress optional work even with no live connection.
-  // Only the resulting command/receipt enters replay, never the preference.
-  function omit(kind:keyof typeof afterOff,actor=""){
-    if(!town||trial||options.rSeriesIntents)return false;
-    try{
-      const rule=resolve(loadPolicy(),kind,actor).value;
-      return !rule.enabled&&rule.fallback==="skip";
-    }catch{return false;} // Unavailable preferences cannot stop ordinary offline life.
-  }
   function worker(scope: WorkScope, concurrency = 2, localDiary = false) {
-    const clockedScope={...scope,...mind.active?{contact:false}:{},...holdGeneration?{holdGeneration}:{},skipInitiative:(actor:string)=>omit("initiative",actor)};
+    const clockedScope={...scope,...mind.active?{contact:false}:{},...holdGeneration?{holdGeneration}:{}};
     const tracedScope:WorkScope=trace?{...clockedScope,beginDiagnostic:trace}:clockedScope;
     if (lifetime.signal.aborted) throw Error("这一局已关闭。");
     const port = localDiary||mind.active ? undefined : ordinaryPort;
     const fixture:TaskPort = town ? {respond(r){
-      if(r.task==="story"&&r.data.director&&omit("director"))
-        return Promise.resolve({text:JSON.stringify({candidate:null,reason:"本次日结不追加候选"})});
-      if(r.task==="daily"&&(mind.active||localDiary||omit("daily",r.actor)))return townProgramDiary.respond(r);
+      if(r.task==="daily"&&(mind.active||localDiary))return townProgramDiary.respond(r);
       return townInteractionMock.respond(r);
     }} : interactionMock;
     if(trial&&!localDiary) {
@@ -228,10 +217,22 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     return Object.values(interactionView(engine).jobs).some(j => forDay(j,midnightMs) &&
       (j.status === "ready" || j.status === "running" || j.error === "interrupted"));
   }
+  async function localPages(midnight:number,actor?:string){
+    const active=worker({contact:false,accepts:j=>j.task==="daily"&&j.created===midnight&&
+      (actor===undefined||actor===j.actor)},1,true);
+    dayRunner=active;
+    try{await active.run();}
+    finally{active.close();if(dayRunner===active)dayRunner=undefined;}
+  }
+  async function finishBoundary(){
+    const midnight=interruptedMidnight;
+    interruptedMidnight=undefined;
+    if(midnight!==undefined&&!engine.ended)await localPages(midnight);
+  }
   async function settleDay(midnightMs: number, route: "live" | "model" | "program", unavailable: Set<string>) {
     idle();
     if (engine.ended || lifetime.signal.aborted || !ordinaryPort && route === "model" || !pendingDay(midnightMs)) return;
-    if(mind.active&&route!=="program")await mind.bedtime(midnightMs);
+    if(mind.active&&route!=="program")await mind.bedtime(midnightMs,actor=>localPages(midnightMs,actor));
     if(lifetime.signal.aborted)return;
     const scope: WorkScope = {contact:false, accepts:j => forDay(j,midnightMs) && !unavailable.has(j.task) &&
       (route === "program" ? j.task === "daily" : route === "live" || j.task !== "story" || onlineStory), unavailable:j => {unavailable.add(j.task);}};
@@ -252,6 +253,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
   // must not choose a different meeting. A decision stops the clock *before*
   // the caller goes async, including on the last minute of a jump.
   function stepLive(target:number){
+    if(interruptedMidnight!==undefined)return true;
     while(!engine.ended&&!lifetime.signal.aborted){
       const now=engine.nowMs;
       if(now%MINUTE===0&&checkedAt!==now){
@@ -300,6 +302,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     get pairProblem(){return mind.active?mind.problem:pairs.problem;},
     get living(){return mind.active;}, stepLive,
     async drain(){
+      if(interruptedMidnight!==undefined)await finishBoundary();
       if(mind.active&&!engine.paused)await decide(lifetime.signal);
       else if(!mind.active&&!engine.paused)await pairs.drain();
       if(!engine.ended)await work().run();
@@ -320,13 +323,17 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     settleOfflineDay: (midnightMs: number, unavailable = new Set<string>(), route: "model" | "program" = "model") => settleDay(midnightMs,route,unavailable),
     deferPastJobs(atMs: number) {
       deferredThrough = Math.max(deferredThrough,atMs);
+      // A checkpoint can land between the calendar event and dispatch.
+      // Do not reopen the online queue (including story and paid reviews).
+      if(mind.aoniwa&&atMs%DAY_MS===0&&Object.values(interactionView(engine).jobs).some(
+        j=>j.created===atMs&&j.task==="daily"&&j.status==="ready"))interruptedMidnight=atMs;
       deferAutonomy();
     },
     get advancing() { return advancing; },
     ready() {
       if (engine.ended) return false;
       const s = interactionView(engine);
-      return !engine.paused&&(mind.active?mind.ready():pairs.ready()) || !mind.active&&Object.keys(s.intents).some(actor=>contactReady(s,options,actor,engine.nowMs)) ||
+      return interruptedMidnight!==undefined||!engine.paused&&(mind.active?mind.ready():pairs.ready()) || !mind.active&&Object.keys(s.intents).some(actor=>contactReady(s,options,actor,engine.nowMs)) ||
         Object.values(s.jobs).some(j => liveWork.accepts(j) && eligible(s,j,engine.nowMs));
     },
     wish,
@@ -368,6 +375,8 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       idle();
       const stop=jump=new AbortController(),signal=AbortSignal.any([stop.signal,lifetime.signal]);
       try {
+        if(interruptedMidnight!==undefined)await finishBoundary();
+        if(signal.aborted)return;
         if(mind.active){
           engine.advanceVirtual(0);
           while(!signal.aborted&&stepLive(target))await decide(signal);

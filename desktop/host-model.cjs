@@ -219,10 +219,35 @@ function rejectSavedEcho(reply,savedKey) {
 
 async function boundedReply(res, limit, savedKey) {
   if (!res.ok) {
-    void res.body?.cancel().catch(()=>{});
-    // Don't send a provider error document (or echoed credentials) back to the game.
-    return {status:res.status,text:''};
+    // Only integer counters may cross IPC. Never forward error text, provider
+    // names, request IDs or arbitrary nested fields from the rejected document.
+    const empty={status:res.status,text:''};
+    try {
+      const body=await readReply(res,limit);
+      const raw=JSON.parse(body)?.usage;
+      const usage={};
+      const count=n=>Number.isSafeInteger(n)&&n>=0;
+      for(const k of ['prompt_tokens','completion_tokens','input_tokens','output_tokens']){
+        if(count(raw?.[k]))usage[k]=raw[k];
+      }
+      for(const k of ['cache_read_input_tokens','cache_creation_input_tokens']){
+        if(raw?.[k]==null)continue;
+        if(!count(raw[k]))return empty;
+        usage[k]=raw[k];
+      }
+      if(!('prompt_tokens' in usage && 'completion_tokens' in usage) &&
+         !('input_tokens' in usage && 'output_tokens' in usage))return empty;
+      return {status:res.status,text:JSON.stringify({usage})};
+    } catch { return empty; }
   }
+  const text=await readReply(res,limit);
+  const reply=JSON.parse(text);
+  if(savedKey)rejectSavedEcho(reply,savedKey);
+  // Forward the checked value, never shadowed duplicate fields.
+  return {status:res.status,text:savedKey?JSON.stringify(reply):text};
+}
+
+async function readReply(res,limit) {
   const reader = res.body?.getReader();
   if (!reader) throw Error('服务没有返回数据');
   const parts = []; let n = 0;
@@ -234,15 +259,7 @@ async function boundedReply(res, limit, savedKey) {
       if (n > limit) { void reader.cancel().catch(()=>{}); throw Error('服务返回过大'); }
       parts.push(value);
     }
-    const text = new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(parts,n));
-    // Do not let a saved credential echoed by a provider cross into the renderer.
-    // Decode JSON escapes and nested JSON values before comparison. The closed
-    // renderer does not receive any raw HTTP headers or vendor error document.
-    const reply=JSON.parse(text);
-    if(savedKey)rejectSavedEcho(reply,savedKey);
-    // Forward the value we actually checked, never shadowed duplicate fields
-    // or unparsed bytes discarded by the JSON decoder.
-    return {status:res.status,text:savedKey?JSON.stringify(reply):text};
+    return new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(parts,n));
   } finally { reader.releaseLock(); }
 }
 

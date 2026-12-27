@@ -23,7 +23,7 @@ const summary:Record<string,string>={
   wary_of_miracle:"相信你的能力，但不敢随便求助",leaning_on_miracle:"开始期盼你再出手"
 };
 
-// Use the narrator's stage projection, including migration of previous editions.
+// Use the narrator's stage projection.
 // Neither the model's raw reasoning nor its private evidence is a player label.
 export function attitudeRows(entries:Entry[],heard:boolean){
   return stage(entries,heard).flatMap(({key,from})=>{
@@ -38,7 +38,7 @@ export function currentAttitude(engine:SimulationEngine){
 export function attitudeChanges(engine:SimulationEngine){
   return log(engine).flatMap(entry=>{
     if(entry.kind!=="judge"||entry.actor!=="lead"||!entry.changes.length)return [];
-    const changed=new Set(entry.changes.map(c=>labels[c.dimension==="rapport"?"guard":c.dimension]));
+    const changed=new Set(entry.changes.map(c=>labels[c.dimension]));
     return attitudeRows([entry],true).filter(r=>changed.has(r.label)).map(r=>({
       atMs:entry.at,text:"澪 · "+r.label+"："+r.value
     }));

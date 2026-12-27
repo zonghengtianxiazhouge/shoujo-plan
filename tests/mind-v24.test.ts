@@ -20,7 +20,7 @@ import { endsConversation,firstExchange,hasHeardPlayer,meetingState,narratorNote
 import type { TaskRequest } from "../src/model/tasks.ts";
 import { shotFor } from "../src/life3d/catalog.ts";
 import { observeWorld } from "../src/observation/adapter.ts";
-import { readManualSave,writeManualSave,readRuntimeCache } from "../src/storage/schemas.ts";
+import { readManualSave,writeManualSave,readRuntimeCache,writeRuntimeCache } from "../src/storage/schemas.ts";
 
 const fresh=()=>town.start(undefined,"aoniwa-opening");
 const life=town.config.life;
@@ -160,7 +160,7 @@ test("同分钟三次真实回执：情绪重排不换动作，二三轮各判�
     for(const actor of cast){
       const sources=ledger(r,life,actor,entries);
       const frame=characterFrame(r,life,{actor,peer:actor==="lead"?"rina":"lead",key:"meet",scene:"peer",reason:"照面"});
-      const day=nightly(actor,Math.floor(e.nowMs/86400000),entries,sources,false,interactionView(copy).since);
+      const day=nightly(actor,Math.floor(e.nowMs/86400000),entries,sources,interactionView(copy).since);
       noNarrator([sources,day,frame]);
       if(actor!=="lead"){
         const payload=JSON.stringify([sources,day,frame]);
@@ -184,7 +184,7 @@ test("同刻的上一句应答不替还没回的第二句触发即时判断；�
   const claim=(id:string):Source=>({id:id+"-in",at:firstEvening,kind:"speech",channel:"player_claim",text:"是我"});
   const reply=(id:string):Source=>({id:id+"-out",at:firstEvening,kind:"speech",channel:"lived",text:"谁？"});
   const pending=[claim("a"),reply("a"),claim("b")];
-  const ask=(sources:Source[])=>judgment([],sources,false,3,false,firstEvening);
+  const ask=(sources:Source[])=>judgment([],sources,false,firstEvening);
   assert.ok(!ask(pending));
   assert.ok(!ask([...pending,reply("other")]));
   assert.ok(ask([...pending,reply("b")]));
@@ -429,4 +429,44 @@ test("明确喊停或晚安即收束，普通追问、转述及否定不算喊�
   for(const text of ["……你刚才说‘看’？","谁？你在哪儿？","别看，你是谁？","我没叫你闭嘴。","我说晚安了吗？","你要出去吗？",
     "出去?","闭嘴？！","晚安……？","你说，出去？","我能出去吗？","你是说让我闭嘴吗？","别说了？你刚才说什么？"])
     assert.equal(endsConversation(text),false,text);
+});
+
+test("午夜取档后只结算未开始的本机日记，不重发整理请求或重复结算",async()=>{
+  const e=fresh(),day=Math.floor(e.nowMs/86400000),id="d-lead-"+day;
+  e.advanceVirtual((day+1)*86400000-e.nowMs);
+  const raw=writeRuntimeCache({checkpointWallMs:0,snapshot:e.snapshot()});
+  let calls=0;
+  const p=playerRuntime(new Date(),()=>0,{read:()=>raw,write(){}},false,{opening:false,
+    connection:{model:"offline",attach(s){s.ordinary({async respond(){calls++;throw Error("禁止重发");}});return undefined;}}});
+  try{
+    const snapshot=()=>interactionView(town.restore(readManualSave(p.save())));
+    assert.equal(snapshot().jobs[id]?.status,"ready");
+    await p.advanceTime(60000);
+    assert.equal(snapshot().pages[id]?.result?.mode,"mock");
+    assert.equal(snapshot().jobs[id]?.attempt,1);
+    assert.equal(calls,0);
+    p.load(p.save());
+    await p.advanceTime(60000);
+    assert.equal(snapshot().jobs[id]?.attempt,1);
+  }finally{p.close();}
+});
+
+test("长脉冲中途暂停或挂起，恢复首帧不吞掉几十分钟，也不计入休眠",async()=>{
+  const start=Date.UTC(2026,11,7,16,30),e=town.start(20261206,"aoniwa-opening");
+  e.advanceVirtual(start-e.nowMs);
+  const raw=writeRuntimeCache({checkpointWallMs:0,snapshot:e.snapshot()});
+  for(const action of ["pause","suspend"]){
+    let mono=0;
+    const p=playerRuntime(new Date(),()=>mono,{read:()=>raw,write(){}},false,{opening:false,
+      connection:{model:"模拟",attach(s){s.ordinary({async respond(){return {text:'{"mind":"","say":""}'};}});s.enablePairs();return undefined;}}});
+    try{
+      await p.interact(g=>g.drain());mono+=3600000;p.tick(false);const at=p.observe().time;
+      assert.ok(at<start+3600000);
+      if(action==="pause")p.submit({type:"pause",paused:true});else p.suspend();
+      mono+=1800000;
+      if(action==="pause")p.submit({type:"pause",paused:false});else await p.resume();
+      await p.interact(g=>g.drain());mono+=250;p.tick(false);
+      assert.equal(p.observe().time-at,500);
+    }finally{p.close();}
+  }
 });

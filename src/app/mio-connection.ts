@@ -1,4 +1,4 @@
-import { taskSystem,classify, isWish, kinds, loadPolicy, modules, resolve, taskName, type JobKind, type Layer } from "./model-policy.ts";
+import { classify, isWish, kinds, loadPolicy, modules, taskEnabled, taskName, type JobKind } from "./model-policy.ts";
 import { meter } from "./model-meter.ts";
 import { pairReply } from "./model-pair.ts";
 import type { ModelProfileTask, ModelCredential, RememberVerifiedModel, SavedModelCredential } from "../adapters/model-profile.ts";
@@ -66,32 +66,20 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
   const legacyOfficial=(target:ReturnType<typeof route>)=>!provider && !target.provider.effort &&
     target.provider.baseURL===rootProvider.baseURL && target.provider.protocol==="chat";
   const policy=loadPolicy();
-  const player=policy.version===2&&scope.aoniwa;
-  if(channel==="wish"&&!resolve(policy,"plan").value.enabled)throw Error("许愿规划已关闭，沿用程序许愿。");
+  const player=scope.aoniwa;
+  if(channel==="wish"&&!taskEnabled(policy,"plan"))throw Error("许愿规划已关闭，沿用程序许愿。");
   const liveSecrets=()=>[key,...Object.values(taskConnections).map(task=>task.key)]
     .filter((entry):entry is string=>typeof entry==="string"&&entry.length>=6);
   const story=!!(taskModels.story||taskConnections.story?.model);
-  const legacy=(kind:JobKind):Layer=>{
-    const slot=modules[kind].slot,old=taskConnections[slot];
-    const selected=old?.model||taskModels[slot as Task];
-    const effort=old?.effort??old?.provider?.effort;
-    return {...old?.provider?{slot}:{},...selected?{model:selected}:{},...effort?{effort}:{}};
-  };
-  function choose(kind:JobKind,actor="",parent?:Layer){
+  function choose(kind:JobKind){
     const selected=taskName(kind);
-    const base=resolve(policy,kind,actor,player?{}:legacy(kind),parent).value;
     // The default is an actual route, not the expression task. A task on the
     // same API may have its own model and reasoning level, with no copied key.
     const custom=taskConnections[selected]||taskModels[selected as Task];
     const chosen=player?(channel==="wish"?(taskConnections[modules[kind].slot]?modules[kind].slot:"root"):custom?selected:"root"):
-      policy.version===2?modules[kind].slot:base.slot;
+      modules[kind].slot;
     const slot=chosen==="root"?undefined:chosen;
-    const target=route(slot);
-    const modelID=base.model??target.model;
-    const effort=base.effort??target.provider.effort;
-    const provider={...target.provider,...effort?{effort}:{},...base.cache===false?{explicitCache:false}:{}};
-    const rule:Layer={...base,slot:slot??"root",model:modelID,...effort?{effort}:{}};
-    return {kind,actor,rule,model:modelID,provider,key:target.key,slot};
+    return {...route(slot),slot};
   }
   type Target=ReturnType<typeof choose>&{report?:(reason:string)=>void};
   // Validate each binding before probe deduplication and again before use. A shared probe never broadens a saved slot's model grant.
@@ -111,9 +99,8 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
   const call=async (target:Target,system:string,prompt:string,max:number,signal?:AbortSignal,history?:readonly HistoryMessage[],diagnostic?:ModelWireTrace,voicePrefix:VoiceWire=false,
     probe=false)=>{
     try {
-      const {kind,rule,provider,model,key}=target;
+      const {provider,model,key}=target;
       signal?.throwIfAborted();
-      if(!probe)system=taskSystem(kind,system,rule.prompt);
       const official=legacyOfficial(target)&&typeof key==="string";
       const wire=official?officialPayload(model,system,prompt,max,history??[]):
         providerPayload(provider,model,system,prompt,max,history,voicePrefix);
@@ -122,7 +109,7 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
       if(redactConnectionKeys(payload,liveSecrets())!==payload)throw Error("请求包含疑似凭证，已拦截。");
       const reply=await meter(record=>{
         signal?.throwIfAborted();
-        return official?officialCompletion(model,key,system,prompt,wire.outputTokens,signal,relay,history,diagnostic):
+        return official?officialCompletion(model,key,system,prompt,wire.outputTokens,signal,relay,history,diagnostic,record):
           providerCompletion(provider,model,key,system,prompt,max,signal,undefined,history,diagnostic,voicePrefix,record);
       });
       if(redactConnectionKeys(reply.text,liveSecrets())!==reply.text)throw Error("回复包含疑似凭证，已拒绝。");
@@ -137,7 +124,7 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
   };
   // Probe each enabled binding once; sharing credentials does not share game packets.
   const {actors}=scope;
-  // Legacy school saves still generate diaries after reconnecting. Aoniwa
+  // School experiments generate diaries while enrolled. Aoniwa
   // uses a separate, per-connection opt-in even for an enrolled timeline.
   let school=scope.canEnablePairs&&(beginSchool||scope.school&&!scope.aoniwa);
   // Compare the effective route, including the actual vault slot. A task
@@ -158,8 +145,8 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
       }else if(kind==="growth"||kind==="autonomy"||kind==="social")continue;
       for(const actor of kind==="daily"?actors:modules[kind].personal?["lead"]:[""]){
         if(needsSchool(kind,actor)&&!withSchool)continue;
-        if(!resolve(policy,kind,actor).value.enabled)continue;
-        const target=choose(kind,actor);
+        if(!taskEnabled(policy,kind))continue;
+        const target=choose(kind);
         validateProviderEffort(target.provider,target.model);
         checkCredential(target);
         if(!attached&&rememberVerified&&target.model!==route(target.slot).model)
@@ -172,8 +159,8 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
   }
   const unique=bindings(school);
   // Only an existing session can opt into autonomy alone. Starting or
-  // continuing a life still requires an actual verified route, even on old saves.
-  const autonomyOnly=!player&&scope.from==="session"&&beginSchool&&school&&actors.some(a=>resolve(policy,"autonomy",a).value.enabled);
+  // continuing a life still requires an actual verified route.
+  const autonomyOnly=!player&&scope.from==="session"&&beginSchool&&school&&actors.length>0&&taskEnabled(policy,"autonomy");
   if(!unique.size&&!autonomyOnly)
     throw Error("这组任务已关闭，请在高级配置里开启需要的任务。");
   async function probe(target:Target){
@@ -201,8 +188,8 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
     .filter((entry):entry is string=>typeof entry==="string"));
   let historyRoute:HistoryRoute|undefined;
   if(channel==="ordinary") {
-    const expression=choose("express","lead");
-    if(expression.rule.enabled&&(scope.useHistoryCapacity||scope.useVoiceWindow)) {
+    const expression=choose("express");
+    if(taskEnabled(policy,"express")&&(scope.useHistoryCapacity||scope.useVoiceWindow)) {
       const capacity=scope.useHistoryCapacity?
         await providerCapacity(expression.provider,expression.model,expression.key,AbortSignal.timeout(3_000)):
         localCapacity(expression.provider,expression.model);
@@ -229,57 +216,35 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
     onFailure=report;
     function enabled(kind:JobKind,actor:string,at:number){
       if(needsSchool(kind,actor)&&!session.schoolAt(at-1))return false;
-      if(!player&&(kind==="growth"||kind==="social")&&!resolve(policy,"autonomy",actor).value.enabled)return false;
-      return !!resolve(policy,kind,actor).value.enabled;
+      if(!player&&(kind==="growth"||kind==="social")&&!taskEnabled(policy,"autonomy"))return false;
+      return taskEnabled(policy,kind);
     }
     function oracleOffer(){
       if(!scope.aoniwa)return;
-      if(player){
-        if(!resolve(policy,"plan").value.enabled)return {label:"",issue:"神谕已关闭，可在高级配置里开启。"};
-        if(taskConnections.plan||taskConnections.verify)
-          return {label:"",issue:"请单独连接已指定规划或复核线路的神谕。"};
-        const target=choose("plan");
-        try{validateProviderEffort(target.provider,target.model);checkCredential(target);}
-        catch{return {label:"",issue:"请检查神谕模型和思考等级。"};}
-        const label=new URL(target.provider.baseURL).host+" · "+target.model;
-        // No wish, probe or second credential is sent until the player opts in.
-        return {label,bind:(report:(reason:string)=>void)=>wishPort(kind=>({...target,kind,report}))};
-      }
-      // Legacy bindings may borrow only the exact expression authorization.
-      // Never turn an ordinary vault reference into a plan/verify credential.
-      const source=choose("express","lead");
-      if(!source.rule.enabled)return;
-      const label=new URL(source.provider.baseURL).host+" · "+source.model;
-      const routes={} as Record<"plan"|"verify",Target>;
-      for(const kind of ["plan","verify"] as const){
-        const {value:rule,sources}=resolve(policy,kind,"",legacy(kind));
-        if(!rule.enabled)return {label,issue:modules[kind].label+"已关闭。可在高级配置里开启。"};
-        if((sources.slot!=="程序"&&bindingID(choose(kind))!==bindingID(source))||(rule.model&&rule.model!==source.model)||
-           (sources.effort!=="程序"&&rule.effort!==(source.provider.effort??"default")))
-          return {label,issue:"神谕有不同的线路、型号或思考等级，请单独连接。"};
-        routes[kind]={...source,actor:"",kind,rule:{...rule,model:source.model}};
-      }
-      return {label,bind:(report:(reason:string)=>void)=>wishPort(kind=>({...routes[kind],report}))};
+      if(!taskEnabled(policy,"plan"))return {label:"",issue:"神谕已关闭，可在高级配置里开启。"};
+      if(taskConnections.plan||taskConnections.verify)
+        return {label:"",issue:"请单独连接已指定规划或复核线路的神谕。"};
+      const target=choose("plan");
+      try{validateProviderEffort(target.provider,target.model);checkCredential(target);}
+      catch{return {label:"",issue:"请检查神谕模型和思考等级。"};}
+      const label=new URL(target.provider.baseURL).host+" · "+target.model;
+      // No wish, probe or second credential is sent until the player opts in.
+      return {label,bind:(report:(reason:string)=>void)=>wishPort(()=>({...target,report}))};
     }
     if(channel==="ordinary") {
-      const listener=choose("understand","lead");
-      const useListener=listener.model==="gpt-6-luna"||taskModels.understand||taskConnections.understand?.model||
-        policy.rules.understand?.model||policy.rules["understand:lead"]?.model;
+      const listener=choose("understand");
+      const useListener=listener.model==="gpt-6-luna"||taskModels.understand||taskConnections.understand?.model;
       session.ordinary({
         unified:session.aoniwa,
-        ...(listener.rule.enabled&&session.useVoiceWindow&&useListener&&structuredHearing(listener.provider,listener.model)?{voiceAssociations:true}:{}),
+        ...(taskEnabled(policy,"understand")&&session.useVoiceWindow&&useListener&&structuredHearing(listener.provider,listener.model)?{voiceAssociations:true}:{}),
         local:r=>!enabled(classify(r),r.actor??"",r.at??session.engine.nowMs),
         respond:async r=>{
           const kind=classify(r),actor=r.actor??"",at=r.at??session.engine.nowMs;
           if(!enabled(kind,actor,at))throw Error("任务已关闭。");
-          const target=choose(kind,actor);
+          const target=choose(kind);
           if(r.data.pair){
-            const growth=choose("growth",actor,target.rule);
-            const social=choose("social",actor);
-            const allowed=enabled("social",actor,at);
-            const base={...target.rule,observe:!!(allowed&&social.rule.observe),relay:!!(allowed&&social.rule.relay)};
-            return pairReply(r,base,growth.rule,(part,system,prompt)=>
-              call(part==="main"?target:growth,system,prompt,r.settings.maxOutput,r.signal,undefined,undefined,true));
+            return pairReply(r,enabled("growth",actor,at),(part,system,prompt)=>
+              call(part==="main"?target:choose("growth"),system,prompt,r.settings.maxOutput,r.signal,undefined,undefined,true));
           }
           return call(target,r.system,r.prompt,r.settings.maxOutput,r.signal,r.history,r.diagnostic,
             r.data.mind?true:r.task==="understand"&&r.data.associations?"hearing":

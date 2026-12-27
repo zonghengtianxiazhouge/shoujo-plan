@@ -71,7 +71,7 @@ test("日结和周审只给可读时间、有效事件、单份人格和独立�
     {...event,id:"diary2",at:when-DAY_MS,kind:"diary",text:"不知不觉又看完了一本书。"},
     {...event,id:"speech",kind:"speech",channel:"player_claim",text:"没想好。"},
     {...event,id:"priv",kind:"mind",channel:"personal",text:"先喝水。"}];
-  const entries:Entry[]=[{v:2,actor:lead,at:when-DAY_MS,id:"prior",timeline:"t",kind:"review",day:day-2,
+  const entries:Entry[]=[{v:3,actor:lead,at:when-DAY_MS,id:"prior",timeline:"t",kind:"review",day:day-2,
     value:{diary:"记在这里。",memory_cards:[],friend_updates:[{peer:"chinatsu",impression:"还不错。",episode_slice:"她叫我了。",source_ids:["old"]}],
       growth_clues:[],mood_and_concerns:{drop_moods:[],keep_concerns:[{text:"问她",remind:"chinatsu"}]}}}];
   const dayPacket=nightly(lead,day,entries,list);
