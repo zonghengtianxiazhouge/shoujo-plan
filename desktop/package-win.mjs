@@ -55,7 +55,7 @@ async function pack(){
   execFileSync(process.execPath,[require.resolve("electron-builder/cli.js"),"--config","builder.cjs",...args],options);
   const candidate=join(job.path,"candidate");
   await verify(candidate);
-  await publish(release,candidate,development);
+  await publish(release,candidate);
   console.log("已验证资源、ZIP 和独立标题窗口："+release);
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)

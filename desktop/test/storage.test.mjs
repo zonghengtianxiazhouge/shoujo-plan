@@ -5,7 +5,7 @@ import {fileURLToPath} from "node:url";
 import {link,mkdir,readdir,readFile,rename,stat,symlink,utimes,writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {bytes,checkBudget,largeJob,level,temporary,usage} from "../storage.mjs";
-import {clearStage,publish,readSlots,recordStage} from "../windows-slots.mjs";
+import {clearStage,publish,readSlots,recordStage,retirePrevious} from "../windows-slots.mjs";
 
 test("decimal GB: check the peak, not only the files already on disk",()=>{
   assert.deepEqual([10,10.1,15,15.1,20,20.1].map(n=>level(n*1e9)),["normal","watch","watch","review","review","stop"]);
@@ -59,38 +59,109 @@ async function candidate(root,tag){
   return dir;
 }
 const version=(dir,name="win-unpacked")=>readFile(join(dir,name,"少女计划.exe"),"utf8");
-test("three builds keep current, one previous and one ZIP; comparison has no previous",async()=>{
+const receipt=".shoujo-slots.json";
+async function previousBuild(root,dir){
+  const first=join(root,"prior");
+  await publish(first,await candidate(root,"a"));
+  await publish(dir,await candidate(root,"b"));
+  const old=await readSlots(first),slots=await readSlots(dir);
+  await rename(join(first,"win-unpacked"),join(dir,"previous"));
+  await writeFile(join(dir,receipt),JSON.stringify({format:2,slots:{...slots,previous:old["win-unpacked"]}}));
+  return slots;
+}
+test("each publication keeps only the current executable tree and its matching ZIP",async()=>{
   await using fixture=await temporary();
-  for(const main of [true,false]){
-    const root=join(fixture.path,main?"main":"compare"),dir=join(root,"release");
-    for(const tag of ["a","b","c"])await publish(dir,await candidate(root,tag),main);
-    assert.equal(await version(dir),"c");
-    assert.equal(await readFile(join(dir,zip),"utf8"),"c");
-    const saved=await readSlots(dir);
-    assert.equal(Object.keys(saved).length,main?3:2);
-    if(main)assert.equal(await version(dir,"previous"),"b");
+  const root=fixture.path,dir=join(root,"release");
+  await previousBuild(root,dir);
+  for(const tag of ["c","d"]){
+    await publish(dir,await candidate(root,tag));
+    assert.equal(await version(dir),tag);
+    assert.equal(await readFile(join(dir,zip),"utf8"),tag);
+    assert.deepEqual(Object.keys(await readSlots(dir)).sort(),[zip,"win-unpacked"].sort());
+    assert.deepEqual((await readdir(dir)).sort(),[receipt,zip,"win-unpacked"].sort());
   }
 });
+test("retiring a registered older build never moves the current pair or unrelated files",async()=>{
+  await using fixture=await temporary();
+  const root=fixture.path,dir=join(root,"release");
+  const expected=await previousBuild(root,dir);
+  await writeFile(join(dir,"notes"),"keep");
+  assert.equal(await retirePrevious(dir,(a,b)=>{
+    for(const name of [zip,"win-unpacked"])assert.ok(a!==join(dir,name)&&b!==join(dir,name));
+    return rename(a,b);
+  }),true);
+  assert.equal(await retirePrevious(dir),false);
+  assert.deepEqual(await readSlots(dir),expected);
+  assert.deepEqual((await readdir(dir)).sort(),[receipt,zip,"win-unpacked","notes"].sort());
+  assert.equal(await readFile(join(dir,"notes"),"utf8"),"keep");
+});
+test("receipt failure restores the registered older build, and extra files prevent retirement",async()=>{
+  await using fixture=await temporary();
+  const root=fixture.path,dir=join(root,"release");
+  await previousBuild(root,dir);
+  const before=await readSlots(dir);
+  await assert.rejects(retirePrevious(dir,(a,b)=>{
+    if(b===join(dir,receipt))throw Error("receipt locked");
+    return rename(a,b);
+  }),/receipt locked/);
+  assert.deepEqual(await readSlots(dir),before);
+  const note=join(dir,"previous","personal.txt");
+  await writeFile(note,"keep");
+  await assert.rejects(retirePrevious(dir),/modified/);
+  assert.equal(await readFile(note,"utf8"),"keep");
+  assert.equal(await version(dir),"b");
+  assert.equal(await version(dir,"previous"),"a");
+});
+for(const operation of ["publish","retirePrevious"]){
+  for(const extra of ["Shoujo-Unpacked-unregistered-x64.zip","previous"]){
+    test(operation+" rejects an unregistered "+extra+" appearing after receipt installation",async()=>{
+      await using fixture=await temporary();
+      const root=fixture.path,dir=join(root,"release"),retire=operation==="retirePrevious";
+      if(retire)await previousBuild(root,dir);
+      else await publish(dir,await candidate(root,"b"));
+      const before=await readFile(join(dir,receipt)),hold=join(dir,".retiring");
+      const conflict=retire&&extra==="previous";
+      const foreign=extra==="previous"?join(dir,extra,"keep"):join(dir,extra);
+      const move=async(a,b)=>{
+        await rename(a,b);
+        if(b!==join(dir,receipt))return;
+        if(extra==="previous")await mkdir(join(dir,extra));
+        await writeFile(foreign,"foreign package",{flag:"wx"});
+        await writeFile(join(dir,"notes"),"keep");
+      };
+      await assert.rejects(retire?retirePrevious(dir,move):publish(dir,await candidate(root,"c"),move),
+        conflict?e=>e instanceof AggregateError&&/Slot list changed/.test(e.cause.message):/Slot list changed/);
+      assert.equal(await version(dir),"b");
+      assert.equal(await readFile(join(dir,zip),"utf8"),"b");
+      assert.deepEqual(await readFile(join(dir,receipt)),before);
+      assert.equal(await readFile(foreign,"utf8"),"foreign package");
+      assert.equal(await readFile(join(dir,"notes"),"utf8"),"keep");
+      if(retire)assert.equal(await version(conflict?hold:dir,"previous"),"a");
+      assert.equal((await readdir(dir)).includes(".retiring"),conflict);
+      if(conflict)await assert.rejects(readSlots(dir),/Interrupted/);
+    });
+  }
+}
 test("a transient EPERM on the verified candidate retries only that move",async()=>{
   await using fixture=await temporary();
   const root=fixture.path,dir=join(root,"release"),next=await candidate(root,"b");
-  await publish(dir,await candidate(root,"a"),true);
+  await publish(dir,await candidate(root,"a"));
   let attempts=0;
-  await publish(dir,next,true,(a,b)=>{
+  await publish(dir,next,(a,b)=>{
     if(a===join(next,"win-unpacked")&&++attempts===1)throw Object.assign(Error("busy"),{code:"EPERM"});
     return rename(a,b);
   });
   assert.equal(attempts,2);
   assert.equal(await version(dir),"b");
-  assert.equal(await version(dir,"previous"),"a");
+  assert.ok(!(await readdir(dir)).includes("previous"));
   await readSlots(dir);
 });
 test("a replaced candidate must not be published during an EPERM retry",async()=>{
   await using fixture=await temporary();
   const root=fixture.path,dir=join(root,"release"),next=await candidate(root,"b");
-  await publish(dir,await candidate(root,"a"),true);
+  await publish(dir,await candidate(root,"a"));
   let attempts=0;
-  await assert.rejects(publish(dir,next,true,async(a,b)=>{
+  await assert.rejects(publish(dir,next,async(a,b)=>{
     if(a!==join(next,"win-unpacked"))return rename(a,b);
     attempts++;
     await rename(a,join(next,"moved"));
@@ -104,9 +175,9 @@ test("a replaced candidate must not be published during an EPERM retry",async()=
 test("persistent candidate EPERM is bounded and rolls back the current build",async()=>{
   await using fixture=await temporary();
   const root=fixture.path,dir=join(root,"release"),next=await candidate(root,"b");
-  await publish(dir,await candidate(root,"a"),true);
+  await publish(dir,await candidate(root,"a"));
   let attempts=0;
-  await assert.rejects(publish(dir,next,true,(a,b)=>{
+  await assert.rejects(publish(dir,next,(a,b)=>{
     if(a!==join(next,"win-unpacked"))return rename(a,b);
     attempts++;
     throw Object.assign(Error("busy"),{code:"EPERM"});
@@ -115,12 +186,12 @@ test("persistent candidate EPERM is bounded and rolls back the current build",as
   assert.equal(await version(dir),"a");
   await readSlots(dir);
 });
-test("lost publication race or failed rename restores both old builds and ZIP",async()=>{
+test("failed rename restores every previously registered build and ZIP",async()=>{
   await using fixture=await temporary();
   const root=fixture.path,dir=join(root,"release");
-  for(const tag of ["a","b"])await publish(dir,await candidate(root,tag),true);
+  await previousBuild(root,dir);
   const next=await candidate(root,"c");
-  await assert.rejects(publish(dir,next,true,(a,b)=>{
+  await assert.rejects(publish(dir,next,(a,b)=>{
     if(a===join(next,zip))throw Error("locked archive");
     return rename(a,b);
   }),/locked archive/);
@@ -138,7 +209,7 @@ test("equal length and restored mtime do not authorize replacing a package or st
   await writeFile(copy,"old-file");
   const t=1700000000;
   for(const p of [source,copy])await utimes(p,t,t);
-  await publish(dir,input,false);
+  await publish(dir,input);
   await recordStage(root);
   const exe=join(dir,"win-unpacked","少女计划.exe");
   for(const p of [exe,copy]){
@@ -149,7 +220,7 @@ test("equal length and restored mtime do not authorize replacing a package or st
     assert.equal(after.size,before.size);
     assert.equal(after.mtimeMs,before.mtimeMs);
   }
-  await assert.rejects(publish(dir,await candidate(root,"next"),false),/modified/);
+  await assert.rejects(publish(dir,await candidate(root,"next")),/modified/);
   await assert.rejects(clearStage(root),/modified/);
   for(const p of [exe,copy])assert.equal(await readFile(p,"utf8"),"new-data");
 });
@@ -188,9 +259,9 @@ test("refuse to adopt old outputs or replace modified slots; unrelated files sur
   assert.equal(await version(old),"legacy");
   await mkdir(dir);
   await writeFile(join(dir,"notes"),"keep");
-  await publish(dir,await candidate(root,"a"),true);
+  await publish(dir,await candidate(root,"a"));
   await writeFile(join(dir,"win-unpacked","manual.json"),"do not delete");
-  await assert.rejects(publish(dir,await candidate(root,"b"),true),/modified/);
+  await assert.rejects(publish(dir,await candidate(root,"b")),/modified/);
   assert.equal(await version(dir),"a");
   assert.equal(await readFile(join(dir,"notes"),"utf8"),"keep");
 });
@@ -213,8 +284,8 @@ test("a dead allocation owner releases no other files, and old unmarked locks st
 test("rollback isolates a conflicting ZIP and still restores independent slots",async()=>{
   await using fixture=await temporary();
   const root=fixture.path,dir=join(root,"release"),next=await candidate(root,"c");
-  for(const tag of ["a","b"])await publish(dir,await candidate(root,tag),true);
-  await assert.rejects(publish(dir,next,true,async(a,b)=>{
+  await previousBuild(root,dir);
+  await assert.rejects(publish(dir,next,async(a,b)=>{
     if(a===join(next,zip)){
       await writeFile(b,"foreign",{flag:"wx"});
       throw Error("lost ZIP");
@@ -231,9 +302,9 @@ test("rollback isolates a conflicting ZIP and still restores independent slots",
 test("never retire an extra file inserted after the inventory",async()=>{
   await using fixture=await temporary();
   const root=fixture.path,dir=join(root,"release"),next=await candidate(root,"b");
-  await publish(dir,await candidate(root,"a"),false);
+  await publish(dir,await candidate(root,"a"));
   const unexpected=join(dir,".retiring","keep.txt");
-  await assert.rejects(publish(dir,next,false,async(a,b)=>{
+  await assert.rejects(publish(dir,next,async(a,b)=>{
     if(a===join(next,zip))await writeFile(unexpected,"keep");
     return rename(a,b);
   }),/回滚未完成/);
