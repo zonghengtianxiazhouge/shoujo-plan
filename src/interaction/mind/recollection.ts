@@ -1,0 +1,137 @@
+import { DAY_MS } from "../../core/clock.ts";
+import { townCards } from "../../content/town/cast.ts";
+import { stamp,type Cue,type Entry,type PersonId,type Source } from "./types.ts";
+
+// The authored names are not uniformly two characters long.
+const names:Record<PersonId,string>={lead:"澪",chinatsu:"千夏",rina:"莉奈",shiori:"诗织"};
+export const mentions=(text:string,who:PersonId)=>text.includes(names[who])||text.includes(townCards[who].name)||text.includes(who);
+export const rememberedTime=(s:Source,at:number)=>s.faded?(at-s.at>60*DAY_MS?"很久以前":"前些日子"):stamp(s.at);
+
+// Only recalls that became part of a completed turn count. Asking the view
+// for another frame, retries, or replaying a day does not rehearse anything.
+export function rehearsal(entries:Entry[],actor:PersonId,at:number){
+  const touched=new Map<string,{count:number;last:number}>();
+  for(const e of entries){
+    if(e.kind!=="turn"||!e.result||e.actor!==actor||e.at>at)continue;
+    for(const id of e.recalled??[]){
+      const prev=touched.get(id);
+      if(!prev||Math.floor(prev.last/DAY_MS)!==Math.floor(e.at/DAY_MS))
+        touched.set(id,{count:(prev?.count??0)+1,last:e.at});
+    }
+  }
+  return touched;
+}
+
+function impression(s:Source,roots:Map<string,Source>){
+  const quoted=s.source_ids?.some(id=>{
+    const source=roots.get(id);
+    if(source?.kind!=="speech")return false;
+    const line=source.text.split("：").at(-1)!;
+    return line&&(s.gist??s.text).includes(line);
+  });
+  const brief=s.gist??(s.quote_id?undefined:s.text);
+  if(brief&&!quoted&&!/[“”「」『』"\n]|\d{1,4}[年月日:：/-]/u.test(brief))
+    return [...brief].slice(0,100).join("");
+  return (s.peer?"和"+townCards[s.peer].name+"有关的":"那时的")+"一些事，细节已经有些模糊了。";
+}
+
+// A view of one person's recollection. Deliberately separate from the
+// objective ledger, current bookings, and the player's permanent archive.
+// Rehearsal stretches retention of the impression, never restores a quote.
+export function recallPool(sources:Source[],at:number,touched=new Map<string,{count:number;last:number}>()){
+  const roots=new Map(sources.map(s=>[s.id,s]));
+  const result:Source[]=[];
+  for(const s of sources){
+    if(s.at>at)continue;
+    const days=(at-s.at)/DAY_MS;
+    const detail=s.kind==="card"&&s.salient&&!s.quote_id?21:s.kind==="speech"||s.kind==="mind"?3:7;
+    const oldQuote=s.source_ids?.some(id=>{
+      const root=roots.get(id);
+      return root?.kind==="speech"&&at-root.at>3*DAY_MS;
+    });
+    if(!s.faded&&!oldQuote&&days<=detail){result.push(s);continue;}
+    if(s.faded){result.push(s);continue;}
+    const visit=touched.get(s.id);
+    if(s.kind!=="card"&&!s.salient&&!visit)continue;
+    const strength=Math.min(6,visit?.count??0);
+    const age=(at-Math.max(s.at,visit?.last??0))/DAY_MS;
+    if(!s.salient&&age>14*(1+strength))continue;
+    // A stale verbatim line cannot return as a summary via a different tool.
+    const text=s.kind==="speech"?(s.peer?"和"+townCards[s.peer].name+"说过话。":"记得有过这么一段交谈。"):
+      impression(s,roots);
+    result.push({id:s.id,at:s.at,kind:"card",channel:"personal",text,faded:true,
+      ...s.peer?{peer:s.peer}:{},...s.site?{site:s.site}:{},...s.tag?{tag:s.tag}:{},...s.salient?{salient:true}:{}});
+  }
+  return result;
+}
+
+type Context={peer?:PersonId|undefined;nearby:PersonId[];site:string|null;action?:string|undefined;weather?:string|null;voice:boolean;trigger?:string|undefined};
+export function evokes(sources:Source[],at:number,touched:ReturnType<typeof rehearsal>,context:Context){
+  const tags=new Set<string|null|undefined>([context.site,context.action,context.weather,...context.nearby]);
+  if(context.action?.includes("read"))tags.add("novel");
+  const claims=new Set(sources.filter(s=>s.channel==="player_claim").map(s=>s.id));
+  let best:Source|undefined,score=-Infinity;
+  for(const s of sources){
+    if(s.kind!=="card"||s.at>at)continue;
+    if(s.id===context.trigger)return s;
+    const prior=touched.get(s.id);
+    if(prior&&at-prior.last<DAY_MS)continue;
+    const voice=context.voice&&s.source_ids?.some(id=>claims.has(id));
+    const first=context.voice&&s.tag==="first-voice"&&at-s.at>=3*DAY_MS;
+    const direct=context.peer&&(s.peer===context.peer||s.tag===context.peer);
+    const nearby=s.peer&&context.nearby.includes(s.peer);
+    const cue=s.tag&&tags.has(s.tag),place=s.site&&s.site===context.site;
+    if(!(direct||nearby||cue||place||voice||first))continue;
+    if(s.tag==="first-voice"&&!first)continue;
+    const weight=(direct||voice?8:nearby?4:0)+(cue?5:0)+(place?2:0)+(first?3:0)+
+      (s.salient?6:0)+Math.min(4,prior?.count??0)+3/(1+(at-s.at)/DAY_MS);
+    if(weight>=score){score=weight;best=s;}
+  }
+  return best;
+}
+
+// Lightweight trigger for the minute scheduler. Only a card about a real
+// encounter can prompt its owner to approach someone, never the other way
+// around. A scene tag alone can awaken a private thought, not a meeting.
+export function recollection(entries:Entry[],actor:PersonId,at:number,context:Context,allowSolo:boolean):Cue|undefined{
+  const reviews=entries.filter(e=>e.actor===actor&&e.kind==="review"&&e.value.memory_cards.length);
+  if(!reviews.length||!context.nearby.length&&!allowSolo)return;
+  const used=new Set<string>(),met=new Set<PersonId>(),today=Math.floor(at/DAY_MS);
+  let thought=false;
+  const heard=new Map<string,PersonId>();
+  for(const e of entries){
+    if(e.kind==="turn"&&e.actor===actor&&e.cue.memory){
+      used.add(e.cue.memory);
+      if(e.cue.scene==="solo"&&Math.floor(e.at/DAY_MS)===today)thought=true;
+    }
+    if(e.kind!=="heard"||e.missed||e.actor!==actor&&!e.listeners.includes(actor))continue;
+    const peer=e.actor===actor?e.peer:e.actor;
+    if(Math.floor(e.at/DAY_MS)===today)met.add(peer);
+    if(e.say)heard.set(e.id,peer);
+  }
+  const nearby=context.nearby.filter(id=>!met.has(id));
+  const solo=allowSolo&&!thought;
+  if(!nearby.length&&!solo)return;
+  const options:Source[]=[];
+  for(const e of reviews)if(e.kind==="review"){
+    for(const [i,c] of e.value.memory_cards.entries()){
+      const id=e.id+"-"+i;
+      if(used.has(id))continue;
+      const peer=c.source_ids.map(x=>heard.get(x)).find(p=>p&&nearby.includes(p));
+      if(!peer&&(!solo||!c.scene_tag))continue;
+      options.push({id,at:e.at,kind:"card",channel:"personal",text:c.text,...peer?{peer}:{},
+        ...c.important?{salient:true}:{},...c.scene_tag?{tag:c.scene_tag}:{}});
+    }
+  }
+  if(!options.length)return;
+  const touched=rehearsal(entries,actor,at);
+  const pool=recallPool(options,at,touched);
+  // Remembering something in the morning does not exhaust the opportunity
+  // to ask a friend about it when the two first actually meet.
+  const direct=evokes(pool.filter(s=>s.peer),at,new Map(),{...context,nearby});
+  const memory=direct??(solo?evokes(pool,at,touched,{...context,nearby:[]}):undefined);
+  if(!memory)return;
+  const cue={actor,key:"recall-"+memory.id,memory:memory.id};
+  if(memory.peer)return {...cue,scene:"peer",peer:memory.peer,reason:"遇到对方，想起之前的一件事。可以开口，也可以不提。"};
+  return {...cue,scene:"solo",reason:"眼前的事勾起了回忆。"};
+}

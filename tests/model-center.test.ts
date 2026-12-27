@@ -1,140 +1,50 @@
-import {test,type TestContext} from "node:test";
+import {test} from "node:test";
 import assert from "node:assert/strict";
 import {parsePolicy,resolve, classify, type Policy} from "../src/app/model-policy.ts";
-import {cost,inputSamples,ledger,meter,reconcile,reserve,sampleRoutes,settle,totals,type Entry} from "../src/app/model-meter.ts";
+import {meter,totals} from "../src/app/model-meter.ts";
 import {reportedUsage,providerPayload,providerPresets} from "../src/adapters/provider-api.ts";
 import {portraitGuide} from "../src/interaction/school-portrait.ts";
 import {circleGuide} from "../src/interaction/school-hearing.ts";
 import {pairReply} from "../src/app/model-pair.ts";
 import {mockSettings,type TaskRequest} from "../src/model/tasks.ts";
 
-test("三级逐字段覆盖、旧入口和个人恢复，不给导演套人物",()=>{
-  const p:Policy={version:1,rules:{all:{enabled:true,effort:"low",model:"base"},social:{model:"group"},
-    "social:chinatsu":{output:160,model:"individual"},"social:rina":{enabled:false}}};
-  assert.equal(resolve(p,"social","chinatsu").value.model,"individual");
-  assert.equal(resolve(p,"social","chinatsu").sources.effort,"全局");
-  delete p.rules["social:chinatsu"]!.model;
-  assert.equal(resolve(p,"social","chinatsu").value.model,"group");
-  assert.equal(resolve(p,"social","chinatsu").value.output,160);
-  assert.equal(resolve(p,"social","rina").value.enabled,false);
-  assert.equal(resolve(p,"social","lead").value.enabled,true);
-  assert.equal(resolve(p,"daily","shiori",{model:"old"}).value.model,"old");
-  assert.equal(resolve(p,"director","rina").value.model,"base");
-  assert.deepEqual(parsePolicy(JSON.stringify(p)),p);
-  for(const rules of [{"story:lead":{}},{all:{key:"no"}},{all:{model:"bad id"}},{daily:{input:2}},
-    {all:{prompt:"不该外发的 fixture-secret"}},{all:{prompt:"aa@example.com"}},{ghost:{}},{daily:{slot:"verify"}},{growth:{end:10,start:12}}]){
-    assert.throws(()=>parsePolicy(JSON.stringify({version:1,rules}),["fixture-secret"]));
-  }
-});
-const attempt={day:"2026-12-07",actor:"rina",kind:"social" as const,probe:false,merged:true,bytes:2000,output:600,astra:false,rule:{prices:"8 .4 10 40"}};
 const u={input:100,output:10,cacheRead:30,cacheWrite:20};
-test("输入试算只读同连接同线路的可比回执，不还原旧账、不混任务或人物",()=>{
-  const route=sampleRoutes(),provider={protocol:"chat",baseURL:"https://private.invalid/custom"} as const;
-  const group=route(provider,"private-model");
-  assert.equal(route(provider,"private-model"),group);
-  for(const other of [route(provider,"other"),route({...provider,protocol:"responses"},"private-model"),
-    route({...provider,baseURL:"https://other.invalid"},"private-model"),route(provider,"private-model","express"),
-    sampleRoutes()(provider,"private-model")])assert.notEqual(group,other);
-  const rows:Entry[]=[],p:Policy={version:1,rules:{}};
-  const create=()=>reserve(rows,p,{...attempt,sampleGroup:group,rule:{input:8064}});
-  settle(reserve(rows,p,attempt),u,null); // v1 without a route
-  assert.deepEqual(inputSamples(rows),[]);
-  for(const input of [500,20000])settle(create(),{...u,input},null);
-  const first=rows[1]!;
-  for(const change of [{kind:"daily" as const},{actor:"lead"},{merged:false},{probe:true},{status:"pending" as const},
-    {status:"missing" as const},{usage:{input:0,output:2}},{bytes:0}])rows.push({...first,...change});
-  const pending=create();
-  assert.equal(inputSamples(rows)[0]!.rate,null);
-  settle(create(),{...u,input:400},null);
-  const estimate=inputSamples(rows)[0]!;
-  assert.equal(estimate.n,3);assert.equal(estimate.rate,.25);assert.equal(estimate.last.inputLimit,8064);
-  assert.equal(pending.status,"pending");assert.equal(totals(rows).cost,null);
-  assert.doesNotMatch(JSON.stringify(rows),/private/);
-  for(let i=0;i<21;i++)settle(create(),{...u,input:i<11?400:800},null);
-  assert.equal(inputSamples(rows)[0]!.n,20);assert.equal(inputSamples(rows)[0]!.rate,(.2+.4)/2);
-  settle(reserve(rows,p,{...attempt,sampleGroup:route(provider,"other")}),u,null);
-  assert.equal(inputSamples(rows)[0]!.rate,null);
-});
-function localLedger(t:TestContext){
-  let saved:string|null=null;
-  const storage={getItem:()=>saved,setItem:(_key:string,value:string)=>{saved=value;}};
-  for(const [name,value] of Object.entries({localStorage:storage,window:{localStorage:storage}})){
-    const old=Object.getOwnPropertyDescriptor(globalThis,name);
-    Object.defineProperty(globalThis,name,{configurable:true,value});
-    t.after(()=>{if(old)Object.defineProperty(globalThis,name,old);else Reflect.deleteProperty(globalThis,name);});
+test("正式设置只有七项开关，人物不另有路由；任意开关不覆盖已经指定的型号",()=>{
+  const p:Policy={version:2,rules:{social:{enabled:false},oracle:{enabled:false}}};
+  for(const actor of ["lead","chinatsu","rina","shiori"]){
+    assert.equal(resolve(p,"social",actor).value.enabled,false);
+    assert.equal(resolve(p,"growth",actor).value.enabled,true);
+    assert.equal(resolve(p,"growth",actor,{model:"slow"}).value.model,"slow");
   }
-  return storage;
-}
-test("未知旧账只按确认的历史单价补算，未决记录可按账单核对且不可重复销账",async t=>{
-  const storage=localLedger(t),rows:Entry[]=[];
-  const uncapped:Policy={version:1,rules:{}},limited:Policy={version:1,rules:{all:{cap:.06}}};
-  const old=reserve(rows,uncapped,{...attempt,rule:{}});
-  settle(old,u,null);
-  delete old.bytes; // Existing v1 rows have no request size.
-  const pending=reserve(rows,uncapped,attempt);
-  storage.setItem("shoujo.model.ledger.v1",JSON.stringify({version:1,rows}));
-  assert.throws(()=>reserve(ledger(),limited,attempt),/1 笔费用未知/);
-  await assert.rejects(reconcile(old.id,{prices:"1e-320 0 0 0",confirmZero:true}),/单价/);
-  const fixed=await reconcile(old.id,{prices:"8 .4 10 40"});
-  assert.equal(fixed.cost,.001012);
-  assert.equal(fixed.reconciled,"rates");
-  assert.deepEqual(fixed.usage,u);
-  assert.throws(()=>reserve(ledger(),limited,attempt),/预算不足.*预留/);
-  await assert.rejects(reconcile(pending.id,{prices:"8 .4 10 40"}),/回执/);
-  for(const amount of ["","-1","0x10","0"])await assert.rejects(reconcile(pending.id,{amount}),/金额|确认/);
-  for(const amount of ["1e999","1e-999"])await assert.rejects(reconcile(pending.id,{amount,confirmZero:true}),/金额/);
-  assert.deepEqual(ledger()[1],pending);
-  const result=await Promise.allSettled([0,1].map(()=>reconcile(pending.id,{amount:"0",confirmZero:true})));
-  assert.equal(result.filter(r=>r.status==="fulfilled").length,1);
-  assert.equal(ledger()[1]!.reserved,pending.reserved);
-  assert.equal(ledger()[1]!.reconciled,"bill");
-  assert.equal(totals(ledger()).cost,.001012);
-  assert.doesNotThrow(()=>reserve(ledger(),limited,attempt));
+  for(const op of ["plan","verify"] as const)assert.equal(resolve(p,op).value.enabled,false);
+  assert.deepEqual(parsePolicy(JSON.stringify(p)),p);
+  for(const rules of [{"social:lead":{}},{all:{enabled:false}},{growth:{model:"override"}},{express:{input:1}},
+    {daily:{prices:"1 2 3 4"}},{daily:{times:1}},{daily:{cap:6}},{daily:{slot:"verify"}},{daily:{key:"not-here"}}])
+    assert.throws(()=>parsePolicy(JSON.stringify({version:2,rules})));
+  for(const prompt of ["不该外发的 fixture-secret","aa@example.com"])
+    assert.throws(()=>parsePolicy(JSON.stringify({version:1,rules:{all:{prompt}}}),["fixture-secret"]));
 });
-test("预留期间取消不记账，已提交的请求不可提前解锁，断线后保留风险额",{timeout:5000},async t=>{
-  const storage=localLedger(t),limited:Policy={version:1,rules:{all:{cap:.06}}};
-  const early=new AbortController(),write=storage.setItem;
-  storage.setItem=(key,value)=>{write(key,value);early.abort();};
-  await assert.rejects(meter(limited,attempt,early.signal,()=>assert.fail("不应发出")),/abort/i);
-  assert.deepEqual(ledger(),[]);
-  storage.setItem=write;
-  let start!:()=>void,interrupt!:()=>void;
-  const entered=new Promise<void>(resolve=>{start=resolve;});
-  const call=meter(limited,attempt,undefined,async()=>{
-    start();await new Promise<void>(resolve=>{interrupt=resolve;});
-    throw Error("断线");
-  });
-  await entered;
-  const {id}=ledger()[0]!;
-  assert.ok(Number.isSafeInteger(ledger()[0]!.submittedAtMs));
-  await assert.rejects(reconcile(id,{amount:"0",confirmZero:true}),/进行/);
-  await assert.rejects(meter(limited,attempt,undefined,()=>assert.fail("同一额度不能重复占用")),/预算不足/);
-  interrupt();
-  await assert.rejects(call,/断线/);
-  assert.throws(()=>reserve(ledger(),limited,attempt),/预算不足/);
-  await reconcile(id,{amount:"2e-3"});
-  await meter(limited,attempt,undefined,async()=>({text:"ok",usage:u}));
-  assert.deepEqual(ledger().map(r=>r.cost),[.002,.001012]);
-});
-test("整批先占额，跨日和重载不清空；重复结算、合并不双收；未知用量不抹为零",()=>{
-  let rows:Entry[]=[];
-  const p:Policy={version:1,rules:{all:{cap:.06},growth:{times:1}}};
-  const row=reserve(rows,p,attempt);
-  assert.equal(row.reserved,.05424);
-  rows=ledger({getItem:()=>JSON.stringify({version:1,rows})});
-  assert.throws(()=>reserve(rows,p,{...attempt,day:"2026-12-08",actor:"lead"}),/预算/);
-  settle(rows[0]!,u,[8,.4,10,40]);
-  settle(rows[0]!,{input:0,output:0},[8,.4,10,40]);
-  assert.deepEqual(totals(rows),{calls:1,days:1,input:100,output:10,tokens:110,read:30,write:20,hit:.3,cost:.001012,pending:0,missing:0});
-  assert.throws(()=>reserve(rows,p,attempt),/次数/);
-  assert.throws(()=>reserve(rows,p,{...attempt,rule:{}}),/单价/);
-  const next=reserve(rows,p,{...attempt,day:"2026-12-08"});
-  settle(next,undefined,null);
-  assert.equal(totals(rows).cost,null);assert.equal(totals(rows).tokens,null);
-  assert.equal(totals(rows).missing,1);
-  assert.throws(()=>reserve(rows,p,{...attempt,actor:"shiori"}),/预算/);
-  assert.equal(cost({input:20,output:2},[8,.4,10,40]),null);
-  assert.equal(cost({input:20,output:2},[8,8,8,40]),.00024);
+
+test("每个实际回包只加一次输入与输出，缺报不猜；旧预留、损坏计数和并发均不阻止请求",async t=>{
+  const saved=new Map([["shoujo.model.ledger.v1",'{"version":1,"rows":[{"status":"pending"}]}']]);
+  const storage={getItem:(k:string)=>saved.get(k)??null,setItem:(k:string,v:string)=>saved.set(k,v)};
+  for(const [name,value] of Object.entries({localStorage:storage,window:{localStorage:storage}})){
+    const before=Object.getOwnPropertyDescriptor(globalThis,name);
+    Object.defineProperty(globalThis,name,{configurable:true,value});
+    t.after(()=>{if(before)Object.defineProperty(globalThis,name,before);else Reflect.deleteProperty(globalThis,name);});
+  }
+  const once=()=>meter(async record=>{record(u);return {text:"merged",usage:u};});
+  await Promise.all([once(),once(),meter(async()=>({text:"missing"}))]);
+  assert.deepEqual(totals(),{input:200,output:20});
+  await assert.rejects(meter(async record=>{record(u);throw Error("invalid reply");}),/invalid reply/);
+  await assert.rejects(meter(async()=>{throw Error("no usage");}),/no usage/);
+  assert.deepEqual(totals(),{input:300,output:30});
+  assert.equal(saved.size,2);
+  assert.deepEqual(JSON.parse(saved.get("shoujo.model.tokens.v1")!),totals());
+  saved.set("shoujo.model.tokens.v1","damaged");
+  assert.equal((await once()).text,"merged");
+  assert.throws(()=>totals());
+  assert.equal(saved.get("shoujo.model.tokens.v1"),"damaged");
 });
 test("三协议缓存归一化，不把写入当命中；上限不被档位抬高",()=>{
   assert.deepEqual(reportedUsage("anthropic",{input_tokens:50,cache_read_input_tokens:30,cache_creation_input_tokens:20,output_tokens:10}),u);

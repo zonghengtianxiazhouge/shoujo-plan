@@ -100,9 +100,6 @@
 #player #page-settings .settings-content :is(.settings-actions button,.settings-file){font:720 var(--type-small)/1.45 var(--type);min-height:44px;border:1px solid var(--rule);border-radius:2px;box-shadow:none;letter-spacing:.04em}
 #player #page-settings .settings-content :is(.settings-actions button.settings-primary,.settings-segment input:checked+span){background:var(--edge-ribbon);color:var(--edge-ink);border-color:transparent;box-shadow:none}
 #player #page-settings .settings-content .settings-primary:enabled:hover,#player #panel #call-clear:enabled:hover{filter:brightness(1.1)}
-#player #page-settings .mc-tabs{background:var(--page);margin:0 0 1.3em;border-bottom:1px solid var(--rule);gap:.5em}
-#player #page-settings .settings-content .mc-tabs button{padding:.4em .75em;border:none;background:none;font-size:.97em}
-#player #page-settings .settings-content .mc-tabs .settings-primary{background:linear-gradient(transparent 85%,var(--edge-coral) 85% 100%);color:var(--pen)}
 #player #page-settings .settings-segment{padding:0;border:1px solid var(--rule);border-radius:2px;background:transparent;gap:0}
 #player #page-settings .settings-segment span{border-radius:0;min-height:42px;padding:5px 1.1em}
 #player #page-settings .settings-segment input:enabled:not(:checked):hover + span{background:#ff907421}
@@ -177,8 +174,6 @@
   #player .settings-menu .liquid-indicator::after,#player .divine-menu [aria-pressed=true]::before{display:none}
   #player #page-settings .settings-content,#player #panel .power-card:not(#power-weather){padding:16px}
   #player #page-settings .leaf-marker{display:none}
-  #player #page-settings .settings-content .mc-tabs{gap:.15em}
-  #player #page-settings .settings-content .mc-tabs button{font-size:14px;padding:.4em .25em}
   #player #page-settings .settings-segment span{padding:5px .62em}
   #player #settings-appearance .settings-choice-group{display:block}
   #player #settings-appearance .settings-choice-group legend{float:none}

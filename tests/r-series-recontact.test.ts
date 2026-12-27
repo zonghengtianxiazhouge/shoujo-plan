@@ -39,10 +39,18 @@ function start() {
   const extra=control.snapshot();
   assert.equal(extra.journal.slice(normal.journal.length).filter(e=>e.id==="life.wake"&&e.payload==="lead").length,1);
   assert.deepEqual(state(normal).intents,state(extra).intents);
-  return {normal,extra,scheduled};
+  // Age the intention in the standalone R-series simulation. The player
+  // receives this checkpoint and must not advance it a second time on wake.
+  function app(initial:EngineSnapshot,hours:number,service:TaskPort){
+    const sim=t.restore(initial);
+    assert.equal(sim.catchUp(hours*HOUR).advancedMs,hours*HOUR);
+    assert.equal(sim.nowMs,initial.world.nowMs+hours*HOUR);
+    return foreground(sim.snapshot(),service);
+  }
+  return {normal,extra,scheduled,app};
 }
 
-function app(snapshot:EngineSnapshot,service:TaskPort) {
+function foreground(snapshot:EngineSnapshot,service:TaskPort) {
   let wall=10*DAY_MS;
   let cache=writeRuntimeCache({snapshot,checkpointWallMs:wall,timeline:branch});
   const store={read:()=>cache,readAuthority:async()=>cache,write(next:string){cache=next;},async compareAndWrite(from:string|null,next:string){
@@ -52,25 +60,25 @@ function app(snapshot:EngineSnapshot,service:TaskPort) {
   const world=playerRuntime(new Date(wall),()=>0,store,false,true,undefined,()=>wall,undefined,{turns:30,save:()=>true},
     {socialRevisions:"rebooking",service});
   assert.equal(world.notice,"");
-  return {world,read:()=>readRuntimeCache(cache).snapshot,async returnAfter(hours:number){
+  return {world,read:()=>readRuntimeCache(cache).snapshot,async wakeAfter(hours:number){
     world.suspend();
     wall+=hours*HOUR;
     await world.resume();
-    assert.equal(world.observe().time,snapshot.world.nowMs+hours*HOUR);
+    assert.equal(world.observe().time,snapshot.world.nowMs,"挂起和唤醒不推进已结算的试验时间");
   }};
 }
 
-test("真实玩家离线 2/12/40 小时，重连只处理当前意愿；多一次唤醒不是多一次动机",async()=>{
-  const {normal,extra,scheduled}=start();
+test("试验局独立推进 2/12/40 小时，玩家恢复只处理当前意愿；多一次唤醒不是多一次动机",async()=>{
+  const {normal,extra,scheduled,app}=start();
   const rows=[];
   for(const hours of [2,12,40])for(const [control,initial] of [[false,normal],[true,extra]] as const){
     const calls:(Pick<TaskRequest,"task"|"prompt"|"system">&{history:TaskRequest["history"]|null})[]=[];
-    const p=app(initial,{async respond(req){
+    const p=app(initial,hours,{async respond(req){
       calls.push({task:req.task,prompt:req.prompt,system:req.system,history:req.history??null});
       return {text:JSON.stringify({say:text,refs:[],intention:{decision:"none",offerRef:null}})};
     }});
     try {
-      await p.returnAfter(hours);
+      await p.wakeAfter(hours);
       const before=p.read();
       assert.equal(calls.length,0);
       assert.deepEqual(state(before).turns,{});
@@ -93,11 +101,11 @@ test("真实玩家离线 2/12/40 小时，重连只处理当前意愿；多一�
 });
 
 test("同一可联系回合：本人可以沉默，玩家提前关闭则迟到草稿不可送达",async()=>{
-  const {normal}=start();
-  const silent=app(normal,{async respond(){return {text:'{"silence":true}'};}});
+  const {normal,app}=start();
+  const silent=app(normal,2,{async respond(){return {text:'{"silence":true}'};}});
   let silence:EngineSnapshot;
   try {
-    await silent.returnAfter(2);
+    await silent.wakeAfter(2);
     await silent.world.interact(g=>g.drain());
     silence=silent.read();
     const [t]=Object.values(state(silence).turns);
@@ -109,9 +117,9 @@ test("同一可联系回合：本人可以沉默，玩家提前关闭则迟到�
   let signal:AbortSignal|undefined;
   let enter!:()=>void, release!:(result:{text:string})=>void;
   const ready=new Promise<void>(resolve=>{enter=resolve;}), delayed=new Promise<{text:string}>(resolve=>{release=resolve;});
-  const closing=app(normal,{async respond(r){signal=r.signal;enter();return delayed;}});
+  const closing=app(normal,2,{async respond(r){signal=r.signal;enter();return delayed;}});
   try {
-    await closing.returnAfter(2);
+    await closing.wakeAfter(2);
     const work=closing.world.interact(g=>g.drain());
     await Promise.race([ready,work.then(()=>{throw Error("关闭夹具未到达可联系机会");})]);
     const waiting=closing.world.game!.journal().conversation.at(-1);

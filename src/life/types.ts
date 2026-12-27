@@ -135,6 +135,8 @@ export type Person = {
   statuses: Record<string, Status>; active: Run[]; suspended: Run[]; nextRun: number;
   retries: Metrics; timer: { at: number; sequence: number } | null; triggers: string[];
   opportunities: string[]; plans: Record<string, "on-time" | "late" | "missed" | "canceled">;
+  /** Declining to go does not cancel the timetable or erase a future absence. */
+  skipping?: string[];
   overrides: Record<string, Override>; decision: Decision | null; incomeDay: number;
   supplies?: { held: Stock; stored: Stock }; recent?: Metrics;
   development?: Development;

@@ -2,7 +2,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const {randomUUID} = require('node:crypto');
-const {app,BrowserWindow,dialog,Menu,ipcMain,protocol,session,safeStorage} = require('electron');
+const {app,BrowserWindow,dialog,Menu,ipcMain,protocol,session,safeStorage,powerMonitor} = require('electron');
 const {startupJournal,startupNotice} = require('./host-startup.cjs');
 const log = startupJournal(()=>app.getPath('userData'));
 log.write('main-enter',process.env?.PORTABLE_EXECUTABLE_FILE?'portable':app.isPackaged?'packaged':'dev');
@@ -62,7 +62,7 @@ function installSessions() {
     await profiles.forget(lane);
     models.revokeLane(lane);
   });
-  handle('shoujo:cancel-model',id=>models.cancel(id),true); // suspend may abort an offline request during checkpoint flush
+  handle('shoujo:cancel-model',id=>models.cancel(id),true); // allow cancellation during checkpoint flush
   handle('shoujo:export-json',p=>files.exportJson(p));
   handle('shoujo:import-json',()=>files.importJson());
   ipcMain.on('shoujo:close-ready',(e,nonce,ok)=>{
@@ -131,6 +131,21 @@ function launch() {
   win=w;
   log.write('window-created');
   const wc=w.webContents;
+  // A minimized Chromium document may throttle its own timers. Send a wakeup,
+  // never a delta: the same monotonic session counts an interval only once.
+  let pulse;
+  const clock=event=>{if(!w.isDestroyed())wc.send('shoujo:clock',event);};
+  const sleep=()=>clock('sleep'),wake=()=>clock('wake');
+  const stop=()=>{clearInterval(pulse);pulse=undefined;};
+  w.on('minimize',()=>{if(!pulse)pulse=setInterval(()=>clock('pulse'),500);});
+  w.on('restore',stop);
+  powerMonitor.on('suspend',sleep);
+  powerMonitor.on('resume',wake);
+  w.once('closed',()=>{
+    stop();
+    powerMonitor.off('suspend',sleep);
+    powerMonitor.off('resume',wake);
+  });
   let loaded=false, loadCycle=0, showTimer, deadline;
   function clearLoadTimers(){clearTimeout(showTimer);clearTimeout(deadline);}
   function beginLoad() {

@@ -54,7 +54,7 @@ function readTransfer(raw:unknown,now:number):PlaybackMemory {
 }
 
 export interface RuntimeCache extends PlaybackMemory {
-  /** A crash during a presentation must not retrospectively charge the wait as offline life. */
+  /** Diagnostic marker only; a presentation hold never advances the world. */
   readonly presentationBlocked?: true;
   readonly checkpointWallMs: number;
   readonly snapshot: EngineSnapshot;
@@ -102,10 +102,27 @@ function parseWorld(input: unknown): WorldState {
   };
 }
 
-function parseJournal(input: unknown, endMs: number): readonly HistoryEntry[] {
+// The town keeps action evidence (including travel and participants), not a trace of
+// the scheduler. The short tuple is lossless: one durable position per action.
+type ActionRow = readonly [number, string, string, number, string, number, string, ...Record<string,unknown>[]];
+function townRow(row:HistoryEntry):HistoryEntry|ActionRow {
+  if(row.kind!=="note"||row.id!=="life.action")return row;
+  const {actor,action,serial,phase,progress,place,...extra}=row.payload as import("../life/types.ts").Fact;
+  return [row.atMs,actor,action,serial,phase,progress,place,...(Object.keys(extra).length?[extra]:[])];
+}
+function expandRow(input:unknown[]) {
+  if(input.length!==7&&input.length!==8)throw Error("行动记录长度无效");
+  const [atMs,actor,action,serial,phase,progress,place,detail]=input;
+  if(typeof actor!=="string"||typeof action!=="string"||typeof phase!=="string"||typeof place!=="string"||
+    typeof progress!=="number"||!Number.isSafeInteger(serial))throw Error("行动记录无效");
+  const extra=detail===undefined?{}:record(detail,"行动详情");
+  if(["actor","action","serial","phase","progress","place"].some(k=>Object.hasOwn(extra,k)))throw Error("行动字段重复");
+  return {atMs,kind:"note",id:"life.action",payload:{actor,action,serial,phase,progress,place,...extra}};
+}
+function parseJournal(input: unknown, endMs: number, town=false): readonly HistoryEntry[] {
   let previousTime = 0;
   return array(input, "历史记录").map((raw): HistoryEntry => {
-    const data = record(raw, "历史条目");
+    const data = town&&Array.isArray(raw)?expandRow(raw):record(raw, "历史条目");
     const atMs = integer(data.atMs, "历史时间", previousTime, MAX_TIME_MS);
     if (atMs > endMs) throw new Error("历史记录晚于世界时间");
     previousTime = atMs;
@@ -126,32 +143,55 @@ function packSnapshot(snapshot: EngineSnapshot): SnapshotDocument {
   return { clock: snapshot.clock, world: worldCodec.encode(snapshot.world), journal: snapshot.journal };
 }
 
-function unpackSnapshot(input: unknown): EngineSnapshot {
+const TOWN = "asakura-town.v1";
+function townSnapshot(snapshot:EngineSnapshot) {
+  const {offlineRateUnits:_,...clock}=snapshot.clock;
+  return {clock,world:worldCodec.encode(snapshot.world),journal:snapshot.journal.map(townRow)};
+}
+function unpackSnapshot(input: unknown, town=false): EngineSnapshot {
   const data = record(input, "模拟快照");
   const world = worldCodec.decode(data.world);
-  return { world, clock: parseClockState(data.clock), journal: parseJournal(data.journal, world.nowMs) };
+  if(town&&world.ruleset!==TOWN)throw Error("存档所属世界不符");
+  return {world,clock:parseClockState(town?{...record(data.clock,"时钟"),offlineRateUnits:0}:data.clock),
+    journal:parseJournal(data.journal,world.nowMs,town)};
 }
 
 type ManualRecord = PlaybackMemory & { snapshot: EngineSnapshot; timeline?: TimelineOrigin };
 const migrations = new Map<number,(data:unknown)=>unknown>([[1, data => data],[2, data => data]]);
-const saveCodec = new VersionedCodec<ManualRecord,SnapshotDocument & PlaybackMemory & {timeline?:TimelineOrigin}>("shoujo.debug.save",2, raw => {
-  const data = record(raw,"手动存档"), snapshot = unpackSnapshot(data);
-  return {snapshot,...readSight(data.sight,snapshot.journal.length),...readTransfer(data.transfer,snapshot.world.nowMs),...readArrival(data.arrival,snapshot.world.nowMs),...(data.timeline === undefined ? {} : {timeline:parseOrigin(data.timeline,snapshot.world.nowMs)})};
-}, migrations);
-const cacheCodec = new VersionedCodec<RuntimeCache, CacheDocument>("shoujo.debug.cache", 3, (input) => {
-  const data = record(input, "运行缓存"), snapshot = unpackSnapshot(data.snapshot);
-  const cache = {...(data.presentationBlocked===true?{presentationBlocked:true as const}:{}),checkpointWallMs:integer(data.checkpointWallMs,"缓存时间"),snapshot,...readSight(data.sight,snapshot.journal.length),...readTransfer(data.transfer,snapshot.world.nowMs),...readArrival(data.arrival,snapshot.world.nowMs),
-    ...(data.timeline === undefined ? {} : {timeline:parseOrigin(data.timeline,snapshot.world.nowMs)})};
-  if (data.offline === undefined) return cache;
+function playback(data:Record<string,unknown>,snapshot:EngineSnapshot):ManualRecord {
+  return {snapshot,...readSight(data.sight,snapshot.journal.length),...readTransfer(data.transfer,snapshot.world.nowMs),
+    ...readArrival(data.arrival,snapshot.world.nowMs),...(data.timeline===undefined?{}:{timeline:parseOrigin(data.timeline,snapshot.world.nowMs)})};
+}
+function manual(input:unknown,town:boolean) {
+  const data=record(input,"手动存档");
+  return playback(data,unpackSnapshot(data,town));
+}
+function progress(input:unknown,town:boolean):RuntimeCache {
+  const data=record(input,"本机进度"),snapshot=unpackSnapshot(data.snapshot,town);
+  const cache={...playback(data,snapshot),checkpointWallMs:integer(data.checkpointWallMs,"缓存时间"),
+    ...(data.presentationBlocked===true?{presentationBlocked:true as const}:{})};
+  if(town||data.offline===undefined)return cache;
   const offline = record(data.offline, "离线补算");
   if (offline.mode !== "model" && offline.mode !== "program") throw Error("离线补算模式无效");
   const now = cache.snapshot.world.nowMs;
   return {...cache, offline:{mode:offline.mode, ...(offline.targetMs === undefined ? {} :
     {targetMs:integer(offline.targetMs, "剩余离线目标", now, Math.min(MAX_TIME_MS, now + OFFLINE_LIMIT_MS))})}};
-}, migrations);
+}
+const saveCodec = new VersionedCodec<ManualRecord,SnapshotDocument & PlaybackMemory & {timeline?:TimelineOrigin}>("shoujo.debug.save",2,
+  raw=>manual(raw,false),migrations);
+const cacheCodec = new VersionedCodec<RuntimeCache, CacheDocument>("shoujo.debug.cache",3,raw=>progress(raw,false),migrations);
+type TownSnapshot=ReturnType<typeof townSnapshot>;
+const townSave=new VersionedCodec<ManualRecord,TownSnapshot & Omit<ManualRecord,"snapshot">>("shoujo.town.save",1,raw=>manual(raw,true));
+const townCache=new VersionedCodec<RuntimeCache,Omit<RuntimeCache,"snapshot"|"offline">&{snapshot:TownSnapshot}>(
+  "shoujo.town.progress",1,raw=>progress(raw,true));
+export class LegacyTownSave extends Error {
+  constructor(){super("这是重构前的测试存档，请用原版本打开。当前进度没有改变。");}
+}
 
 export function writeManualSave(snapshot: EngineSnapshot, timeline?: TimelineOrigin, transfer?:TransferCursor, arrival?:RoomArrivalCursor, sight?:Sight): string {
-  const file=saveCodec.encode({...packSnapshot(snapshot),...readSight(sight,snapshot.journal.length),...(timeline ? {timeline} : {}),...(transfer?{transfer}:{}),...readArrival(arrival,snapshot.world.nowMs)});
+  const fields={...readSight(sight,snapshot.journal.length),...(timeline ? {timeline} : {}),...(transfer?{transfer}:{}),...readArrival(arrival,snapshot.world.nowMs)};
+  if(snapshot.world.ruleset===TOWN)return JSON.stringify(townSave.encode({...townSnapshot(snapshot),...fields}))+"\n";
+  const file=saveCodec.encode({...packSnapshot(snapshot),...fields});
   return JSON.stringify(timeline ? file : {...file,version:1},null,2)+"\n";
 }
 
@@ -159,15 +199,26 @@ export function readManualSave(text: string): EngineSnapshot {
   return readManualRecord(text).snapshot;
 }
 
-export function readManualRecord(text: string): ManualRecord {
-  return saveCodec.decode(JSON.parse(text));
+export function readManualRecord(text: string,player=false): ManualRecord {
+  const raw=record(JSON.parse(text),"存档");
+  if(raw.kind==="shoujo.town.save")return townSave.decode(raw);
+  if(player&&raw.kind==="shoujo.debug.save"&&record(record(record(raw.data,"手动存档").world,"世界").data,"世界").ruleset===TOWN)
+    throw new LegacyTownSave();
+  return saveCodec.decode(raw);
 }
 
 export function writeRuntimeCache(cache: RuntimeCache): string {
+  if(cache.snapshot.world.ruleset===TOWN){
+    const {offline:_,snapshot,...rest}=cache;
+    return JSON.stringify(townCache.encode({...rest,snapshot:townSnapshot(snapshot)}));
+  }
   const file=cacheCodec.encode({...cache,snapshot:packSnapshot(cache.snapshot)});
   return JSON.stringify(cache.timeline ? file : {...file,version:2});
 }
 
-export function readRuntimeCache(text: string): RuntimeCache {
-  return cacheCodec.decode(JSON.parse(text));
+export function readRuntimeCache(text: string,player=false): RuntimeCache {
+  const raw=record(JSON.parse(text),"本机进度");
+  if(raw.kind==="shoujo.town.progress")return townCache.decode(raw);
+  if(player)throw new LegacyTownSave();
+  return cacheCodec.decode(raw);
 }

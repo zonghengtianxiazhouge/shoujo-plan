@@ -1,3 +1,4 @@
+import { resumeCached } from "../src/app/session.ts";
 import { openMioSession } from "../src/app/mio-session.ts";
 import { directPower } from "../src/divine/runtime.ts";
 import { GRANT } from "../src/divine/protocol.ts";
@@ -90,14 +91,21 @@ test("new content without art retains its real label, a neutral posture and a ru
   e.advanceOnline(5000);assert.equal(e.nowMs,afternoon+5000);
 });
 const playerRuntime = (wall: Date, clock: () => number, store?: Parameters<typeof runtime>[2]) => runtime(wall,clock,store,true);
-test("player cache resumes the same off-screen simulation using its offline rate", () => {
+test("only the independent campus simulation uses elapsed wall time; the player resumes the saved instant", () => {
   const w=campusWorld(afternoon),e=w.start();
   perform(e,w.life,{type:"rate",channel:"offline",rate:2});
   const saved=writeRuntimeCache({checkpointWallMs:afternoon,snapshot:e.snapshot()});
   const elapsed=4*MINUTE;
   const live=playerRuntime(new Date(afternoon+elapsed),()=>0,{read:()=>saved,write:()=>{}});
-  e.catchUp(elapsed);
-  assert.deepEqual(readManualSave(live.save()),e.snapshot());
+  try {
+    assert.deepEqual(readManualSave(live.save()),e.snapshot());
+    const simulation=resumeCached(w.registry,readRuntimeCache(saved),afternoon+elapsed,w.restore);
+    assert.equal(simulation.status,"restored");
+    e.catchUp(elapsed);
+    assert.equal(e.nowMs,afternoon+2*elapsed);
+    assert.deepEqual(simulation.engine.snapshot(),e.snapshot());
+    assert.equal(live.observe().time,afternoon);
+  } finally {live.close();}
 });
 test("damaged cache is protected until an imported world is explicitly written successfully", () => {
   const original = '{"broken":';

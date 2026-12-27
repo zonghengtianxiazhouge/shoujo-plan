@@ -227,10 +227,10 @@ function createModelHost({fetcher,resolveSaved,timeout=45_000}) {
   const selected = new Map(), running = new Map();
   return {
     // A trusted click selects either one catalogue or the actual configuration
-    // (default plus up to four task routes). Selection cannot send any data.
+    // (default plus up to seven task routes). Selection cannot send any data.
     select(action,services) {
       check(['list','connect'].includes(action) && Array.isArray(services) &&
-        services.length>0 && services.length<=(action==='list'?1:5));
+        services.length>0 && services.length<=(action==='list'?1:8));
       const routes=new Set(services.map(row=>{
         check(keys(row,['protocol','baseURL']) && suffixes.has(row.protocol));
         return row.protocol+' '+providerAddress(row.baseURL,row.protocol);

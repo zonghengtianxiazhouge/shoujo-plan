@@ -8,8 +8,8 @@ import type { Json } from "../src/core/json.ts";
 import { readRuntimeCache, writeRuntimeCache } from "../src/storage/schemas.ts";
 
 const branch = "life-00000000000000000000000000000001";
-function fixture() {
-  const town = officialTown();
+function fixture(research=false) {
+  const town = officialTown(research?{rSeriesContext:{recentTurns:30}}:{});
   registerRSeriesReceipts(town.registry);
   const who = "test.r-series-booking";
   town.registry.registerBehavior({ id:who, run(ctx, payload) {
@@ -32,8 +32,8 @@ function fixture() {
   return { town, engine, save, original, ticket, command, apply };
 }
 
-test("先核验分支和旧业务收据；过期的重试不再排约，规范载荷按内容比较", async () => {
-  const { town, engine, save, original, ticket, command, apply } = fixture();
+for(const research of [true,false])test((research?"研究档":"正式档")+"：先核验分支和旧业务收据；过期的重试不再排约，规范载荷按内容比较", async () => {
+  const { town, engine, save, original, ticket, command, apply } = fixture(research);
   let source = original, writes = 0;
   const store = { read:()=>source, readAuthority:async()=>source, async compareAndWrite(expected:string|null, next:string) {
     assert.equal(expected, source); writes++; source = next;
@@ -47,7 +47,8 @@ test("先核验分支和旧业务收据；过期的重试不再排约，规范�
   if (first.status !== "committed") assert.fail();
   assert.equal(save(engine), original);
   const saved = readRuntimeCache(source);
-  assert.equal(saved.offline?.mode, "model");
+  if(research) assert.equal(saved.offline?.mode, "model");
+  else assert.equal(saved.offline,undefined);
   assert.equal(saved.checkpointWallMs, 123);
   assert.deepEqual(town.restore(saved.snapshot).snapshot(), first.engine.snapshot());
   const next = town.restore(saved.snapshot);

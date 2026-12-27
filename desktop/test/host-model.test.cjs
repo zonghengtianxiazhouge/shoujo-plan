@@ -155,7 +155,9 @@ test('selection is atomic, bounded and validated before opening the vault',async
   for (const bad of [{protocol:'file'},{baseURL:'http://provider.example/'},{apiKey:'extra'}])
     assert.throws(()=>host.select('connect',[route,{...route,...bad}]));
   assert.throws(()=>host.select('list',[route,route]));
-  assert.throws(()=>host.select('connect',Array(6).fill(route)));
+  assert.throws(()=>host.select('connect',Array(9).fill(route)));
+  const ordinary=createModelHost({fetcher:()=>assert.fail()});
+  ordinary.select('connect',Array.from({length:8},(_,i)=>({...route,baseURL:route.baseURL+'/'+i})));
   const saved=completion(chat);delete saved.apiKey;
   await assert.rejects(host.run({...saved,savedCredential:{}}),/先在模型设置/);
   assert.equal(unsealed,false);

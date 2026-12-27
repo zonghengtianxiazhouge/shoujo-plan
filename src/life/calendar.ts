@@ -6,9 +6,10 @@ import type { Actor, LifeConfig, Person, Plan, Run, Weekly } from "./types.ts";
 export const planKey = (day: number, id: string): string => `${day}:${id}`;
 export const dayNumber = (at: number): number => Math.floor(at / DAY_MS);
 
-export function occurrence(person: Person, day: number, base: Weekly): (Plan & { entry: Weekly }) | null {
+export function occurrence(person: Person, day: number, base: Weekly, timetable=false): (Plan & { entry: Weekly }) | null {
   if (!base.days.includes(weekDay(day))) return null;
   const key = planKey(day, base.id);
+  if(!timetable&&person.skipping?.includes(key))return null;
   const replacement = person.overrides[key];
   if (replacement === null || (base.onNotice && !replacement)) return null;
   const entry = replacement ? { ...base, ...replacement } : base;
@@ -16,11 +17,11 @@ export function occurrence(person: Person, day: number, base: Weekly): (Plan & {
   return { key, id: base.id, entry, start, end: start + entry.window * MINUTE, lead: start - (entry.lead ?? 0) * MINUTE };
 }
 
-export function plansNear(actor: Actor, person: Person, at: number) {
+export function plansNear(actor: Actor, person: Person, at: number, timetable=false) {
   const day = dayNumber(at);
   return [day - 1, day, day + 1].flatMap((d) => actor.weekly.flatMap((entry) => {
     if (d < 0) return [];
-    const plan = occurrence(person, d, entry);
+    const plan = occurrence(person, d, entry, timetable);
     return plan ? [plan] : [];
   }));
 }
@@ -54,7 +55,11 @@ export function pending(slots:Slot[],person:Person,now:number,edition?:string){
 
 export function nextCalendar(actor: Actor, person: Person, now: number, edition?:string): number {
   let next = (dayNumber(now) + 1) * DAY_MS;
-  for (const p of plansNear(actor, person, now)) {
+  for (const p of plansNear(actor, person, now, true)) {
+    if(person.skipping?.includes(p.key)){
+      if(p.end>now)next=Math.min(next,p.end);
+      continue;
+    }
     if(p.start<=now&&now<p.end)for(const {start,end} of pauses(p,edition)){
       if(start>now)next=Math.min(next,start);
       else if(end>now)next=Math.min(next,end);

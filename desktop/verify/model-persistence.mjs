@@ -71,13 +71,13 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     await p.locator("#words").fill(message);
     await p.locator("#words").press("Enter");
     await waitForSubmission(p);
-    // Advancing an hour during an in-flight request also triggers unrelated
+    // Advancing time during an in-flight request also triggers unrelated
     // autonomous dialogue. Only advance for a genuinely queued message.
     if(await p.locator("#composer-status").textContent()==="等待澪有空"){
       assert.equal(echoInputs.length,expected-1);
       await settings(p,"general");
-      await p.locator("#advance-hour").click();
-      await p.locator("#settings-note").filter({hasText:"已推进一小时"}).waitFor();
+      await p.locator("#settings-general [id^=advance-]:enabled").first().click();
+      await p.locator("#settings-note").filter({hasText:"已到"}).waitFor();
     }
     assert.equal(echoInputs.length,expected,"The real exchange did not reach the echo fixture once");
     assert.deepEqual(echoInputs[expected-1],[message],"The echo must come from this player message");
@@ -106,8 +106,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     await p.locator("#ordinary-model").fill(models.root);
     await p.locator("#ordinary-key").fill(keys.root);
     await p.locator("#ordinary-remember").check();
-    await expand(p,"mc-advanced");await expand(p,"ordinary-tasks");
-    await p.locator("#ordinary-tasks summary").filter({hasText:/^表达$/}).click();
+    await expand(p,"mc-advanced");await expand(p,"task-express-group");
     await p.locator("#task-express-provider").selectOption("custom");
     await p.locator("#task-express-base").fill(base);
     await p.locator("#task-express-model").fill(models.express);
@@ -116,7 +115,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     await p.locator("#task-express-effort").selectOption("low");
     await mark("remember-ordinary-through-real-settings");
     await connected(app,"ordinary",base);
-    await expand(p,"wish-options");await expand(p,"wish-endpoint");
+    await expand(p,"task-oracle-group");await expand(p,"wish-options");await expand(p,"wish-endpoint");
     await p.locator("#wish-base").fill(wishBase);
     await p.locator("#wish-model").fill(models.wish);
     await p.locator("#wish-key").fill(keys.wish);
@@ -192,7 +191,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     assert.deepEqual(counters,afterTitle,"Loading the game must not call a provider");
     await mark("explicit-reconnect-with-empty-password-fields");
     await connected(next,"ordinary",base);
-    await expand(w,"wish-options");
+    await expand(w,"mc-advanced");await expand(w,"task-oracle-group");await expand(w,"wish-options");
     await connected(next,"wish",wishBase);
     assert.equal(probes,beforeReconnectProbes+5,"Reconnect validates each shared route only once");
     assert.ok(counters.root>previous.root && counters.express>previous.express && counters.wish>previous.wish && counters.unexpected===0);

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { characterFrame,view } from "../src/adapters/mind-runner.ts";
+import { recallPool,rehearsal,evokes } from "../src/interaction/mind/recollection.ts";
 import { lookup } from "../src/interaction/mind/protocol.ts";
 import { ledger,personal } from "../src/interaction/mind/memory.ts";
 import { judgment,judge,stage } from "../src/interaction/mind/review.ts";
@@ -194,6 +195,13 @@ test("隔夜卡保留写入时间，正式来话和翻查中分别标注原话�
     const peer=characterFrame(r,life,{actor:"chinatsu",scene:"peer",peer:"lead",key:"test",reason:"碰见"});
     assert.ok(!JSON.stringify(peer).includes(phrase)&&!JSON.stringify(peer).includes(source));
     assert.equal(lookup(query,peer.sources,back.nowMs).status,"not_found");
+    back.advanceVirtual(at(15,19)-back.nowMs);
+    const later=characterFrame(view(back),life,{actor:"lead",scene:"voice",key:"test",reason:"来话",incoming:["是我"]});
+    assert.match(later.data.想起!,/第一次听见/);
+    assert.doesNotMatch(JSON.stringify(later),/说到做到/);
+    assert.equal(lookup({...query,query:phrase,days_back:60},later.sources,back.nowMs).status,"not_found");
+    assert.equal(lookup({tool:"query_own_record",kind:"speech",date:"2026-12-06"},sources,back.nowMs).status,"not_found");
+    assert.ok(ledger(view(back),life,"lead",log(back)).some(s=>s.id===source&&s.text===phrase));
   }finally{session.close();}
 });
 
@@ -220,4 +228,55 @@ test("限定日期不以归档日替代引语日；混合、断链、同名、�
   assert.equal(narrow[0]!.id,card.id);
   assert.equal(narrow[0]!.引语出处,undefined);
   assert.deepEqual(find("昨天",[line,card],1),[]);
+});
+
+test("记忆可跨年，复想延长印象，不恢复原话；别让最近的琐事挤掉重要往事",()=>{
+  const line:Source={id:"a",at:at(31,18),kind:"speech",channel:"heard_direct",text:"读完雾灯了。",peer:"lead"};
+  const query={tool:"recall_memory",query:"12月31日 澪",days_back:30};
+  assert.equal(lookup(query,[line],at(32,7)).status,"ok");
+  const card:Source={...line,id:"b",kind:"card",channel:"personal",source_ids:["a"],quote_id:"a",tag:"rain",
+    gist:"那场雨里聊起小说，心里很踏实。",site:"library"};
+  const later=at(55,18);
+  assert.deepEqual(recallPool([line,card],later),[]);
+  const t:Entry={v:3,timeline:"t",id:"c",actor:"shiori",at:at(40,18),kind:"turn",cue:{key:"c",actor:"shiori",scene:"solo",reason:"读书"},
+    place:"library",result:{say:"",mind:"嗯",mood:null,do:{action:null,beat:"drop",volume:"normal",concern:null}},recalled:["b"]};
+  const touched=rehearsal([t,t,{...t,result:null,at:at(41,18)}],"shiori",later);
+  assert.equal(touched.get("b")?.count,1);
+  assert.equal(rehearsal([t],"lead",later).size,0);
+  const pool=recallPool([line,card],later,touched);
+  assert.equal(pool[0]?.text,card.gist);
+  assert.equal(pool[0]?.faded,true);
+  assert.doesNotMatch(JSON.stringify(pool),/读完雾灯/);
+  assert.equal(lookup(query,pool,later).status,"not_found");
+  const major=recallPool([line,{...card,salient:true},{...card,id:"d",text:"饮料机修好了。",at:later,source_ids:[]}],later);
+  for(const cue of [{site:"library"},{weather:"rain"},{nearby:["lead" as const]}])
+    assert.equal(evokes(major,later,new Map(),{voice:false,site:null,nearby:[],...cue})?.id,"b");
+});
+
+test("没有挂念也能在次日碰面想起小说；自己的误会不代替同学同意",async()=>{
+  const e=town.start(20261206,"aoniwa-opening"),s=bindMioSession(e,town),thoughts:string[]=[];
+  e.advanceVirtual(at(7,7,39)-e.nowMs);
+  try{
+    s.ordinary({async respond(r){
+      const p=JSON.parse(r.prompt);
+      if(r.data.mind==="review"){
+        const source=p.today.find((x:Source)=>x.channel==="heard_direct"&&x.text.includes("雾灯"));
+        return {text:JSON.stringify({diary:"今天。",growth_clues:[],friend_updates:[],mood_and_concerns:{drop_moods:[],keep_concerns:[]},
+          memory_cards:r.actor==="lead"&&source?[{text:"千夏答应借我《雾灯》。",source_ids:[source.id],scene_tag:"novel"}]:[]})};
+      }
+      if(r.data.mind==="peer"&&r.actor==="lead"&&e.nowMs>=at(8,0))thoughts.push(p.想起);
+      const say=r.data.mind==="peer"&&e.nowMs<at(8,0)?r.actor==="chinatsu"?"读完《雾灯》了。":"别剧透。":"";
+      return {text:JSON.stringify({mind:"",mood:null,do:{beat:"drop"},say})};
+    }});
+    s.enablePairs();
+    await s.advance(at(8,8,40)-e.nowMs);
+    assert.deepEqual(thoughts,["千夏答应借我《雾灯》。"]);
+    const back=town.restore(readManualSave(writeManualSave(e.snapshot()))),entries=log(back);
+    const prompted=entries.filter(t=>t.kind==="turn"&&t.cue.memory);
+    assert.equal(prompted.length,1);
+    const t=prompted[0];
+    assert.ok(t?.kind==="turn"&&t.cue.peer==="chinatsu"&&t.cue.memory&&t.recalled?.includes(t.cue.memory));
+    assert.ok(!ledger(view(back),town.config.life,"chinatsu",entries).some(x=>x.text.includes("答应借")));
+    assert.ok(!entries.some(x=>x.kind==="heard"&&x.booking));
+  }finally{s.close();}
 });

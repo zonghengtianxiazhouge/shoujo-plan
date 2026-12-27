@@ -8,7 +8,7 @@ export async function walkTitle(p,{counts,shot}={}){
   await title.waitFor();
   const state=async()=>({
     progress:await checkpoint(p),
-    ledger:await p.evaluate(()=>localStorage.getItem("shoujo.model.ledger.v1")),
+    tokens:await p.evaluate(()=>localStorage.getItem("shoujo.model.tokens.v1")),
     requests:counts&&{...counts},start:await title.innerText()
   });
   const before=await state();

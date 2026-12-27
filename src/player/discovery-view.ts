@@ -63,7 +63,7 @@ export function createDiscoveryView(root:HTMLElement, world:PlayerRuntime, fresh
       if (result.records && result.unread) diary.setAttribute("aria-label","日记，有新日记");
       else diary.ariaLabel=diaryLabel;
       // Keep the latest factual cue through redraws; never replay old history or interrupt recovery.
-      const mayShow = active === "observe" && !world.catchingUp && !world.ended && !world.returnReview && !narratorBusy;
+      const mayShow = active === "observe" && !world.ended && !world.returnReview && !narratorBusy;
       hintRow.hidden = !mayShow || !result.hint || !!result.powerNotice;
       powerRow.hidden = !mayShow || !result.powerNotice;
       guideBar.hidden = hintRow.hidden && powerRow.hidden;

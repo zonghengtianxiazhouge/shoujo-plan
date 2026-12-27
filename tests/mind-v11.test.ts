@@ -20,9 +20,9 @@ import { lookup } from "../src/interaction/mind/protocol.ts";
 import { growth,nightly,judgment,stage } from "../src/interaction/mind/review.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 const life=town.config.life;
-const peer:Cue={key:"hello",scene:"peer",actor:"lead",peer:"shiori",reason:"碰见了",fast:true};
+const peer:Cue={key:"hello",scene:"peer",actor:"lead",peer:"shiori",reason:"碰见了"};
 const voice:Cue={key:"voice",scene:"voice",actor:"lead",reason:"来话",incoming:["前天千夏到底怎么回你的来着？"]};
-const reply=(say:string,action:string|null=null)=>({text:JSON.stringify({mind:"",say,do:{action,beat:"open"},mood:null})});
+const reply=(say:string,action:string|null=null,confirm?:string)=>({text:JSON.stringify({mind:"",say,do:{action,confirm,beat:"open"},mood:null})});
 const saved=(e:ReturnType<typeof town.start>)=>readManualSave(writeManualSave(e.snapshot()));
 const noEpoch=(p:unknown)=>assert.doesNotMatch(JSON.stringify(p),/\b\d{13}\b/);
 const lead="lead" as const;
@@ -32,9 +32,9 @@ test("语感与场合：不把同学的协议和日程发给玩家，也不把�
   assert.doesNotMatch(mio,/管家太明显|什么面|打印机/);
   assert.doesNotMatch(characterSystem(lead,"voice"),/beat|volume/);
   assert.doesNotMatch(characterSystem(lead,"solo"),/beat|volume/);
-  assert.match(characterSystem(lead,"peer"),/没列出来绝不自己定死时间和邀约[\s\S]*beat.*volume/);
+  assert.match(characterSystem(lead,"peer"),/她没听见或没答应，就还没约好[\s\S]*beat.*volume/);
   const e=town.start(undefined,"aoniwa");e.advanceVirtual(at(9,7,50)-e.nowMs);
-  assert.deepEqual(candidates(view(e),life,peer,[]),[]);
+  assert.ok(candidates(view(e),life,peer,[]).some(o=>o.offer?.place==="canteen"));
   given(e,"shared-notes");
   const a=characterFrame(view(e),life,voice),b=characterFrame(view(e),life,peer);
   assert.doesNotMatch(JSON.stringify(a.data),/plan_solo/);
@@ -226,11 +226,11 @@ test("只听见、拒绝、沉默、普通引述都不算收下便签",async()=>
   }finally{s.close();}
 });
 
-test("只有明确答应当下落纸才采纳；不让矛盾的结构化动作替她表态",async()=>{
+test("便签以明确的当下意愿为准；未确认、指向不符或只说不写，都不落纸",async()=>{
   for(const [line,accept] of [
     ["我不打算替你写这张便签。",false],["写便签？才不要呢。",false],["我不是不想写，我现在就写。",true],
     ["我现在就写……算了。",false],["我不是不想写，等明天再说吧。",false],["我听到了。",false],
-    ["你记下来。",false],["我不是不想写。",false],["我记下来好不好？",false],["不用担心，我会把『别急着翻答案』写在这里。",true],["我刚刚记下来了。",true]
+    ["就这样。",true],["就这样。",false],["我已经写好了。",false],["你记下来。",false],["我不是不想写。",false],["我记下来好不好？",false],["不用担心，我会把『别急着翻答案』写在这里。",true],["我刚刚记下来了。",true]
   ] as const){
     const e=town.start(20261206,"aoniwa");e.advanceVirtual(at(7,19,5)-e.nowMs);
     const s=bindMioSession(e,town),point=moment(e,"study-outline")!.id;
@@ -239,7 +239,7 @@ test("只有明确答应当下落纸才采纳；不让矛盾的结构化动作�
       s.ordinary({async respond(r){
         if(r.data.mind!=="voice")return {text:'{"changes":[]}'};
         requests++;
-        return reply(line,"keep_memo");
+        return reply(line,"keep_memo",accept?"write_now":"decline");
       }});
       await s.say("给下次留张便签「别急着翻答案」",point,{paper:true});
       const turn=latestTurn(e);
@@ -259,7 +259,7 @@ test("联网便签：排队未送达，读档重试后同一件事只留一张�
   const connect=(session:typeof s)=>session.ordinary({async respond(r){
     if(r.data.mind!=="voice")return {text:'{"changes":[]}'};
     offered.push(JSON.parse(r.prompt).candidates.map((c:{candidateId:string})=>c.candidateId));
-    return offered.length===1?{text:"invalid"}:reply("我写在这儿，忘不了。","keep_memo");
+    return offered.length===1?{text:"invalid"}:reply("我写在这儿，忘不了。","keep_memo","write_now");
   }});
   try{
     connect(s);await s.say(input,point,{paper:true});assert.equal(offered.length,0);
@@ -407,7 +407,7 @@ test("有效沉默立刻离开 unaware，动作独立于私心；33–80 字的�
   }finally{s.close();}
 });
 
-test("已交换笔记的双人候选：只有投递后才占双方时段；问号和局部否定不是拒绝，整句拒词不能落约",async()=>{
+test("双人候选：只有确认答应且当面投递后才占双方时段；口头答应和沉默都不能单独落约",async()=>{
   const e=town.start(undefined,"aoniwa");e.advanceVirtual(at(9,7,45)-e.nowMs);
   given(e,"shared-notes");
   const s=bindMioSession(e,town);
@@ -425,14 +425,14 @@ test("已交换笔记的双人候选：只有投递后才占双方时段；问�
     while(!received&&e.nowMs<at(9,8))await s.advance(60000);
     assert.ok(received);
     const before=saved(e);
-    for(const say of ["好啊，明天几点去食堂？","不去别处了，就食堂吧","算了。",""]){
+    for(const [say,confirm] of [["好啊，明天几点去食堂？","accept"],["不去别处了，就食堂吧","accept"],["算了。",undefined],["好啊，明天几点去食堂？",undefined],["","accept"]] as const){
       const f=town.restore(before),read=bindMioSession(f,town);
       try{
-        const yes=say.startsWith("好")||say.startsWith("不去别处");
+        const yes=!!say&&confirm==="accept";
         read.ordinary({async respond(r){
           assert.equal(r.actor,"shiori");
           assert.match(r.prompt,/accept_invite/);
-          return reply(say,"accept_invite");
+          return reply(say,"accept_invite",confirm);
         }});read.enablePairs();
         await read.advance(60000);
         const booked=()=>Object.values(storyView(f).active).find(c=>c.id.startsWith("pair-mind-"));

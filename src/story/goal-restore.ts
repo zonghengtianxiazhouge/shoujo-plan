@@ -86,8 +86,15 @@ export function assertGoalRestore(snapshot: EngineSnapshot, life: LifeConfig, st
       const proposal=independent.get(actor+":"+(dayOf(c.origin)-2));
       if(!proposal||proposal.at>=c.origin||!eq(proposal.proposal,data(adopted[0]!).reflection))fail("已采纳的独立反思缺少原候选");
     }
-    if (c.version !== 1 || !eq(story.definitions[c.definition+"@1"],definition(personalGoalGraph(actor,goal),life,defaultLimits)))
-      fail("目标定义与实际条件不符");
+    const base=definition(personalGoalGraph(actor,goal),life,defaultLimits),edits=rows.filter(f=>f.tag==="chain-revised");
+    if (c.version!==edits.length+1 || !eq(story.definitions[c.definition+"@1"],base)) fail("目标定义与实际条件不符");
+    // A power can move an unvisited window, never the objective, its effects or its owner.
+    for (const [i,edit] of edits.entries()) {
+      const version=i+2,updated=story.definitions[c.definition+"@"+version],window=updated?.nodes.pursue;
+      if (!window || data(edit).version!==version || c.origin+window.start*60_000<edit.at ||
+        !eq(updated,{...base,version,nodes:{pursue:{...base.nodes.pursue!,start:window.start,end:window.end}}}))
+        fail("目标修订没有对应的未来时段");
+    }
     const steps = rows.filter(f => f.tag === goalTags.step || f.tag === goalTags.reached);
     if (steps.length > goal.daysNeeded || c.status === "completed" && steps.length !== goal.daysNeeded) fail("达成条件不符");
     let day = -1;

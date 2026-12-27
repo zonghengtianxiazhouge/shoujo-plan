@@ -5,7 +5,7 @@ import { modelJson } from "../model/language.ts";
 import type { TaskRequest, TaskResult } from "../model/tasks.ts";
 import type { Layer } from "./model-policy.ts";
 
-const compatible=(a:Layer,b:Layer)=>(["slot","model","effort","input","output","prices","cache","prompt"] as const)
+const compatible=(a:Layer,b:Layer)=>(["slot","model","effort","cache","prompt"] as const)
   .every(field=>a[field]===b[field]);
 
 // Only this speaker's existing packet may be split. Never include an uncommitted

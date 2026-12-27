@@ -234,7 +234,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       if(models.wish)throw Error("神谕已有连接，请先断开。");
       const label=session.shareWish(reason=>{status.wish="请求失败 · "+reason;});
       models.wish=label;
-      status.wish="本次沿用交流服务 · "+label;
+      status.wish="本次神谕模型 · "+label;
     },
     canEnablePairs:session.canEnablePairs,appendLine:session.appendLine,get merging(){return session.merging;},
     schoolLife:session.schoolLife,aoniwa:session.aoniwa,
@@ -256,9 +256,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
     retryConversation:(owner:string)=>session.retry({kind:"conversation",owner}),
     retryDiary:()=>session.retry({kind:"diary"}),
     supplementDiary:session.supplementDiary,
-    get backgroundSocial(){return session.backgroundSocial;},
-    pendingDay:session.pendingDay, settleOfflineDay:session.settleOfflineDay, deferOfflineThrough:session.deferOfflineThrough,
-    interruptOffline:session.interruptOffline,
+    deferPastJobs:session.deferPastJobs,stepLive:session.stepLive,get living(){return session.living;},
     get advancing() {return session.advancing;},
     ending:()=>formal ? townEnding(engine) : null,
     moments(){
@@ -348,7 +346,7 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       return power === "rain" ? "澪所在地点下起了阵雨。" : formal ? "60 元已到账。" : "两枚硬币已到账。";
     },
     async wish(text:string,accepted?:()=>void) {
-      if(session.sharingWish)status.wish="本次沿用交流服务 · "+models.wish;
+      if(session.sharingWish)status.wish="本次神谕模型 · "+models.wish;
       const result = (await session.submit(request(),text)).status;
       if(result==="applied"||result==="registered")accepted?.();
       if(result==="unavailable"&&session.sharingWish&&status.wish.startsWith("请求失败"))return status.wish;
