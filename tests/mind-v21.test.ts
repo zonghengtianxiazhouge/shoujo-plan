@@ -174,7 +174,7 @@ test("并非只有签字后或书架旁才可邀约；即使还想疏远也可�
 });
 
 test("一天内不得直接解冻，重新关门后只能逐步恢复",()=>{
-  const event=(to:string):Entry=>({...base,v:3,kind:"judge",through:"old",changes:[
+  const event=(to:string):Entry=>({...base,v:3,kind:"judge",observations:0,through:"old",changes:[
     {dimension:"guard",from:"closed_polite",to,evidence_ids:["old"],reason:"先前经历"}]});
   const guard=(id:string)=>stage([event(id)]).find(s=>s.key==="guard")!;
   assert.deepEqual(guard("re_closed").candidates.map(c=>c.id),["cracked_wary"]);

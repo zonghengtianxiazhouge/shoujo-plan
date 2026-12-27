@@ -1,6 +1,6 @@
 """Attach the studio's 08-baked recess takes to the matching 304-action master.
 
-blender -b mio.blend -P tools/mio-motion/recess08.py -- --base DIR --baked FILE.glb --out NEW
+blender -b mio.blend -P tools/mio-motion/recess08.py -- --base DIR --baked FILE.glb --out dist/NEW
 The base is the unextended 08 game pair. The 19 takes can come straight from
 the integrated game GLB. No studio simulations are needed to rebuild the pair.
 """
@@ -85,10 +85,10 @@ def main():
     parser=argparse.ArgumentParser()
     for option in ['base','baked','out']:parser.add_argument('--'+option,required=True,type=Path)
     args=parser.parse_args(sys.argv[sys.argv.index('--')+1:])
-    dest=args.out.resolve()
-    if dest.exists():raise ValueError('Choose a fresh destination')
     rig=bpy.data.objects['Mio_Rig']
-    assert bpy.app.background and len(rig.data.bones)==565 and len(bpy.data.actions)==304
+    if len(rig.data.bones)!=565 or len(bpy.data.actions)!=304:
+        raise ValueError('Use the unextended 08 rig with 304 actions')
+    dest=build.fresh_output(args.out)
     assert bpy.context.scene.render.fps==build.FPS
     manifest=Path(__file__).resolve().parents[2]/'assets/life3d/motions.json'
     notes=json.loads(manifest.read_bytes())['clips']
@@ -113,7 +113,6 @@ def main():
         props=info[key]['props']
         if 'prop_slice' in props:props=props+['prop_bento']
         build.make_action(rig,key,tracks,dict(info[key],props=props),sorted(channels))
-    dest.mkdir(parents=True)
     extend(args.base,src,dest,info)
     assert json.loads((dest/'motions.json').read_bytes())['clips']==notes
     assert set(notes)==set(bpy.data.actions.keys())

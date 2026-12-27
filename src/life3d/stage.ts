@@ -589,8 +589,13 @@ export class LifeStage {
     }
     // Report only the visual state from this completed frame, never the
     // simulation's desired private destination while still walking outside.
-    return arrival?(arrival.target==="privacy"?"bath-approach":"room-approach"):
-      shot.private?"private":"ordinary";
+    if(arrival)return arrival.target==="privacy"?"bath-approach":"room-approach";
+    if(shot.private||v.shot.private)return "private";
+    if(shot!==this.playback.current||meta?.posture==="transition")return "transition";
+    if(!actor.visible&&!this.company.showing(town.id))return "unoccupied";
+    if(town.action?.id==="compare-roles"&&town.action.partners.includes("rina")&&!this.company.showing("rina"))
+      return "unoccupied";
+    return "ordinary";
   }
   dispose(){
     this.disposed=true;

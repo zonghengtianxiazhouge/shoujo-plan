@@ -13,7 +13,6 @@ export const modules={
   social:{slot:"express",label:"同学社交",personal:true},
   growth:{slot:"express",label:"人格成长",personal:true},
   daily:{slot:"daily",label:"日记与记忆整理",personal:true},
-  director:{slot:"story",label:"学校导演",personal:false},
   story:{slot:"story",label:"故事候选与规划",personal:false},
   plan:{slot:"plan",label:"神谕规划",personal:false},
   verify:{slot:"verify",label:"神谕复核",personal:false},
@@ -26,8 +25,7 @@ export function classify(r:TaskRequest):JobKind{
   if(r.data.mind==="peer"||r.data.mind==="notice")return "social";
   if(r.data.mind==="solo")return "autonomy";
   switch(r.task){
-    case "daily":case "understand":return r.task;
-    case "story":return r.data.director?"director":"story";
+    case "daily":case "understand":case "story":return r.task;
     case "express":return r.data.pair?r.social?"social":"autonomy":r.initiative?"initiative":"express";
   }
 }
@@ -39,7 +37,7 @@ export type Policy={version:2;rules:Partial<Record<TaskName,{enabled:boolean}>>}
 export function taskName(kind:JobKind):TaskName|"story" {
   if(kind==="plan"||kind==="verify")return "oracle";
   if(kind==="initiative")return "autonomy";
-  return kind==="director"?"story":kind;
+  return kind;
 }
 
 export function taskEnabled(policy:Policy,kind:JobKind):boolean {

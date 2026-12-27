@@ -113,6 +113,41 @@ test("同一路线的完整地址和基础地址在选择、请求、验证去�
   await game.connect("ordinary","unit","",undefined,root,{express:{provider:{...root,baseURL:base},model:"unit",key:""}});
   assert.deepEqual(requests,[base+"/chat/completions"]);
 });
+test("共用已存服务按凭证来源验证，重连和补开同学不重验，实际发包保留任务授权",async t=>{
+  const saved={lane:"ordinary",profile:"00000000-0000-4000-8000-000000000006",slot:"root"} as const;
+  const provider={protocol:"chat",baseURL:"http://127.0.0.1:18000/v1"} as const;
+  const seen:DesktopModelRequest[]=[];
+  fixture(t,{modelRequest:async p=>{
+    seen.push(p);
+    const prompt=JSON.parse(p.body!).messages.at(-1).content;
+    const answer=prompt.startsWith("返回 {")?{ok:true}:{mind:"嗯。",say:"听见了。",do:null,mood:null};
+    return {status:200,text:JSON.stringify({choices:[{finish_reason:"stop",message:{content:JSON.stringify(answer)}}]})};
+  }});
+  const town=officialTown(),e=town.start(undefined,"aoniwa"),game=mioPlayer(e,town);
+  t.after(()=>game.close());
+  e.advanceVirtual(45*60000);
+  const row={provider,model:"unit",key:saved};
+  // understand is probed first, but express does not borrow its model grant.
+  const shared={...row,using:"understand" as const};
+  await game.connect("ordinary","unit",saved,{},provider,{
+    understand:row,express:shared,daily:row,social:shared,growth:{...shared,model:"second"},
+  });
+  const routes=()=>seen.map(p=>[p.savedCredential?.slot,JSON.parse(p.body!).model]);
+  assert.deepEqual(routes(),[["understand","unit"],["root","unit"],["growth","second"],["daily","unit"]]);
+  await game.schoolLife.setActive(true);
+  assert.equal(seen.length,4);
+  await game.say("能听见吗？");
+  assert.deepEqual(routes()[4],["express","unit"]);
+  game.disconnect("ordinary");
+  seen.length=0;
+  const typed={...shared,key:"shared-fixture"};
+  await game.connect("ordinary","unit","main-fixture",{},provider,{
+    understand:{...row,key:typed.key},express:typed,social:typed,
+  },async()=>saved);
+  assert.equal(seen.length,2);
+  await game.schoolLife.setActive(true);
+  assert.equal(seen.length,2,"记住配置后，后补开启的同学仍共用已验证的服务");
+});
 test("神谕只在明确选择后沿用正式默认授权，逐次统计实际 Token，断开、换档和独立服务互不串线",async t=>{
   const seen:DesktopModelRequest[]=[];
   const root={protocol:"chat",baseURL:"http://127.0.0.1:18000/v1"} as const;

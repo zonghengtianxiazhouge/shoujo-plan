@@ -1,5 +1,13 @@
 import type { Turn } from "../interaction/types.ts";
 
+// All player readers use the delivery's original source, even after reconnect
+// or reload. The label belongs beside the speaker, never inside her words.
+export function playerReply(input:Turn["input"],reply:NonNullable<Turn["reply"]>){
+  const source=reply.programVoice?"程序短答":reply.mode==="model"?"真实模型":"离线示例";
+  return {at:reply.at,text:offlineDisplayLine(input,reply),source,
+    speaker:source==="离线示例"?"澪（离线示例）":"澪"};
+}
+
 // V5 display copy, not a replacement dialogue engine. Canonical replies are
 // used by memory, imports, and the simulation seed, so never write these lines
 // back into a turn. Unknown or evidence-bearing replies stay verbatim.

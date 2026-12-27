@@ -1,8 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {officialTown} from "../src/app/town-session.ts";
-import {pairRunner} from "../src/adapters/pair-runner.ts";
-import {records} from "../src/interaction/school-days.ts";
+import {bindMioSession} from "../src/app/mio-session.ts";
 import {MINUTE,type Fact} from "../src/life/types.ts";
 import {observeWorld} from "../src/observation/adapter.ts";
 import {schoolWatch} from "../src/player/school-watch.ts";
@@ -34,21 +33,29 @@ test("四人和地点只换镜头，不改时间、随机或日程；隐私动�
 });
 
 test("只收发声时在场的公开片段；私语、错过、旧档、切档都不能补齐见闻",async()=>{
-  const e=create();e.advanceVirtual(Date.UTC(2026,11,9,7,57)-e.nowMs);
-  const room=eyes(e),away=eyes(e),hidden=eyes(e);
+  const e=town.start(undefined,"aoniwa-opening");e.advanceVirtual(Date.UTC(2026,11,7,7,51)-e.nowMs);
+  const room=eyes(e),away=eyes(e),hidden=eyes(e),otherSite=eyes(e),switched=eyes(e);
   room.follow("@classroom");away.follow("@park");
   room.sample(true);away.sample(true);hidden.sample(false);
-  const r=pairRunner(e,town.options);
-  r.enable({async respond(){
-    const step=records(e).at(-1)!;
+  otherSite.follow("@classroom");otherSite.sample(true,"park");
+  switched.sample(true);switched.follow("@classroom");
+  const r=bindMioSession(e,town);
+  let voices=0;
+  r.ordinary({async respond(request){
+    const n=request.data.mind==="peer"?++voices:0;
     return {text:JSON.stringify({mind:"私下的想法",...(
-      step.id==="step-0"?{choice:"talk",peer:"chinatsu",say:"只说给你听。",scope:"only",floor:"ask"}:
-      step.id==="step-1"?{choice:"talk",peer:"lead",say:"午饭再说吧。",floor:"end"}:{choice:"pass"})})};
+      n===1?{say:"只说给你听。",do:{volume:"whisper",beat:"open"}}:
+      n===2?{say:"午饭再说吧。",do:{beat:"leave"}}:{say:""})})};
   }});
+  r.enablePairs();
   await r.drain();room.sample(true);
   assert.equal(room.lines.filter(l=>l.speech).length,0);
-  e.advanceVirtual(MINUTE);await r.drain();r.stop();
+  await r.advance(2*MINUTE);r.close();
+  assert.equal(voices,2);
   room.sample(true);away.sample(true);hidden.sample(true);
+  otherSite.sample(true,"park");switched.sample(true,"classroom");
+  assert.deepEqual(otherSite.sight.seen,[],"画面与驻点不符时不登记");
+  assert.deepEqual(switched.sight.seen,[],"切换前的可见状态不能沿用到切换后的首帧");
   assert.ok(room.lines.some(l=>l.text.includes("压低声音")));
   assert.equal(room.lines.filter(l=>l.speech).length,1);
   assert.match(JSON.stringify(room.scrapbook([])),/午饭再说吧/);

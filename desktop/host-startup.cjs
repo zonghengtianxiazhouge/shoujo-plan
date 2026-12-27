@@ -8,7 +8,7 @@ const steps = new Set(('main-enter pre-ready-registered host-modules-loaded lock
   'app-ready sessions-ready shell-present window-created load-requested load-finished paint-ready '+
   'window-show-requested window-shown preload-error main-frame-load-failed renderer-unresponsive '+
   'renderer-gone recovery-reopen window-closed before-quit quit startup-failed').split(' '));
-const tags = new Set(('portable packaged dev paint load timeout activate clean-exit abnormal-exit killed crashed oom '+
+const tags = new Set(('packaged dev paint load timeout activate clean-exit abnormal-exit killed crashed oom '+
   'launch-failed integrity-failure memory-eviction other preload pre-ready bootstrap lock ready '+
   'sessions menu shell window navigation visibility deadline recovery unknown').split(' '));
 const nameRx = /^startup-\d{13}-[a-f0-9-]{36}\.jsonl$/;
@@ -52,9 +52,9 @@ const fatalStages = new Map([
 ]);
 function startupNotice(stage, journal) {
   const code=fatalStages.get(stage)??'G0-S00';
-  const explanation=stage==='shell'?'无法读取游戏界面文件。请重新下载完整的便携版或使用安装版。':
+  const explanation=stage==='shell'?'无法读取游戏界面文件。请完整解压游戏 ZIP 后再打开少女计划.exe。':
     stage==='deadline'?'游戏界面长时间没有完成加载。可以退出后重开。':
-    '桌面启动未完成。可以退出后重开，或使用完整安装版。';
+    '桌面启动未完成。请退出后重开，或重新完整解压游戏 ZIP。';
   return {title:'少女计划无法启动',text:explanation+'\n\n诊断代码：'+code+'\n会话：'+journal.id+
     '\n启动日志文件：'+journal.name+'\n可在程序数据目录的 startup-logs 或系统临时目录的 ShoujoStartup 查找。手动存档未被修改。'};
 }

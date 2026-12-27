@@ -1,5 +1,7 @@
 # 澪的两分钟生活片段
 
+这是 296 段版的网页实录与检片记录。当前动作见[制作说明](../mio-life/motions.md)，场景与角色用[本机检片室](../../architecture/life3d.md#打开游戏)查看。
+
 在游戏里把时间调回 1×，停留在「观察」。开局澪会写算式，掰着手指心算，画图、核对答案，再翻页做另一道题。切「手部」看笔尖，切「近景」看她抬眼思索。[启动方法和离线打包](../../architecture/life3d.md)
 
 [原版精修：正面、托腮与侧脸对照](../mio-life/portrait-touch.jpg) · [当前 304 段与接触实测](../mio-life/motions.md#自然节奏--2026-12-14)
@@ -57,22 +59,6 @@
 
 同一轮开发的 296 段版本中，阅读对照与 120× 连续过夜记录早于握姿和跑动发丝的微调；备课实录、性能测试早于同侧托腮的修改。过夜记录出现 21 种真实行动。最终包重录上课、休息及走跑，并复测所有动作、物理、镜头、道具、读档、离线补算、暂停和模式切换。单文件文字游戏由原项目浏览器回归覆盖。较早一版的[完整生活流程录像](validation.md)使用 48 段基础动作。
 
-## 复测
+## 复测条件
 
-在仓库执行 `npm run pack:3d`。用 Node.js 24，设置 `BROWSER_EXECUTABLE` 为浏览器路径；`TEST_PACK` 可指向从 ZIP 解压的目录，测试会阻止访问外网。以下命令产生的记录在 `dist/life-evidence`，录像还需要 `FFMPEG`。
-
-```
-node --test tests/life3d.test.ts
-node tools/life3d/decks.ts
-npm run test:3d
-node tools/life3d/phrases.mjs
-node tools/life3d/render-matrix.mjs --routines
-node tools/life3d/drape.mjs
-node tools/life3d/relaxed.mjs
-node tools/life3d/overnight.mjs
-node tools/life3d/performance.mjs
-node tools/life3d/record.mjs routine
-node tools/life3d/record.mjs postures
-node tools/life3d/record.mjs read-1
-node tools/life3d/record.mjs read-3
-```
+原版使用 Windows、Node.js 24、Edge、FFmpeg 和解压后的独立网页包，在断网条件下测动作矩阵、姿势、走跑、过夜与性能，另录常速及加速阅读。旧版网页打包、连夜录像与浏览器验收脚本不再是当前入口；对应证据保留在上文。

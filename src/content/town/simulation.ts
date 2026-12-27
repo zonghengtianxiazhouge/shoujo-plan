@@ -12,7 +12,7 @@ import { dayNumber } from "../../life/calendar.ts";
 import { location, minuteOfDay, weekDay } from "../../life/places.ts";
 import { DELIVERY, firstDeliveryAfter, giftItem, lifeActor, lifeEnvironment, storyLifeCommand, storyLifeEffects } from "../../life/runtime.ts";
 import { MINUTE } from "../../life/types.ts";
-import type { LifeConfig } from "../../life/types.ts";
+import type { Environment, LifeConfig } from "../../life/types.ts";
 import { publishWorldFact, signal, STORY } from "../../story/runtime.ts";
 import type { StoryHooks, StoryOptions, WorldFact } from "../../story/runtime.ts";
 import type { StoryState } from "../../story/types.ts";
@@ -114,7 +114,7 @@ export function assertTownRestore({world,journal}:EngineSnapshot, life:LifeConfi
   const clocks=new Map([[REVIEW,reviewClock],[RAIN,weatherClock],[DELIVERY,{at:firstDeliveryAfter(start),label:"商店补货"}]]);
   if(s.powerEdition!==TOWN_POWER_EDITION||s.storyEdition!==(study?study.storyEdition:2)||
     s.schoolEdition!==(study?undefined:schoolEdition))return fail("这份进度不是当前青庭规则，未载入。原件已保留。");
-  const env=world.attributes["life.environment"] as {circulation?:string;survey?:string};
+  const env=world.attributes["life.environment"] as Environment;
   const boot=journal.find(e=>e.kind==="behavior"&&e.id==="life.boot");
   if(!env||env.survey!==(study?undefined:survey)||env.circulation!==(study?undefined:circulation)||
     boot?.payload!==(study?null:survey))return fail("小镇动线版本不一致");
@@ -146,6 +146,8 @@ export function assertTownRestore({world,journal}:EngineSnapshot, life:LifeConfi
     if (event.kind!=="event") continue;
     if (event.id===GRANT) takeGrant(event.payload,event.atMs);
     if (event.id===RAIN && event.payload==="clear") {
+      if(weatherClock.at===firstWeather||event.atMs!==clearAt()||lastClear===event.atMs)
+        return fail("雨停记录与自然天气不一致");
       lastClear=event.atMs;
       continue;
     }
@@ -169,7 +171,12 @@ export function assertTownRestore({world,journal}:EngineSnapshot, life:LifeConfi
       return fail(clock.label+"的定时事件重复或时间不正确");
   }
   const clears=world.events.filter(event=>event.id===RAIN && event.payload!==null);
-  if (clears.length && (clears.length!==1 || weatherClock.at===firstWeather || clears[0]!.payload!=="clear" ||
+  // Only the natural layer owns this timer. A local override can hide rain
+  // or keep a place wet after 13:00 without starting or cancelling the timer.
+  const raining=env.weather?.residential==="rain";
+  if((!study&&(env.weather?.school==="rain")!==raining)||clears.length!==Number(raining))
+    return fail("自然降雨与雨停定时事件不一致");
+  if (clears.length && (weatherClock.at===firstWeather || clears[0]!.payload!=="clear" ||
       clears[0]!.atMs!==clearAt() || clears[0]!.atMs<world.nowMs || lastClear===clearAt())) return fail("雨停时间不正确");
   for (const event of world.events) if (event.id===GRANT) {
     if (event.atMs<world.nowMs) return fail("神权解锁时间已过");

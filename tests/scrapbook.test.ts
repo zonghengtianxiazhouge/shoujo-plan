@@ -8,7 +8,7 @@ import { bookmark, promises, scrapbook, scrapbookReader } from "../src/player/sc
 import { notePoint, publicBeats } from "../src/player/town-moments.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
-import { at,latestTurn,moment,playUntil,suggestion,town } from "./fixtures/lived-stories.ts";
+import { at,latestTurn,moment,playUntil,suggestion,scenarioTown as town } from "./fixtures/lived-stories.ts";
 
 test("同一天下午分成两条生活，哪一页有两种笔迹、哪一幕能播放都只认这一档",async()=>{
   const {e,s,until}=await playUntil("sheet");

@@ -31,9 +31,6 @@ createServer(async(req,res)=>{
   const end=(code,body="",hint={})=>{res.writeHead(code,{"Cache-Control":"no-store","Content-Type":"text/plain; charset=utf-8",...hint});res.end(body);};
   if(req.headers.host!=="127.0.0.1:"+port)return end(403);
   let request;try{request=new URL(req.url,origin);}catch{return end(400);}
-  if(req.method==="GET"&&request.pathname==="/town"){
-    return end(302,"",{Location:"/life.html"+request.search});
-  }
   // Chromium also requests the origin icon when opening a JSON asset directly.
   if(req.method==="GET"&&request.pathname==="/favicon.ico")return end(204);
   const file=request.pathname.slice(1);

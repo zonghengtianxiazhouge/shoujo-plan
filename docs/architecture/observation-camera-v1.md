@@ -7,4 +7,4 @@
 - **固定机位**：锁住选定的世界坐标和视角，澪可自行走出画面。在同一地点换动作或走完一段路均不拖动机位；真正换到另一个地点才采用该处的合法机位。
 - **隐私**：私密时只从门外取景；所有手动、近景、同场、剧情推镜都让位。角色和同伴不可见，开发测量也不提供私密帧的演员位置。离开后在新公开机位继续，不借旧视角偷看。
 - **剧情及冻结**：`setSceneStoryFocus(container, true|false)` 仅作一次有边界的视觉推近和还原；只在既有动作允许时复用角色的视觉反应。保持手动取景，并保留本来的动作。模型或剧情等待时根运动与活动相位保持，环境和眼神等纯表现可以继续。
-- **验收**：`node --test tests/observation-camera.test.ts tests/life3d.test.ts`。拉取真实 LFS 资产并运行 `npm run build:3d`，再以 `BROWSER_EXECUTABLE=<Chromium 路径> node tools/life3d/camera-browser.mjs` 走正式网页入口；结果和截图在 `dist/life-evidence/`。窗口大小和软件 WebGL 不代表 Windows 真机的帧率。
+- **验收**：`node --test tests/observation-camera.test.ts tests/life3d.test.ts` 检查镜头与场景规则。实际切镜、出帧与恢复走[Windows 专项](../../desktop/verify/README.md)。需要单独查看镜头时用[本机检片室](../assets/town-v3/export.md)；软件 WebGL 不能代替显卡实测。

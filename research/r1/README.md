@@ -1,6 +1,8 @@
 
 # R1 对照：改进的是角色如何感受，不是让她更会说话
 
+> 历史研究。以下结果和规则属于当时版本，不是当前客户端的选项。原始话术与回执在 [evidence](evidence/)；旧驱动见版本 `c688cf8c54`。此后正式小镇和试验小镇的开局、学校规则及动线不同，不能再把两者当成只改变一项因素的对照。已撤下旧运行与跨版本比较命令。
+
 **保留增强规则为试验选项。** 两款指定模型、每款两次重复均复现同一问题与修复：听到先夸人、再说“不许拒绝”，旧规则给澪加心情、加信任；增强规则记录两种信号，心情小幅下降，信任只微降，不登记安排。A 组的模型通常也懂得拒绝，故证据支持的是**程序结算与人物反应一致了**，不支持对白质量整体上升。
 
 [运行与存档契约](../../docs/architecture/r1-event-appraisal.md) · [FAtiMA 源码研究](../../docs/research/r1-fatima-source-study.md) ·
@@ -56,26 +58,11 @@
 
 JSON Schema 只存在于这次 Responses 实验适配器，正式游戏的提供商协议未被改写。试验语义仍依赖已送达文字；含蓄施压、反讽、跨轮承诺、长期关系累计及玩家体感尚未验证。下一步首选由 Dot 盲读留出对白，并补一批含蓄边界和长对话反例；在此之前不切换默认。
 
-## 复现与验收
-
-**纯程序**（输出目录须是新目录）：
-
-```powershell
-node research/r1/run.mjs program development research/r1/local-program-dev
-node research/r1/run.mjs program holdout research/r1/local-program-holdout
-```
-
-**真实模型**：用运行环境中的 `OPENAI_API_KEY`。在命令里换用 `luna` 或 `sol`；思考等级由脚本锁定。
-
-```powershell
-node research/r1/run.mjs luna development research/r1/local-luna-dev
-node research/r1/run.mjs luna holdout research/r1/local-luna-holdout
-node research/r1/summarize.mjs
-```
+## 历史证据与当时的验收
 
 [原始证据](evidence/)每组包含 `manifest.json`、`trials.jsonl`，在线组另有 `calls.jsonl`：
 冻结请求、原始返回、语义依据、评价、心情/信任、回执及已送达对白。试验数据只含项目虚构内容；
-请求头不进日志。摘要脚本重算[统计](evidence/metrics.json)及盲读材料。
+请求头不进日志。[摘要脚本](summarize.mjs)可在证据副本上重算[统计](evidence/metrics.json)及盲读材料。
 
 ### 规则与事务测试
 
@@ -85,12 +72,12 @@ node research/r1/summarize.mjs
 
 ### 历史重放
 
-`npm run replay:p0`：P0 是历史材料完整性核对；P1 的 6 条历史路径、21 个已结算模型回包精确重放，零真实调用。
+当时进行了 P0 历史材料完整性核对；P1 的 6 条历史路径、21 个已结算模型回包精确重放，零真实调用。
 还把当前规则默认入口与 `57ad362` 原源码并跑：关心、矛盾、旧协议邀约、混合分句、往事、承诺 6 例的
-完整快照、手动档、冻结输入和系统提示字节一致。给 `compare-legacy.mjs` 传参考源码目录与当前源码目录可复测。
+完整快照、手动档、冻结输入和系统提示字节一致。
 
 ### 类型、构建和浏览器
 
 `npm run typecheck` 与 `npm run build` 通过。Edge 从 `file://` 打开
 `dist/debug/index.html?mode=mio`，离线交流、日记、手动档导出/恢复和无证据往事的在途表达实际通过。
-正式玩家入口仍是 `dist/index.html`；新评价通过上面的独立脚本试玩。
+当时的网页入口和独立脚本均已退役。

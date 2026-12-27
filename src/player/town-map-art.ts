@@ -1,6 +1,5 @@
-// Original town illustration. Everything here is fixed scenery in the atlas'
-// coordinate system. Names, access, the selected route and people belong to the UI.
-import { pointOnTownRoad, TOWN_ROADS, TOWN_SITES, townRoad, type TownRoad } from "./town-map-layout.ts";
+// Static postcard fallback only. This illustration has no interactive map coordinates.
+import { TOWN_ROADS, TOWN_SITES, type TownRoad } from "./town-map-layout.ts";
 
 const ink = "#805b59", roofInk = "#765558", wood = "#987b61";
 const glass = "#99a9bf", lightGlass = "#d3dbea", cream = "#f7edcf";
@@ -233,7 +232,7 @@ function schoolhouse() {
     + rail(-38,-97,140,7,"#80927e",15)
     + line("M-62-86v-6l23-13m119 20v-7l24-13m-13 7v7","#80927e",1.3)
     + oval(58,-66,7.4,7.4,"#fbefd2","#778675",1.7) + line("M58-71v5l3 2",ink,1.3);
-  return facade + `<g data-map-building="rooftop">${roof}</g>`;
+  return facade + roof;
 }
 
 function canteen() {
@@ -445,21 +444,19 @@ function leisureEntrance() {
 }
 
 function building(id: string, art: string) {
-  const p = TOWN_SITES[id]!.point;
-  const entrance = ["street","school","commerce","leisure"].includes(id)
-    ? '<rect x="-27" y="-26" width="54" height="32" fill="none" pointer-events="all"/>' : "";
-  return `<g data-map-building="${id}" transform="translate(${p.x} ${p.y})">${entrance}${art}</g>`;
+  const p = TOWN_SITES[id]!;
+  return `<g transform="translate(${p.x} ${p.y})">${art}</g>`;
 }
 
 function paintBuildings() {
-  const classroom = townRoad("classroom","rooftop")!;
+  const classroom = TOWN_ROADS.find(r=>r.from==="classroom"&&r.to==="rooftop")!;
   // The outside stair returns from the front door and reaches the west end of
   // the actual roof. Its upper landing is above the building's painted wall.
   const stairs = line(classroom.path,"#a5997c",7) + line(classroom.path,"#ded0ab",4.8)
     + line("M1004 176l5 2m-3-9 5 3m-1-9 5 4m1-10 5 4m1-10 5 4m1-9 5 4m1-8 4 3","#9b967c",1.2);
   return [
     building("chinatsu-home",homes("chinatsu")), building("rina-home",homes("rina")),
-    building("classroom",schoolhouse()), `<g pointer-events="none">${stairs}</g>`, building("canteen",canteen()),
+    building("classroom",schoolhouse()), stairs, building("canteen",canteen()),
     building("library",libraryBuilding()), building("room",apartment()),
     building("shiori-home",homes("shiori")), building("field",playingField()),
     building("bakery",wheatHouse()), building("street",streetCorners()), building("school",schoolGate()),
@@ -605,14 +602,13 @@ function neighbourhoods() {
     [844,737,980,838],[1140,712,1281,782],[1291,547,1364,582],
     [968,336,1048,372],[620,529,686,587],[902,669,967,713],[386,300,435,352],
   ];
-  const roads = TOWN_ROADS.flatMap(r => Array.from({length:65},(_,i) => pointOnTownRoad(r.from,r.to,i/64)!));
+  const roads = TOWN_ROADS.flatMap(r => r.points);
   const clear = (area: Rect) => {
     const [l,t,r,b]=area;
     return !occupied.some(([x1,y1,x2,y2]) => l<x2 && r>x1 && t<y2 && b>y1)
       && !roads.some(p => p.x>l-10 && p.x<r+10 && p.y>t-10 && p.y<b+10);
   };
-  // Small secondary buildings line the real streets. Their quieter roof
-  // colours and footprints keep the named, interactive places recognisable.
+  // Keep the named buildings clear of smaller neighbours and trees.
   const neighbours: readonly [number,number,number,number][] = [
     [50,199,.76,1],[101,180,.89,0],[122,221,.74,1],[289,170,.73,1],[450,114,.72,0],[447,160,.71,1],
     [602,126,.79,0],[650,161,.94,1],[701,179,.76,0],[76,324,.92,0],[128,335,.87,1],[184,357,.89,0],
@@ -711,6 +707,5 @@ function verge() {
 
 export const TOWN_TERRAIN_SVG = `<g stroke-linecap="round" stroke-linejoin="round" pointer-events="none">${definitions}${terrain()}${gardens()}${shoreDetail()}${neighbourhoods()}${verge()}</g>`;
 export const TOWN_ROADS_SVG = paintRoads();
-// Each layer is an independent SVG document. The interactive foreground
-// still needs the symbols for its lamps, planters and benches.
+// Each cached layer is a separate SVG document and needs its own symbols.
 export const TOWN_BUILDINGS_SVG = `<g stroke-linecap="round" stroke-linejoin="round">${definitions}${paintBuildings()}</g>`;

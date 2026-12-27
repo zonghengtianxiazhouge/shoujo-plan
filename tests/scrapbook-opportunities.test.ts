@@ -11,7 +11,7 @@ import { observeWorld } from "../src/observation/adapter.ts";
 import { liveMoments } from "../src/player/town-moments.ts";
 import { appointments, promises, scrapbookReader } from "../src/player/scrapbook.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
-import { at, meetVoice, town } from "./fixtures/lived-stories.ts";
+import { at, meetVoice, scenarioTown as town } from "./fixtures/lived-stories.ts";
 
 const phone="能不能让澪有机会跟家里打个电话，聊聊伙食费？";
 test("离线神谕允许换个说法，不抹掉限制、否定、第二个动作或强制结果",()=>{

@@ -1,6 +1,6 @@
 # 人格成长写进新一轮，不改已经说过的话
 
-> 本文提到的 research/r-integrated 脚本及其证据是保留在本机的研究记录，不随本次合入。仓库内可直接复跑的回归在 tests/r-series-*.test.ts。
+> `research/r-integrated` 命令和证据只对应原研究环境，不随仓库提供。[独立诊断](retired-paths.md#哪些结果可以相互比较)用 `npm run diagnose:r-series`。
 
 `rSeriesPersonaGrowth:true` 是单独的小镇研究规则。它使用现有本人档案、分支、真实 R3 社交和 R5 二步实践影子，将**已经发生的本人经历**练成少量可撤回的表达倾向。它不替人安排活动、提高关系数值，也不把对话和日记变成新的世界事实。正式入口及 #71 原有两次答疑人工审批不变。
 
@@ -25,7 +25,9 @@
 
 ```powershell
 $env:R6_PERSONA_EVIDENCE_DIR='dist/r-integrated/r6-persona-evolution-dev'
-node --test tests/r-series-persona-evolution.test.ts
+node --test tests/research/r-series-persona-evolution.test.ts
+
+# 以下仅为原研究环境的命令记录
 $env:BROWSER_EXECUTABLE='C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
 node research/r-integrated/persona-evolution-browser.mjs "$env:R6_PERSONA_EVIDENCE_DIR/lead-habit.json" dist/r-integrated/r6-persona-growth-browser
 ```

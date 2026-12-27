@@ -20,7 +20,7 @@ test("点到哪一幕就从那一幕聊，给模型的原话不拼旁白，只�
   await s.say("那是什么呀？",book);
   assert.equal(latestTurn(e).receipt?.scene?.fact,book);
   let topics:Record<string,string>={},view="",explicit=false;
-  s.ordinary({unified:false,async respond(r){
+  s.ordinary({async respond(r){
     if(r.task==="understand"){
       topics=r.data.topics as Record<string,string>;
       explicit=r.data.askedAboutThis===true;

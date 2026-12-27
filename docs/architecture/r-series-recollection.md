@@ -1,6 +1,6 @@
 # R4-02：一次回想，后续使用同一份记录
 
-> 本文提到的 research/r-integrated 脚本及其证据是保留在本机的研究记录，不随本次合入。仓库内可直接复跑的回归在 tests/r-series-*.test.ts。
+> `research/r-integrated` 命令和证据只对应原研究环境，不随仓库提供。[独立诊断](retired-paths.md#哪些结果可以相互比较)用 `npm run diagnose:r-series`。
 
 仅在试验小镇显式打开 `rSeriesRecall:"active"` 和 R3 四人生活。正式入口不变。现有人物决策中，注意转移、到达、活动完成、真实交往和心境变化可以构成线索。不新增时钟或定时任务。每人每虚拟日至多三次自主抽样，同线索间隔一小时；在程序内每次最多查六条、最多想起三条。
 
@@ -19,7 +19,9 @@
 ## 验证到哪里
 
 ```text
-node --test tests/r-series-recollection.test.ts tests/r-series-memory-sources.test.ts
+node --test tests/research/r-series-recollection.test.ts tests/r-series-memory-sources.test.ts
+
+# 以下仅为原研究环境的命令记录
 node research/r-integrated/recollection-run.mjs
 node research/r-integrated/recollection-player-browser.mjs
 ```

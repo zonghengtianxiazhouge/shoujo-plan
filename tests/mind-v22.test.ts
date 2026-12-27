@@ -57,7 +57,7 @@ test("认得声音看跨日成对交流，不拿单向来话、沉默、主动�
   const transition={dimension:"voice",from:"first_heard",to:"uncertain_real",reason:"能接上话。"};
   assert.throws(()=>judge({changes:[{...transition,evidence_ids:["a-in","b-in"]}]},p));
   const changes=judge({changes:[{...transition,evidence_ids:evidence.map(s=>s.id)}]},p);
-  const entry:Entry={v:3,id:"j",at:at(7,19,35),timeline:"x",kind:"judge",actor:"lead",through:p.through,changes};
+  const entry:Entry={v:3,id:"j",at:at(7,19,35),timeline:"x",kind:"judge",observations:0,actor:"lead",through:p.through,changes};
   const state=Object.fromEntries(stage([entry]).map(x=>[x.key,x.from]));
   assert.deepEqual(state,{voice:"uncertain_real",guard:"closed_polite",power:"none",privacy:"untested"});
 });

@@ -1,6 +1,6 @@
 # R3-03：同学之间的独立邀约（程序切片）
 
-> 本文提到的 research/r-integrated 脚本及其证据是保留在本机的研究记录，不随本次合入。仓库内可直接复跑的回归在 tests/r-series-*.test.ts。
+> `research/r-integrated` 命令和证据只对应原研究环境，不随仓库提供。[独立诊断](retired-paths.md#哪些结果可以相互比较)用 `npm run diagnose:r-series`。
 
 在已有四人生活切片上显式打开 `rSeriesSocial:true`。一人能在实际碰面时提议闲聊或结伴逛书店；只有对方在自己的唤醒中听到这条邀请、用自己的身体、注意和方向关系作出同意，P3 才尝试占时段。可以直接拒绝或未答复。程序状态和技术原因没有人物原话，也不告诉对方未说出口的顾虑。正式入口没有打开此开关。
 
@@ -23,7 +23,9 @@
 ## 可复验结果
 
 ```text
-node --test tests/r-series-local-social.test.ts
+node --test tests/research/r-series-local-social.test.ts
+
+# 以下仅为原研究环境的命令记录
 node research/r-integrated/local-social.mjs
 node research/r-integrated/local-social.mjs --revisions
 node research/r-integrated/local-social.mjs --rebooking

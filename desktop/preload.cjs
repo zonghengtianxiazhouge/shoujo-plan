@@ -36,6 +36,8 @@ if (process.isMainFrame) {
     selection={event,action:control.action};
   },true);
   ipcRenderer.on('shoujo:prepare-close',async (_event,nonce)=>{
+    // A title page has no simulation checkpoint. The main process also waits
+    // for native exports, independently of this page and its lifetime.
     let ok=false;
     try { await prepare?.(); ok=true; } catch { /* main offers keep-playing/retry */ }
     ipcRenderer.send('shoujo:close-ready',nonce,ok);

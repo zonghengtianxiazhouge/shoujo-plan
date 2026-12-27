@@ -340,7 +340,7 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
     if(first){
       const quote=element("blockquote","scrap-voice");
       if(first.question)quote.append(element("p","scrap-question","你　"+first.question));
-      quote.append(element("p","scrap-reply","澪　"+first.reply));
+      quote.append(element("p","scrap-reply",first.speaker+"　"+first.reply));
       entry.append(quote);
     }
     for(const paper of [item.paper,item.note])if(paper){
@@ -353,7 +353,7 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
       const caption=past.leadIn?"商量时间":samePage?"你说":past.speaker==="你"?"你那天说":"翻到那天";
       const when=samePage?timeLabel(past.at):dayLabel(past.at);
       back.append(element("span","",when+"　"+caption));
-      if(past.leadIn)back.append(element("span","scrap-echo-mio","澪　"+past.leadIn));
+      if(past.leadIn)back.append(element("span","scrap-echo-mio",past.leadSpeaker+"　"+past.leadIn));
       back.append(element("span","",(past.leadIn?"你　":"")+past.text));
       notes.append(back);
     }
@@ -375,7 +375,7 @@ export function createScrapbook(world:PlayerRuntime,play:(item:Clipping)=>void,a
         const reply=element("blockquote");
         reply.append(element("time","",timeLabel(t.at)));
         if(t.question)reply.append(element("p","scrap-question","你　"+t.question));
-        reply.append(element("p","scrap-reply","澪　"+t.reply));
+        reply.append(element("p","scrap-reply",t.speaker+"　"+t.reply));
         history.append(reply);
       }
       if(!extra)end.append(history);

@@ -8,8 +8,8 @@
 
 ## 先走一次
 
-- Windows 运行 `desktop/release/win-unpacked/少女计划.exe`，离线 3D 网页用 `dist/少女计划/打开3D.html`。选「开始」看澪的日常，点相机可随时换画质和帧率。右上角直接开地图、日记、手账、生活档案、权能、存读档和设置，按原有进度解锁。[窗风操作](../architecture/page-edge.md)
-- 开场选「自由探索」，从澪的公寓前出发。生活中点地名旁的罗盘或按 G，也可从「镜头与画面 → 自由探索」进入。跟随澪通勤时从当前路段接手，室内用地点的安全站位，沿用进入时的时间与天气。探索不改生活进度，私密镜头不开入口。独立网页 `../城镇/山川连街/散步版/青庭町散步.html` 不需要服务、不读档。
+- Windows 运行 `desktop/release/win-unpacked/少女计划.exe`。选「开始」并验证模型后看澪的日常，点相机可随时换画质和帧率。右上角直接开地图、日记、手账、生活档案、权能、存读档和设置，按原有进度解锁。[窗风操作](../architecture/page-edge.md)
+- 开场选「自由探索」，从澪的公寓前出发。生活中点地名旁的罗盘或按 G，也可从「镜头与画面 → 自由探索」进入。跟随澪通勤时从当前路段接手，室内用地点的安全站位，沿用进入时的时间与天气。私密镜头不开入口。探索不改生活进度，从标题进入也不验证模型。
 - WASD / 方向键行走，Shift 跑，拖动或 Q / E 环视，滚轮调距，V 切换第一人称，F 切换正背面，T 换天色，H 收起界面。触屏左侧下半区按住滑动，推远跑步；右侧滑动环视，双指调距。
 - M 打开地图。选「青庭校园 → 教学楼 → 高二教室 → 在此出发」，到走廊后按 M 选图书馆「只指路」，自己循着光走。「步行前往 / 跑步前往」沿实景自动移动，随时能接手。右键或 Esc 逐级退出地图、取消路线或离开探索。
 - 试试「站前商店街 → 青庭写真馆 → 在此出发」，从玻璃门出去，在橘猫旁的长椅前停下。按空格或点「坐下」，再按一次或走动起身。只认长椅正面能站人的空位；猫占的半边留给猫。
@@ -23,7 +23,7 @@
 
 逐一检查了六区 40 处出发点，调整了其中 8 处的初始朝向。移除旧铁路隧道在花店和便利店上残留的暗带，车厢照明按列车的局部坐标计算。两段花径改用沿路的立体花篱，在 Blender 母本里同步布置碰撞体，复用原有 GLB 原型库。
 
-验证：`node --test tests/aoniwa-exploration.test.ts tests/presentation-clock.test.ts` 核对站位、楼层、偏航、座椅和时间隔离。构建 3D 后执行 `node tools/life3d/town-explore.mjs` 测试真实入口、键鼠和触屏、手动导航与日常恢复。原 `town-browser.mjs` 覆盖离线包、自动散步和暂停时从路上接手。
+验证：`node --test tests/aoniwa-exploration.test.ts tests/presentation-clock.test.ts` 核对站位、楼层、偏航、座椅和时间隔离。客户端操作和原生读回走[Windows 验收](../../desktop/verify/README.md)。
 
 ## 山川连街的实景与复现
 
@@ -33,10 +33,10 @@
 
 1. `python -B tools/town-art/aoniwa/survey.py` 先按米切分地块、道路和铺装；再用 `blender -b --factory-startup --python-exit-code 1 -P tools/town-art/aoniwa/build.py` 生成可编辑母本、GLB 和安置表。
 2. 将生成的 `town.glb` 与 `plan.json` 一起放到 `assets/life3d/`。执行 `node tools/life3d/town-footways.mjs`，同步模拟路时与跟拍线；加 `--check` 可只核对。再执行 `node tools/life3d/town-atlas.mjs` 输出地点和图层、`node tools/life3d/town-views.mjs assets/life3d/atlas 1024 --postcards` 拍手账地点照。需本机 Chromium。
-3. `node tools/build.mjs --3d` 后可用 `node tools/life3d/pack.mjs` 制作离线游戏，用 `node tools/life3d/town-pack.mjs ../城镇/山川连街/散步版 assets/life3d` 单独打散步包。Windows 走 `npm run desktop:win`。
+3. 单独查看动作与场景用[本机检片](../architecture/life3d.md#打开游戏)。正式打包只用 [Windows 构建](../../README.md#构建与测试)。
 4. 实地核对用 `node tools/life3d/town-aerial.mjs ../城镇/山川连街/实机 2560` 和 `node tools/life3d/town-map.mjs ../城镇/山川连街/实机`。打开该目录的 `地图与实景对照.html`，拖中线看校门、桥、河岸和站前弯道，用路线叠层对照行进方向。对准的是地面坐标，高架、树冠和楼顶有高度差。
 
-本次实测：`town-walk.mjs` 七趟共 22,564.1 米，覆盖 40 个不同去处，包括五个道口和八处桥面双向通行；`town-ground.mjs` 在 GLB 落点核对 11,579 次；`town-traffic.mjs` 运行 12 分钟，逐个检查道口的停车和恢复。测试脚本位于 `tools/life3d/`，可传入 `assets/life3d`。在浏览器里另用 `town-browser.mjs` 检查独立散步包，`town-window.mjs` 检查正式生活的进度解锁、暂停、地图和存读档。
+本次实测：`town-walk.mjs` 七趟共 22,564.1 米，覆盖 40 个不同去处，包括五个道口和八处桥面双向通行；`town-ground.mjs` 在 GLB 落点核对 11,579 次；`town-traffic.mjs` 运行 12 分钟，逐个检查道口的停车和恢复。测试脚本位于 `tools/life3d/`，可传入 `assets/life3d`。当时另用浏览器检查过独立散步包、进度解锁、暂停、地图和存读档。
 
 ---
 

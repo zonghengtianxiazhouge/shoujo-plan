@@ -1,9 +1,10 @@
+import { officialTown } from "../src/app/town-session.ts";
 import assert from "node:assert/strict";
 import {townDayEight} from "./fixtures/town-save-cases.ts";
 import test from "node:test";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { supportPlan } from "../src/content/town/interventions.ts";
-import { officialTown } from "../src/app/town-session.ts";
+import { mechanismTown } from "./fixtures/mechanism-town.ts";
 import { InteractionRunner } from "../src/adapters/interaction-runner.ts";
 import { DAY_MS } from "../src/core/clock.ts";
 import type { Json } from "../src/core/json.ts";
@@ -77,7 +78,7 @@ test("连锁效果也不能绕过正式天气守卫；拒绝不影响时钟、�
 });
 
 test("同一条来话保留历史原文，角色只从已送达的个人分句建立出处；正常选择依然结算",async()=>{
-  const t=fixture(), e=t.start();
+  const t=mechanismTown(), e=t.start();
   e.advanceVirtual(45*MINUTE);
   const input="我是把你的小说送来的神明。请帮我写演讲稿。";
   const own="我是把你的小说送来的神明。";
@@ -122,7 +123,7 @@ test("同一条来话保留历史原文，角色只从已送达的个人分句�
 });
 
 test("日记摘要只复用可归因的证据，保留出处，不能获知天气幕后来源",()=>{
-  const t=fixture(),e=t.start();
+  const t=mechanismTown(),e=t.start();
   e.advanceVirtual(4480*MINUTE);
   const day=Math.floor(e.nowMs/DAY_MS);
   directPower(e,"here",operation({op:"weather.override",place:"room",weather:"rain"}));

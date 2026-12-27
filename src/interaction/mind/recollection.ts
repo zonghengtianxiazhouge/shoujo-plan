@@ -15,7 +15,7 @@ export function memoryCard(e:Entry&{kind:"review"},index:number,peer?:PersonId):
   const gist=c.gist??friend?.impression;
   return {id:e.id+"-"+index,at:e.at,kind:"card",channel:"personal",text:c.text,source_ids:c.source_ids,
     ...peer?{peer}:{},...c.site?{site:c.site}:{},...gist?{gist}:{},...c.important?{salient:true}:{},
-    ...c.quote_id?{quote_id:c.quote_id}:{},...c.scene_tag?{tag:c.scene_tag}:{}};
+    ...c.quote_id?{quote_id:c.quote_id}:{},...c.scene_tag?{trigger:c.scene_tag}:{}};
 }
 
 // Only recalls that became part of a completed turn count. Asking the view
@@ -75,7 +75,7 @@ export function recallPool(sources:Source[],at:number,touched=new Map<string,{co
     const voice=s.source_ids?.some(id=>roots.get(id)?.channel==="player_claim");
     result.push({id:s.id,at:s.at,kind:"card",channel:"personal",text,faded:true,
       ...s.source_ids?{source_ids:s.source_ids}:{},...voice?{voice:true}:{},
-      ...s.peer?{peer:s.peer}:{},...s.site?{site:s.site}:{},...s.tag?{tag:s.tag}:{},...s.salient?{salient:true}:{}});
+      ...s.peer?{peer:s.peer}:{},...s.site?{site:s.site}:{},...s.tag?{tag:s.tag}:{},...s.trigger?{trigger:s.trigger}:{},...s.salient?{salient:true}:{}});
   }
   return result;
 }
@@ -93,9 +93,10 @@ export function evokes(sources:Source[],at:number,touched:ReturnType<typeof rehe
     if(prior&&at-prior.last<DAY_MS)continue;
     const voice=context.voice&&(s.voice||s.source_ids?.some(id=>claims.has(id)));
     const first=context.voice&&s.tag==="first-voice"&&at-s.at>=3*DAY_MS;
-    const direct=context.peer&&(s.peer===context.peer||s.tag===context.peer);
+    const trigger=s.trigger??s.tag;
+    const direct=context.peer&&(s.peer===context.peer||trigger===context.peer);
     const nearby=s.peer&&context.nearby.includes(s.peer);
-    const cue=s.tag&&tags.has(s.tag),place=s.site&&s.site===context.site;
+    const cue=trigger&&tags.has(trigger),place=s.site&&s.site===context.site;
     if(!(direct||nearby||cue||place||voice||first))continue;
     if(s.tag==="first-voice"&&!first)continue;
     const weight=(direct||voice?8:nearby?4:0)+(cue?5:0)+(place?2:0)+(first?3:0)+
@@ -113,9 +114,10 @@ export function recollection(entries:Entry[],actor:PersonId,at:number,context:Co
   if(!reviews.length||!context.nearby.length&&!allowSolo)return;
   const used=new Set<string>(),met=new Set<PersonId>(),today=Math.floor(at/DAY_MS);
   let thought=false;
-  const heard=new Map<string,PersonId>();
+  const heard=new Map<string,PersonId>(),privateTurns=new Set<string>();
   for(const e of entries){
     if(e.at>at)continue;
+    if(e.kind==="turn"&&e.actor===actor&&e.cue.scene!=="peer")privateTurns.add(e.id);
     if(e.kind==="turn"&&e.actor===actor&&e.cue.memory){
       used.add(e.cue.memory);
       if(e.cue.scene==="solo"&&Math.floor(e.at/DAY_MS)===today)thought=true;
@@ -133,7 +135,8 @@ export function recollection(entries:Entry[],actor:PersonId,at:number,context:Co
     for(const [i,c] of e.value.memory_cards.entries()){
       const id=e.id+"-"+i;
       if(used.has(id))continue;
-      const peer=c.source_ids.map(x=>heard.get(x)).find(p=>p&&nearby.includes(p));
+      const personal=actor==="lead"&&c.source_ids.some(x=>privateTurns.has(x)||/-(?:in|out|memo)$/.test(x));
+      const peer=personal?undefined:c.source_ids.map(x=>heard.get(x)).find(p=>p&&nearby.includes(p));
       if(!peer&&(!solo||!c.scene_tag&&!c.site))continue;
       options.push(memoryCard(e,i,peer));
     }

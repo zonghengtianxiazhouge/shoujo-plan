@@ -8,6 +8,7 @@ import { progress } from "../interaction/mind/scene.ts";
 import { storyView } from "../story/runtime.ts";
 import { firstEvening } from "../content/town/first-contact.ts";
 import { narrator, readings, attitudes } from "./narrator-copy.ts";
+import { playerReply } from "./offline-dialogue-copy.ts";
 
 // This projection has no command port. Nothing about opening a slip, editing a
 // draft or reading a hint is an event in any character's world.
@@ -25,7 +26,9 @@ export function firstExchange(engine:SimulationEngine){
   if(!turn||turn.actor!=="lead"||turn.at!==firstEvening||turn.receipt?.at!==firstEvening||
      (turn.reply?.at??turn.silence?.at)!==firstEvening)return;
   const heard=heardDialogue(turn,firstEvening);
-  if(heard)return {heard,reply:turn.reply?.text??null};
+  if(!heard)return;
+  const response=turn.reply&&playerReply(turn.input,turn.reply);
+  return {heard,reply:response?.text??null,...response&&response.speaker!=="澪"?{speaker:response.speaker}:{}};
 }
 
 export function reading(key:keyof typeof readings,value:number){

@@ -24,11 +24,12 @@ import { enrolled } from "../school-days.ts";
 import { Earshot } from "../school-hearing.ts";
 import type { Fact } from "../../life/types.ts";
 import { schoolPair } from "../../content/town/school-pair.ts";
-import { NOTE,MODE,COMMIT,DELIVERY,KEEP_MEMO,live,log,person,type Cue,type Entry,type PersonId,type TurnNote,type View } from "./types.ts";
+import { NOTE,MODE,COMMIT,DELIVERY,KEEP_MEMO,live,log,person,type Cue,type Entry,type PersonId,type TurnNote,type TurnResult,type View } from "./types.ts";
 import { check,turnResult,words } from "./protocol.ts";
 import { recallPool,rehearsal } from "./recollection.ts";
+import { audience } from "./audience.ts";
 import { settledRevision } from "./growth.ts";
-import { ledger,surroundings,personal } from "./memory.ts";
+import { ledger,moods,surroundings,personal } from "./memory.ts";
 import { asleep,available,candidates,occasion,storySeat } from "./opportunities.ts";
 import { isInvitation,proposal } from "./agency.ts";
 import { growth,judge,judgment,nightly,review,revision,settledJudgment } from "./review.ts";
@@ -94,9 +95,19 @@ function publish(ctx:SimulationContext,life:LifeConfig,options:InteractionOption
   storeState(ctx,s);
 }
 
-function recallIds(ids:string[]){
+// At commit and restore, use the same audience and forgetting rules as at
+// request time. Membership in the source ledger alone is not permission.
+function verifyTurnEvidence(r:View,life:LifeConfig,entries:Entry[],cue:Cue,result:TurnResult|null,ids?:string[]){
+  if(ids===undefined&&!(result?.say&&cue.actor==="lead"&&cue.scene==="peer"))return;
+  check(result);
+  const own=ledger(r,life,cue.actor,entries);
+  const social=audience(cue,entries,own);
+  check(!social||social.permits(result));
+  if(ids===undefined)return;
   check(Array.isArray(ids)&&ids.length>0&&ids.length<=5&&new Set(ids).size===ids.length&&
     ids.every(id=>typeof id==="string"&&id.length>0&&id.length<=96));
+  const eligible=recallPool(social?.events??own,r.nowMs,rehearsal(entries,cue.actor,r.nowMs));
+  check(ids.every(id=>eligible.some(x=>x.id===id)));
 }
 
 function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions,d:Decision){
@@ -116,11 +127,11 @@ function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions
     const {site,public:outside}=surroundings(ctx,life,actor);
     const result=d.value===null?null:turnResult(d.value,cue);
     const t:TurnNote={kind:"turn",cue,result,place:site};
+    verifyTurnEvidence(ctx,life,entries,cue,result,d.recalled);
     if(d.recalled!==undefined){
-      check(result);
-      recallIds(d.recalled);
-      const eligible=recallPool(ledger(ctx,life,actor,entries),at,rehearsal(entries,actor,at));
-      check(d.recalled.every(id=>eligible.some(x=>x.id===id)));
+      const story=ctx.getAttribute(STORY) as StoryState;
+      t.observations=story.observations.length;
+      t.facts=story.facts.length;
       t.recalled=d.recalled;
     }
     if(!result)t.error=d.error??"unavailable";
@@ -245,7 +256,7 @@ export const consent:ChoiceGate=({ctx,chain},slot)=>{
   // plan). It has no further personality roll, only the actual slot check.
   if(chain.id.startsWith("pair-mind-"))
     return {kind:"branch",on:slot?"accept":"decline",reasons:[slot?"planned":"no-feasible-slot"],evidence:[],...slot?{slot}:{}};
-  if(chain.id!=="episode-seat"||!live(ctx))return;
+  if(chain.id!=="episode-seat")return;
   const yes=log(ctx).some(e=>e.kind==="heard"&&e.at===chain.origin&&e.actor==="chinatsu"&&e.action==="accept_invite"&&!e.missed);
   if(yes&&slot)return {kind:"branch",on:"accept",reasons:["mutual-consent"],evidence:[],slot};
   return {kind:"branch",on:"decline",reasons:[yes?"no-feasible-slot":"no-consent"],evidence:[]};
@@ -258,6 +269,12 @@ export function registerMind(reg:SimulationRegistry,life:LifeConfig,options:Inte
   reg.registerEvent({id:DELIVERY,handle(ctx,raw){deliver(ctx,life,raw);}});
 }
 
+function prefix<T extends {at:number}>(rows:T[],count:number|undefined,at:number){
+  check(count!==undefined&&Number.isSafeInteger(count)&&count>=0&&count<=rows.length&&
+    (!count||rows[count-1]!.at<=at)&&(count===rows.length||rows[count]!.at>=at));
+  return rows.slice(0,count);
+}
+
 export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig,history:RestoreJournal){
   if(![COMMIT,NOTE,DELIVERY,MODE,DIARY].some(id=>history.has(id))&&
     !snapshot.world.events.some(e=>e.id===DELIVERY||String(e.payload).startsWith("pair-mind-")))return;
@@ -266,7 +283,7 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig,history:Resto
   verifyDiary(history,s);
   const turns=new Map<string,Entry>(),pending=new Set<string>();
   const departures=new Map<string,number>();
-  let outstanding:Entry|undefined;
+  let outstanding:Entry|undefined,before=0;
   const seen=new Set<string>();
   for(const [index,h] of history.entries("life.action",NOTE,COMMIT,DELIVERY)){
     if(h.id==="life.action")space.observe(h.payload as Fact);
@@ -276,6 +293,7 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig,history:Resto
       check(!seen.has(e.id));
       seen.add(e.id);
       outstanding=e;
+      before=index;
       if(e.kind==="turn"){
         check(e.cue.actor===e.actor&&!turns.has(e.id)&&
           (e.cue.scene==="voice"?e.actor==="lead"&&e.owner&&e.cue.incoming?.length:!e.cue.incoming)&&
@@ -332,24 +350,27 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig,history:Resto
       const d=h.payload as Decision,e=outstanding;
       check(e&&e.actor===d.actor&&e.at===d.at&&e.at===h.atMs&&d.timeline===s.timeline&&d.version===e.v&&d.kind===e.kind&&
         e.id==="mind-"+d.cursor&&Number.isSafeInteger(d.cursor)&&d.cursor>=0);
+      // The final turn table is not a history. Stop before this receipt,
+      // not after it or at the end of its virtual millisecond.
+      const r:View={...history.reader(e.at,before),journalCursor:d.cursor,getAttribute:id=>snapshot.world.attributes[id]!};
+      const historical=(observations:number|undefined,facts?:number):View=>{
+        const story=r.getAttribute(STORY) as StoryState;
+        const past={...story,observations:prefix(story.observations,observations,e.at),
+          facts:facts===undefined?story.facts:prefix(story.facts,facts,e.at)};
+        return {...r,getAttribute:id=>id===STORY?past:r.getAttribute(id)};
+      };
       if(e.kind==="turn"&&d.kind==="turn"){
         if(d.cue.remind)check(d.cue.key.endsWith(":"+d.cue.remind));
         const value=d.value===null?null:turnResult(d.value,d.cue);
         if(e.result?.do.volume==="whisper"&&value&&d.cue.scene==="voice")value.do.volume="whisper";
         check(sameJson(json(value),json(e.result))&&sameJson(json(e.cue),json(d.cue)));
-        if(e.recalled!==undefined||d.recalled!==undefined){
-          check(value&&e.recalled&&d.recalled&&sameJson(e.recalled,d.recalled));
-          recallIds(e.recalled);
-        }
+        check(sameJson(e.recalled,d.recalled));
+        if(e.recalled!==undefined)check(e.facts!==undefined&&e.observations!==undefined);
+        else check(e.facts===undefined&&e.observations===undefined);
+        verifyTurnEvidence(e.recalled!==undefined?historical(e.observations,e.facts):r,life,entries,e.cue,value,e.recalled);
       }else{
-        // IDs are stable receipts. Their original numeric suffix is not a physical offset.
-        const r:View={...history.reader(e.at,index),journalCursor:d.cursor,getAttribute:id=>snapshot.world.attributes[id]!};
         if(e.kind==="judge"&&d.kind==="judge"){
-          const story=snapshot.world.attributes[STORY] as StoryState;
-          const count=e.observations??story.observations.length;
-          check(Number.isSafeInteger(count)&&count>=0&&count<=story.observations.length);
-          const all=ledger({...r,getAttribute:id=>id===STORY?
-            {...story,observations:story.observations.slice(0,count)}:r.getAttribute(id)},life,e.actor,entries,e.at);
+          const all=ledger(historical(e.observations),life,e.actor,entries,e.at);
           check(d.value===null?e.changes.length===0:sameJson(json({changes:e.changes}),d.value));
           settledJudgment(e,entries,all);
         }else if((e.kind==="review"||e.kind==="growth")&&d.kind===e.kind){
@@ -357,13 +378,15 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig,history:Resto
           const src=ledger(r,life,e.actor,entries,(e.day+1)*DAY_MS-1);
           if(e.kind==="review"){
             const today=src.filter(x=>Math.floor(x.at/DAY_MS)===e.day&&x.kind!=="card"&&x.kind!=="diary");
-            const moods=[...src.map(x=>({id:x.id})),{id:"opening-phone"}];
+            const available=moods(entries,e.actor,(e.day+1)*DAY_MS-1,src,s.since);
             check(s.pages["d-"+e.actor+"-"+e.day]?.result?.diary===e.value.diary&&
-              sameJson(json(e.value),json(review(d.value,{actor:e.actor,today,moods}))));
+              sameJson(json(e.value),json(review(d.value,{actor:e.actor,today,moods:available}))));
           }else{
             const p=personal(entries,e.actor,e.at,s.since);
-            check(!entries.some(a=>a.kind==="growth"&&a.actor===e.actor&&a.day===e.day));
-            check(sameJson(json(e.patch),json(settledRevision(d.value,e.actor,p.version,p.changes,src))));
+            const prior=entries.slice().reverse().find(a=>a.kind==="growth"&&a.actor===e.actor);
+            const last=prior?.kind==="growth"?prior.day:Math.floor(s.since/DAY_MS)-1;
+            check(last<e.day);
+            check(sameJson(json(e.patch),json(settledRevision(d.value,e.actor,p.version,p.changes,src,last))));
           }
         }else check(false);
       }

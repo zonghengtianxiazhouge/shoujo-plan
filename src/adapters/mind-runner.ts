@@ -28,9 +28,10 @@ import { asleep,candidates,occasion } from "../interaction/mind/opportunities.ts
 import { STORY } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
 import { progress,sceneContext } from "../interaction/mind/scene.ts";
-import { evokes,mentions,recallPool,rehearsal,rememberedTime } from "../interaction/mind/recollection.ts";
-import { ledger,moods,personal,surroundings } from "../interaction/mind/memory.ts";
-import { check,lookupWindow,quoteOrigin,reminders,words,turnResult } from "../interaction/mind/protocol.ts";
+import { audience } from "../interaction/mind/audience.ts";
+import { evokes,mentions,recallPool,rehearsal } from "../interaction/mind/recollection.ts";
+import { habitsText,ledger,moods,personal,surroundings } from "../interaction/mind/memory.ts";
+import { check,lookupReport,lookupWindow,quoteOrigin,reminders,words,turnResult } from "../interaction/mind/protocol.ts";
 import { impression,growth,judgment,nightly,stage,review,judge,revision } from "../interaction/mind/review.ts";
 import { ticket,type Decision,type Ticket } from "../interaction/mind/runtime.ts";
 
@@ -42,11 +43,14 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
   const p=personal(entries,actor,at,stateOf(r).since),env=surroundings(r,life,actor);
   const story=r.getAttribute(STORY) as StoryState;
   const status=progress(story,at,actor),context=sceneContext(cue,env,status);
-  const events=ledger(r,life,actor,entries),touched=rehearsal(entries,actor,at);
+  const own=ledger(r,life,actor,entries),touched=rehearsal(entries,actor,at);
+  const social=audience(cue,entries,own),events=social?.events??own;
+  const concerns=social?p.concerns.filter(c=>(c.id.startsWith("opening-")||social.peers.has(c.id))&&social.safe(c.text)):p.concerns;
+  const habits=social?habitsText([...p.visible.values()].filter(c=>social.roots(c.evidence_ids)&&social.safe(c.after))):p.habits;
   const sources=recallPool(events,at,touched);
   const recent=sources.filter(s=>at-s.at<=360*MINUTE&&(s.kind==="speech"||s.kind==="mind"));
   const relevant=new Set<PersonId>([...env.nearby,...cue.peer?[cue.peer]:[]]);
-  for(const a of castIds)if(cue.incoming?.some(t=>mentions(t,a)))relevant.add(a);
+  if(scene==="voice"&&actor==="lead")for(const a of castIds)if(cue.incoming?.some(t=>mentions(t,a)))relevant.add(a);
   const memory=evokes(sources,at,touched,{peer:cue.peer,nearby:[...relevant],
     site:env.site,action:env.action?.id,weather:env.weather,voice:scene==="voice",trigger:cue.memory});
   const facts=events.filter(s=>s.kind==="appointment"||s.kind==="event"||s.kind==="meal"||s.id===cue.pointedAt);
@@ -59,11 +63,13 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
   const since=entries.filter(e=>e.kind==="turn"&&e.actor===actor).at(-1)?.at??0;
   const friend=[...p.friends.values()].filter(f=>{
     if(!relevant.has(f.peer))return false;
+    if(social&&(!social.roots(f.source_ids)||!social.safe(f.impression,f.episode_slice)))return false;
     const other=actor==="lead"?f.peer:f.peer==="lead"?actor:null;
     return f.source_ids.length||!(other==="chinatsu"&&status.friendship||other==="rina"&&status.signed||other==="shiori"&&status.notes);
   }).map(f=>impression(f,at));
   const time=(s:Source)=>({...s,at:stamp(s.at)});
-  const current=moods(entries,actor,at,events,stateOf(r).since);
+  const moodEntries=social?entries.filter(e=>e.kind!=="turn"||social.peers.has(e.id)):entries;
+  const current=moods(moodEntries,actor,at,events,stateOf(r).since).filter(m=>!social||social.safe(m.about,m.feeling));
   const bottom=[...context.bottom,...current.filter(x=>x.layer==="background").map(m=>m.about+"（"+m.feeling+"）")].slice(0,2);
   const known=events.some(s=>s.channel==="player_claim");
   const sameExchange=scene==="voice"&&!!cue.incoming?.length&&recent.some(s=>
@@ -71,8 +77,8 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
   const slices=actor==="lead"&&scene!=="peer"&&!cue.notice&&(known||scene==="voice")?stage(entries,true):undefined;
   const privacyKnown=slices?.some(s=>s.key==="privacy"&&s.from!=="untested");
   const thawed=slices?.some(s=>s.key==="guard"&&s.from==="thawed_honest");
-  const currentSheet=events.filter(s=>s.tag&&["campus-incident","campus-repeated","sheet-own","sheet-shown","work-split-signed"].includes(s.tag)).at(-1);
-  const notice=events.filter(s=>s.tag?.startsWith("pe-")&&Math.floor(s.at/DAY_MS)===Math.floor(at/DAY_MS)).at(-1);
+  const currentSheet=events.filter(s=>s.kind==="event"&&s.tag&&["campus-incident","campus-repeated","sheet-own","sheet-shown","work-split-signed"].includes(s.tag)).at(-1);
+  const notice=events.filter(s=>s.kind==="event"&&s.tag?.startsWith("pe-")&&Math.floor(s.at/DAY_MS)===Math.floor(at/DAY_MS)).at(-1);
   const rhythm=actor==="lead"&&scene==="voice"?rhythmHint(entries.flatMap(e=>
     e.kind==="turn"&&e.actor===actor&&e.cue.scene==="voice"&&e.result&&at-e.at<=3*DAY_MS?[e.result.say]:[]).slice(-3)):undefined;
   const choices=candidates(r,life,cue,entries);
@@ -86,7 +92,7 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
       ...!known?{初次来话:"这是你有生以来第一次听见这道声音。你们之前没说过话。"}:{}}:{},
     地点感受:context.place,在场感受:context.encounter,
     此刻心情:current.filter(x=>x.layer==="top").map(m=>m.about+"（"+m.feeling+"）"),心底底色:bottom,
-    挂念:p.concerns.map(({text,remind})=>({text,remind})),朋友印象:friend,
+    挂念:concerns.map(({text,remind})=>({text,remind})),朋友印象:friend,
     想起:memory?.text,...memory?.faded?{记忆:"只有模糊印象，可能有出入。"}:{},想起的引语出处:memory&&quoteOrigin(memory,sources),
     近况:facts.filter(s=>s.at>=Math.max(since,at-360*MINUTE)||s.kind==="appointment"&&at-s.at<=DAY_MS).slice(-8).map(time),
     指给你看:point?(facts.find(s=>s.id===point.fact.id)?.text??point.own):undefined,
@@ -96,7 +102,7 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
     提醒键:[...castIds.filter(id=>id!==actor),...reminders],candidates:choices.map(({candidateId,label})=>({candidateId,label})),
     可自定时间:menu.length?Object.fromEntries(menu.map(({id,activity,where,minutes})=>[id,where+" · "+activity+"（"+minutes+"分钟）"])):undefined,
     说话节奏:rhythm};
-  return {data,recalled:memory?.id,system:characterSystem(actor,scene,p.habits,!!cue.notice,thawed,{heard:known,privacyKnown:!!privacyKnown,friendship:!!status.friendship,
+  return {data,recalled:memory?.id,permits:social?.permits,system:characterSystem(actor,scene,habits,!!cue.notice,thawed,{heard:known,privacyKnown:!!privacyKnown,friendship:!!status.friendship,
     safe:status.safe,signed:!!status.signed,notes:status.notes}),sources,public:env.public};
 }
 
@@ -126,7 +132,7 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
     const replacing=!!port;
     voiceEnabled=service?voice:undefined;
     cancel();school=false;problem="";
-    port=aoniwa&&service?.unified!==false?service:undefined;
+    port=aoniwa?service:undefined;
     if(aoniwa&&!engine.ended&&(live(engine)!==!!port||replacing&&!!port))engine.runBehavior(MODE,!!port);
   }
   if(aoniwa&&live(engine))connect();
@@ -165,13 +171,12 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
       const raw=modelJson(result.text);
       if(!sources||!raw||typeof raw!=="object"||Array.isArray(raw)||!("tool" in raw))return raw;
       check(n<2);
-      // A tool request cannot decide the meeting or echo a choice into a later prompt.
-      if(kind==="voice")delete raw.next;
+      // Tool calls have their own closed schema, even during the opening.
       const found=lookupWindow(raw,sources,t.at);
       diagnostic?.update({status:"done",decision:"翻查记录",result:found.status});
       observe?.(undefined);
       if(found.status==="ok")for(const s of found.records.slice(0,2))recalled?.add(s.id);
-      reads.push({query:raw,result:found.status==="ok"?{status:"ok",records:found.records.map(s=>({...s,at:rememberedTime(s,t.at)}))}:found});
+      reads.push(lookupReport(found,t.at));
     }
   }
   function commit(d:Decision,signal:AbortSignal){
@@ -199,6 +204,7 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
           delete raw.next;
         }
         const out=turnResult(raw,cue);
+        check(!frame.permits||frame.permits(out));
         check(!(cue.scene==="voice"&&frame.public&&[...out.say].length>80));
         value=json(out);
       }else error="disabled";

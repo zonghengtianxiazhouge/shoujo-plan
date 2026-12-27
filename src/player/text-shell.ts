@@ -29,6 +29,7 @@ import { createDiscoveryView } from "./discovery-view.ts";
 
 export type MountObserver = (page:HTMLElement, memory:PlayerRuntime["playbackMemory"],
   setSceneAction:(label:string|undefined)=>void,openExploration:()=>void, reportScene:(error:string|null)=>void) => {
+  shows(view:Observation):boolean;
   explore(view:Observation):Promise<void>;
   update(view:Observation, active:boolean, replied:VisualReply,peer?:string):void;
   reset():void;
@@ -192,17 +193,21 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
   episode.after(detail.node);
   sceneCue.onclick=()=>{
     const cue=offeredCue;
-    if (!experience || !cue || sceneCue.hidden) return;
-    const current=world.observationCue();
+    if(!experience||!cue||sceneCue.hidden||active!=="observe"||hudHidden||exploring||recovering||closing||
+      document.hidden||root.querySelector("dialog[open]"))return;
+    const now=world.observe();
+    if(cue.kind==="focus"?!observer.shows(now):!now.town?.journey)return;
+    const current=world.observationCue(now);
     if (cue.kind === "focus") {
       if(current?.kind==="focus" && current.actionSerial===cue.actionSerial)experience.important();
       return;
     }
     if(current?.kind!=="performance" || current.factId!==cue.factId || current.timelineId!==cue.timelineId) return;
     const same=(timelineId:string,ids:readonly string[])=>{
-      const now=world.observationCue();
-      return active==="observe" && !hudHidden && now?.kind==="performance" && now.timelineId===timelineId &&
-        ids.length===1 && now.factId===ids[0];
+      const scene=world.observe();
+      if(active!=="observe"||hudHidden||!scene.town?.journey)return false;
+      const current=world.observationCue(scene);
+      return current?.kind==="performance"&&current.timelineId===timelineId&&ids.length===1&&current.factId===ids[0];
     };
     const result=paperDetail("stage");
     result.show(world.witnessedPaper(cue.factId));
@@ -239,7 +244,7 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
   function showHud(hidden:boolean) {
     if(world.opening)return;
     hudHidden=hidden;root.toggleAttribute("data-hud-hidden",hidden);
-    if(hidden){watching.close();showComposer(false);}
+    if(hidden){world.watch?.sample(false);watching.close();showComposer(false);}
     hudToggle.setAttribute("aria-pressed",String(hidden));
     hudToggle.title=hidden?"显示界面（H）":"隐藏界面（H）";
     setText(hudToggle.querySelector("span")!,hidden?"显示界面":"隐藏界面");
@@ -256,6 +261,7 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
     if(world.opening&&route!=="observe"&&!(route==="settings"&&section==="models"))return;
     if(!discovery.allows(route)||route==="power"&&world.ended)return;
     if(active==="town"&&route!=="town")reading.leaveMap();
+    if(active==="diary"&&route!=="diary")reading.leaveDiary();
     const wasSheet=active!=="observe";
     if(route!=="observe"&&!wasSheet){
       sheetFocus=menu?.open?toggle:document.activeElement instanceof HTMLElement?document.activeElement:null;
@@ -517,24 +523,22 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
     root.toggleAttribute("data-clock-paused",view.paused);
     if(!discovery.allows(active)){navigate("observe",true);return;}
     const watchingMio=!world.watch||world.watch.sight.target==="lead";
-    const onScreen=!recovering&&!world.opening&&active==="observe"&&!hudHidden&&!privateShot&&!document.hidden&&
+    const watchingScene=!recovering&&!world.opening&&active==="observe"&&!hudHidden&&!privateShot&&!document.hidden&&
       !root.querySelector("dialog[open]")&&!world.returnReview&&!experience?.active()&&!album.active()&&!world.ended;
-    watching.refresh(onScreen,wind&&!recovering&&!chatOpen&&el("reply-preview").hidden);
+    const onScreen=watchingScene&&observer.shows(view);
+    watching.refresh(onScreen?view.town?.location:null,wind&&!recovering&&!chatOpen&&el("reply-preview").hidden);
     reading.refresh("observe");
     if(active==="scrapbook")scrapbook.refresh();else if(active!=="observe")reading.refresh(active);
     settings.refresh();if(power.node.open)power.refresh(powers);
     const response=conversation.refresh(!recovering&&watchingMio&&active==="observe"&&!hudHidden&&!privateShot&&!menu?.open&&!power.node.open&&!experience?.active()&&!album.active());
-    // A reply that arrived during another action is history, not evidence of a reaction here.
-    offeredCue=!world.opening && experience && watchingMio && active==="observe" && !hudHidden && !privateShot && !power.node.open && !album.active() &&
-      !recovering && !experience.active() ? world.observationCue(view) : undefined;
-    sceneCue.hidden=!offeredCue || (offeredCue.kind==="focus"
-      ? !scene.querySelector("#life-canvas[data-inventory][data-actor-inventory]")
-      : shownCue===offeredCue.timelineId+":"+offeredCue.factId);
+    // Reading the cue also registers the encounter. Don't read it speculatively
+    // while loading. The subsequent public journey can still show its outcome.
+    offeredCue=watchingScene&&experience&&watchingMio&&(onScreen||journey)?world.observationCue(view):undefined;
+    sceneCue.hidden=!offeredCue||offeredCue.kind==="performance"&&shownCue===offeredCue.timelineId+":"+offeredCue.factId;
     if(offeredCue)setText(sceneCue,offeredCue.kind==="focus"?"靠近看":"观看这一幕");
     // A reply occupies the caption space, not the view. Keep witnessing
     // changes behind it without restarting the real-time caption window.
-    const witnessed=world.sceneLine(view,!recovering&&!world.opening&&active==="observe"&&!hudHidden&&!privateShot&&!document.hidden&&
-      !root.querySelector("dialog[open]")&&!world.returnReview&&!experience?.active()&&!world.ended);
+    const witnessed=world.sceneLine(view,watchingScene);
     const line=el("reply-preview").hidden?witnessed:undefined;
     episode.hidden=!line||!el("watch-caption").hidden||chatOpen&&conversation.pointing;
     setText(caption,line?.line??"");

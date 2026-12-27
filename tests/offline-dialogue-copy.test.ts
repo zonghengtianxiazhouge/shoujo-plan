@@ -42,32 +42,42 @@ test("provider responses, original citations, program evidence and unsolicited s
   assert.equal(offlineDisplayLine(null,local(text)),text);
 });
 
-test("formal player and unrendered session have byte-identical saves through a real rest and reload",async()=>{
+test("离线示例从开场、交谈到两种档案只读同一句，跨日重载不改原始回话",async()=>{
   const { bindMioSession }=await import("../src/app/mio-session.ts");
+  const { officialTown }=await import("../src/app/town-session.ts");
+  const { interactionView }=await import("../src/interaction/state.ts");
   const { mioPlayer }=await import("../src/player/mio.ts");
+  const { firstExchange }=await import("../src/player/narrator.ts");
+  const { townChronicle }=await import("../src/player/town-chronicle.ts");
+  const { playerEntries }=await import("../src/player/archive-presentation.ts");
   const { readManualSave,writeManualSave }=await import("../src/storage/schemas.ts");
-  const { at,latestTurn,town }=await import("./fixtures/lived-stories.ts");
-  const original=town.start(19,"aoniwa"), setup=bindMioSession(original,town);
-  await setup.advance(at(7,18)-original.nowMs);
-  setup.close();
-  const raw=original.snapshot(), reference=town.restore(raw), active=town.restore(raw);
+  const town=officialTown(),raw=town.start(19,"aoniwa-opening").snapshot();
+  const reference=town.restore(raw), active=town.restore(raw);
   const control=bindMioSession(reference,town), player=mioPlayer(active,town);
-  const line="你先歇一会儿吧";
+  const line="我今天去散步了",reply="我在听，你接着说。",speaker="澪（离线示例）";
+  function check(engine:typeof active,ui:typeof player) {
+    const turn=Object.values(interactionView(engine).turns).find(t=>t.input===line)!;
+    assert.equal(turn.reply!.text,"嗯，我听见了。");
+    assert.deepEqual(ui.journal().conversation.find(t=>t.id===turn.id)!.reply,
+      {at:turn.reply!.at,text:reply,speaker,source:"离线示例"});
+    assert.deepEqual(firstExchange(engine),{heard:line,reply,speaker});
+    const reader=townChronicle(engine,town.config.life);
+    for(const full of [false,true]){
+      const rows=playerEntries(reader.between(reader.from,engine.nowMs,full),full);
+      assert.deepEqual(rows.filter(r=>r.id==="life.conversation").map(r=>r.payload),
+        ["你说："+line,speaker+"说："+reply]);
+    }
+    assert.ok(writeManualSave(engine.snapshot())===writeManualSave(reference.snapshot()));
+  }
   try {
     await control.say(line);
-    assert.equal((await player.say(line)).text,"好。我等会儿找个空歇一下。");
-    assert.equal(player.journal().conversation.at(-1)!.reply!.text,"好。我等会儿找个空歇一下。");
-    assert.equal(latestTurn(active).reply!.text,"嗯……给自己留一会儿，坐下来缓口气也好。");
-    assert.equal(writeManualSave(active.snapshot()),writeManualSave(reference.snapshot()));
-    for (const time of [at(7,18,25),at(7,18,40),at(9,18)]) {
-      await control.advance(time-reference.nowMs);
-      await player.advance(time-active.nowMs);
-      const save=writeManualSave(active.snapshot());
-      assert.equal(save,writeManualSave(reference.snapshot()));
-      const reopened=mioPlayer(town.restore(readManualSave(save)),town);
-      try {
-        assert.equal(reopened.journal().conversation.find(t=>t.input===line)!.reply!.text,"好。我等会儿找个空歇一下。");
-      } finally { reopened.close(); }
-    }
+    assert.equal((await player.say(line)).text,reply);
+    check(active,player);
+    await control.advance(6*3600000);
+    await player.advance(6*3600000);
+    check(active,player);
+    const restored=town.restore(readManualSave(writeManualSave(active.snapshot())));
+    const reopened=mioPlayer(restored,town);
+    try { check(restored,reopened); } finally { reopened.close(); }
   } finally { control.close();player.close(); }
 });

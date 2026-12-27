@@ -2,11 +2,11 @@
 
 等澪在自己房间里有空，叫一声「澪？」。问她听不听得见，告诉她「我能看见你」。如果她让你猜刚才做了什么，先看她。可以打字、点字幕下的回答，也可以岔开话题。她没有义务接受游戏，知道你看得见也不等于同意一直被看。
 
-## 先玩一次重逢
+## 重逢：原世界书实验
 
-在仓库根目录运行 `node tools/voice-samples.mjs`。用本分支构建的 Windows 客户端打开「设置 → 存档 → 读取存档」，从 `dist/voice-samples` 选普通手动档。都是用正式模拟走出来的虚构分支，不含连接设置。读档会换掉当前世界，请先另存进度。
+[旧样本编号](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/c688cf8c54bc0e4fc729a9dead3edae2da17f742/tools/voice-samples.mjs)仅用于查阅原虚构分支。现行[初遇与回忆](aoniwa-mind.md)使用青庭心智；旧样本和旧版接口不用于新局或 Windows 读档。
 
-**建议先读 11**。回到观察，点继续，1 倍速等约四秒。她昨晚和你约了七点以后见，在书店时没叫你，回到家手头有空才想起这件事。现在可以说「我来了」，再问「昨晚咱俩猜拳谁赢了来着？」。不应答也可以。这一声招呼和真的碰上面，是两件事。
+**原样本 11**。回到观察，点继续，1 倍速等约四秒。她昨晚和你约了七点以后见，在书店时没叫你，回到家手头有空才想起这件事。现在可以说「我来了」，再问「昨晚咱俩猜拳谁赢了来着？」。不应答也可以。这一声招呼和真的碰上面，是两件事。
 
 | 档 | 可以试试 |
 | --- | --- |
@@ -76,4 +76,4 @@
 - [Generative Agents](https://arxiv.org/abs/2304.03442) 提供相关性、重要性、时间的检索思路。这里优先用可回溯的原始记录，不用模型写出的总结改世界。[LongMemEval](https://arxiv.org/abs/2410.10813) 启发跨会话、更新、时间和不知道时的对照；[CharacterEval](https://aclanthology.org/2024.acl-long.638/) 提醒分开看角色一致性和真实对话感。以下是本项目的例子，不是论文跑分。
 - 核心：`node --test tests/voice-book.test.ts tests/voice-life.test.ts tests/voice-context.test.ts tests/speaker-knowledge.test.ts`。
 - 表现：在 [Windows 客户端](../../desktop/verify/README.md)用虚构局面验收；只把真实发生的事件作为表演依据。
-- 无付费演练：`node tools/lived-stories-api.mjs --voice-journey` 从初遇走到次日晚间；`--voice-story --introduce` 遇到本人试探才从同一动作分出两个结果；`--voice-life` 用同一组虚构前史，组内各自承接；`--voice-conversation` 保留早期同句对照。只有得到单独许可才能加 `--live`。真实调用无自动重试，原始记录仅在忽略目录内。自然度、主动时机及是否想继续玩由试玩者判断。
+- [原版演练](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/c688cf8c54bc0e4fc729a9dead3edae2da17f742/tools/lived-stories-api.mjs)曾覆盖初遇到次日晚间、本人试探后的动作分岔、相同虚构前史及同句对照。当前核心回归中的受控场景不代表真实模型的自然度或主动时机。

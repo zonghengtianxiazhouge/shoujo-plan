@@ -209,7 +209,7 @@ test("同一场雨可以当巧合或能力；不替本人决定是谁，更不�
   for(const reading of ["natural","power"]){
     const {s,e}=load(t,"witnessed");
     let input="";
-    s.ordinary({unified:false,async respond(r){
+    s.ordinary({async respond(r){
       if(r.task==="understand")return townInteractionMock.respond(r);
       input=r.prompt;
       return {text:JSON.stringify({say:"咦？",refs:[],reaction:{reading}})};

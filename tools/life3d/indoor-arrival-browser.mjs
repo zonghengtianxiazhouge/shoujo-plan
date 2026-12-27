@@ -51,7 +51,7 @@ try{
       if(!window.recording)return;
       if(records.some(r=>r.target.nodeType===3?r.target.parentElement?.id==="hud-action":r.target.id==="hud-action")){
         window.actualHudChanges.push({text:document.querySelector("#hud-action")?.textContent,
-          renderedAnchor:window.current?.anchor, mode:document.querySelector("#life-scene")?.parentElement?.hasAttribute("data-3d")?"3d":"text"});
+          renderedAnchor:window.current?.anchor});
       }
     }).observe(document,{subtree:true,characterData:true,childList:true});
   });
@@ -85,15 +85,7 @@ try{
       await wait(t=>window.current?.arrival?.target===t && window.current?.arrival?.metres>.60 && window.current?.paused,target);
       moving=await last();console.log("paused strictly for moving still:",name,moving.arrival.metres);
       if(screenshot)await page.screenshot({path:path+"/"+name+"-02-moving.png",scale:"css"});
-      if(hudOnly){
-        // Modes are real game buttons. During the paused 3D approach the
-        // existing text projection keeps its separate current-state wording.
-        await page.locator("[data-mode=text]").click();
-        await wait(label=>document.querySelector("#hud-action")?.textContent===label,
-          name==="wash"?"浴室门关着":first.hud);
-        await page.locator('[data-mode="3d"]').click();
-        await wait(label=>document.querySelector("#hud-action")?.textContent===label,hudMoving);
-      }
+      assert.equal(await page.locator("#hud-action").textContent(),hudMoving);
       await wait(t=>window.actualFrames.filter(f=>f.paused&&f.arrival?.target===t).length>=2,target);
       await page.locator("#clock-pause").click();
     }
@@ -123,7 +115,7 @@ try{
       assert.equal(firstFinal.visible,false);assert.equal(firstFinal.clip,"");assert.equal(firstFinal.position,null);
       assert.equal(firstFinal.camera.mode,"privacy");
       assert.equal(firstFinal.hud,"浴室门关着");
-      assert.ok(!hudChanges.some(h=>h.mode==="3d"&&h.text==="浴室门关着"&&h.renderedAnchor!=="privacy"),
+      assert.ok(!hudChanges.some(h=>h.text==="浴室门关着"&&h.renderedAnchor!=="privacy"),
         JSON.stringify(hudChanges));
       assert.deepEqual(firstFinal.doorOutside,doorOutside);
       assert.ok(walking.every(f=>f.position[2]<=doorOutside[2]+.001&&f.clip!=="wash"&&f.clip!=="shower"));

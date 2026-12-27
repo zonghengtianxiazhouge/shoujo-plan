@@ -20,7 +20,11 @@ import type { HistoryRoute } from "../model/context-budget.ts";
 export type Channel = "ordinary" | "wish";
 export type TaskModels = Partial<Record<Task,string>>;
 export type ProviderTask=ModelProfileTask;
-export type TaskConnections=Partial<Record<ProviderTask,{model?:string; provider?:ProviderConnection; key?:ModelCredential; effort?:ModelEffort}>>;
+export type TaskConnections=Partial<Record<ProviderTask,{
+  model?:string; provider?:ProviderConnection; key?:ModelCredential; effort?:ModelEffort;
+  /** Service owner for probe equality only. The task retains its own host authorization. */
+  using?:ProviderTask;
+}>>;
 
 type Session=ReturnType<typeof bindMioSession>;
 type EntryScope={at:number;actors:readonly string[];canEnablePairs:boolean;school:boolean;aoniwa:boolean};
@@ -70,7 +74,7 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
   if(channel==="wish"&&!taskEnabled(policy,"plan"))throw Error("许愿规划已关闭，沿用程序许愿。");
   const liveSecrets=()=>[key,...Object.values(taskConnections).map(task=>task.key)]
     .filter((entry):entry is string=>typeof entry==="string"&&entry.length>=6);
-  const story=!!(taskModels.story||taskConnections.story?.model);
+  const story=!player&&!!(taskModels.story||taskConnections.story?.model);
   function choose(kind:JobKind){
     const selected=taskName(kind);
     // The default is an actual route, not the expression task. A task on the
@@ -93,8 +97,8 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
   }
   // School diaries use the day that just closed. Reconnecting must neither
   // enroll a new save nor send pre-enrollment pages to a classmate's model.
-  const needsSchool=(kind:JobKind,actor:string)=>kind==="director"||
-    ((kind==="daily"||kind==="growth")&&actor!=="lead"&&scope.canEnablePairs);
+  const needsSchool=(kind:JobKind,actor:string)=>
+    (kind==="daily"||kind==="growth")&&actor!=="lead"&&scope.canEnablePairs;
   let attached=false;
   const call=async (target:Target,system:string,prompt:string,max:number,signal?:AbortSignal,history?:readonly HistoryMessage[],diagnostic?:ModelWireTrace,voicePrefix:VoiceWire=false,
     probe=false)=>{
@@ -125,19 +129,19 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
   // Probe each enabled binding once; sharing credentials does not share game packets.
   const {actors}=scope;
   let school=scope.canEnablePairs&&beginSchool;
-  // Compare the effective route, including the actual vault slot. A task
-  // with no provider override inherits the root credential, not a new grant.
+  // Match the host's credential lookup, not the consumer's authorization slot.
+  // The owner can itself be disabled. No alternate slot is sent to the host.
   function bindingID(target:Target){
-    const credential=typeof target.key==="string"?target.key:{
-      ...target.key,slot:target.slot&&taskConnections[target.slot]?.provider?target.slot:"root",
-    };
+    const row=target.slot?taskConnections[target.slot]:undefined;
+    const source=row?.provider?row.using??target.slot:"root";
+    const credential=typeof target.key==="string"?target.key:[target.key.lane,target.key.profile,source];
     const {protocol,effort}=target.provider;
     return JSON.stringify([protocol,providerBase(target.provider),effort??"default",target.model,credential]);
   }
   function bindings(withSchool:boolean){
     const unique=new Map<string,Target>();
     for(const kind of kinds){
-      if(isWish(kind)!==(channel==="wish")||modules[kind].slot==="story"&&(!story||scope.aoniwa))continue;
+      if(isWish(kind)!==(channel==="wish")||kind==="story"&&!story)continue;
       if(player){
         if(kind==="initiative"||kind==="social"&&!withSchool)continue;
       }else if(kind==="growth"||kind==="autonomy"||kind==="social")continue;
@@ -213,6 +217,7 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
     attached=true;
     onFailure=report;
     function enabled(kind:JobKind,actor:string,at:number){
+      if(kind==="story")return story;
       if((needsSchool(kind,actor)||kind==="social"||kind==="autonomy"&&actor!==""&&actor!=="lead")&&!session.schoolLife.active)return false;
       if(needsSchool(kind,actor)&&!session.schoolAt(at-1))return false;
       if(!player&&(kind==="growth"||kind==="social")&&!taskEnabled(policy,"autonomy"))return false;
@@ -234,7 +239,6 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
       const listener=choose("understand");
       const useListener=listener.model==="gpt-6-luna"||taskModels.understand||taskConnections.understand?.model;
       session.ordinary({
-        unified:session.aoniwa,
         ...(taskEnabled(policy,"understand")&&session.useVoiceWindow&&useListener&&structuredHearing(listener.provider,listener.model)?{voiceAssociations:true}:{}),
         local:r=>!enabled(classify(r),r.actor??"",r.at??session.engine.nowMs),
         respond:async r=>{

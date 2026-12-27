@@ -10,7 +10,7 @@ import {officialTown} from "../../src/app/town-session.ts";
 import {MODE,live} from "../../src/interaction/mind/types.ts";
 import {readManualSave,writeManualSave,readRuntimeCache,writeRuntimeCache} from "../../src/storage/schemas.ts";
 import {enterTestTown} from "../../tools/model-entry-fixture.mjs";
-import {hitClick,go,loadFile,recordAction,checkpoint,disconnectFixture,resumeTestTown} from "../../tools/frontend-browser.mjs";
+import {hitClick,go,recordAction,checkpoint,disconnectFixture,resumeTestTown} from "../../tools/frontend-browser.mjs";
 import {observeWorld} from "../../src/observation/adapter.ts";
 import {shotFor} from "../../src/life3d/catalog.ts";
 import {frameMetrics,counterSummary,processCpu,rendererProblem} from "./metrics.mjs";
@@ -76,30 +76,27 @@ export async function waitForSubmission(p){
   await p.waitForFunction(()=>document.querySelector("#words")?.value===""&&
     document.querySelector("#dialogue .send-button:enabled")?.title==="发送");
 }
-export async function openGame(app,{fresh=true,meter=true,onScreen,meeting=false,service,connected=false}={}){
+export async function openGame(app,{meter=true,onScreen,meeting=false,service,connected=false}={}){
   const p=app.page;
-  if(fresh)await p.locator("#town-start").waitFor({state:"visible",timeout:90_000});
+  await p.locator("#town-start:enabled").waitFor({state:"visible",timeout:90_000});
   const firstInteractiveMs=performance.now()-app.startMono;
   if(meter){
     await p.evaluate(()=>{const u=new URL(location.href);u.searchParams.set("meter","");history.replaceState(null,"",u.href.replace("?meter=","?meter"));});
     await p.evaluate(tap);
   }
-  const start=p.locator("#town-start");
-  let gated=false;
-  if(await start.isVisible()){
-    const opening=await p.locator(".town-story-link").isVisible()&&!(await start.innerText()).includes("继续");
-    gated=await enterTestTown(p,{service});
-    if(opening)for(const [index,text] of eveningPages.entries()){
-      const next=p.locator(".evening-page[data-screen=\""+(index+1)+"\"]");
-      await next.waitFor();
-      assert.equal(await next.locator(".evening-words").innerText(),text);
-      if(onScreen)await onScreen(index+1);
-      if(index===0)await next.press("Enter");else await next.click();
-    }
+  assert.equal(await p.locator("#town-start").innerText(),"开始","Expected a fresh, isolated town");
+  await enterTestTown(p,{service});
+  for(const [index,text] of eveningPages.entries()){
+    const next=p.locator(".evening-page[data-screen=\""+(index+1)+"\"]");
+    await next.waitFor();
+    assert.equal(await next.locator(".evening-words").innerText(),text);
+    if(onScreen)await onScreen(index+1);
+    if(index===0)await next.press("Enter");else await next.click();
   }
   await p.locator("#page-heading").waitFor();
-  if(gated&&!connected)await disconnectFixture(p);
-  if(!meeting&&await p.locator("#player[data-first-meeting]").count()){
+  assert.equal(await p.locator("#player[data-first-meeting]").count(),1);
+  if(!connected)await disconnectFixture(p);
+  if(!meeting){
     // Normal smoke fixtures have no model connection. Never drive a paid profile.
     assert.equal(await p.locator(".opening-model").innerText(),"连接模型");
     for(const [i,text] of scripts.H1.entries()){
@@ -119,7 +116,7 @@ export async function openGame(app,{fresh=true,meter=true,onScreen,meeting=false
     const diag=await p.evaluate(()=>{
       const c=document.querySelector("#life-canvas");let gl,renderer;
       try{gl=c?.getContext("webgl2");const ext=gl?.getExtension("WEBGL_debug_renderer_info");if(ext)renderer=gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);}catch{}
-      return {url:location.protocol==="file:"?"file://<isolated HTML>":location.href,visibility:document.visibilityState,focused:document.hasFocus(),notice:document.querySelector("#scene-recovery[open] #scene-help,.scene-notice:not([hidden])")?.textContent??null,
+      return {url:location.href,visibility:document.visibilityState,focused:document.hasFocus(),notice:document.querySelector("#scene-recovery[open] #scene-help,.scene-notice:not([hidden])")?.textContent??null,
         recoveryOffered:Boolean(document.querySelector("#scene-recovery[open]")),canvas:c?{width:c.width,height:c.height,css:[c.clientWidth,c.clientHeight],actorLoaded:!!c.dataset.actorInventory,sceneLoaded:!!c.dataset.inventory}:null,
         meterRequested:new URLSearchParams(location.search).has("meter"),meterObserverInstalled:!!window.g0Bench,firstFrameSeen:!!window.g0Bench?.last,
         firstDraw:window.g0Bench?.firstDraw,firstReadyMs:window.g0Bench?.firstReady==null?null:window.g0Bench.firstReady-performance.timeOrigin,
@@ -168,7 +165,7 @@ export async function openNativeSave(app,source,tmp,activate){
   await ownedDialog(app,"open",path,activate);
 }
 export async function restore(app,source,tmp,{reject=false}={}){
-  const p=app.page;if(app.kind==="html"){await loadFile(p,source);return;}
+  const p=app.page;
   await recordAction(p,"load");
   await openNativeSave(app,source,tmp,()=>activateGameLoad(p));
   await p.locator("#settings-note").filter({hasText:reject?/未能读取文件.*当前进度已保留/:"读档成功"}).waitFor();
@@ -200,8 +197,8 @@ export function requireBenchmarkProfile(app,tmp) {
   assert.ok(isAbsolute(profile)&&child&&child!==".."&&!child.startsWith(".."+sep)&&!isAbsolute(child),
     "Benchmark will not write outside its isolated profile root");
   const url=new URL(app.page.url());
-  assert.ok(app.kind==="electron"?url.protocol==="shoujo:"&&url.host==="game"&&url.pathname==="/index.html":
-    app.kind==="html"&&url.protocol==="file:","Benchmark needs the formal game origin");
+  assert.ok(app.kind==="electron"&&url.protocol==="shoujo:"&&url.host==="game"&&url.pathname==="/index.html",
+    "Benchmark needs the formal game origin");
 }
 
 export function benchmarkCheckpoint(fx) {
@@ -214,9 +211,8 @@ export function benchmarkCheckpoint(fx) {
   assert.equal(snapshot.world.nowMs,fx.nowMs);
   assert.equal(snapshot.world.random.seed,fx.seed);
   const shot=shotFor(moment);
-  // Its offline clock cannot advance while paused. Using a fixed anchor instead
-  // of the wall clock makes the seeded runtime file identical for both origins.
-  const text=writeRuntimeCache({snapshot,checkpointWallMs:fx.nowMs,offline:{mode:"program"}});
+  // Fix the anchor so the seeded runtime is reproducible across launches.
+  const text=writeRuntimeCache({snapshot,checkpointWallMs:fx.nowMs});
   return {text,snapshot,fixtureSha256:fx.sha256,scene:{place:shot.place,action:moment.action?.id??null,
     rain:observation.weather==="rain",lead:observation.people[0].name,visible:!shot.private}};
 }
@@ -273,16 +269,12 @@ export async function initializeBenchmarkFixture(app,opts,fx,tmp) {
   // Do not accept a late fence from the previous quality preset.
   await p.waitForFunction(({at,rate,scene,quality,frameRate})=>{
     const f=window.g0Bench?.last;
-    // Historical ZIP diagnostics predate this control. A modern player must
-    // actually render at the requested pace, not just change the select value.
-    const paceMatches=f?.frameRate===frameRate||
-      frameRate==="standard"&&f?.frameRate===undefined&&!document.querySelector('select[aria-label="帧率"]');
-    return f?.triangles>0&&f.renderQuality===quality&&paceMatches&&f.paused===true&&f.time===at&&f.rate===rate&&f.place===scene.place&&
+    return f?.triangles>0&&f.renderQuality===quality&&f.frameRate===frameRate&&f.paused===true&&f.time===at&&f.rate===rate&&f.place===scene.place&&
       (f.action??null)===scene.action&&f.rain===scene.rain&&f.visible===scene.visible;
   },{at:fx.nowMs,rate:fx.rate,scene:seed.scene,quality:opts.quality,frameRate},{timeout:65_000});
   assert.equal(await p.locator("#life-canvas").getAttribute("aria-label"),seed.scene.lead+"的生活画面","Wrong player character");
   const frame=await p.evaluate(()=>window.g0Bench.last);
-  if(opts.only==="gpu")assert.equal(frame.sceneModel,"town","An older single-location model cannot certify the current town");
+  assert.equal(frame.sceneModel,"town","Expected the current town scene");
   const latest=await checkpoint(p);
   return {frame,proof:runtimeFixtureProof(seed,latest)};
 }

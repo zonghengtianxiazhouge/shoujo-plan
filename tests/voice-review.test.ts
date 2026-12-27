@@ -106,7 +106,7 @@ test("换到具体事件问答，旧两轮缓冲和日记依据也不能重新�
   e=reloaded(e);afternoon(e);
   const s=bindMioSession(e,town);
   try{
-    s.ordinary({unified:false,async respond(r){
+    s.ordinary({async respond(r){
       return r.task==="understand"?{text:'{"items":[],"scope":"past"}'}:townInteractionMock.respond(r);
     }});
     await s.say("你昨天去了哪里？");

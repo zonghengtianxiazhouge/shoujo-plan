@@ -19,11 +19,11 @@ import { createDivineInteraction } from "../adapters/divine-p4-session.ts";
 import { mioWorldConfig } from "../content/asakura-mio.ts";
 import { officialTown } from "../app/town-session.ts";
 import { TownSaveError } from "../content/town/simulation.ts";
-import { encodeArchive, readArchive, townArchive, townDirectory, townWalks } from "./town-view.ts";
+import { encodeArchive, readArchive, townArchive, townDirectory } from "./town-view.ts";
 import { inspectorPeople, inspectionSources, inspectTownPerson, inspectTownPersonDebug } from "./character-view.ts";
 import type { TimelineStore } from "./timeline-book.ts";
 import { forkOrigin,timelineBook } from "./timeline-book.ts";
-import { readPlayerArchive, visibleEntries } from "../storage/timeline.ts";
+import { endingRecord, readPlayerArchive, visibleEntries } from "../storage/timeline.ts";
 import type { TimelineOrigin } from "../storage/timeline.ts";
 import type { HistoryArchive } from "../core/world.ts";
 import { startInteractionWorld } from "../interaction/runtime.ts";
@@ -34,7 +34,7 @@ import type { Command } from "../observation/types.ts";
 import { checkpointEncoder, LegacyTownSave, readManualRecord, readRuntimeCache, writeManualSave } from "../storage/schemas.ts";
 import type { PlaybackMemory } from "../storage/schemas.ts";
 import type { RuntimeCacheStore } from "../storage/port.ts";
-import { integer, json, sameJson } from "../core/json.ts";
+import { json, sameJson } from "../core/json.ts";
 import { recentDialogueWindow } from "../interaction/recent-dialogue.ts";
 import { interactionView } from "../interaction/state.ts";
 import { IntentRejected } from "../interaction/intention.ts";
@@ -56,7 +56,7 @@ type LocalIntentionFixture = { service:TaskPort; budget?:LocalIntentionBudget; s
   world?:"r-series-review.v1"; independentReflection?:true; personalPlanning?:true };
 
 // Only explicit local callers can open the combined review world. The
-// shipped browser/desktop path supplies no fixture, including long chat only.
+// verified title path supplies no fixture.
 const reviewWorldOptions = {
   rSeriesNaturalBoundary:true,rSeriesSocial:"rebooking",rSeriesRecallDomains:true,rSeriesRecallRandom:"episode",
   rSeriesReplyGist:true,rSeriesRecallBias:"ordinary-apply",rSeriesRecallBudget:"afternoon_slot",
@@ -64,8 +64,6 @@ const reviewWorldOptions = {
   rSeriesPracticeFamilies:true,rSeriesPracticeSequences:true,rSeriesPracticeTrial:true,rSeriesPersonaGrowth:true,
 } as const;
 
-export const CAMPUS_RUNTIME_KEY = "shoujo.observation.runtime.v1";
-export const RUNTIME_KEY = "shoujo.mio.player.runtime.v1";
 export { TOWN_RUNTIME_KEY, TOWN_ARCHIVE_KEY, TOWN_TIMELINES_KEY } from "../storage/town-format.ts";
 const cacheNotices = {
   ready: "",
@@ -445,11 +443,10 @@ export function playerRuntime(wall: Date, monotonic: () => number, checkpointSto
   }
   const endingRecords=()=>[...archives,...pendingEndings.values()];
   function retainEnding(a:HistoryArchive) {
-    const encoded=encodeArchive(a);
-    if (endingRecords().some(existing=>encodeArchive(existing)===encoded ||
-        encodeArchive({...existing,entries:visibleEntries(existing.entries,false)})===encoded ||
-        [true,false].some(mode=>encodeArchive({...existing,entries:playerEntries(existing.entries,mode)})===encoded))) return;
-    const entry=encodeArchive(a,false);
+    const entry=endingRecord(a);
+    if (endingRecords().some(existing=>endingRecord(existing)===entry ||
+        endingRecord({...existing,entries:visibleEntries(existing.entries,false)})===entry ||
+        [true,false].some(mode=>endingRecord({...existing,entries:playerEntries(existing.entries,mode)})===entry))) return;
     pendingEndings.set(entry,a);
     const store=archiveStore;
     if (!store) { if (!archiveNotice) archiveNotice="本页的结局档案可以下载保留。"; return; }
@@ -613,12 +610,6 @@ export function playerRuntime(wall: Date, monotonic: () => number, checkpointSto
       if(closed || intentionWriting || !presentation.has("model"))return;
       game?.cancelGeneration();
     },
-    get recentDialogueTurns(){return rSeriesContext?.recentTurns;},
-    setRecentDialogueTurns(turns:number) {
-      if (!rSeriesContext || !recentDialogue) throw Error("当前入口没有启用长对话试验");
-      rSeriesContext.recentTurns=integer(turns,"近期对话轮数",recentDialogueWindow.min,recentDialogueWindow.max);
-      return recentDialogue.save(turns);
-    },
     get returnReview(){return offlineReview.card;}, dismissReview:offlineReview.dismiss,reviewPoint:offlineReview.point,
     get game() { return game; }, get busy() { return busy || intentionWriting; }, get ended() { return current.ended; }, formal,
     interact, activate() { automatic = true; },
@@ -647,7 +638,6 @@ export function playerRuntime(wall: Date, monotonic: () => number, checkpointSto
       return presentation.reason?{...view,presentationHeld:true}:view;
     },
     notebook: () => book(),
-    walks: (id:string) => formal ? townWalks(current,life(),id) : undefined,
     town: () => formal ? townDirectory(current,life()) : Object.entries(life().places).filter(([id]) => life().edges.some(e => e.to === id))
       .map(([, p]) => ({label:p.label,lines:""})),
     timelines:timelines && { choices:timelines.choices, day:timelines.day, file:timelines.file },

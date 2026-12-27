@@ -61,13 +61,13 @@ GLB 朝 +Z，左侧为 +X，高度用 Y，单位米。
 
 ## 重建与检查
 
-若替换 `mio.glb`，请同步[演出资源清单](../../../src/presentation/samples/after-school.catalog.json)中的长度和 SHA-256，以及清单与[演出草稿](../../../src/presentation/samples/after-school.draft.json)的 `assetsRevision`。此版两处都使用 `g1-public-stage-mio-uniform-08`。
+若替换 `mio.glb`，请同步[演出资源清单](../../../src/presentation/samples/after-school.catalog.json)中的长度和 SHA-256，以及清单与[演出草稿](../../../src/presentation/samples/after-school.draft.json)的 `assetsRevision`。此版两处都使用 `g1-public-stage-mio-08-aoniwa-323`。
 
-目前的可编辑母本是 `assets/source/mio.blend`。下列命令从运行版检查动作和近景，浏览器可用 `BROWSER_EXECUTABLE` 指定：
+当前母本是 `assets/source/mio.blend`（08，323 段）。编辑时先另存工作副本，保留母本、运行版 `assets/life3d/mio.glb` 和 `motions.json`。以下命令只做映射检查和本机检片，不代替 Windows 客户端验收。浏览器可用 `BROWSER_EXECUTABLE` 指定：
 
 ```powershell
 node --test tests/life3d.test.ts
-npm run build:3d
+npm run inspect:scenes
 node tools/life3d/mio-browser.mjs
 node tools/life3d/drape.mjs
 node tools/mio-motion/review.mjs write__gesture stand__heart
@@ -75,7 +75,16 @@ $env:METRICS=1
 node tools/mio-motion/review.mjs
 ```
 
-检查结果在 `dist/motion/review`。原 [基础绑定](rig.md#从基础绑定重建) 和 `tools/mio-motion/build.py` 只能生成早期底稿，不含后来的 40 根精绑骨、自然节拍和 08 衣料与承压骨轨。**不要直接用旧生成器重写成品**。比较旧版时先生成基础绑定，另存预览：`blender -b --factory-startup dist/rig/mio_life_rig.blend --python-exit-code 1 -P tools/mio-motion/build.py -- --preview --out dist/motion --only write write__count`，检查时指定 `MODEL=dist/motion`。
+动作抽帧结果默认在 `dist/motion/review`。旧生成器 **已移除保存母本的功能**。三个动作导出脚本都要求 Blender 后台运行，`--out` 必须是仓库 `dist/` 下尚不存在的新目录。已存在时换一个目录名，不要清空旧目录。
+
+只比较早期姿态时，先生成不带动作的[基础绑定](rig.md#从基础绑定重建)。`build.py` 只允许 `--preview`，不接受现成动作库或 08 母本，也不能还原自然节拍和 08 衣料、承压骨轨。例：
+
+```powershell
+blender -b --factory-startup --disable-autoexec dist/rig/mio_life_rig.blend --python-exit-code 1 -P tools/mio-motion/build.py -- --preview --out dist/motion/early-write --only write write__count
+$env:MODEL='dist/motion/early-write'
+node tools/mio-motion/review.mjs write write__count
+Remove-Item Env:MODEL
+```
 
 ### 青庭町课余动作 · 2026-12-22
 

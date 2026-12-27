@@ -64,7 +64,7 @@ test("改时间时，理解引文可以省略句末问号，但不能只截取�
   s.close();
   for(const [quote,complete] of [[instead.slice(0,-1),true],["那下午四点",false]] as const){
     const b=town.restore(readManualSave(save)),chat=bindMioSession(b,town);
-    chat.ordinary({unified:false,async respond(r){
+    chat.ordinary({async respond(r){
       if(r.task!=="understand")return townInteractionMock.respond(r);
       return {text:JSON.stringify({items:[{kind:"arrange",quote}],scope:"personal",idea:{key:"exchange",quote}})};
     }});

@@ -1,3 +1,4 @@
+import { mechanismTown } from "./mechanism-town.ts";
 import {sendLifeInput} from "../../src/life/runtime.ts";
 import assert from "node:assert/strict";
 import { bindMioSession } from "../../src/app/mio-session.ts";
@@ -12,7 +13,7 @@ export const town=officialTown();
 // Component scenarios for uncommon purchases. Put the errand on an isolated
 // calendar; never preload the object, receipt, scene, consent or dialogue.
 // Current routes, opening times, interruptions, stock and checkout still apply.
-export const errands=officialTown();
+export const scenarioTown=mechanismTown(),errands=mechanismTown();
 for(const [id,action,day,start,place] of [
   ["book-shop","buy-novel",1,1109,"bookstore"],
   ["milk-tue","milk",2,784,"convenience"],
@@ -41,7 +42,7 @@ export async function meetVoice(e:SimulationEngine,session:{
 
 // Test controls affect only the circumstances. Never insert a fact or a reply.
 export async function playUntil(which:"sheet"|"book"|"lunch") {
-  const scenario=which==="book"?errands:town;
+  const scenario=which==="book"?errands:scenarioTown;
   const e=scenario.start(20261206),s=bindMioSession(e,scenario);
   const until=async(when:number)=>{
     if(which==="sheet"&&e.nowMs===at(16,16,20)&&when>=at(16,16,21)){

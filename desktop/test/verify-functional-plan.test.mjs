@@ -4,10 +4,9 @@ import {assertClientSample} from "../verify/metrics.mjs";
 import {clientRun,acceptancePlan,functionalPlan,runFunctionalJobs,nativeOnlyJob} from "../verify/functional-plan.mjs";
 import {graphicsArgs} from "../verify/process.mjs";
 import {windowTransitions} from "../verify/native-ui.mjs";
-test("one client by default; neither acceptance lane opens an external browser",()=>{
-  assert.deepEqual(clientRun({}),{only:"functional",scope:"interaction",compare:false});
-  for(const only of ["gpu","cloud","perf","functional","both"])assert.equal(clientRun({only}).compare,false);
-  for(const only of ["gpu","cloud"])assert.throws(()=>clientRun({only,html:"old.html"}));
+test("one client by default; hardware samples require the requested conditions",()=>{
+  assert.deepEqual(clientRun({}),{only:"functional",scope:"interaction"});
+  for(const only of ["gpu","cloud","perf","functional","both"])assert.equal(clientRun({only}).only,only);
   const sample={rate:120,dpr:1,viewport:[1280,720],canvas:[1280,720],quality:"high",visibility:"visible",
     renderer:"ANGLE (NVIDIA)",scene:{model:"town",frameRate:"standard"}};
   assertClientSample(sample,120);

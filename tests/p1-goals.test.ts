@@ -1,15 +1,21 @@
 import assert from "node:assert/strict";
 import {townDayEight} from "./fixtures/town-save-cases.ts";
 import test from "node:test";
+import { view } from "../src/adapters/mind-runner.ts";
+import { bindMioSession } from "../src/app/mio-session.ts";
 import { officialTown } from "../src/app/town-session.ts";
 import { directPower } from "../src/divine/runtime.ts";
 import { townCards } from "../src/content/town/cast.ts";
 import { lifeLab } from "../src/content/life-lab.ts";
 import { DAY_MS, nextVirtualMidnight } from "../src/core/clock.ts";
 import type { SimulationEngine } from "../src/core/engine.ts";
+import { json } from "../src/core/json.ts";
+import { ledger } from "../src/interaction/mind/memory.ts";
+import { nightly } from "../src/interaction/mind/review.ts";
+import { ticket } from "../src/interaction/mind/runtime.ts";
+import { COMMIT, MODE, log } from "../src/interaction/mind/types.ts";
 import { command } from "../src/interaction/runtime.ts";
-import { interactionView, WORK } from "../src/interaction/state.ts";
-import { packet } from "../src/interaction/work.ts";
+import { interactionView } from "../src/interaction/state.ts";
 import { personalLifeView } from "../src/life/goal-view.ts";
 import { emptyDevelopment, goalRanking, personalBias, recordPractice, reviewPractice } from "../src/life/goals.ts";
 import { lifeActor, sendLifeInput, storyLifeEffects } from "../src/life/runtime.ts";
@@ -139,38 +145,59 @@ test("同日重复行动只算一天，习惯先形成，持续多天后才提�
   assert.ok(goalRanking(r,p,4,"cny").some(g=>g.motive==="近来亲自做过的事"));
 });
 
-test("模型只能从本人当日证据建议一个登记目标，坏建议不毁日记，接受也没有行动进度", () => {
-  const t = officialTown(), e=t.start(19);
-  let jobId="", key="", ref="";
-  for (let i=0;i<6 && !jobId;i++) {
-    midnight(e);
-    const s=interactionView(e), day=Math.floor(e.nowMs/DAY_MS)-1;
-    for (const page of Object.values(s.pages).filter(p=>p.day===day)) {
-      const rules=t.config.life.personal![page.actor]!;
-      for (const candidate of rules.goals) {
-        const m=s.memories[page.actor]!.find(m=>page.frame.evidence.some(x=>x.ref===m.ref) && m.source==="activity" &&
-          candidate.actions.some(a=>m.text==="亲历：完成了"+t.config.life.actions[a]!.label));
-        if (m) {jobId=`d-${page.actor}-${day}`;key=candidate.key;ref=m.ref;break;}
-      }
-      if (jobId) break;
-    }
-  }
-  assert.ok(jobId);
-  const state=interactionView(e), job=state.jobs[jobId]!, who=job.actor!;
-  const request=packet(state,t.options,job);
-  assert.deepEqual(request.data.goalMenu,state.pages[jobId]!.goalMenu);
-  const run=(engine:SimulationEngine, proposal: {key:string;ref:string})=>{
-    const stamp={id:job.id,task:"daily",timeline:state.timeline};
-    command(engine,WORK,{op:"claim",...stamp,attempt:0,refs:[ref]});
-    command(engine,WORK,{op:"result",...stamp,attempt:1,mode:"model",value:{diary:"今天想慢慢来。",refs:[ref],summaries:[],goal:proposal}});
+test("睡前整理只收本人当日成长线索，不替目标记步；越权提案回退程序日记", async () => {
+  const t=officialTown(), e=t.start(19), life=t.config.life;
+  midnight(e); midnight(e);
+  const day=e.nowMs/DAY_MS-1, jobId="d-lead-"+day, before=person(e,"lead").development!;
+  const goal=life.personal!.lead!.goals.find(g=>g.key===before.focus?.key);
+  assert.ok(goal);
+  const activities=(actor:"lead"|"chinatsu",on:number)=>{
+    const entries=log(e), sources=ledger(view(e),life,actor,entries,(on+1)*DAY_MS-1);
+    return nightly(actor,on,entries,sources).today.filter(s=>s.kind==="activity"&&s.phase==="complete"&&s.channel==="lived");
   };
-  const bad=t.restore(e.snapshot()), stale=t.restore(e.snapshot()), before=person(e,who).development!.focus;
-  run(bad,{key:"unknown",ref}); assert.equal(interactionView(bad).jobs[jobId]!.status,"done");
-  assert.equal(person(bad,who).development!.reflection,null);
-  stale.advanceVirtual(DAY_MS); run(stale,{key,ref}); assert.equal(person(stale,who).development!.reflection,null);
-  run(e,{key,ref}); assert.equal(person(e,who).development!.reflection!.key,key);
-  assert.deepEqual(person(e,who).development!.focus,before); assert.deepEqual(t.restore(e.snapshot()).snapshot(),e.snapshot());
-  midnight(e); assert.equal(person(e,who).development!.reflection,null);
+  const towardGoal=(on:number)=>activities("lead",on).find(s=>s.tag&&goal.actions.includes(s.tag));
+  const today=towardGoal(day), yesterday=towardGoal(day-1), other=activities("chinatsu",day)[0];
+  assert.ok(today&&yesterday&&other);
+  const review=(id:string)=>({diary:"今天想慢慢来。",memory_cards:[],friend_updates:[],
+    mood_and_concerns:{drop_moods:[],keep_concerns:[]},growth_clues:[{topic:goal.label,text:"今天也做了。",source_ids:[id]}]});
+  const restore=(engine:SimulationEngine)=>t.restore(readManualSave(writeManualSave(engine.snapshot())));
+  const stale=restore(e);
+  stale.runBehavior(MODE,true);
+  const reject=(id:string)=>{
+    const snapshot=stale.snapshot();
+    assert.throws(()=>command(stale,COMMIT,json({...ticket(view(stale),"lead"),kind:"review",day,value:review(id)})),/心智回执/);
+    assert.deepEqual(stale.snapshot(),snapshot);
+  };
+  reject(yesterday.id); reject(other.id);
+  midnight(stale); reject(today.id);
+
+  const settle=async(value:object)=>{
+    const engine=restore(e), session=bindMioSession(engine,t);
+    let sources:{id:string}[]=[];
+    try {
+      session.ordinary({local:r=>r.data.mind!=="review",async respond(r){
+        sources=JSON.parse(r.prompt).today;
+        return {text:JSON.stringify(value)};
+      }});
+      await session.settleOfflineDay(engine.nowMs);
+      assert.ok(sources.some(s=>s.id===today.id));
+      assert.ok(!sources.some(s=>s.id===yesterday.id||s.id===other.id));
+      const copy=restore(engine), state=interactionView(copy);
+      assert.deepEqual(copy.snapshot(),engine.snapshot());
+      assert.equal(state.jobs[jobId]!.status,"done");
+      assert.deepEqual(person(copy,"lead").development,before);
+      return {page:state.pages[jobId]!.result!,entry:log(copy).find(x=>x.kind==="review"&&x.actor==="lead"&&x.day===day)};
+    } finally {session.close();}
+  };
+  const valid=review(today.id);
+  const bad=await settle({...valid,goal:{key:goal.key,ref:today.id}});
+  assert.equal(bad.entry,undefined);
+  assert.equal(bad.page.mode,"mock"); assert.ok(bad.page.diary);
+  assert.notEqual(bad.page.diary,valid.diary);
+  const good=await settle(valid);
+  assert.equal(good.page.mode,"model"); assert.equal(good.page.diary,valid.diary);
+  assert.ok(good.entry?.kind==="review");
+  assert.deepEqual(good.entry.value,valid);
 });
 
 test("第八日存读后目标不回退，隔天的复盘不覆盖已冻结的日记",async()=>{

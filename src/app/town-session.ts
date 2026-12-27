@@ -3,11 +3,13 @@ import { firstEvening } from "../content/town/first-contact.ts";
 import { consent,registerMind,verifyMind } from "../interaction/mind/runtime.ts";
 import { schoolConsent } from "../interaction/school-consent.ts";
 import { schoolPair } from "../content/town/school-pair.ts";
-import { registerPair,checkPairSave } from "../interaction/pair-life.ts";
+import { registerAppointments,checkAppointments } from "../interaction/pair-life.ts";
 import { townVoiceBook } from "../content/town/voice-book.ts";
 import { circulation, survey } from "../content/town/map.ts";
 import { withTownDay } from "../content/town/daily-rhythm.ts";
 import { ownTimePlanning } from "../interaction/voice-plans.ts";
+import type { LifeConfig } from "../life/types.ts";
+import type { InteractionOptions } from "../interaction/types.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import { createTownInteraction } from "../adapters/divine-p4-session.ts";
 import { STATE } from "../divine/protocol.ts";
@@ -20,7 +22,7 @@ import { sameJson } from "../core/json.ts";
 import { townCards, castIds } from "../content/town/cast.ts";
 import { crisisInputGuards } from "../content/town/crises.ts";
 import { townLife } from "../content/town/life.ts";
-import { assertTownRestore, bootTown, contextualGrant, installTown, observeTown, townEnding, townStart, TownSaveError } from "../content/town/simulation.ts";
+import { assertTownRestore, bootTown, contextualGrant, installTown, observeTown, townEnding, townStart, townRules, TownSaveError } from "../content/town/simulation.ts";
 import { lessonChoices, schoolActivity, schoolWords, weatherAtSchool } from "../content/town/school.ts";
 import { rSeriesContextEdition } from "../interaction/recent-dialogue.ts";
 import { claims, daily, initial, invite, opening } from "../content/town/stories.ts";
@@ -40,11 +42,19 @@ import { prepareTownTrial, type TownTrial } from "./town-trials.ts";
 
 declare const __SHOUJO_DESKTOP__:boolean;
 export function officialTown(trial:TownTrial = {}) {
-  const life = townLife();
-  const options=interactionDefaults();
+  const life=townLife(),options=interactionDefaults();
+  if((typeof __SHOUJO_DESKTOP__!=="undefined" && __SHOUJO_DESKTOP__)||!Object.keys(trial).length){
+    options.schoolPair={...schoolPair,life};
+    return assembleTown(life,options);
+  }
+  return assembleTown(life,options,trial);
+}
+
+// Lower-level composition for independent experiments. The client always
+// goes through officialTown and never selects its rules from a save or port.
+export function assembleTown(life:LifeConfig,options:InteractionOptions,trial?:TownTrial){
   let observed:NonNullable<StoryHooks["claims"]>;
-  const variant=typeof __SHOUJO_DESKTOP__!=="undefined" && __SHOUJO_DESKTOP__ ? undefined :
-    Object.keys(trial).length ? prepareTownTrial(life,options,(...args)=>observed(...args),trial) : undefined;
+  const variant=(typeof __SHOUJO_DESKTOP__==="undefined"||!__SHOUJO_DESKTOP__)&&trial?prepareTownTrial(life,options,(...args)=>observed(...args),trial):undefined;
   const planning=variant?.planning;
   options.cards = townCards;
   if(!options.rSeriesContext)options.scenes=townScenes;
@@ -52,7 +62,6 @@ export function officialTown(trial:TownTrial = {}) {
   // which has no language rules. Keep both on their original observation pool.
   const languageTrial=variant?.languageTrial;
   if(!options.rSeriesContext&&!languageTrial)options.voiceBook=townVoiceBook;
-  if(options.voiceBook&&(!variant||variant.allowPair))options.schoolPair={...schoolPair,life};
   const study=variant ? {storyEdition:options.rSeriesContext?undefined:languageTrial?1 as const:2 as const} : undefined;
   options.personas = Object.fromEntries(castIds.map(id => [id,{identity:cardIdentity(townCards[id]),interests:"",habits:"",values:""}]));
   options.claims = {...claims,...readingWords,...(options.scenes?eventWords:{}),...schoolWords,...options.claims};
@@ -69,9 +78,10 @@ export function officialTown(trial:TownTrial = {}) {
   };
   options.offers.read = invite({id:"read-with-player",action:"library-read",place:"library",actors:["lead"],
     start:0,latest:1350,interest:"detective",base:33});
-  const schoolGate=options.schoolPair?.director?schoolConsent(options.schoolPair):undefined;
+  const school=options.schoolPair,schoolGate=school&&schoolConsent(school);
+  const episodes=observeEpisodes(!schoolGate);
   const def = createTownInteraction({life,options,stories:{opening,initial,daily,review:reviewPersonalGoals,
-    ...(planning?{planning}:options.voiceBook?{planning:withTownDay(ownTimePlanning(options.voiceBook))}:{}),alternatives:lessonChoices,
+    ...(planning?{planning}:options.voiceBook?{planning:withTownDay(schoolGate?undefined:ownTimePlanning(options.voiceBook))}:{}),alternatives:lessonChoices,
     ...(schoolGate?{voluntary:(world,slot)=>consent(world,slot)??schoolGate(world,slot)}:{}),
     afterStep(...args){
       afterEpisodeStep(...args);
@@ -80,7 +90,7 @@ export function officialTown(trial:TownTrial = {}) {
     activity(ctx,life,change,publish) {
       observeTown(ctx,life,change,publish);
       schoolActivity(ctx,life,change,publish);
-      observeEpisodes(ctx,life,change,publish);
+      episodes(ctx,life,change,publish);
       observeLifeEvents(ctx,life,change,publish);
       observePersonalAction(ctx,life,change,publish);
       afterReading(ctx,life,change,publish);
@@ -104,9 +114,10 @@ export function officialTown(trial:TownTrial = {}) {
       encounters:{recognition:{attribute:"knowledge",base:.25,weight:.5}},
     },
   });
+  if(!school&&def.registry.id===townRules)throw Error("机制实验需要独立规则集。");
   observed=(ctx,s,first)=>def.bridge.observed(ctx,life,s,first);
   installTown(def.registry,life,observed,study);
-  if(options.schoolPair){registerPair(def.registry,life,options);registerMind(def.registry,life,options);}
+  if(school){registerAppointments(def.registry,life,school);registerMind(def.registry,life,options);}
   const trialSave=variant?.install(def.registry);
   return { ...def, start(seed=townStart.seed, mode:"aoniwa"|"aoniwa-opening"="aoniwa") {
     if(mode!=="aoniwa"&&mode!=="aoniwa-opening")throw new TownSaveError("不支持此开局规则。");
@@ -131,8 +142,8 @@ export function officialTown(trial:TownTrial = {}) {
       if(trialSave)snapshot=trialSave.migrate(snapshot);
     }
     const engine=def.restore(snapshot, history => {
-      if (options.schoolPair) {
-        checkPairSave(snapshot, options.schoolPair, life, history);
+      if (school) {
+        checkAppointments(snapshot, school, history);
         verifyMind(snapshot, life, history);
       }
     });

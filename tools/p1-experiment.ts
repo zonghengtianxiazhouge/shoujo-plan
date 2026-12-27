@@ -4,11 +4,10 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { officialTown } from "../src/app/town-session.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { DAY_MS } from "../src/core/clock.ts";
-import { supportPlan } from "../src/content/town/interventions.ts";
+import { gift, invite, interventions, settledDays, type Intervention } from "./town-acceptance.ts";
 import type { Support } from "../src/content/town/interventions.ts";
 import { townEnding, townStart, townStats } from "../src/content/town/simulation.ts";
 import { crisisIds } from "../src/content/town/stories.ts";
-import { directPower, outcome } from "../src/divine/runtime.ts";
 import { interactionView } from "../src/interaction/state.ts";
 import type { Person } from "../src/life/types.ts";
 import { storyView } from "../src/story/runtime.ts";
@@ -27,7 +26,7 @@ const def = officialTown();
 
 async function simulate(scenario:Scenario,seed:number,split=false) {
   let engine=def.start(seed,"aoniwa"), session=bindMioSession(engine,def), peak=engine.pendingEventCount;
-  const interventions:string[]=[], checkpoints:unknown[]=[];
+  const recorded:Intervention[]=[], checkpoints:unknown[]=[];
   try {
     for(let day=1;day<=90;day++) {
       if(!engine.ended) {
@@ -43,14 +42,12 @@ async function simulate(scenario:Scenario,seed:number,split=false) {
           if(scenario==="distance" && day===2) sendLifeInput(engine,{type:"environment",place:"park",closed:true});
           if(gifts[day]) {
             const id="p1-gift-"+day;
-            directPower(engine,id,{operations:[{op:"gift",actor:"lead",key:"cny",quantity:gifts[day]!}]});
-            interventions.push(id);
+            recorded.push(await gift(engine,id,gifts[day]!));
           }
           for(const support of plans[day]??[]) {
             if(scenario==="distance" && support==="friend" || scenario==="peers" && support==="teacher") continue;
             const id="p1-"+support+"-"+day;
-            directPower(engine,id,supportPlan(support,engine.nowMs,id));
-            interventions.push(id);
+            recorded.push(invite(engine,id,support));
           }
         }
         if(!engine.ended) {engine.advanceVirtual(0);await session.drain();session.idle();}
@@ -83,7 +80,8 @@ async function simulate(scenario:Scenario,seed:number,split=false) {
           diaries:Object.values(interaction.pages).filter(p=>p.result).length,
           activeStories:Object.keys(story.active).length,storyLimit:story.limits.active,
           facts:story.facts.length,history:engine.historySize,peakQueue:peak,pending:engine.pendingEventCount,
-          life:townStats(engine),interventions:Object.fromEntries(interventions.map(id=>[id,outcome(engine,id)]))});
+          life:townStats(engine),settledDays:settledDays(engine.nowMs,interaction,story),
+          interventions:interventions(engine,story,recorded,day===90)});
       }
     }
     const snapshot=engine.snapshot();
@@ -98,7 +96,7 @@ async function simulate(scenario:Scenario,seed:number,split=false) {
     assert.deepEqual(marks.map(f=>[f.tag,f.at]),ending?[["mio-"+ending.kind,ending.at]]:[]);
     if(ending?.kind==="good")assert.ok(crisisIds.every(id=>story.archive[id]?.status==="completed"));
     assert.ok(story.facts.some(f=>f.tag.startsWith("intention-")&&f.causes.length));
-    for(const id of interventions)assert.ok(outcome(engine,id),id);
+    if(scenario!=="baseline")assert.ok(recorded.some(x=>"amount" in x)&&recorded.some(x=>"support" in x),scenario);
     console.log(scenario,seed,split?"split":"continuous",ending?.kind??"ongoing",
       crisisIds.map(id=>story.archive[id]?.status??story.active[id]?.node),townStats(engine).friendTalks);
     if(scenario==="distance") {

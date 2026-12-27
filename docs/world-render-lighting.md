@@ -1,5 +1,7 @@
 # Whole-world lighting, canopy rain, and asphalt
 
+This describes the original **增强光影** prototype. The [current Windows renderer](architecture/life3d.md) uses one town across all three presets; the controls and comparisons below apply only to the prototype.
+
 This change only updates the 3D renderer. The main game's places, meshes,
 characters, cameras, save format, timing, and weather decisions are unchanged.
 In the 3D observation view, **高清** remains the original default; **流畅**
@@ -72,12 +74,12 @@ one particular camera: indoor floors or curtains can hide it. No film is
 added to pools, sport surfaces, or indoor floors merely to increase a target
 count.
 
-## Checks
+## Prototype checks
 
 - `node --test tests/road-weather.test.ts`: continuous and accelerated play,
   physical-file sharing, wet → dry decay, same-state reimport, unrelated
   imported save, rewinding.
-- `npm run typecheck`, `npm run pack:3d` from normal source with byte-verified
+- Type-check and package the prototype from source with byte-verified
   canonical LFS assets. Only generated original shader texture data (not
   combined release HTML, UI recordings or saves) belongs in this diff.
 - In the packaged real game, verify that the two original presets match the

@@ -5,6 +5,8 @@
 @font-face{font-family:WindowMi;src:local("MiSans Semibold"),local("MiSans-Semibold");font-weight:550 900}
 #player[data-wind]{
  --x:clamp(24px,3.35vw,76px);--y:clamp(22px,4.9vh,70px);
+ /* Keep 310px for the route + compass, plus half the toolbar and a gutter. */
+ --tools-half:190px;--tools-axis:max(50vw,var(--x) + 310px + var(--tools-half));
  --sans:WindowMi,"MiSans","Noto Sans SC","Microsoft Yahei UI",sans-serif;
  --milk:#fffaf5;--sun:#ffdda8;--gold:#ffdaa0;--hair:#f9ecfb48;--hour-light:#ffe2a6;
  --shadow:0 1px 4px #221c316e,0 2px 14px #221c3155;--ease:cubic-bezier(.2,.7,.3,1);
@@ -96,7 +98,7 @@
 #wind-nav button[aria-pressed=true] span{display:none}
 #wind-nav .unread-dot:not([hidden]){display:block;position:absolute;top:6px;right:7px;width:6px;height:6px;min-height:0;border-radius:50%;background:var(--sun);visibility:visible;opacity:1;box-shadow:0 0 3px #654041}
 #wind-nav:not(:has([data-leaf]:not([hidden]):not([data-leaf=settings]))) i{display:none}
-#wind-frame #hud-place{position:absolute;left:var(--x);right:auto;top:auto;bottom:calc(var(--y) - 6px);width:auto;max-width:36vw;display:flex;gap:13px;height:48px;align-items:center;margin:0;padding:0;overflow:visible;background:none;color:var(--milk);text-shadow:var(--shadow)}
+#wind-frame #hud-place{position:absolute;left:var(--x);right:auto;top:auto;bottom:calc(var(--y) - 6px);width:auto;max-width:min(36vw,calc(var(--tools-axis) - var(--x) - var(--tools-half)));display:flex;gap:13px;height:48px;align-items:center;margin:0;padding:0;overflow:visible;background:none;color:var(--milk);text-shadow:var(--shadow)}
 #wind-frame #place-map{width:auto;max-width:100%;gap:11px;font:450 clamp(18px,1.3vw,24px) var(--sans);letter-spacing:.15em}
 #wind-frame #place-map:disabled{cursor:default;opacity:1}
 #wind-place{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -122,7 +124,7 @@
 #player[data-wind] .town-discovery .text-button{font:450 .98em var(--sans);color:var(--sun);text-shadow:inherit}
 #player[data-wind] .town-discovery-row{justify-content:flex-start}
 #player[data-wind] .wind-tools{position:absolute;top:auto;bottom:calc(var(--y) - 6px);height:48px;opacity:0;transition:opacity .23s;align-items:center}
-#player[data-wind] .wind-tools{display:flex;left:50%;translate:-50%;gap:8px;z-index:4;max-width:74vw;color:var(--milk)}
+#player[data-wind] .wind-tools{display:flex;left:var(--tools-axis);translate:-50%;gap:8px;z-index:4;max-width:74vw;color:var(--milk)}
 /* Keep the toolbar glow inside the viewport. */
 #player[data-wind] .wind-tools::before{content:"";position:absolute;inset:-68px max(-170px,calc(50% - 50vw)) -76px;pointer-events:none;z-index:-1;background:radial-gradient(ellipse closest-side,#282338b0,#28233889 42%,#31294200)}
 #player[data-wind] .wind-tools .scene-tools{position:relative;display:flex;align-items:center;opacity:1}
@@ -149,18 +151,22 @@
 }
 #player[data-wind][data-chat-open]>#model-waiting{bottom:calc(var(--edge-b) + 98px + var(--extra-lines,0px))}
 #player[data-wind][data-first-meeting]>#model-waiting{top:var(--y);bottom:auto;right:var(--x)}
-#player[data-wind] #watch-target{font-size:15px;max-width:132px;overflow:hidden;text-overflow:ellipsis}
+#player[data-wind] .wind-tools #watch-target{font-size:15px;max-width:132px;overflow:hidden;text-overflow:ellipsis}
 #player[data-wind] #watch-menu{left:50%;right:auto;bottom:calc(var(--y) + 54px);top:auto;translate:-50%;margin:0}
 #player[data-wind]:is([data-clock-paused],:has(.wind-tools:is(:hover,:focus-within),#scene-camera-panel:not([hidden]),#watch-menu:popover-open)) .wind-tools{opacity:1}
 #player[data-wind]:not([data-page=observe]) :is(.wind-tools,#scene-bottom-right,.town-notices),
 #player[data-wind][data-chat-open] :is(.wind-tools,#hud-place),
 #player[data-wind][data-hud-hidden] .wind-tools::before{visibility:hidden}
-@media(max-width:900px){
- #player[data-wind]{--y:clamp(18px,3.65vh,32px);--x:clamp(16px,3.5vw,32px)}
+@media(max-width:1180px){
  #wind-frame #place-map{font-size:16px;letter-spacing:.05em;gap:6px}
+}
+@media(max-width:900px){
+ #player[data-wind]{--y:clamp(18px,3.65vh,32px);--x:clamp(16px,3.5vw,32px);--tools-axis:50vw}
  #wind-frame #hud-place{max-width:46vw}
  #player[data-wind] #scene-talk-toggle{font-size:16px;gap:5px}
  #player[data-wind] .wind-tools{bottom:calc(var(--y) + 44px)}
+ #player[data-wind] :is(#watch-caption,#watch-menu){bottom:calc(var(--y) + 106px)}
+ #player[data-wind] #watch-menu{max-height:calc(100dvh - var(--y) - 116px)}
 }
 @media(max-width:745px){
  #wind-nav{right:calc(var(--x) - 4px)}
@@ -171,20 +177,19 @@
  #player[data-wind] .wind-tools{bottom:calc(var(--y) + 46px)}
  #player[data-wind] .wind-tools{gap:3px}
  #player[data-wind] :is(.wind-tools button:not(#scene-camera-panel *),#speed){font-size:14px;min-width:32px;padding:0 4px}
- #player[data-wind] #watch-target{max-width:80px;font-size:13px}
  #player[data-wind] #speed{width:56px}
 }
 #player[data-wind][data-hud-hidden] .wind-tools{left:auto;right:var(--x);bottom:calc(var(--y) - 6px);translate:none}
 @media(max-width:480px){
  #player[data-wind] #scene-talk-toggle::after{display:none}
- #player[data-wind] .wind-tools #watch-target{font-size:0;gap:0;min-width:44px}
+ #player[data-wind] .wind-tools button#watch-target{font-size:0;gap:0;min-width:44px}
  #player[data-wind] #watch-target::before{content:attr(data-short);font-size:13px}
 }
 @media(max-width:380px){
  #wind-nav{column-gap:0}
  #wind-frame #place-map{font-size:15px}
  #player[data-wind] .wind-tools{max-width:calc(100vw - 62px)}
- #player[data-wind] .wind-tools #watch-target{min-width:38px}
+ #player[data-wind] .wind-tools button#watch-target{min-width:38px}
 }
 @media(pointer:coarse){#player[data-wind] .wind-tools{opacity:.9}}
 @media(max-height:485px){

@@ -5,7 +5,7 @@ import { experiences } from "../src/content/town/experiences.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 import { aftertalkFixture,worldFor } from "./fixtures/aftertalk.ts";
-import { latestTurn,moment,town } from "./fixtures/lived-stories.ts";
+import { latestTurn,moment,scenarioTown as town } from "./fixtures/lived-stories.ts";
 
 async function open(which:string){
   const e=worldFor(which).restore(await aftertalkFixture(which)),s=bindMioSession(e,worldFor(which));

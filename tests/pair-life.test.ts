@@ -1,10 +1,10 @@
 import { sendLifeInput } from "../src/life/runtime.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { officialTown } from "../src/app/town-session.ts";
+import { hearingStudy } from "./fixtures/mechanism-town.ts";
 import { pairRunner } from "../src/adapters/pair-runner.ts";
 import { BEGIN,interactionView } from "../src/interaction/state.ts";
-import { readPage } from "../src/interaction/work.ts";
+import { diary } from "../src/model/language.ts";
 import { command } from "../src/interaction/runtime.ts";
 import { ANSWER,ISSUE,START,concerns,records,scenes,personalScenes,note,selfAt } from "../src/interaction/school-days.ts";
 import { revisions,acceptEdit } from "../src/interaction/school-portrait.ts";
@@ -14,7 +14,7 @@ import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 import type { SimulationEngine } from "../src/core/engine.ts";
 import type { TaskPort } from "../src/model/tasks.ts";
 
-const town=officialTown(),life=town.config.life;
+const town=hearingStudy(),life=town.config.life;
 const fresh=()=>town.start(16,"aoniwa");
 const clone=(e:SimulationEngine)=>town.restore(readManualSave(writeManualSave(e.snapshot())));
 const visible=(e:SimulationEngine)=>scenes(records(e),life,storyView(e),e.nowMs);
@@ -285,12 +285,12 @@ test("走到旁边还没开口，另一人只看见接近，不会听见私下�
 test("一整天的几段原话可支撑同篇日记；跨人的编号、重复编号与过长单条摘要仍不合法",()=>{
   const refs=Array.from({length:11},(_,i)=>"step-"+i);
   const raw={diary:"今天碰见两位同学。",refs,summaries:[]};
-  assert.deepEqual(readPage(town.options,raw,refs).refs,refs);
-  assert.throws(()=>readPage(town.options,raw,refs.slice(1)));
-  assert.throws(()=>readPage(town.options,{...raw,refs:[refs[0]!,...refs.slice(0,-1)]},refs));
-  assert.throws(()=>readPage(town.options,{...raw,summaries:[{text:"一件事",refs}]},refs));
+  assert.deepEqual(diary(raw,refs,true).refs,refs);
+  assert.throws(()=>diary(raw,refs.slice(1),true));
+  assert.throws(()=>diary({...raw,refs:[refs[0]!,...refs.slice(0,-1)]},refs,true));
+  assert.throws(()=>diary({...raw,summaries:[{text:"一件事",refs}]},refs,true));
   const plain=refs.map((_,i)=>"m-"+i);
-  assert.throws(()=>readPage(town.options,{...raw,refs:plain},plain));
+  assert.throws(()=>diary({...raw,refs:plain},plain));
 });
 
 test("两条到期心事合在一次独处，不再重复；唯一实名可指向下一次见面",async()=>{

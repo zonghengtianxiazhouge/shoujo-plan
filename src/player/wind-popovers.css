@@ -125,7 +125,8 @@
 @media(max-width:480px){
  #player[data-wind] #watch-menu{padding:14px}
  #player[data-wind] #watch-menu button{font-size:14px}
- #player[data-wind] #scene-camera-panel{left:2px}
+ #player[data-wind] .wind-tools .scene-tools{position:static}
+ #player[data-wind] #scene-camera-panel{left:50%;translate:-50%}
 }
 
 #player[data-wind] #scene-recovery{width:min(430px,calc(100vw - 32px));padding:28px;gap:16px}

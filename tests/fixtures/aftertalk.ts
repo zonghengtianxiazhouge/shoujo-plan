@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { bindMioSession } from "../../src/app/mio-session.ts";
 import { supportActions } from "../../src/content/town/interventions.ts";
 import { promises, scrapbookReader } from "../../src/player/scrapbook.ts";
-import { at,latestTurn,meetVoice,moment,playUntil,town,errands } from "./lived-stories.ts";
+import { at,latestTurn,meetVoice,moment,playUntil,scenarioTown as town,errands } from "./lived-stories.ts";
 import { bookmarkPages } from "./bookmark.ts";
 
 export const milkReport="下回再买草莓牛奶，记得告诉我花了多少钱。";

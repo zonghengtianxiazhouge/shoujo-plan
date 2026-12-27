@@ -27,7 +27,7 @@ export function stampTime(node:HTMLElement,at:number,weather:string|undefined, l
 // style/layout nodes in each open folio. Allow for the river beyond the map.
 const svgNS="http://www.w3.org/2000/svg";
 const sheets:Partial<Record<"terrain"|"buildings",string>>={};
-export function atlasLayer(layer:"terrain"|"buildings"){
+function atlasLayer(layer:"terrain"|"buildings"){
   const image=document.createElementNS(svgNS,"image");
   if(!sheets[layer]){
     const art=layer==="terrain"?TOWN_TERRAIN_SVG+TOWN_ROADS_SVG:TOWN_BUILDINGS_SVG;
@@ -48,7 +48,7 @@ export function postcard(){
   image.setAttribute("preserveAspectRatio","xMidYMid slice");
   return (site?:string)=>{
     if(!image.firstChild)image.append(atlasLayer("terrain"),atlasLayer("buildings"));
-    const pos=site&&TOWN_SITES[site]?.point;
+    const pos=site&&TOWN_SITES[site];
     const box=pos?[Math.max(0,Math.min(1240,pos.x-180)),Math.max(0,Math.min(700,pos.y-135)),360,200]:[0,0,1600,900];
     image.setAttribute("viewBox",box.join(" "));
     return image;

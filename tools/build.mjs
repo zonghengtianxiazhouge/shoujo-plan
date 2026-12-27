@@ -9,7 +9,7 @@ import { build } from "esbuild";
 // Local inspection only. Distribution is always desktop/package-win.mjs.
 await mkdir("dist",{recursive:true});
 for (const [entry,page,target] of [
-  ["src/life3d/entry.ts", "../src/player/index.html", "dist/life.html"],
+  ["src/life3d/desktop.ts", "../src/player/index.html", "dist/life.html"],
   ["src/life3d/studio.ts", "../src/life3d/studio.html", "dist/studio.html"],
 ]) {
   const html=await browserPage({entryPoints:[entry]},page,{webgl:target==="dist/life.html"});

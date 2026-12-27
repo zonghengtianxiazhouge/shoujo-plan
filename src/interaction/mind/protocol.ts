@@ -5,7 +5,7 @@ import { row } from "../../story/schema.ts";
 import { person,type Concern,type TurnResult,type Cue,type Source,date,stamp } from "./types.ts";
 import { DAY_MS } from "../../core/clock.ts";
 import { castIds } from "../../content/town/cast.ts";
-import { mentions,recallPool } from "./recollection.ts";
+import { mentions,recallPool,rememberedTime } from "./recollection.ts";
 
 export function check(ok:unknown):asserts ok {if(!ok)throw Error("心智回执与本人经历不符");}
 export const words=(v:unknown,n=160)=>{
@@ -107,7 +107,7 @@ function recall(query:string,sources:Source[],cutoff:number){
     if(day&&s.faded)continue;
     const matchDay=day!==undefined&&day===(s.kind==="card"?origin?.原话.at.slice(0,10):date(s.at));
     if(day&&!matchDay)continue;
-    const body=s.text.toLowerCase(),tag=s.tag??"";
+    const body=s.text.toLowerCase(),tag=s.trigger??s.tag??"";
     let score=0;
     for(const w of parts){
       if(w===tag||w===s.peer)score+=6;
@@ -139,6 +139,7 @@ export function lookupWindow(raw:Json,pool:Source[],cutoff:number){
     if(t.tool==="query_own_record"){
       row(raw,"tool kind date","本人记录");
       check(typeof t.kind==="string"&&["activity","spending","speech","appointment","meal"].includes(t.kind));
+      check(typeof t.date==="string"&&/^\d{4}-\d\d-\d\d$/.test(t.date));
       matches=pool.filter(s=>!s.faded&&date(s.at)===t.date&&s.kind===t.kind);
     }else{
       row(raw,"tool query days_back","回忆");
@@ -149,4 +150,15 @@ export function lookupWindow(raw:Json,pool:Source[],cutoff:number){
     }
     return matches.length?{status:"ok" as const,records:matches.slice(-16)}:none;
   }catch{return none;}
+}
+
+// Neither the model's query nor extra response fields are conversation.
+// Give the next attempt just the result of a validated, scoped read.
+export function lookupReport(found:ReturnType<typeof lookupWindow>,at:number){
+  if(found.status!=="ok")return {result:{status:"not_found"}};
+  return {result:{status:"ok",records:found.records.map(s=>({
+    id:s.id,at:rememberedTime(s,at),kind:s.kind,channel:s.channel,text:s.text,
+    peer:s.peer,site:s.site,tag:s.tag,trigger:s.trigger,faded:s.faded,example:s.example,
+    source_ids:s.source_ids,quote_id:s.quote_id,引语出处:s.引语出处
+  }))}};
 }

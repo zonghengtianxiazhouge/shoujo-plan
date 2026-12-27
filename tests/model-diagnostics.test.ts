@@ -1,3 +1,4 @@
+import { mechanismTown } from "./fixtures/mechanism-town.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -7,7 +8,6 @@ import { InteractionRunner } from "../src/adapters/interaction-runner.ts";
 import { protectModelTrace, redactConnectionKeys } from "../src/adapters/model-trace-boundary.ts";
 import { flashSettings } from "../src/model/tasks.ts";
 import { createModelDiagnostics } from "../src/model/diagnostics.ts";
-import { officialTown } from "../src/app/town-session.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { interactionMock } from "../src/model/interaction-mock.ts";
 import { BEGIN, interactionView, WORK } from "../src/interaction/state.ts";
@@ -88,12 +88,12 @@ test("三种协议记录确实交给传输的请求体与规范化前的输出�
 });
 
 test("独立理解与表达在同一轮体现原始回复、校验和最终送达；拒绝坏引用不会形成对白或写调试数据",async()=>{
-  const def=officialTown(), engine=def.start(), d=createModelDiagnostics(), session=bindMioSession(engine,def,undefined,d);
+  const def=mechanismTown(), engine=def.start(), d=createModelDiagnostics(), session=bindMioSession(engine,def,undefined,d);
   const quote="我想和你分享一件事。";
   const invalidQuote="我今天有件事想告诉你。";
   let mode="ok";
   d.configure(true);
-  session.ordinary({unified:false,respond(r){
+  session.ordinary({respond(r){
     if(r.task==="understand")return interactionMock.respond(r);
     assert.equal(r.task,"express");
     const text=mode==="ok"?'{"say":"你好啊。","refs":[]}':'{"say":"无效引用。","refs":["不存在的引用"]}';
@@ -130,10 +130,10 @@ test("独立理解与表达在同一轮体现原始回复、校验和最终送�
 
 test("启用观测与默认关闭时，同一普通交流的出站文字和模拟状态完全相同",async()=>{
   async function run(enabled:boolean){
-    const def=officialTown(), engine=def.start(), trace=createModelDiagnostics(), session=bindMioSession(engine,def,undefined,trace);
+    const def=mechanismTown(), engine=def.start(), trace=createModelDiagnostics(), session=bindMioSession(engine,def,undefined,trace);
     trace.configure(enabled);
     const requests:string[]=[];
-    session.ordinary({unified:false,respond(r){
+    session.ordinary({respond(r){
       requests.push(JSON.stringify([r.system,r.history,r.prompt]));
       if(r.task==="express"){
         const text='{"say":"我在听。","refs":[]}';
@@ -168,14 +168,14 @@ test("发版构建强制禁用捕获，即使直接尝试配置开启",async()=>
 });
 
 test("旧服务迟到时，调试记录不会借用新尝试的最终送达",async()=>{
-  const def=officialTown(), engine=def.start(), d=createModelDiagnostics();
+  const def=mechanismTown(), engine=def.start(), d=createModelDiagnostics();
   d.configure(true);
   const first=bindMioSession(engine,def,undefined,d), second=bindMioSession(engine,def,undefined,d);
   let open!:()=>void, release!:()=>void;
   const opened=new Promise<void>(done=>{open=done;});
   const gate=new Promise<void>(done=>{release=done;});
   const input="我还有一件事想告诉你。";
-  first.ordinary({unified:false,async respond(r){
+  first.ordinary({async respond(r){
     if(r.task==="understand")return interactionMock.respond(r);
     open();
     await gate;
@@ -183,7 +183,7 @@ test("旧服务迟到时，调试记录不会借用新尝试的最终送达",asy
     r.diagnostic?.response({text,finish:"stop"});
     return {text};
   }});
-  second.ordinary({unified:false,respond(r){
+  second.ordinary({respond(r){
     const text='{"say":"新尝试已经回答了。","refs":[]}';
     r.diagnostic?.response({text,finish:"stop"});
     return Promise.resolve({text});
@@ -213,7 +213,7 @@ test("旧服务迟到时，调试记录不会借用新尝试的最终送达",asy
 });
 
 for(const end of ["timeout","close"] as const)test(`请求${end==="timeout"?"实际超时":"连接关闭"}后，忽略擅自回来的传输文本，不结算也不覆盖尝试记录`,async()=>{
-  const def=officialTown(), engine=def.start(), trace=createModelDiagnostics();
+  const def=mechanismTown(), engine=def.start(), trace=createModelDiagnostics();
   trace.configure(true);
   let opened!:()=>void, release!:()=>void, received!:()=>void;
   let signal:AbortSignal|undefined;

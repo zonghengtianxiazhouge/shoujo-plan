@@ -67,7 +67,7 @@ export function meetingBook(read:()=>ReturnType<typeof firstExchange>){
       if(exchange){
         const words=element("section","meeting-words");
         words.append(element("h3","","她听见的第一句话"),element("p","meeting-heard",exchange.heard));
-        if(exchange.reply)words.append(element("h3","","澪"),element("p","meeting-reply",exchange.reply));
+        if(exchange.reply)words.append(element("h3","",exchange.speaker??"澪"),element("p","meeting-reply",exchange.reply));
         body.append(words);
       }
       const aside=element("details");
@@ -91,7 +91,7 @@ export function meetingBook(read:()=>ReturnType<typeof firstExchange>){
 }
 
 declare const __SHOUJO_BUILD__: string;
-export function townTitle(root:HTMLElement,explorable:boolean,prologue?:readonly string[],resume=false) {
+export function townTitle(root:HTMLElement,explorable:boolean,prologue:readonly string[],resume:boolean) {
   const title = element("h1", "", "少女计划");
   const intro = element("p", "", "在一座平凡的小镇里，");
   intro.append(element("span", "", "生活着一名叫作朝仓澪的少女。"));
@@ -109,13 +109,11 @@ export function townTitle(root:HTMLElement,explorable:boolean,prologue?:readonly
   if(explorable){
     walk=element("button","town-walk-link","自由探索");
     walk.type="button";walk.title="扮演澪，自由探索青庭町";
-    if(prologue){
-      const {book,story}=storyBook(prologue);
-      const links=element("div","town-opening-links");
-      links.append(story,walk);
-      card.append(links);
-      root.append(book);
-    }else card.append(walk);
+    const {book,story}=storyBook(prologue);
+    const links=element("div","town-opening-links");
+    links.append(story,walk);
+    card.append(links);
+    root.append(book);
   }
   root.classList.add("town-opening");
   root.hidden = false;
@@ -124,15 +122,6 @@ export function townTitle(root:HTMLElement,explorable:boolean,prologue?:readonly
   title.tabIndex = -1;
   title.focus({ preventScroll: true });
   return {card,start,walk};
-}
-
-export function showTownOpening(root: HTMLElement, visit?:()=>Promise<void>, prologue?:readonly string[]): Promise<void> {
-  const {start,walk}=townTitle(root,!!visit,prologue);
-  if(walk&&visit)walk.onclick=()=>void visit();
-  return new Promise(resolve => start.addEventListener("click", () => {
-    start.disabled = true;
-    resolve();
-  }, { once: true }));
 }
 
 // No playerRuntime exists yet: a page can stay open indefinitely.

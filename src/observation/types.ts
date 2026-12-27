@@ -1,6 +1,5 @@
 import type { TownMoment } from "./town.ts";
 
-export type Mode = "scene" | "text";
 export type SceneKey = "classroom" | "room" | "street" | "shop" | "unpictured";
 export type Pose = "stand" | "sit" | "write" | "read" | "walk" | "sleep" | "drink" | "eat" | "talk" | "browse";
 export type Light = "morning" | "day" | "evening" | "night";
@@ -41,5 +40,3 @@ export type Command =
   | { type: "pause"; paused: boolean }
   | { type: "rate"; channel: "online" | "offline"; rate: number };
 export type Feedback = { speaker: "少女" | "观察" | "神权"; text: string; accepted: boolean };
-// Neither renderer gets the command port, the engine, or a save document.
-export interface Renderer { render(observation: Observation): void }

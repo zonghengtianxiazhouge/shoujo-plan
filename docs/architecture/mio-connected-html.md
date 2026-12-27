@@ -1,12 +1,6 @@
 # 朝仓澪玩家首页与模型连接（历史实验）
 
-> **历史记录** · 以下规则、包名和命令只对应当时版本。开发与验收请用[现行入口](../../README.md#设计与开发文档)。
-
-> 此页记录早期 DeepSeek 专用实验，并非现行接入说明。旧独立页面和脚本不再构建；[原实验源码](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/8df58a37feec57cff5ac0020c4aefb4c5a996980/src/app/mio-connected.ts)仍可复现。正式游戏统一从[项目首页](../../README.md)的桌面或 Web 入口启动。
-
-旧独立试玩页导出的同世界档不能直接当作正式小镇档读入。请在现行 Web 3D 本机服务中打开 `/life.html?mode=mio-campus`，到「设置 → 手动存档」读入。若要复现原页面，在单独的源码副本检出 `8df58a37feec57cff5ac0020c4aefb4c5a996980`，以 Node.js 24 运行 `npm ci && npm run build`，打开 `dist/少女计划-朝仓澪.html`；不必更新正式版或覆盖现在的进度。
-
-使用 Node.js 24 运行 `npm ci`、`npm run build:3d`、`npm run serve:town`。旧校园入口仅用于兼容，正式游戏在 `/life.html`。
+早期 DeepSeek 专用[实验源码](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/8df58a37feec57cff5ac0020c4aefb4c5a996980/src/app/mio-connected.ts)和下文的校园存档、页面与验收只对应当时版本。独立页面、旧校园入口和旧档读取已退役。当前 Windows 客户端使用[模型设置](model-center.md)。
 
 普通交流与日记、许愿规划分别选择模型并在本地输入本人的官方凭证，点击「验证并连接」。验证本身是小额实际生成。请求固定 POST 到 `https://api.deepseek.com/chat/completions`，不使用 Cookie，不接受重定向。验证成功后，推进时间可能触发多次角色日记及自主交流。许愿可以进行多次冻结查询，并在事务提交前核对原愿。正式集成入口对既有精确指令解析器能完整识别的愿望，在逐项完全相等时以程序核对；自由愿望仍走独立模型核对，核对请求仅携带原愿与完整候选操作，使用独立提示。两者均需要真实规划、程序预检及最终事务授权。断网、模型拒绝、数据无效或缺少权能会显示相应结果。用户可在各通道切回离线示例。模型名只作为请求体字段，无权选择主机。密钥只由当前页面的请求函数持有；导入、刷新及手动断开均须重新连接。浏览器或网络若屏蔽从本地文件访问官方服务，界面会提示网络失败。
 

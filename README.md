@@ -31,7 +31,9 @@
 
 ### Windows 桌面版
 
-**本分支试玩：山川连街 · 窗风。** 本地构建后，在 `desktop/release/win-unpacked/` 双击 `少女计划.exe`。新局点「开始」，先连接模型服务，再逐页读完五屏，周日 18:45，澪正坐在书桌前。第一次发话可以先读纸条、改稿再发。她喊停或沉默时，时间就会往前走。聊过两轮，她愿意听下去也能恢复自由操作，最迟第三轮结束序幕。之后点右上角信封「问问旁白」查看她的近况，点左上时钟调速，右上角软盘存读档。已有进度连接后直接续玩。即使连不上模型，也可以在标题页点「备份本机进度」。当前格式的备份能在游戏内读档，不推进时间，不覆盖本机进度。
+解压完整的 `Shoujo-Unpacked-版本-x64.zip`，双击目录里的 `少女计划.exe`。本机开发用「少女计划 · 青庭」，指向主检出的 `desktop/release/win-unpacked/少女计划.exe`。
+
+新局点「开始」，先连接模型服务，再逐页读完五屏，周日 18:45，澪正坐在书桌前。第一次发话可以先读纸条、改稿再发。她喊停或沉默时，时间就会往前走。聊过两轮，她愿意听下去也能恢复自由操作，最迟第三轮结束序幕。之后点右上角信封「问问旁白」查看她的近况，点左上时钟调速，右上角软盘存读档。已有进度连接后直接续玩。即使连不上模型，也可以在标题页点「备份本机进度」。当前格式的备份能在游戏内读档，不推进时间，不覆盖本机进度。
 
 **只想在青庭町走走？** 在标题页选「自由探索」，不用配置或验证模型，不会开始或改写生活进度，退出回到标题页。已在 3D 生活中，点左下角地名旁的罗盘或按 G。WASD 走、Shift 跑、拖动环视。按 M 选「站前商店街 → 青庭写真馆 → 在此出发」，出门找橘猫，在长椅前停下按空格坐一会儿。想沿路走就选「只指路」。退出回到原来的生活进度。
 
@@ -71,7 +73,7 @@ Windows 可以勾选「在这台电脑上加密记住」。下次打开不用重
 
 **当前可玩：** 自主生活模拟、动态事件、人物交流与记忆、日记与历史档案、手动存读档、时间控制、3D 场景与动作、小镇地图，以及多服务商模型接入。
 
-**那道声音是谁？** 在澪有空时叫一声「澪？」。她可能想知道你看不看得见她，也可能只想安静一会儿。一起约个暗号、猜拳，帮她挑一页速写的题材。隔天再来，看看她还记得什么。[从源码试玩：初遇、重逢和一周之后](docs/architecture/voice-worldbook.md)。
+**那道声音是谁？** 在澪有空时叫一声「澪？」。她可能想知道你看不看得见她，也可能只想安静一会儿。可以问问她今天想画什么。隔天再来，看看她还记得什么。[初遇和隔天的记忆](docs/architecture/aoniwa-mind.md)。
 
 **同学之间：** 一起吃饭要先当面邀请，对方听见并答应后还得真的赴约。她们可以临时反悔；没去的人不一定告诉对方。一个人记得的事也未必和另一个人一样。看[约定、记忆和性格如何影响以后](docs/architecture/living-town.md)。
 
@@ -79,7 +81,7 @@ Windows 可以勾选「在这台电脑上加密记住」。下次打开不用重
 
 **回看故事：** 标题页和「设置 → 常规」都能重读七段「故事序章」。详见[初遇与旁白](docs/architecture/aoniwa-mind.md)。
 
-想了解实际运行效果，可以查看[首版 3D 录像与历史实测](docs/assets/life3d/validation.md)、[日常动作演示](docs/assets/life3d/longform.md)及[小镇地图说明](docs/architecture/town-map.md)。
+想了解实际运行效果，可以查看[首版 3D 录像与历史实测](docs/assets/life3d/validation.md)、[日常动作演示](docs/assets/mio-life/motions.md)及[小镇地图说明](docs/architecture/town-map.md)。
 
 ## 设计与开发文档
 
@@ -87,8 +89,8 @@ Windows 可以勾选「在这台电脑上加密记住」。下次打开不用重
 
 | 要改的行为 | 先看 | 核对结果 |
 | --- | --- | --- |
-| 生活、时钟、目标、约定与日记 | [生活与存读](docs/architecture/living-town.md) · [故事实例](docs/architecture/lived-stories.md) | 当事人实际到场、各自知情、隔天有后果 |
-| 对话、旁白、人物成长 | [心智与初遇](docs/architecture/aoniwa-mind.md) | 没有跨角色读心，草稿不入账，失败可重试 |
+| 生活、时钟、目标、约定与日记 | [生活与存读](docs/architecture/living-town.md) · [暂停与恢复](docs/architecture/scene-presentation-clock.md) | 当事人实际到场、各自知情、隔天有后果 |
+| 对话、旁白、人物成长 | [心智与初遇](docs/architecture/aoniwa-mind.md) | 四人共用一套规则；按本人、时刻和用途取材，区分听见、答应和履行 |
 | 连接、任务开关和计量 | [模型配置](docs/architecture/model-center.md) · [调试](docs/architecture/model-diagnostics.md) | 关闭不请求，实际用量不漏记、不重复 |
 | 3D 观察、探索与客户端 | [小镇地图](docs/architecture/town-map.md) · [桌面客户端](docs/architecture/g0-desktop.md) | 场景变化不改世界，能启动、存读、正常退出 |
 | 重构和清理 | [工程约定](AGENTS.md) · [现行与历史的边界](docs/architecture/retired-paths.md) | 更新依赖方和验证，不恢复旧版行为 |
@@ -97,14 +99,20 @@ Windows 可以勾选「在这台电脑上加密记住」。下次打开不用重
 
 ### 构建与测试
 
-Node.js 24、Git LFS、Windows x64。首次打包用 `./desktop/build-win.ps1`；已装好锁定依赖和资源时，运行 `npm run desktop:dev` 开发、`npm run desktop:win` 打包。根目录 `npm run build` 同样只构建 Windows 版。构建入口为 `src/life3d/desktop.ts`。标题右下角显示源码提交和进度代际；版本号 0.1.0 不能区分开发包。
+Windows x64、Node.js 24、Git LFS。安装或打包前先用 `node desktop/storage.mjs` 核对容量。首次构建用 `./desktop/build-win.ps1` 恢复运行资源、安装锁定依赖并打包。依赖和资源已就绪时，`npm run desktop:dev` 启动开发客户端，`npm run desktop:win` 打包（`npm run build` 是同一命令）。构建入口为 `src/life3d/desktop.ts`。
+
+[Windows 发行](desktop/WINDOWS-DISTRIBUTIONS.md)只保留当前程序和同版 ZIP，验证通过才换包，失败回滚。标题右下角显示源码提交和进度代际；版本号 0.1.0 不能区分开发包。
 
 | 场景 | 执行 |
 | --- | --- |
-| 日常改动 | 集中修改后运行 `npm run typecheck` 和受影响的测试。界面与模型常用 `npm run check:pr`；桌面宿主用 `npm run test:desktop`。 |
-| 操作和恢复 | [Windows 专项](desktop/verify/README.md)用隔离资料验证真实路径。模型开关、取消和重试使用本机模拟服务。 |
-| 青庭跨日 | `npm run simulate:town` 从 18:45 初遇进入 90 日模拟，`npm run simulate:p1` 对照目标与危机，`npm run replay:town` 比较重开与午夜前读回。只用隔离生成的局面与替身响应。 |
-| 正式交验 | 非纯文档 Ready PR 跑全部单测；核心变化加长模拟与回放，桌面变化按范围验证 Windows ZIP 和实际启动。 |
-| 合并后 | 只有成功的非草稿 PR 的实际父提交、树、运行和尝试次数都能核对时才复用。缺证明或有新增变化时重跑单测。 |
+| 日常改动 | 集中修改后运行 `npm run typecheck` 和受影响的专项。界面与模型常用 `npm run check:pr`（含类型检查），桌面宿主用 `npm run test:desktop`。 |
+| 操作和恢复 | [Windows 专项](desktop/verify/README.md)使用隔离资料、本机模拟服务和本次 ZIP 解压出的程序。核对真实窗口、手动存读、重启和故障恢复。 |
+| 正式回归 | `npm test` 运行 `tests/*.test.ts`。需要基础模拟时用 `npm run check`，已含类型检查、正式单测和内核、生活、故事、P4 模拟；不含下两行。 |
+| 长模拟 | `npm run simulate:town` 从周日 18:45 初遇走到 90 日观察点或提前终局；`npm run simulate:p1` 对照目标与危机。核对干预的实际到账、赴约或落空，以及跨过的每个午夜。 |
+| [青庭回放](tools/town-replay.ts) | `npm run replay:town` 用四组初遇来话分别重开，并连续七天在午夜前写出手动档、读回再走。另跑一组短跨日：从周日到周二早晨，比较同学交谈、日结、次晨翻查、请求与最终快照。两组都用替身响应。 |
 
-[模拟工作流](.github/workflows/ci.yml) · [Windows 工作流](.github/workflows/g0-windows.yml)。草稿快测不能替代交验，云端功能验收不代表实机性能。Codex 提交 PR，Dot 独立验收和合并。仓库和艺术资产均按现有授权使用。
+草稿按影响范围快测。转 Ready 后，[模拟工作流](.github/workflows/ci.yml)对非文档改动跑正式单测，[核心变化](tools/ci-scope.mjs)另跑基础模拟、P5 联合检查、长模拟与回放。[Windows 工作流](.github/workflows/g0-windows.yml)按路径验收 ZIP 和实际启动。云端功能结果不代表实机性能。
+
+合并后只复用已成功的同仓非草稿 PR 证明，核对实际合并父提交、文件树、运行和尝试次数。代码改动缺证明时重跑正式单测。Codex 提交 PR，Dot 独立验收和合并。
+
+**按需诊断**：[P4 历史回执](research/p4/README.md)用 `npm run diagnose:p4`，[人格对照](research/persona/README.md)用 `npm run diagnose:persona`，独立 R 系列用 `npm run diagnose:r-series`。三者不随 `npm test` 或 `npm run check` 执行，不代表当前角色表现。[场景检片](docs/architecture/life3d.md#打开游戏)也不打包或替代 Windows 验收。

@@ -71,7 +71,7 @@ export function createInteractionRegistry(life: LifeConfig, stories: StoryOption
       const life = current(ctx.getAttribute);
       const completed = change.facts.filter(f => f.phase === "complete" && (Object.hasOwn(life.experience,f.action) || f.origin?.startsWith("offer-")));
       const actor = change.id, book = config.voiceBook;
-      const solo = book?.actor===actor && change.facts.some(f=>f.phase==="start"&&Object.hasOwn(book.actions,f.action));
+      const solo = !config.schoolPair&&book?.actor===actor && change.facts.some(f=>f.phase==="start"&&Object.hasOwn(book.actions,f.action));
       if (!completed.length && !solo) return;
       const s = stateOf(ctx);
       if (!s.timeline) return;

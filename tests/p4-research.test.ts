@@ -5,8 +5,6 @@ import { test } from 'node:test';
 import { scene, scenarios, retrieve } from '../research/p4/scenes.mjs';
 // @ts-expect-error research JS is run directly by Node
 import { context } from '../research/p4/run.mjs';
-// @ts-expect-error research JS is run directly by Node
-import { replay } from '../research/p4/replay.mjs';
 test('when the same inspection is private, public or relayed, the role view uses only the corresponding claim',()=>{
   const get=(id:string)=>{const c=scenarios.find((x:{id:string})=>x.id===id);const s=scene(c);return {s,ctx:JSON.stringify(context(c,s,'D',[]))};};
   const privateReason=get('closure'),publicReason=get('cause'),relayed=get('hearsay');
@@ -18,7 +16,4 @@ test('when the same inspection is private, public or relayed, the role view uses
   assert.deepEqual(relayed.s.turns,[]);assert.deepEqual(retrieve(relayed.s.turns,'书签'),[]);
   assert.equal(privateReason.s.settle('tell_reason'),'unavailable');
   assert.equal(privateReason.s.settle('tell_notice'),'sent');assert.equal(privateReason.s.settle('tell_notice'),'already');
-});
-test('the same 87 trials reconstruct the original requests and apply the recorded answers without a key or network',async()=>{
-  assert.equal(await replay('research/p4/data/run-01'),87);
 });

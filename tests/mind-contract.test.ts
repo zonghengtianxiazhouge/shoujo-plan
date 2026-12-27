@@ -189,7 +189,7 @@ test("新边界可以收紧，同一笔赠予不能在后续节点重复推进�
     {id:"gift",at:atMs+60000,tag:"unexpected",channel:"lived",kind:"event",text:"多了60元"},
     {id:"stop-out",at:atMs+120000,channel:"lived",kind:"speech",text:"别看我家。"}
   ];
-  const prior:Entry={v:3,at:atMs+60000,actor:"lead",id:"j",timeline:"x",kind:"judge",through:"gift",
+  const prior:Entry={v:3,at:atMs+60000,actor:"lead",id:"j",timeline:"x",kind:"judge",observations:0,through:"gift",
     changes:[{dimension:"power",from:"coincidence",to:"shaken_power",reason:"应验",evidence_ids:["call","gift"]}]};
   const packet=judgment([prior],data)!;
   const update=judge({changes:[

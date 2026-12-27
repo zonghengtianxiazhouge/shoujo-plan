@@ -13,7 +13,7 @@ import type { Json } from "../core/json.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import { MINUTE } from "../life/types.ts";
 import type { Fact, LifeConfig } from "../life/types.ts";
-import { meanings, shortText, voice } from "../model/language.ts";
+import { diary, meanings, shortText, voice } from "../model/language.ts";
 import { RestoreJournal } from "../core/restore-journal.ts";
 import { STORY } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
@@ -23,7 +23,7 @@ import { prepareTarget } from "./semantic-recall.ts";
 import { matchesMessages, playerChoice } from "./conversation.ts";
 import { revisions,submitted } from "./delivery.ts";
 import type { Frame, InteractionState, InteractionOptions, Job } from "./types.ts";
-import { allowedRefs, readPage } from "./work.ts";
+import { allowedRefs } from "./work.ts";
 import { encounter, encounterNote, parseReaction, voiceTopic, voiceView } from "./voice-book.ts";
 import { reviewForDay, settleReview, type ReviewOutcome } from "./voice-review.ts";
 import { checkOwnTime } from "./voice-plans.ts";
@@ -76,7 +76,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   const planResults=new Map<string,{at:number;actor:Json;result:Json}>();
   const inputs = new Map<string, {at: number; payload: ReturnType<typeof row>}>();
   const mindSilence = new Set<string>();
-  const mindMemos = new Set<string>();
+  const mindMemos = new Set<string>(),mindOwners=new Set<string>();
   const encounters = new Map<string,{at:number;setting:Json;activityCount:number}>();
   const throws = new Map<string,{at:number;hand:Json}>();
   for (const [,h] of history.entries(BEGIN)) if (h.kind === "behavior") {
@@ -88,6 +88,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     if(h.id===mindNote&&config.schoolPair){
       const e=h.payload as MindEntry;
       if(e.kind==="turn"&&e.owner){
+        mindOwners.add(e.owner);
         if(e.cue.scene==="voice"&&!e.cue.retry&&!e.cue.queued)inputs.set(e.owner,{at:h.atMs,payload:{
           actor:e.actor,input:e.cue.incoming!.join("\n"),choice:null,...e.cue.sent?{sent:e.cue.sent}:{},...e.cue.pointedAt?{pointedAt:e.cue.pointedAt}:{}
         }});
@@ -171,6 +172,9 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     const results = work.task === "express" ? expressions : hearings;
     if (h.atMs !== (work.task === "express" ? turn?.reply?.at ?? turn?.silence?.at : turn?.receipt?.at) || results.has(job.owner)) continue;
     const value = work.value;
+    if(config.schoolPair)check(work.mode==="mock"&&!mindOwners.has(job.owner)&&
+      sameJson(value,work.task==="understand"?{items:[],scope:"personal"}:{text:turn?.reply?.text??"",refs:[]}),
+      "离线示例只有台词，不能代替本人作决定");
     if (value && typeof value === "object" && !Array.isArray(value)) {
       results.set(job.owner,value);
       if (work.task === "understand" &&
@@ -273,6 +277,15 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   for (const [id,t] of Object.entries(s.turns)) {
     actor(t.actor); identifier(id); time(t.at);
     const note=encounters.get(id), archivedVoice=expressions.get(id);
+    if(config.schoolPair){
+      const local=!mindOwners.has(id),r=t.receipt;
+      check(t.actor==="lead"&&!t.choice&&!t.encounter&&!t.listeningTo&&!t.opening&&!t.sent?.service&&
+        !t.rolls.length&&(!t.reply||t.reply.mode===(local?"mock":"model"))&&
+        (!r||!r.meanings.length&&!r.trustChange&&!r.moodChange&&!r.chain&&!r.appraisal),
+        "青庭交流不能沿用旧的动作或评价");
+      if(local)check(t.input&&!t.silence&&(!r||hearings.has(id)&&r.scope==="personal"&&!r.scene)&&
+        (!t.reply||archivedVoice)&&(!s.jobs["u-"+id]?.mindLines||!r),"离线原话与回执不符");
+    }
     check(sameJson(t.encounter,note?.setting)&&sameJson(t.reaction,archivedVoice?.reaction),"声音场景或判断与原记录不符");
     if(t.encounter){
       const book=config.voiceBook, job=s.jobs["v-"+id];
@@ -477,7 +490,6 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   check(!encounters.size,"声音场景缺少本人交流");
   check(!throws.size,"出拳缺少相应邀请");
   check(!hearingBindings.size,"存在没有本人交流的理解菜单");
-  const schoolHistory = history.reader(now);
   for (const [id,p] of Object.entries(s.pages)) {
     actor(p.actor); integer(p.day,"日记日期");
     const end = (p.day+1)*DAY_MS, j = s.jobs[id]; required.add(id);
@@ -493,7 +505,8 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     }
     check(sameJson(p.review?.outcome,reviewed.get(id)),"私人回顾与原记录不符");
     if (p.result) {
-      readPage(config,{diary:p.result.diary,refs:p.result.refs,summaries:p.result.summaries},j!.refs,schoolHistory);
+      diary({diary:p.result.diary,refs:p.result.refs,summaries:p.result.summaries},j!.refs);
+      if(config.schoolPair)check(!p.result.summaries.length&&!p.review,"正式日记不能沿用旧回顾");
       check(["mock","model"].includes(p.result.mode), "日记来源");
     }
     if(config.rSeriesReflection){
@@ -558,23 +571,23 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   if(config.rSeriesPlanning)assertPlanExecution(snapshot,s,life);
   for (const report of story.reports.filter(r => (r.day+1)*DAY_MS > s.since)) {
     for (const who of Object.keys(life.actors)) check(s.pages[`d-${who}-${report.day}`], "已结日遗漏日记任务");
-    if (config.storyPlanner || Object.keys(config.stories).length || Object.keys(config.activities).length) {
+    if (!config.schoolPair && (config.storyPlanner || Object.keys(config.stories).length || Object.keys(config.activities).length)) {
       const id = `s-${report.day}`;
       required.add(id);
       check(JSON.stringify(s.storyBriefs[id]) === JSON.stringify(report.world.map(p=>story.facts[Number(p.anchor.slice(2))]!.tag)),
         "候选故事材料与当日日结不符");
     }
   }
-  if (s.storyFrames) assertStoryFrames(s,story,config.storyPlanner);
+  if(config.schoolPair)check(!s.storyFrames&&!Object.keys(s.storyBriefs).length&&!Object.keys(s.intents).length,
+    "青庭不接收旧的日结方向或自动搭话");
+  else if (s.storyFrames) assertStoryFrames(s,story,config.storyPlanner);
   revisions(s);
   check(Object.keys(s.jobs).length === required.size, "任务清单不完整");
   for (const [id,j] of Object.entries(s.jobs)) {
     check(id === j.id && required.has(id), "任务无来源");
     check(j.mindLines===undefined||j.task==="understand","只有玩家来话能暂存分句");
     integer(j.attempt,"代次"); time(j.created);
-    const refs=allowedRefs(s,j,config.schoolPair&&j.task==="daily"&&j.refs.some(ref=>!ref.startsWith("m-"))?{
-      story,life,reader:schoolHistory
-    }:undefined);
+    const refs=allowedRefs(s,j);
     check(["ready","running","waiting","failed","done","expired"].includes(j.status) &&
       (j.until === null || Number.isSafeInteger(j.until) && j.until > j.created) &&
       (!["running","done","failed"].includes(j.status) || j.attempt > 0) && j.refs.every(r => refs.includes(r)), "任务阶段或证据索引");

@@ -10,11 +10,8 @@
 - 旧规则种子 19、37、83：与改动前独立基线都推进 3 个虚拟日，三个完整快照的序列化字节一致。新规则复现跨日断点继续，真实阶段历史与兜底都能恢复。
 - 用 18 个真实 GLB 生成 3D，全量资源按主分支 LFS SHA 核过。Chromium 分别打开真实离线文字和 WebGL 入口，同一份正常推进的新规则存档，在正式界面执行降雨/放晴/解除、赠款与物品、真实开放公园、离线神谕；导出核对余额、物品和事件期限，重读新旧档。零外部 HTTP(S) 请求；Windows 实机和付费模型未测试。
 - 界面独立测试在 1200、320 像素宽下验证锁定、输入边界、选择目标、滚动及旧档入口；正式文字实际在 390 像素验收。
-重跑命令（先安装锁定依赖，并准备 Git LFS 资产）：
+当时的核心检查（网页包与页面专项已退役）：
 ```sh
 npm run typecheck
 node --test tests/town-first-powers.test.ts tests/power-passage.test.ts tests/power-weather-gifts.test.ts tests/player-discovery.test.ts tests/divine-lifecycle.test.ts tests/divine-wishes.test.ts tests/divine-world.test.ts tests/life-runtime.test.ts
-npm run pack:3d
-node tools/first-powers-panel-browser.mjs
-node tools/first-powers-world-browser.mjs
 ```

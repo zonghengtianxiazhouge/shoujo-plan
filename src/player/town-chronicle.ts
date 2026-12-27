@@ -2,6 +2,7 @@ import { diarySupplements } from "../interaction/mind/diary.ts";
 import { heardDialogue } from "../interaction/recent-dialogue.ts";
 import { attitudeChanges,usesMind } from "./attitude.ts";
 import { endingHeading } from "./archive-presentation.ts";
+import { playerReply } from "./offline-dialogue-copy.ts";
 import { portraitNote } from "../content/town/portraits.ts";
 import { playerMetric } from "./town-labels.ts";
 import { DAY_MS } from "../core/clock.ts";
@@ -81,10 +82,12 @@ function powerWords(raw: Json, life: LifeConfig): string {
   if (!object(raw) || typeof raw.op !== "string") return "完成了一次干预";
   const place = typeof raw.place === "string" && life.places[raw.place]?.label;
   if (raw.op === "weather.override" && place) {
-    const weather=raw.weather==="rain"?"阵雨":raw.weather==="clear"?"晴天":"多云";
-    return "把"+place+"的天气改为"+weather;
+    if (raw.weather==="release") return "在"+place+"解除了人工天气";
+    if (raw.weather==="rain" || raw.weather==="clear")
+      return "把"+place+"的天气改为"+(raw.weather==="rain"?"阵雨":"晴天");
   }
-  if (raw.op === "environment" && place) return (raw.closed ? "暂时关闭了" : "重新开放了")+place;
+  if (raw.op==="passage" && place && typeof raw.closed==="boolean" && finite(raw.durationMinutes))
+    return (raw.closed?"临时关闭了":"临时开放了")+place+"（"+raw.durationMinutes+" 分钟）";
   if (raw.op === "gift" && typeof raw.actor === "string" && typeof raw.quantity==="number" && typeof raw.key==="string") {
     const person=life.actors[raw.actor]?.label ?? "当事人", currency=raw.key===life.economy?.currency;
     const unit=currency?"元":("份"+(life.economy?.items[raw.key]?.label??"物品"));
@@ -111,7 +114,10 @@ export function townChronicle(engine: SimulationEngine, definition: LifeConfig|(
       }
       const heard=heardDialogue(t,engine.nowMs);
       if (heard && t.receipt) entries.push({atMs:t.receipt.at,kind:"note",id:"life.conversation",payload:"你说："+archiveText(heard)});
-      if (t.reply) entries.push({atMs:t.reply.at,kind:"note",id:"life.conversation",payload:"澪说："+archiveText(t.reply.text)});
+      if (t.reply) {
+        const reply=playerReply(t.input,t.reply);
+        entries.push({atMs:reply.at,kind:"note",id:"life.conversation",payload:reply.speaker+"说："+archiveText(reply.text)});
+      }
     }
     const supplements=mind ? diarySupplements(engine) : undefined;
     for (const p of Object.values(s.pages)) if ((p.actor==="lead" || transparent) && p.result) {

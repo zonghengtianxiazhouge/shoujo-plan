@@ -8,10 +8,11 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {hitClick,go,settings,checkpoint,resumeTestTown} from "../../tools/frontend-browser.mjs";
 import {entryServer} from "../../tools/model-entry-fixture.mjs";
 import {readManualSave,readRuntimeCache} from "../../src/storage/schemas.ts";
-import {fixture,restore,openGame,assertSceneOnly,requireScene,returnToScene,initializeBenchmarkFixture,afterFixtureResume,titleCheckpoint} from "./game.mjs";
+import {TOWN_RUNTIME_KEY} from "../../src/storage/town-format.ts";
+import {fixture,restore,openGame,assertSceneOnly,requireScene,returnToScene,initializeBenchmarkFixture,afterFixtureResume,titleCheckpoint,requireBenchmarkProfile} from "./game.mjs";
 import {exportedNative as exported} from "./manual-json-observation.mjs";
 import {windowTransitions} from "./native-ui.mjs";
-import {launch,normalExit,requireCleanExit} from "./process.mjs";
+import {launch,normalExit,requireCleanExit,requireDialogExit} from "./process.mjs";
 
 async function mock(){
   const marker="fixture-"+randomUUID(),id="g0-local-fixture",seen={lists:0,queries:0,wrongAuth:0,other:0};
@@ -87,7 +88,7 @@ export async function runNativeRole(app,tmp,role,mark){
   assert.equal(await p.locator("#time").getAttribute("datetime"),iso,"Wind clock must preserve the exact checkpoint instant");
   assert.equal(await p.locator("#time .clock-label").textContent(),iso.slice(11,16));
   await mark("exact-world-roundtrip-verified");
-  return {startup,observation:"scene",fixtureSha256:fx.sha256,engineSaveEqual:true,fixtureSource:"official town in existing native/web manual-save format"};
+  return {startup,observation:"scene",fixtureSha256:fx.sha256,engineSaveEqual:true,fixtureSource:"current town manual save"};
 }
 export async function walkthrough(app,tmp,add){
   const p=app.page;
@@ -144,6 +145,43 @@ export async function walkthrough(app,tmp,add){
     assert.ok(isoDay(s.world.nowMs)>isoDay(midnight.nowMs));return {before:isoDay(midnight.nowMs),after:isoDay(s.world.nowMs),rate:24};
   });
 }
+// Only observe the game's own committed writes in this disposable profile.
+// A periodic save, an aborted transaction or the time displayed before the
+// Win32 close cannot testify to the instant at which the game actually stopped.
+async function observeClosingCheckpoint(app,tmp){
+  requireBenchmarkProfile(app,tmp);
+  const binding="closeCommit"+randomUUID().replaceAll("-","");
+  let committed;
+  await app.session.send("Runtime.enable");
+  app.session.on("Runtime.bindingCalled",({name,payload})=>{
+    if(name===binding)committed=payload;
+  });
+  await app.session.send("Runtime.addBinding",{name:binding});
+  await app.page.evaluate(({binding,key})=>{
+    const prototype=IDBObjectStore.prototype,put=prototype.put;
+    prototype.put=function(value,k){
+      const request=put.apply(this,arguments);
+      if(this.transaction.db.name==="shoujo-town"&&this.name==="checkpoints"&&k===key&&document.querySelector("#player").inert){
+        this.transaction.addEventListener("complete",()=>window[binding](value),{once:true,capture:true});
+      }
+      return request;
+    };
+  },{binding,key:TOWN_RUNTIME_KEY});
+  return ()=>committed;
+}
+
+export function verifyRunningCheckpoint(committed,title,{timeline,from,preClose,elapsed}){
+  assert.equal(typeof committed,"string","No closing checkpoint transaction committed");
+  const {snapshot,timeline:origin,checkpointWallMs}=readRuntimeCache(committed,true);
+  assert.deepEqual(origin,timeline);
+  assert.equal(snapshot.clock.paused,false);
+  assert.equal(snapshot.clock.onlineRateUnits,1000);
+  const saved=snapshot.world.nowMs;
+  assert.ok(saved>=preClose&&saved-from<=elapsed+100,"Invalid 1× time in the closing checkpoint");
+  assert.ok(title===committed,"Relaunch changed the committed checkpoint before verification");
+  return {checkpointWallMs,saved};
+}
+
 export async function verifyRestart(app,opts,profile,tmp){
   // Dedicated profile seeded immediately before closing. No rollover sample, native
   // chooser, or earlier failed test can change this checkpoint under our feet.
@@ -169,26 +207,26 @@ export async function verifyRestart(app,opts,profile,tmp){
     await settings(next.page,"general");
     assert.equal(await next.page.locator("#offline-rate").count(),0);
     await go(next.page,"observe");
-    const play=next.page.locator("#clock-pause");await hitClick(play);
+    const committed=await observeClosingCheckpoint(next,tmp);
+    const play=next.page.locator("#clock-pause"),runningSince=performance.now();await hitClick(play);
     await next.page.waitForFunction(()=>document.querySelector("#clock-pause").getAttribute("aria-pressed")==="false");
     const preClose=Date.parse(await next.page.locator("#time").getAttribute("datetime"));
-    const secondClose=requireCleanExit(await normalExit(next));await next.close();
+    const secondClose=requireCleanExit(await normalExit(next)),elapsed=performance.now()-runningSince;
+    await next.close();
     await sleep(2600);
     const resumed=await launch("electron",opts,profile);
     try{
       // No credential was saved in this fixture. The title is usable without
       // data-ready (that flag means "connect without opening the form").
-      const atTitle=readRuntimeCache(await titleCheckpoint(resumed.page));
-      assert.deepEqual(atTitle.timeline,before.timeline);
-      assert.equal(atTitle.snapshot.clock.paused,false);
-      assert.ok(atTitle.snapshot.world.nowMs>=preClose);
-      const startWall=Date.now(),saved=atTitle.snapshot.world.nowMs;
+      const {saved,checkpointWallMs}=verifyRunningCheckpoint(committed(),await titleCheckpoint(resumed.page),
+        {timeline:before.timeline,from:start.nowMs,preClose,elapsed});
+      const startWall=performance.now();
       await resumeTestTown(resumed.page);await requireScene(resumed.page);
       await resumed.page.waitForFunction(t=>Date.parse(document.querySelector("#time").dateTime)>t,saved,{timeout:30_000});
       const after=Date.parse(await resumed.page.locator("#time").getAttribute("datetime"));
-      assert.ok(after-saved<=Date.now()-startWall+100,"The closed interval advanced a 1× life");
+      assert.ok(after-saved<=performance.now()-startWall+100,"The closed interval advanced a 1× life");
       return {cleanOsWindowClose:true,closeEvidence:[close,secondClose],sameProfile:true,sameTimeline:true,fixtureSha256:start.sha256,restoredSnapshotEqual:true,restoredSeed:start.seed,restoredTimeMs:start.nowMs,
-        closedWallMsAtLeast:2600,resumedFromMs:saved,liveAdvanceMs:after-saved};
+        closedWallMsAtLeast:2600,checkpointWallMs,committedAtMs:saved,titleEqualsCommit:true,resumedFromMs:saved,liveAdvanceMs:after-saved};
     }finally{await resumed.close();}
   }finally{await next.close();}
 }
@@ -234,6 +272,7 @@ export async function noWebGL(opts,tmp){
     await p.locator("#scene-recovery[open] #scene-retry:enabled").waitFor();
     assert.equal(await p.locator("#life-canvas[data-life-ready]").count(),0);
     await Promise.all([p.waitForEvent("close",{timeout:20_000}),p.locator("#scene-exit").click()]);
-    return {webgl2:false,canRetry:true,exitFromDialog:true};
+    const exit=await requireDialogExit(app);
+    return {webgl2:false,canRetry:true,exitFromDialog:true,exit};
   }finally{await app.close();}
 }

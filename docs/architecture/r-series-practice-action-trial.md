@@ -1,6 +1,6 @@
 # 本人练习可以小幅影响下一次选择
 
-> 本文提到的 research/r-integrated 脚本及其证据是保留在本机的研究记录，不随本次合入。仓库内可直接复跑的回归在 tests/r-series-*.test.ts。
+> `research/r-integrated` 命令和证据只对应原研究环境，不随仓库提供。[独立诊断](retired-paths.md#哪些结果可以相互比较)用 `npm run diagnose:r-series`。
 
 已开放的是两步练习的本机程序试用 `rSeriesPracticeTrial:true`。实验有独立存档规则，不接正式 UI 和默认存档，也不把单个固定组合写死为试用条件。试用 v1 的证据用 `1e7f838` 复验；v2 加入自动隔离，不拿新版加载去补算原档。
 
@@ -30,7 +30,7 @@
 
 ```powershell
 $env:R5_TRIAL_EVIDENCE_DIR = '<新的本机证据目录>'
-node --test tests/r-series-practice-trial.test.ts
+node --test tests/research/r-series-practice-trial.test.ts
 ```
 
 ## 封存留出：三个人、两类练习出现自然改选

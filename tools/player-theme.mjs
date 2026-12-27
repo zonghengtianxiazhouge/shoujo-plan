@@ -1,10 +1,10 @@
-// Shared by Web 3D, the packaged Electron game and UI tests.
+// Shared by the local inspector, the packaged Electron game and UI tests.
 import { readFile } from "node:fs/promises";
 export async function playerCSS(with3D=false,embedFont=!with3D) {
-  const sheets=["tokens","base",...(with3D?[]:["style"]),"text-shell","town-map","settings","opening","discovery","powers","scene-hud","diary","scrapbook"].map(n=>new URL("../src/player/"+n+".css",import.meta.url));
+  const sheets=["tokens","base","text-shell","settings","opening","discovery","powers","scene-hud","diary","scrapbook"].map(n=>new URL("../src/player/"+n+".css",import.meta.url));
   sheets.push(new URL("../src/presentation/album.css",import.meta.url));
   sheets.push(...["preview","scene-experience"].map(n=>new URL("../src/presentation/"+n+".css",import.meta.url)));
-  if(with3D)sheets.push(new URL("../src/life3d/view.css",import.meta.url));
+  sheets.push(new URL(with3D?"../src/life3d/view.css":"../src/player/wind-entry.css",import.meta.url));
   sheets.push(...["page-edge","folio","folio-reading","folio-actions"].map(n=>new URL("../src/player/"+n+".css",import.meta.url)));
   // A still of the actual first scene. The title stays offline; opening it
   // neither instantiates a renderer nor advances the clock.
@@ -23,7 +23,7 @@ export async function playerCSS(with3D=false,embedFont=!with3D) {
     const asset=await readFile(new URL("../src/player/"+name,import.meta.url));
     css=css.replaceAll("url("+name+")","url(data:image/"+type+";base64,"+asset.toString("base64")+")");
   }
-  // The portable Web edition is one file. The desktop host serves the same
+  // The local inspector embeds the font. The desktop host serves the same
   // unmodified font on first use; no network or system installation.
   if(embedFont){
     const font=await readFile(new URL("../src/player/JasonHandwriting1.woff2",import.meta.url));

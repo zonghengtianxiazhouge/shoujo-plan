@@ -1,6 +1,8 @@
 # G0 桌面迁移 · 验收记录
 
-**目前可试玩的是 [preview.2 目录 ZIP](https://github.com/zonghengtianxiazhouge/shoujo-plan/releases/tag/v0.1.0-g0-preview.2)**，不是要求玩家重试初版自解压程序。本页前半按时间保留原始失败与修复，不代表当前结论。直接查看：[资源管理器解压与实际启动](#公开目录版的原生资源管理器验收)、[同机性能和 120× 耐久](#公开目录版对照与耐久)、[正式手动存读档及模型设置](#正式手动存读档及模型设置)。首版在玩家电脑瞬退的具体原因、玩家物理显卡性能和外部付费模型并未在本次桌面验收中复现或证明。
+**本页只记录 G0 迁移阶段的构建与实测。** [preview.2 目录 ZIP](https://github.com/zonghengtianxiazhouge/shoujo-plan/releases/tag/v0.1.0-g0-preview.2)、自解压程序、安装器、HTML 对照与存档互通都对应旧版。现行交付见[Windows 发行说明](../../desktop/WINDOWS-DISTRIBUTIONS.md)和[验收入口](../../desktop/verify/README.md)。
+
+直接查看：[资源管理器解压与实际启动](#公开目录版的原生资源管理器验收)、[同机性能和 120× 耐久](#公开目录版对照与耐久)、[正式手动存读档及模型设置](#正式手动存读档及模型设置)。首版在玩家电脑瞬退的具体原因、玩家物理显卡性能和外部付费模型并未在本次桌面验收中复现或证明。
 
 ## 已验证（本地构建）
 
@@ -11,20 +13,15 @@
 - `npm run pack:3d` 实际成功，保留单文件 HTML 对照版，Web 构建反馈 21 个完整模型。Windows x64 unpacked 目录已由 Electron 45.6.1 实际打包，不是开发环境渲染示例。
 - 未将真实付费服务、用户数据或密钥纳入测试。验证本地无凭证模型协议流程的成功不代表云模型质量。
 
-## 当前配对报告（version 2）
+## 当时的配对报告（version 2）
 
 `submissions` 按 Three.js 提交时刻统计；`gpuCompletions` 仅统计在同一采样窗口内提交、观察到 GPU 栅栏完成且画布仍可见的帧。两组数均不是显示器呈现帧率。配对差值和中位数分别标明 Submission / GpuCompletion；本页历史数据沿用原报告口径。切回场景只接受本次点击后新提交并完成的帧。
 
 ## Windows 打包实测
 
-Windows CI 的 `shoujo-G0-windows-x64` 保存便携 EXE、NSIS 安装包与各自 SHA256，`shoujo-G0-windows-evidence` 保存真实配对结果及限制。仅生成 exe 不等于成功运行，Windows 实测状态以所选提交、工件和报告为准。本记录初版暂无可报告的 Windows FPS 或独显显存数字；不能拿 Linux 或机器估算顶替。
+当时 Windows CI 的 `shoujo-G0-windows-x64` 保存便携 EXE、NSIS 安装包与各自 SHA256，`shoujo-G0-windows-evidence` 保存真实配对结果及限制。仅生成 exe 不等于成功运行，Windows 实测状态以所选提交、工件和报告为准。本记录初版暂无可报告的 Windows FPS 或独显显存数字；不能拿 Linux 或机器估算顶替。
 
-同机复现（关闭其他重负载，固定接电、电源和显卡策略；为基准预留约 30 分钟）：
-
-```powershell
-npm run pack:3d
-node desktop/verify/windows.mjs --exe "desktop/release/win-unpacked/少女计划.exe" --html "dist/少女计划/打开3D.html" --out desktop/verify-output --mode full
-```
+原同机对照关闭其他重负载，固定接电、电源和显卡策略，基准预留约 30 分钟。
 
 - 对照为实际安装布局的游戏 exe 与原构建方法生成的完整直开 HTML，不比较开发服务器。启动器自解压和安装耗时需与渲染性能区分。
 - 固定画布/场景/时间倍率、导入同一正式引擎测试存档，查验资源与轨迹。分别统计冷进程启动（不声称清空 OS 磁盘缓存）、首场景、平均帧率、慢帧/帧时间、进程树与 Windows 可读的 GPU 计数器。硬件或计数器不可用时报告不可测而非零。
@@ -155,10 +152,6 @@ node desktop/verify/windows.mjs --exe "desktop/release/win-unpacked/少女计划
 1. **兼容档往返**：从真实 Windows「读取 JSON 文件」打开既有网页/桌面兼容格式的正式小镇测试档。程序显示已读入后，在真实「导出 JSON 文件」对话框进入独立的空目录，由系统地址面包屑核对当前目录；保留产品默认文件名。点击系统保存按钮后，直接从磁盘读回 JSON。按正式 schema 解码，完整模拟存档与输入档深比较一致，不止对比时间或种子。没有覆盖既有文件。
 2. **模型设置与凭据**：真实原生目标地址授权以后，测试服务收到恰好一次认证的模型列表请求和一次认证的连接测试，错误鉴权和无关请求均为零。设置输入框已清除；合成测试密钥不在正式运行缓存、localStorage、sessionStorage，另一次通过原生「另存为」落盘并解析的手动存档也不含该字符串。使用的是同机受控 HTTP 服务，仅证明产品链路，不是外部供应商实测或角色语言质量验收。
 3. **先前为什么不能算过**：[上轮记录](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/47388441147/artifacts/15867129326)只证明了选中文件名输入框、读回文字及点击，没在磁盘上读回正确的目标 JSON。最后一轮保留默认文件名，只通过真正的目录导航和可独立核对的系统地址栏选择临时目录，取得两份正式导出后才验收通过。未改动已公开的程序来通过测试。
-
-### 在玩家电脑任选的一项复核
-
-无需提供存档、API 密钥或桌面截图。在公开 ZIP 全部解压后的目录启动游戏，于「设置 → 存档」导出至新建空目录；重新打开同一文件查看游戏显示的时间和地点。若程序本身未出现窗口，或需要对比真实显卡性能，请参阅 [Windows 发行说明](../../desktop/WINDOWS-DISTRIBUTIONS.md) 与 [桌面基准复现步骤](../../desktop/verify/README.md)。G0 不会自动上传启动日志、存档或评测数据。
 
 ### 一小时连续运行（公开目录 ZIP）
 

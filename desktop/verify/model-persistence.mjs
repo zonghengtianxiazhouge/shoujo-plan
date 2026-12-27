@@ -126,6 +126,12 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     await p.locator("#task-express-key").fill(keys.express);
     await p.locator("#task-express-effort-override").check();
     await p.locator("#task-express-effort").selectOption("low");
+    // A shared service still has two distinct task grants after DPAPI reload.
+    // With the same model and effort, it costs just one probe in either form.
+    await p.locator("#task-daily-provider").selectOption("use:express");
+    await p.locator("#task-daily-model").fill(models.express);
+    await p.locator("#task-daily-effort-override").check();
+    await p.locator("#task-daily-effort").selectOption("low");
     await mark("remember-ordinary-through-real-settings");
     await connected(app,"ordinary",base);
     await expand(p,"task-oracle-group");await expand(p,"wish-options");await expand(p,"wish-endpoint");
@@ -177,6 +183,9 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     await w.locator(".entry-sheet").waitFor();
     assert.equal(await w.locator("#ordinary-base").inputValue(),base);
     assert.equal(await w.locator("#task-express-model").inputValue(),models.express);
+    assert.equal(await w.locator("#task-daily-provider").inputValue(),"use:express");
+    assert.equal(await w.locator("#task-daily-model").inputValue(),models.express);
+    assert.equal(await w.locator("#task-daily-effort").inputValue(),"low");
     assert.equal(await w.locator("#ordinary-key").inputValue(),"");
     assert.equal(await w.locator("#task-express-key").inputValue(),"");
     assert.deepEqual(counters,previous,"Opening multi-service settings must not call a provider");

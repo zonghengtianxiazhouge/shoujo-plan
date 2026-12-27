@@ -5,6 +5,12 @@ import { createReadStream } from "node:fs";
 import { copyFile, lstat, mkdir, open, readdir, readFile } from "node:fs/promises";
 import { dirname, extname, join } from "node:path";
 
+// Required notices ship beside the manifest, never through the game protocol.
+export const notices={
+  "JasonHandwriting1-OFL.txt":"src/player/JasonHandwriting1-OFL.txt",
+  "Three-LICENSE.txt":"node_modules/three/LICENSE",
+};
+
 // New resources are opt-in and non-executable. No source blend, raw ZIP, debug,
 // research, code or save directory is traversed. glTF secondary files must also be registered.
 export const families={

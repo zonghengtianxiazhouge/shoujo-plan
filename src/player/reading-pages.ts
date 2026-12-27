@@ -89,7 +89,7 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     if(ending){setText(endTitle,endingHeading(ending.kind));endBody.hidden=ending.kind!=="good";setText(endBody,ending.kind==="good"?"澪的故事，还在继续。":"");endActions.hidden=ending.kind!=="bad";}
   }
 
-  const map=createTownMap(world,world.mioView,()=>navigate?.("observe"),wind),town=map.node;
+  const map=createTownMap(world,world.mioView,()=>navigate?.("observe")),town=map.node;
   const renderTown=()=>map.refresh();
 
   // Detached by default. Turning full knowledge off clears the actual value nodes,
@@ -252,7 +252,8 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
       notice.setAttribute("role","status");
       save.onclick=async()=>{
         try { setText(notice,await downloadFile("少女计划-人生档案.json",world.archiveFile(a))?"":"已取消。"); }
-        catch {setText(notice,"档案未能导出，请重试。");}
+        catch(error) {setText(notice,error instanceof RangeError?
+          "这份结局档案太大，未导出。可以在对应时间线按天下载。":"档案未能导出，请重试。");}
       };
       folder.append(dayField,entries,save,notice);
       folders.set(a,folder);archiveFolders.insertBefore(folder,next);
@@ -261,11 +262,12 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
   const renders:Record<string,()=>void>={observe:renderObserve,town:renderTown,diary:renderDiary,archive:renderArchive};
   return {diaryPages:calendar.pages,archives:dateArchive.pager,pages:[{id:"observe",node:observe},{id:"town",node:town},{id:"diary",node:diary},{id:"archive",node:archive}],
     selectArchiveDay:dateArchive.selectLiveDay,
-    leaveMap(){if("leave" in map)map.leave();},
-    backMap(){return "back" in map&&map.back();},
-    locateScene(){if("locateScene" in map)map.locateScene(view());},
-    refresh(id:string){if(id!=="diary"&&confirmDay!==undefined)clearConfirmation();renders[id]?.();},
-    destroy(){map.destroy();},
+    leaveMap:map.leave,
+    backMap:map.back,
+    locateScene(){map.locateScene(view());},
+    leaveDiary(){if(confirmDay!==undefined)clearConfirmation();},
+    refresh(id:string){renders[id]?.();},
+    destroy:map.leave,
     modeChanged(){clearInspector();dateArchive.clear();for(const node of folders.values())node.remove();folders.clear();},
-    reset(){dismissGood=false;clearConfirmation();selectedDate=null;clearInspector();dateArchive.reset();map.reset();diaryKey="";}};
+    reset(){dismissGood=false;clearConfirmation();selectedDate=null;clearInspector();dateArchive.reset();map.leave();diaryKey="";}};
 }

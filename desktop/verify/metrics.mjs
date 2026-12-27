@@ -37,16 +37,6 @@ export function assertClientSample(c,rate){
   assert.equal(c.scene.model,"town");
   assert.equal(c.scene.frameRate,"standard");
 }
-export function originChecks(html,electron,{allowSoftware=false}={}){
-  const differences=[];
-  for(const field of ["fixtureSha256","rate","viewport","canvas","dpr","quality","renderer","scene","reducedMotion","visibility"]){
-    if(html[field]===undefined||electron[field]===undefined || JSON.stringify(html[field])!==JSON.stringify(electron[field]))differences.push(field);
-  }
-  const problems=[html.renderer,electron.renderer].map(rendererProblem);
-  if(problems.includes("unknown-gpu"))differences.push("unknown-gpu");
-  else if(!allowSoftware&&problems.includes("missing-hardware-gpu"))differences.push("missing-hardware-gpu");
-  return differences;
-}
 export function processCpu(before,after,wallMs,logical){
   if(!before||!after||wallMs<=0)return null;
   const map=new Map(before.map(p=>[p.id,p.cpuTime]));

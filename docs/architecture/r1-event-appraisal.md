@@ -3,9 +3,7 @@
 
 “你做得真棒。不过你必须照我说的做，不许拒绝。”不只是一句夸奖。试验规则让角色听到两种信号，既能收到好意，也能对被施压感到不舒服；它不会把要求当成已接受的命令。
 
-默认小镇仍用旧规则。试验通过
-`officialTown({appraisalRules:experimentalAppraisal})` 或 [对照脚本](../../research/r1/README.md) 显式启动。
-试验世界使用 `asakura-town.v1.heard-appraisal.r1`；它不覆盖正式世界、手动档或试验脚本之外的模型配置。
+这是 [R1 历史对照](../../research/r1/README.md)中 `asakura-town.v1.heard-appraisal.r1` 的规则。原驱动已退役，原实验不能作为现行世界的单变量对照。当前角色表现按[青庭心智](aoniwa-mind.md)判断。
 
 ## 从来话到回执
 

@@ -30,7 +30,7 @@ Windows 运行 `少女计划.exe`。标题页选「开始」是正式生活，�
 
 按项目所有者要求，3D 现场可直接点左下角罗盘或按 G 进入，不要求手动暂停。相机里的「自由观察」只改镜头；「自由探索」才控制澪。2026-12-26 项目所有者确认（05）：标题页直接进探索，不打开连接卡、不发模型请求，也不启动或写入生活；退出回到原来的标题，开始和续玩仍需验证。地图、日记等生活功能照常按进度解锁。输入、阅读和其他演出不响应探索快捷键；私密镜头不提供入口。
 
-从生活进入时，`holdExploration` 先结算上次刷新以来的生活时间，再临时锁住 `PresentationClock`。交流、补算等进行中不打断。停止原有 3D 绘制和目击采样，保留画面、输入草稿和暂停开关。探索用自己的 `Walker` 和本地时间，不能提交生活命令。关闭探索窗口（包括加载中返回）释放临时时钟，从原现场继续；标题页返回仍是标题。
+从生活进入时，`holdExploration` 先结算上次刷新以来的生活时间，再临时锁住 `PresentationClock`。交流或主动跳时进行中不打断。停止原有 3D 绘制和目击采样，保留画面、输入草稿和暂停开关。探索用自己的 `Walker` 和本地时间，不能提交生活命令。关闭探索窗口（包括加载中返回）释放临时时钟，从原现场继续；标题页返回仍是标题。
 
 ## 暂停和绘制
 
@@ -40,15 +40,11 @@ Windows 运行 `少女计划.exe`。标题页选「开始」是正式生活，�
 
 ## 复测窗风
 
-打包后运行 `node desktop/verify/prologue.mjs` 和 `node desktop/verify/first-week.mjs`。前者复验自由探索、初遇期间的阅读锁与解锁后的地图、翻页和暂停；后者覆盖记住配置与服务不可用、有效沉默、跨日、旧存档和同学生活。两者均使用隔离进度与本机替身。
+打包后运行 `node desktop/verify/prologue.mjs` 和 `node desktop/verify/first-week.mjs`。前者复验自由探索、初遇期间的阅读锁与解锁后的地图、翻页和暂停；后者覆盖记住配置与服务不可用、有效沉默、跨日、手动读回和同学生活。两者均使用隔离进度与本机替身。
 
 用打包的 Windows 客户端运行 `node desktop/verify/windows.mjs --only functional --functional-scope interaction`，检查实际出帧、翻页暂停、窗口和显卡上下文丢失后的草稿与存读档。把范围改为 `assets` 可验证缺件修复及不支持 WebGL 2 时的处理。
 
-### 旧版 Web 检查记录（不作为客户端验收）
-
-- `node tools/build.mjs --3d` 后，`node tools/life3d/town-window.mjs` 从正式开场验证引导、调速、阅读冻结、手账实图、手账跳档案、天象、存读和新旧地图。地图细节另用 `node tools/town-map-browser.mjs`。
-- `node tools/page-edge-browser.mjs` 验证 3D 导航、焦点、权能分类、草稿、发言和离线程序回复；`node tools/scene-first-browser.mjs` 测播放时的现场占用，另查暂停、隐藏、切换文字、回到三维、剧情试演和两名角色的真实加载。
-- 在 Windows 成品用 `node desktop/verify/folio-performance.mjs`，见[复测口径](../../desktop/verify/README.md#翻页停顿)。本机 Electron 45.6.1、RTX 5080 Laptop、1280 × 720、24 号样本一次完整动效测试，14 次点击的最长动画回调间隔为 47.2 毫秒，最初开手账 41.0、首次开地图 28.8 毫秒。读页不连续提交背景场景；三次回现场首个提交分别为 32.5、28.1、24.9 毫秒。这个样本不代表所有显卡的帧率。
+在 Windows 成品用 `node desktop/verify/folio-performance.mjs`，见[复测口径](../../desktop/verify/README.md#翻页停顿)。本机 Electron 45.6.1、RTX 5080 Laptop、1280 × 720、24 号样本一次完整动效测试，14 次点击的最长动画回调间隔为 47.2 毫秒，最初开手账 41.0、首次开地图 28.8 毫秒。读页不连续提交背景场景；三次回现场首个提交分别为 32.5、28.1、24.9 毫秒。这个样本不代表所有显卡的帧率。
 
 ---
 
@@ -116,13 +112,6 @@ Windows 运行 `少女计划.exe`。标题页选「开始」是正式生活，�
 
 本机对照（旧版 `5a071ac`，Electron 45.6.1，RTX 5080 Laptop，24 号存档，完整动效）：1280 × 720 首次手账、首次地图的最长动画回调间隔分别从 217、231 毫秒降到 34、24 毫秒。另用 Windows 原生窗口、125% 缩放、120 倍速连续按 Q / E，缩放并拖动地图，按 B 返回后立即再进、退出。此轮大于 50 毫秒的动画回调间隔从 11 次降到 0 次，最大值从 353 毫秒降到 41 毫秒。两组为各一次同机对照，不是显示器帧率或其他硬件的性能保证。
 
-### 回归入口
+### 当时的回归范围
 
-构建前执行 `npm run typecheck`。用 `node tools/build.mjs --3d` 构建共享资源，`node tools/life3d/pack.mjs` 输出独立 3D HTML，`npm run desktop:stage` 准备 Windows 资源。按需运行：
-
-- `node tools/frontend-browser.mjs`：对照菜单、六个去向、输入栏与交流记录进出时的三个对应位置，检查快速跨页、返回选中项、半途折返、旧页不串场及减少动态效果。
-- `node desktop/verify/folio-performance.mjs --hd`：Windows 试玩包及 24 号样本，完整动效、1920 × 1080。分别记录首次和再次打开时相邻动画回调、3D 提交之间的最长间隔和超过 50 毫秒的次数。[复测口径](../../desktop/verify/README.md#翻页停顿)
-- `node tools/scene-conversation-browser.mjs` 检查交流记录关闭后第一笔输入的位置；`node tools/discovery-browser.mjs` 检查新局捷径和逐步解锁。
-- `node tools/page-edge-browser.mjs`：离线 3D 现场、六个菜单去向、焦点、权能分类、收展、发送、草稿和实际回复。
-- `node tools/lived-stories.ts` 生成试玩样本后，运行 `node tools/scrapbook-browser.mjs` 检查跨日、同日档案往返、线索、回看、草稿和读档；`node tools/town-map-browser.mjs` 检查现场定位、缩放、路线、公开信息和旧档。
-- `node tools/first-powers-world-browser.mjs`：文字和独立 3D 页的四类权能操作及存读档。程序离线分支的回复不是联网模型的验收结果。
+纸页版曾覆盖菜单和六个去向、草稿与焦点、折返和减少动效、跨日手账、线索回看、地图及四类权能的存读。页面直开包、旧目录地图和 `tools/town-map-browser.mjs` 均已退役。[旧地图实测](town-map-evidence/README.md)保留当时的截图与结果。现行六区地图与路线见[青庭町地图](town-map.md)，客户端按[窗风复测](#复测窗风)验收。

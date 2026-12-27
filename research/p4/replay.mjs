@@ -28,4 +28,8 @@ export async function replay(dir){
  const sheets=JSON.parse(readFileSync(join(dir,'blind-sheets.json'),'utf8'));assert.deepEqual(pairs(data).map(x=>x.sheet),sheets);
  return seen.size;
 }
-if(import.meta.main)console.log('离线重放与原请求、回复及结算一致：',await replay(process.argv[2]??'research/p4/data/run-01'));
+if(import.meta.main){
+ const count=await replay(process.argv[2]??'research/p4/data/run-01');
+ if(!process.argv[2])assert.equal(count,87,'原始 87 条答卷必须完整');
+ console.log('离线重放与原请求、回复及结算一致：',count);
+}

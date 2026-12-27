@@ -14,11 +14,14 @@
 
 ## 正式入口与检查点
 
-1. 沿 `src/life3d/desktop.ts` → `src/player/runtime.ts` → `src/app/town-session.ts` 追踪玩家能做的事。模拟层负责条件、队列和结算；3D、旁白和模型不写世界事实。
+1. 沿 `src/life3d/desktop.ts` → `src/player/town-entry.ts` → `src/player/runtime.ts` → `src/app/town-session.ts` 追踪玩家能做的事。四人共用[心智规则](aoniwa-mind.md)，按本人、时刻和用途核对出处；程序决定什么已送达、什么已结算。独立机制夹具不能替代正式局。
 2. 构建用 `desktop/stage.mjs` 检查主脚本与步行线程的实际输出。试验注册与资料不能因一次静态导入进入桌面端。实验与正式玩法共用的模拟规则仍要验证。
 3. 存读比较同一初态的连续运行与中断读回，检查时钟、随机数、待办、历史和后续结果。跨日同时核对玩家看到的日期、人物能查到的日期及真正结算的时刻。
 4. 修改测试时，先用新程序重现用户行为，再去掉退役的前提。模型路由以现行七项开关和表单为准，Windows 验证从 `desktop/verify/windows.mjs` 进入。不要用旧网页、预录答案或历史包代替本次客户端。
 
-正式回放走 `npm run replay:town`，从周日 18:45 的真实开局开始。长测和 Windows 验收使用当前程序造档，旧规则只能作为拒载的反例。原生读写、真实窗口、重启与模型设置走 `desktop/verify/`；压力倍率不是用户可选倍率。网页检片和独立研究不计入交付结果。
+## 哪些结果可以相互比较
 
-历史设计在 `docs/design/`，专题实验和过去验收在 `docs/research/`、`research/` 及相应阶段报告。只在需要追溯具体决定时打开。
+- **正式回放**：`npm run replay:town` 从 18:45 的序幕开始。四组[固定来话](../../tests/fixtures/first-meeting.ts)各自重开，比较七次午夜前存读与连续推进。另用同一组替身回应对照两条短路径：双方在相同时间断开、重连和授权，只有一方实际写出并读回手动档。检查周一听见的原话是否进入本人的日结，周二能否翻到，其他人是否拿不到私聊。没有调用真实服务。
+- **正式单测**：`npm test` 取 `tests/` 顶层；`npm run check` 另含类型检查和基础模拟。共用规则的回归仍在这里。开关、拒载、重启、原生读写用[本次 Windows 包](../../desktop/verify/README.md)验证。受控压力倍率不是玩家倍率。
+- **独立诊断**：`npm run diagnose:p4` 对照原始试验请求和回包，区别于正式的 `simulate:p4`；`npm run diagnose:persona` 检查人格实验和离线组装；`npm run diagnose:r-series` 只取 `tests/research/r-series-*.test.ts`。三者按需执行，不是新版回放，不构成付费或恢复研究的授权。
+- **旧材料**：`docs/design/`、`docs/research/`、`research/` 与阶段报告里的包名、命令、A/B 对照和学校回执按原版本解读。旧网页、文字版、独立 HTML、安装器、目录地图和旧校园试玩档不再是入口。只查历史结果时读原报告，不要让当前代码兼容旧脚本、重抽回答或覆盖原件。保留的 `inspect:scenes` 只用于本机检片。

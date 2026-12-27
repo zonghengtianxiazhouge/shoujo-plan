@@ -14,12 +14,13 @@ import { planned, reference, type Arrangement, type Experience } from "../conten
 import { noteWords, sharedNote, type Slip } from "../content/town/notebook.ts";
 import type { Paper } from "../content/town/moments.ts";
 import { eventReceipts } from "./town-evidence.ts";
+import { playerReply } from "./offline-dialogue-copy.ts";
 import { keepsakes, opportunities, type Keepsake, type Parcel, type Opportunity, type Retry } from "./scrapbook-gifts.ts";
 
 // A player's book, never a timeline export or material for a model. Only
 // completed, explicitly linked conversations belong alongside an event.
 export type Recollection = {
-  at:number; question:string|null; reply:string;
+  at:number; question:string|null; reply:string; speaker:string;
 };
 export type Illustration = "after-school"|"in-class"|"book-bought"|"book-wait"|"mystery"|"retake"|"lunch"|"library"|"checkout";
 export type Clipping = {
@@ -27,7 +28,7 @@ export type Clipping = {
   paper?:Paper|Arrangement; note?:Slip; art?:Illustration; heard?:true;
   revisit?:"mio"|"player"; purchase?:CounterSlip; gift?:Keepsake; opportunityAt?:number; retry?:true;
   previousPurchase?:{at:number;paid:number;leaf:string;id:string};
-  past?:{leaf:string; id?:string; at:number; text:string; speaker:"你"|"当时"; exchange?:number; leadIn?:string};
+  past?:{leaf:string; id?:string; at:number; text:string; speaker:"你"|"当时"; exchange?:number; leadIn?:string;leadSpeaker?:string};
   conversations:Recollection[]; point?:string; quiet:boolean;
 };
 export type Ribbon={
@@ -320,13 +321,14 @@ function collect(engine:SimulationEngine,parcels:Parcel[],offers:Opportunity[]):
       }
     }
     item.quiet=false;
-    item.conversations.push({at,question:t.input,reply:t.reply.text});
+    const spoken=playerReply(t.input,t.reply);
+    item.conversations.push({at,question:t.input,reply:spoken.text,speaker:spoken.speaker});
     const plan=accepted.get(t.id);
     if(plan&&t.input){
       // “那四点四十呢？” only makes sense beside the preceding answer.
       // Preserve the two actual voices, even when other turns share the minute.
       const leadIn=shortTime(t.input)&&prior?.reply&&prior.input&&reference(prior)===ref&&
-        prior.reply.at<=t.at&&t.at-prior.reply.at<=30*60000&&!prior.reply.takeIdea?prior.reply.text:undefined;
+        prior.reply.at<=t.at&&t.at-prior.reply.at<=30*60000&&!prior.reply.takeIdea?playerReply(prior.input,prior.reply):undefined;
       for(const result of followUps.get(plan)??[]){
         if(result.item===item||result.item.at<at)continue;
         // No second copy on the slip just made, or over an existing
@@ -334,7 +336,7 @@ function collect(engine:SimulationEngine,parcels:Parcel[],offers:Opportunity[]):
         if(result.leaf===leaf&&(result.item.at===at||result.item.past||result.item.note))continue;
         join({leaf,item},result);
         result.item.past={leaf:leaf.key,id:item.id,at:t.at,text:t.input,speaker:"你",
-          exchange:item.conversations.length-1,...(leadIn?{leadIn}:{})};
+          exchange:item.conversations.length-1,...(leadIn?{leadIn:leadIn.text,leadSpeaker:leadIn.speaker}:{})};
       }
       const step=progress.get(plan),memo=memos.get(t.id)?.note?.yourWords;
       const ribbon:Ribbon={origin:source.item.id,id:item.id,at,words:t.input,

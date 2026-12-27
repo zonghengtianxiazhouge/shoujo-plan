@@ -4,7 +4,9 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { illustratedLayers } from "../../src/player/atlas-files.ts";
-import { stageResources } from "../resource-build.mjs";
+import { notices,stageResources } from "../resource-build.mjs";
+import { checkClientAssets,checkArchiveEntries } from "../verify/assets.mjs";
+import { temporary } from "../storage.mjs";
 import { contentAsset, gameAssetURL } from "../../src/adapters/game-assets.ts";
 const paths=["mio.glb","town.glb","training.glb",...["chinatsu","rina","new_friend"].map(k=>"characters/"+k+"/rigged.glb")];
 async function fixture(t){const root=await mkdtemp(join(tmpdir(),"shoujo-g0-assets-"));t.after(()=>rm(root,{recursive:true,force:true}));
@@ -30,7 +32,43 @@ test("stage lists only deliverable files with actual byte sizes/digests, plus op
   assert.equal(await readFile(join(dest,"content/story/opening.json"),"utf8"),"{}");});
 test("unhydrated LFS or incomplete actors abort staging",async t=>{const {root,dir,dest}=await fixture(t);
   await writeFile(join(dir,"mio.glb"),"version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 120\n");await assert.rejects(stageResources(root,dest),/LFS|git lfs/);});
-test("renderer resolves old 3D paths unchanged and accepts only data asset identifiers",()=>{
+test("client inventory rejects missing requirements, unregistered files and same-size corruption",async t=>{
+  const {root,dest}=await fixture(t);
+  const manifest=await stageResources(root,dest);
+  for(const [name,source] of Object.entries(notices)){
+    await mkdir(join(root,source,".."),{recursive:true});
+    await writeFile(join(root,source),name);
+    await writeFile(join(dest,name),name);
+  }
+  const check=async()=>{
+    await writeFile(join(dest,"manifest.json"),JSON.stringify(manifest));
+    return checkClientAssets(dest,manifest,root);
+  };
+  assert.equal((await check()).matching,true);
+  const file="life3d/town.glb";
+  await writeFile(join(dest,file),Buffer.alloc(manifest.files[file].size));
+  assert.deepEqual((await check()).mismatched,[file]);
+  delete manifest.files[file];
+  const partial=await check();
+  assert.equal(partial.matching,false);
+  assert.deepEqual(partial.missing,[file]);assert.deepEqual(partial.unexpected,[file]);
+});
+test("a valid ZIP still needs the exact current executable, ASAR and all companion bytes",async()=>{
+  await using job=await temporary();
+  const root=job.path;
+  await mkdir(join(root,"resources"));
+  const file=(path,value)=>({path,type:"File",uncompressedSize:Buffer.byteLength(value),
+    stream:async function*(){yield Buffer.from(value);}});
+  const exe=file("少女计划.exe","current"),asar=file("resources/app.asar","current"),dll=file("test.dll","x".repeat(150000));
+  for(const item of [exe,asar,dll])for await(const bytes of item.stream())await writeFile(join(root,item.path),bytes);
+  await checkArchiveEntries(root,[exe,asar,dll]);
+  for(const list of [
+    [exe,file(asar.path,"another"),dll],[file(exe.path,"another"),asar,dll],
+    [exe,asar],[exe,asar,dll,exe],[exe,asar,dll,file("../extra","x")],
+    [exe,{...file(asar.path,"short"),uncompressedSize:7},dll],
+  ])await assert.rejects(checkArchiveEntries(root,list),/ZIP/);
+});
+test("renderer resolves registered 3D paths and accepts only data asset identifiers",()=>{
   assert.equal(gameAssetURL("life3d/mio.glb"),"./life3d/mio.glb");
   assert.equal(gameAssetURL(contentAsset("portraits","朝仓/澪.png")),"./content/portraits/%E6%9C%9D%E4%BB%93/%E6%BE%AA.png");
   for(const s of ["","../x","/x","x\\y","http:x","a#b","a?b","bad%20key"])assert.throws(()=>contentAsset("story",s));});

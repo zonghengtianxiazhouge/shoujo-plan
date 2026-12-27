@@ -1,5 +1,7 @@
 # 汐风日记 · 公寓、沿街与校园
 
+以下是「增强光影」分景版的制作记录，原工程与导出条件只供追溯。当前[城镇与三档画质](../architecture/life3d.md)不切换旧分景。
+
 在游戏的「镜头与画面」选 **增强光影**。高清、流畅仍用原始资产。最适合先看澪在家预习的傍晚，再比较夜晚的书桌、窗边、商业街和学校。独立看景入口不读取游戏存档，随时可暂停、切换天气或比较画质。
 
 ## 本次取舍
@@ -33,14 +35,12 @@ blender -b --factory-startup ../模型/room.blend --python-exit-code 1 -P tools/
 
 第一条按同名 Python 脚本**重新生成**可编辑工程，默认写到仓库上级的「模型」，本次用 `ATELIER_OUT` 指向「立体外景/模型」，复用时将第二条路径相应更换；手改后直接执行第二条，不再运行第一条。保留工程名，导出按工程名写入对应的增强 GLB。保留需导出的对象的 `atelier` 自定义标记，定位参照层不重复导出。修改静态布局时应同步更新遮蔽图和冲突区域。坐标按游戏米制 X・Y 高・Z，制作层转为 Blender 的 (X, −Z, Y)。美术修改不改变导航和人物绑定。
 
-## 检片与打包
+## 旧版检片
 
 ```text
 node tools/life3d/atelier-pack.mjs
 node tools/life3d/atelier-smoke.mjs
 node tools/life3d/atelier-inspect.mjs 实拍 1920 sunset wide window left right pan panRight panNight night kitchen studio2 cafe class library roof
-node tools/build.mjs --3d
-node tools/life3d/pack.mjs
 ```
 
 - 看景工具：`dist/汐风日记/看场景.html`，与同级「画面」目录一起使用，可指定自定义输出目录。暂停时换时刻或天气保留人物动作进度。按 H 清屏；拖动旋转，滚轮缩放，双击复位。看景版中「看原版」切到**高清**，镜头保持一致。全景及写真馆特写为检片机位，不改正式生活路径。

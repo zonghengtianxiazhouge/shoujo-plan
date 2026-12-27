@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {officialTown} from "../src/app/town-session.ts";
+import {hearingStudy} from "./fixtures/mechanism-town.ts";
 import {DAY_MS} from "../src/core/clock.ts";
 import {storyView} from "../src/story/runtime.ts";
 import {pairRunner} from "../src/adapters/pair-runner.ts";
@@ -9,7 +9,7 @@ import {revisions,acceptEdit} from "../src/interaction/school-portrait.ts";
 import {portraitEdition} from "../src/interaction/school-hearing.ts";
 import {MINUTE} from "../src/life/types.ts";
 
-const town=officialTown(),policy=town.options.schoolPair!,life=town.config.life;
+const town=hearingStudy(),policy=town.options.schoolPair!,life=town.config.life;
 const first=town.start(undefined,"aoniwa"),since=first.nowMs,story=storyView(first);
 const date=(day:number)=>since+day*DAY_MS;
 const profile=(rows:Entry[],at:number,actor="lead")=>selfAt(policy,rows,story,actor,at,since,[]);

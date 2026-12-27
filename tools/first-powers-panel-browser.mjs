@@ -4,17 +4,17 @@ import {playerCSS} from "./player-theme.mjs";
 import {build} from "esbuild";
 import {chromium} from "playwright-core";
 
-const {outputFiles:[bundle]}=await build({bundle:true,write:false,format:"iife",platform:"browser",
+const {outputFiles:[bundle]}=await build({bundle:true,write:false,format:"iife",platform:"browser",loader:{".html":"text"},
   stdin:{resolveDir:process.cwd(),contents:`
 import {createPowerPanel} from "./src/player/power-panel.ts";
 const state={modern:true,rain:false,grantCoins:false,opportunity:false,oracle:false,passage:false,coins:82,last:""};
 const opts={weatherTarget:"公园",gifts:[{id:"cny",label:"人民币",max:100},{id:"book",label:"推理小说",max:2}],
   places:[{id:"shop",label:"书店"},{id:"park",label:"公园"}],durations:[60,180,360]};
 const log=[];
-const game={powers:()=>state,powerOptions:()=>opts,direct:v=>{log.push(v);return "旧操作已结算";},
+const game={powers:()=>state,powerOptions:()=>opts,
   wish:v=>{log.push({wish:v});return "神谕待结算";},
   performPower:v=>{log.push(v);return {text:"实际回执",speaker:"观察",accepted:true};}};
-const world={game,busy:false,ended:false,catchingUp:false,transparent:false,async interact(fn){return await fn(game);}};
+const world={game,busy:false,ended:false,transparent:false,async interact(fn){return await fn(game);}};
 const panel=createPowerPanel(world,()=>panel.refresh());document.querySelector("main").append(panel.node);
 document.querySelector("#open").onclick=()=>panel.open();Object.assign(window,{fixture:{world,state,opts,log,panel}});
 ` }});
@@ -67,10 +67,10 @@ try{
     await q("wish-text").fill("愿她认识一个新朋友");await q("wish-form").locator("button").click();
     assert.deepEqual((await log()).at(-1),{wish:"愿她认识一个新朋友"});
     assert.equal(await q("panel-note").innerText(),"神谕待结算");
-    await mutate(()=>{window.fixture.world.catchingUp=true;window.fixture.panel.refresh();});
+    await mutate(()=>{window.fixture.world.busy=true;window.fixture.panel.refresh();});
     assert.equal(await q("wish-form").locator("button").isDisabled(),true);
     assert.equal(await q("give-coins").isDisabled(),true);
-    await mutate(()=>{window.fixture.world.catchingUp=false;window.fixture.world.transparent=true;window.fixture.panel.refresh();});
+    await mutate(()=>{window.fixture.world.busy=false;window.fixture.world.transparent=true;window.fixture.panel.refresh();});
     assert.match(await q("holdings").innerText(),/82/);
     const fits=await q("panel").evaluate(el=>el.scrollWidth<=el.clientWidth+1 &&
       [...el.querySelectorAll("button,input,select,textarea")].filter(e=>e.getClientRects().length).every(e=>e.getBoundingClientRect().right<=el.getBoundingClientRect().right));
@@ -78,11 +78,7 @@ try{
     await page.keyboard.press("Escape");assert.equal(await q("panel").isVisible(),false);
     assert.equal(await q("open").evaluate(el=>el===document.activeElement),true);
 
-    await state({modern:false,oracle:undefined});
-    await q("open").click();assert.equal(await q("oracle-controls").isVisible(),true);
-    assert.equal(await q("tab-passage").isVisible(),false);await q("tab-weather").click();assert.equal(await q("call-clear").isVisible(),false);
-    await q("call-rain").click();await q("tab-gift").click();await q("give-coins").click();assert.deepEqual((await log()).slice(-2),["rain","coins"]);
     assert.deepEqual(errors,[]);await ctx.close();
-    console.log(size.width+"px: locked/awakened, controls, quantities, receipt, focus, overflow, legacy OK");
+    console.log(size.width+"px: locked/awakened, controls, quantities, receipt, focus, overflow OK");
   }
 }finally{await browser.close();}

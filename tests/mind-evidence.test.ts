@@ -66,7 +66,7 @@ test("迟到的昨晚日结不能覆盖今早的挂念，也不能复活已放�
 });
 
 test("心态可改变解释，但不能忘掉隐私边界和超常经历已经发生",()=>{
-  const prior:Entry={...base,id:"j",kind:"judge",through:"gift",dayGate:true,changes:[
+  const prior:Entry={...base,id:"j",kind:"judge",observations:0,through:"gift",dayGate:true,changes:[
     {dimension:"privacy",from:"untested",to:"alarmed_watched",reason:"不安",evidence_ids:["old"]},
     {dimension:"power",from:"none",to:"coincidence",reason:"碰巧",evidence_ids:["gift"]}]};
   const claim:Source={at:at(9,14),id:"old",kind:"speech",text:"看得见",channel:"player_claim"};

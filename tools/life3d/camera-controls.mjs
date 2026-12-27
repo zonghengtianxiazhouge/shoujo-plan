@@ -1,5 +1,5 @@
 /** Use the shipped menu instead of reaching through a collapsed/hidden control.
- * Old HTML and the art inspection studio have the controls directly on screen. */
+ * The art inspection studio has the controls directly on screen. */
 export async function withCameraControls(page,action){
   const button=page.locator("#scene-camera-toggle");
   const open=await button.count() && await button.getAttribute("aria-expanded")==="false";

@@ -1,8 +1,7 @@
-import { enrolled,records } from "../interaction/school-days.ts";
+import { enrolled } from "../interaction/school-days.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { NOTE,log as mindLog,type Entry as MindEntry } from "../interaction/mind/types.ts";
 import { mindRunner } from "../adapters/mind-runner.ts";
-import { pairRunner } from "../adapters/pair-runner.ts";
 import { MINUTE } from "../life/types.ts";
 import { protectModelTrace } from "../adapters/model-trace-boundary.ts";
 import type { TraceRedactor } from "../adapters/model-trace-boundary.ts";
@@ -23,7 +22,7 @@ import { contactReady, eligible } from "../interaction/work.ts";
 import type { Job,Sent } from "../interaction/types.ts";
 import { mayRevise,revisions } from "../interaction/delivery.ts";
 import { interactionMock } from "../model/interaction-mock.ts";
-import { townInteractionMock, townProgramDiary } from "../model/town-mock.ts";
+import { townInteractionMock, townProgramDiary, townOffline } from "../model/town-mock.ts";
 import { exactLabIntent, mockWishPlanner } from "../model/wish-mock.ts";
 import { exactTownIntent, supportIdea, supportPlan } from "../content/town/interventions.ts";
 import type { WishFrame } from "../divine/wish-contract.ts";
@@ -52,7 +51,7 @@ export function openMioSession(snapshot?: EngineSnapshot) {
 export function bindMioSession(engine: SimulationEngine, { config, options, bridge }: ReturnType<typeof createDivineInteraction>,
   trial?:PlayerIntentionFixture, diagnostics?:ModelDiagnostics, holdGeneration?:()=>()=>void) {
   const town = typeof __SHOUJO_DESKTOP__!=="undefined" && __SHOUJO_DESKTOP__ || !!config.life.economy;
-  const pairs=pairRunner(engine,options,holdGeneration);
+  if(trial&&options.schoolPair)throw Error("独立研究不能接管青庭会话。");
   const canEnablePairs=!!options.schoolPair?.supports(engine.attribute.bind(engine));
 
   let runner: InteractionRunner | undefined;
@@ -119,21 +118,20 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     if(mind.speaking)return "busy";
     if(retrying&&route==="mind"&&mind.occupied)return "occupied";
   }
-  function legacy(j:Job){
+  function acceptsLocalWork(j:Job){
     if(j.task!=="understand"&&j.task!=="express")return true;
     if(j.mindLines)return false;
     if(j.status==="done"||j.status==="expired")return true;
     const route=voiceRoute(j.owner);
     return !route||route==="service"&&!!ordinaryPort&&!mind.active;
   }
-  const liveWork: WorkScope = {contact:true, accepts:j => legacy(j)&&(!isDaily(j) || j.created > deferredThrough)};
+  const liveWork: WorkScope = {contact:true, accepts:j => acceptsLocalWork(j)&&(!isDaily(j) || j.created > deferredThrough)};
   function idle() { runner?.close(); runner = undefined; }
   function ordinary(port?: TaskPort, story = false, history?:HistoryRoute, redact?:TraceRedactor, link?:OrdinaryLink) {
     if (lifetime.signal.aborted) throw Error("这一局已关闭。");
     if (options.rSeriesIntents && port) throw Error("本邀约试验还未开放联网调用。");
     if(sharingWish)wish();
     runner?.cancelGeneration();runner=undefined;dayRunner?.cancelGeneration();
-    pairs.stop();
     mind.connect(port,link?.voice);
     checkedAt=-1;
     ordinaryPort = port;
@@ -144,17 +142,17 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
   }
   function enablePairs(){
     if(!ordinaryPort)throw Error("请先连接交流模型。");
-    if(mind.active)mind.enable();else pairs.enable(ordinaryPort);
+    mind.enable();
     checkedAt=-1;
   }
   const schoolLife={
     get enrolled(){return canEnablePairs&&enrolled(engine);},
-    get active(){return mind.active?mind.schoolActive:pairs.active;},
+    get active(){return mind.schoolActive;},
     get talk(){return ordinaryLink?.talk(engine.nowMs)??"allowed";},
     // Called from the same serialized player transaction as connect/disconnect.
     // An opt-out stops new decisions; never erase past conversations or plans.
     async setActive(on:boolean){
-      if(!on){mind.stopSchool();pairs.stop();return;}
+      if(!on){mind.stopSchool();return;}
       if(!canEnablePairs||!ordinaryPort)throw Error("请先连接交流模型。");
       const port=ordinaryPort;
       await ordinaryLink?.verify(engine.nowMs);
@@ -165,13 +163,6 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       // Only count adopted face-to-face decisions, including an intentional
       // silence. Failed calls, tool reads and delivery records are not turns.
       const counts=new Map<string,number>(),now=engine.nowMs;
-      if(!mind.aoniwa){
-        for(const row of records(engine)){
-          if(row.at>=now-now%DAY_MS&&row.thought&&(row.peers.length||row.reply||row.why==="listen"))
-            counts.set(row.actor,(counts.get(row.actor)??0)+1);
-        }
-        return counts;
-      }
       for(const h of engine.historyBetween(now-now%DAY_MS,now,new Set([NOTE]))){
         const t=h.payload as MindEntry;
         if(t.kind==="turn"&&t.cue.scene==="peer"&&t.result)counts.set(t.actor,(counts.get(t.actor)??0)+1);
@@ -180,14 +171,17 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     },
   };
   function worker(scope: WorkScope, concurrency = 2, localDiary = false) {
-    const clockedScope={...scope,...mind.active?{contact:false}:{},...holdGeneration?{holdGeneration}:{}};
+    const clockedScope={...scope,...mind.aoniwa?{contact:false}:{},...holdGeneration?{holdGeneration}:{}};
     const tracedScope:WorkScope=trace?{...clockedScope,beginDiagnostic:trace}:clockedScope;
     if (lifetime.signal.aborted) throw Error("这一局已关闭。");
-    const port = localDiary||mind.active ? undefined : ordinaryPort;
-    const fixture:TaskPort = town ? {respond(r){
-      if(r.task==="daily"&&(mind.active||localDiary))return townProgramDiary.respond(r);
-      return townInteractionMock.respond(r);
-    }} : interactionMock;
+    // A disconnected town still owns the same rules. Only a local page
+    // or the literal response to a new local message can go through WORK.
+    if((typeof __SHOUJO_DESKTOP__!=="undefined"&&__SHOUJO_DESKTOP__)||mind.aoniwa){
+      return new InteractionRunner(engine,options,{defaults:{...mockSettings,inputBudget:64_000}},
+        {mock:localDiary?townProgramDiary:townOffline},concurrency,tracedScope);
+    }
+    const port=localDiary?undefined:ordinaryPort;
+    const fixture=town?(localDiary?townProgramDiary:townInteractionMock):interactionMock;
     if(trial&&!localDiary) {
       const mock:TaskPort={respond:r=>r.task==="understand"||r.task==="express"||Array.isArray(r.data.reflectionOptions)||Array.isArray(r.data.planningOptions)?
         trial.service.respond(r):fixture.respond(r)};
@@ -200,7 +194,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       trial&&localDiary ? {...mockSettings,inputBudget:64_000} : mockSettings;
     return new InteractionRunner(engine, options, { defaults, tasks: { story: onlineStory ? {maxOutput:1536} : mockSettings,
       ...(port?.voiceAssociations&&options.voiceBook?{understand:{inputBudget:48_000,maxOutput:1536}}:{}),
-      ...(options.voiceBook?{express:{inputBudget:64_000},...(options.schoolPair&&enrolled(engine)?{daily:{inputBudget:64_000}}:{})}:{}) },
+      ...(options.voiceBook?{express:{inputBudget:64_000}}:{}) },
       ...(port?.voiceAssociations&&options.voiceBook?{voiceAssociations:true}:{}),
       ...(port&&options.voiceBook?{voiceReviewBudget:{inputBudget:64_000,maxOutput:1536}}:{}),
       ...(port&&historyRoute?{historyRoute}:{}) },
@@ -298,18 +292,17 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     canEnablePairs,aoniwa:mind.aoniwa,appendLine:mind.append,get merging(){return mind.merging;},
     schoolAt:(at:number)=>canEnablePairs&&enrolled(engine,at),
     enablePairs,schoolLife,voiceRoute,voiceIssue,
-    get pairProblem(){return mind.active?mind.problem:pairs.problem;},
+    get pairProblem(){return mind.problem;},
     get living(){return mind.active;}, stepLive,
     async drain(){
       if(interruptedMidnight!==undefined)await finishBoundary();
       if(mind.active&&!engine.paused)await decide(lifetime.signal);
-      else if(!mind.active&&!engine.paused)await pairs.drain();
       if(!engine.ended)await work().run();
     },
     idle, pendingDay,
     cancelGeneration() {
       jump?.abort();
-      mind.cancel();pairs.stop();
+      mind.cancel();
       runner?.cancelGeneration(); runner=undefined;
       dayRunner?.cancelGeneration();
       wishes.replaceWorld(engine);
@@ -332,7 +325,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     ready() {
       if (engine.ended) return false;
       const s = interactionView(engine);
-      return interruptedMidnight!==undefined||!engine.paused&&(mind.active?mind.ready():pairs.ready()) || !mind.active&&Object.keys(s.intents).some(actor=>contactReady(s,options,actor,engine.nowMs)) ||
+      return interruptedMidnight!==undefined||!engine.paused&&mind.active&&mind.ready() || !mind.aoniwa&&Object.keys(s.intents).some(actor=>contactReady(s,options,actor,engine.nowMs)) ||
         Object.values(s.jobs).some(j => liveWork.accepts(j) && eligible(s,j,engine.nowMs));
     },
     wish,
@@ -382,12 +375,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
         }else{
           const unavailable=new Set<string>();
           const steps={signal,settleDay:(at:number)=>at>deferredThrough?settleDay(at,"live",unavailable):undefined};
-          while(pairs.active&&engine.nowMs<target&&!engine.ended&&!signal.aborted){
-            if(pairs.ready())await pairs.drain();
-            await advanceByDay(engine,Math.min(target,engine.nowMs+MINUTE),steps);
-          }
-          if(pairs.active)await pairs.drain();
-          else await advanceByDay(engine,target,steps);
+          await advanceByDay(engine,target,steps);
         }
         deferAutonomy();
         if(!engine.ended&&!signal.aborted)await work().run();
@@ -409,7 +397,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       idle();
       const active = work({
         contact: !scope,
-        accepts: j => legacy(j)&&(!scope ? !linked.has(j.owner) : scope.kind === "diary" ? isDaily(j) :
+        accepts: j => acceptsLocalWork(j)&&(!scope ? !linked.has(j.owner) : scope.kind === "diary" ? isDaily(j) :
           (j.task === "understand" || j.task === "express") && j.owner === scope.owner)
       });
       try{
@@ -418,7 +406,7 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
       }finally{if(runner===active)idle();}
     },
     close() {
-      mind.cancel();pairs.stop();lifetime.abort(); idle(); dayRunner?.close(); wish();ordinaryLink=undefined;
+      mind.cancel();lifetime.abort(); idle(); dayRunner?.close(); wish();ordinaryLink=undefined;
       ordinaryRedactor=wishRedactor=undefined;
     }
   };

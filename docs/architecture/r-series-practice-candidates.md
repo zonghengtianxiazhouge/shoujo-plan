@@ -1,6 +1,6 @@
 # R5-01：先确认是谁做了什么，再提出成长假设
 
-> 本文提到的 research/r-integrated 脚本及其证据是保留在本机的研究记录，不随本次合入。仓库内可直接复跑的回归在 tests/r-series-*.test.ts。
+> `research/r-integrated` 命令和证据只对应原研究环境，不随仓库提供。[独立诊断](retired-paths.md#哪些结果可以相互比较)用 `npm run diagnose:r-series`。
 
 第一条程序方法是图书馆读书笔记：在馆内亲自开始，50 虚拟分钟内完整结束，实际阅读至少 35 分钟。它只预测能否完成这一次阅读，不声称提升成绩、心情或技能。规则只读现有世界日志、本人已获知的活动记忆，以及固定的分支、时刻和游标。
 
@@ -9,7 +9,9 @@
 - 仅 `rSeriesPractice:true` 的程序研究入口可将草案写进共用检查点。按版本、方法和本人原根确定同一笔业务，写入前从权威检查点重验；失败不留草案，重试只读同一收据。草案只多一笔历史记录，不改人物、活动、随机状态或手动档。新反例不会抹去旧草案，读回旧收据也不等于重新取得资格。以前的成功用来提出草案，不能回填作影子成绩。
 
 ```text
-node --test tests/r-series-practice-candidate.test.ts tests/r-series-memory-sources.test.ts
+node --test tests/research/r-series-practice-candidate.test.ts tests/r-series-memory-sources.test.ts
+
+# 以下仅为原研究环境的命令记录
 node research/r-integrated/practice-candidate-run.mjs
 node research/r-integrated/commit-browser.mjs
 ```

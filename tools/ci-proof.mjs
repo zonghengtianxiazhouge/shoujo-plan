@@ -48,6 +48,20 @@ export function checkedPullMerge(payload, env, read=git) {
     return {base:parents[0],head:parents[1],tree};
   }catch{return null;}
 }
+// This is checkout provenance, not a reusable Simulation acceptance proof.
+export function windowsCheckout(payload, env, read=git) {
+  const {GITHUB_SHA:checkout,GITHUB_EVENT_NAME:event,GITHUB_RUN_ID:runId,GITHUB_RUN_ATTEMPT:attempt}=env;
+  if(!sha(checkout)||!id(runId)||!id(attempt))throw Error("Invalid Windows run metadata");
+  if(event==="pull_request"){
+    const merge=checkedPullMerge(payload,env,read);
+    if(!merge||payload.pull_request.draft!==false)throw Error("Expected a verified ready-PR merge checkout");
+    return {event,checkout,...merge,pr:payload.pull_request.number,runId,attempt};
+  }
+  if(event!=="workflow_dispatch"||read("rev-parse","HEAD")!==checkout)throw Error("Unexpected Windows checkout");
+  const tree=read("rev-parse","HEAD^{tree}");
+  if(!sha(tree))throw Error("Missing checkout tree");
+  return {event,checkout,tree,runId,attempt};
+}
 function writeProof(dest, level) {
   const payload=event();
   const merge=checkedPullMerge(payload,process.env);
@@ -78,12 +92,19 @@ function reuse() {
 }
 if (process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
   if (process.argv[2]==="base") console.log(checkedPullMerge(event(),process.env)?.base??"");
+  else if (process.argv[2]==="windows") {
+    const provenance=windowsCheckout(event(),process.env);
+    const dest=process.argv[3];
+    fs.mkdirSync(path.dirname(dest),{recursive:true});
+    fs.writeFileSync(dest,JSON.stringify(provenance,null,2)+"\n");
+    console.log(provenance);
+  }
   else if (process.argv[2]==="stamp") writeProof(process.argv[3],process.argv[4]);
   else if (process.argv[2]==="reuse") {
     let reused=false;
     try { reused=reuse(); } catch(e) { console.log("No reusable result: "+e.message.split("\n")[0]); }
     fs.appendFileSync(process.env.GITHUB_OUTPUT,"reused="+reused+"\n");
     if (reused && process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"Simulation checks: **reused exact tested ready-PR tree**\n");
-  } else throw new Error("Expected base, stamp or reuse");
+  } else throw new Error("Expected base, windows, stamp or reuse");
 }
 

@@ -1,22 +1,28 @@
+import assert from "node:assert/strict";
 import { officialTown } from "../../src/app/town-session.ts";
-import { directPower } from "../../src/divine/runtime.ts";
-import { supportPlan } from "../../src/content/town/interventions.ts";
+import { MINUTE } from "../../src/life/types.ts";
+import { observeWorld } from "../../src/observation/adapter.ts";
 import { writeManualSave } from "../../src/storage/schemas.ts";
 
-// Save real engine outputs, not hand-authored action fixtures. Same seed as
-// the formal player. Two optional invitations use its unlocked public power.
-export function samplesAt(minutes) {
-  const t=officialTown(),e=t.start(undefined,"aoniwa"),origin=e.nowMs,samples=new Map();
-  for(const m of [...minutes].sort((a,b)=>a-b)){
-    e.advanceVirtual(origin+Math.round(m*60000)-e.nowMs);
-    samples.set(m,writeManualSave(e.snapshot()));
+// Locate events on a fresh, unmodified timeline. Don't import archived
+// samples, depend on a legacy timetable or force the actor into a scene.
+export function sceneSamples(...wanted){
+  const t=officialTown(),e=t.start(),missing=new Set(wanted),samples={};
+  for(let i=0;missing.size&&i<=3*1440;i++){
+    const view=observeWorld(e,t.config.life),moment=view.town;
+    const action=moment.action?.id;
+    const lesson=moment.location==="classroom"&&["morning-class","afternoon-class"].includes(action);
+    const key=lesson&&moment.concurrent.some(c=>c.id==="drink")?"classDrink":action;
+    if(missing.has(key)){
+      const j=moment.journey;
+      const site=j?j.labels[j.leg]+" → "+j.labels[j.leg+1]:view.place;
+      e.setPaused(true);
+      samples[key]={file:writeManualSave(e.snapshot()),site,action,activity:view.people[0].activity};
+      e.setPaused(false);
+      missing.delete(key);
+    }
+    if(missing.size)e.advanceVirtual(MINUTE);
   }
-  for(const [key,m] of [["friend",10080],["reading",9839]]){
-    const candidate=t.start(undefined,"aoniwa");
-    candidate.advanceVirtual(6*86400000);
-    directPower(candidate,"topic",supportPlan(key,candidate.nowMs,"topic"));
-    candidate.advanceVirtual(origin+m*60000-candidate.nowMs);
-    samples.set(m,writeManualSave(candidate.snapshot()));
-  }
-  return {t,e,origin,samples};
+  assert.deepEqual([...missing],[],"当前模拟未产生检片所需的公开行动");
+  return samples;
 }

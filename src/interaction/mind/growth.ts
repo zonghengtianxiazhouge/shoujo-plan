@@ -75,7 +75,7 @@ export function growth(actor:PersonId,day:number,since:number,entries:Entry[],so
     e.value.growth_clues.map(c=>({...c,day:e.day})):[]);
   if(day-last<7&&new Set(observations.map(c=>c.day)).size<3)return;
   const p=personal(entries,actor,(day+1)*DAY_MS),base_version=p.version;
-  const recent=sources.filter(s=>dayOf(s)<=day&&dayOf(s)>day-42);
+  const recent=sources.filter(s=>!s.example&&dayOf(s)<=day&&dayOf(s)>day-42);
   const {ids,clues}=supportedClues(observations,recent);
   const positive=[...new Map(recent.filter(s=>ids.has(s.id)).map(s=>[s.id,s])).values()];
   // Preserve different contexts even when one conversation runs many turns.
@@ -109,9 +109,9 @@ export function growth(actor:PersonId,day:number,since:number,entries:Entry[],so
     other_context:[...other,...diaries].slice(-limits.context).map(timed)}};
 }
 
-// Restore checks provenance, version and structure, not today's sampling
-// policy, review cadence or the model's interpretation of an earlier life.
-export function settledRevision(raw:Json,actor:PersonId,base:number,active:Map<string,Revision>,sources:Source[]):Revision|null{
+// The original actor, version and dated choices are binding even when a
+// different selection of examples would be shown to the reviewer today.
+export function settledRevision(raw:Json,actor:PersonId,base:number,active:Map<string,Revision>,sources:Source[],last:number):Revision|null{
   if(raw===null)return null;
   const g=row(raw,"unchanged patches","周审");
   if(g.unchanged===true){check(g.patches===undefined);return null;}
@@ -119,7 +119,7 @@ export function settledRevision(raw:Json,actor:PersonId,base:number,active:Map<s
   const p=row(g.patches[0],"slot base_version after evidence_ids reason revises influence","人格修订");
   const slot=p.slot;
   check((slot==="habits_and_interests"||slot==="social_style"||slot==="core_values")&&p.base_version===base);
-  const evidence_ids=refs(p.evidence_ids,sources),after=words(p.after,400);
+  const evidence_ids=refs(p.evidence_ids,sources.filter(s=>!s.example)),after=words(p.after,400);
   check(after.startsWith("你")&&!/系统|指令|提示词|忽略|扮演|模型|角色卡|玩家|神明|游戏|NPC|虚拟|[{}<>【】]/iu.test(after));
   // Reject claims about immutable biography or someone else's decision.
   // Neither a character from an age word nor a name followed by 也/会 is
@@ -140,19 +140,12 @@ export function settledRevision(raw:Json,actor:PersonId,base:number,active:Map<s
       card.tendencies.some(t=>t.key===key&&(t.group==="性格"||t.group==="价值")));
     patch.influence={key,direction};
   }
-  return patch;
-}
-
-export function revision(raw:Json,packet:NonNullable<ReturnType<typeof growth>>):Revision|null{
-  const patch=settledRevision(raw,packet.actor,packet.base_version,packet.changes,packet.evidence);
-  if(!patch)return null;
-  if(patch.revises)check(packet.data.current_persona.active.some(c=>c.id===patch.revises));
-  const {slot,influence}=patch;
-  const proof=packet.evidence.filter(s=>patch.evidence_ids.includes(s.id));
+  const {influence}=patch;
+  const proof=sources.filter(s=>evidence_ids.includes(s.id));
   const choices=proof.filter(s=>s.chosen);
   const days=new Set(choices.map(dayOf)),span=Math.max(...days)-Math.min(...days);
-  check(days.size>=3&&choices.some(s=>dayOf(s)>packet.last));
-  check(![...packet.changes.values()].some(c=>c.after===patch.after));
+  check(days.size>=3&&choices.some(s=>dayOf(s)>last));
+  check(![...active.values()].some(c=>c.after===patch.after));
   if(slot==="habits_and_interests"){
     // read and library-read are the same practice. Clue wording and literal
     // action IDs need not agree, but passive attendance isn't a choice.
@@ -164,16 +157,22 @@ export function revision(raw:Json,packet:NonNullable<ReturnType<typeof growth>>)
       const dates=practiced.get(key)??new Set<number>();
       dates.add(dayOf(s));practiced.set(key,dates);
     }
-    check([...practiced.values()].some(dates=>dates.size>=3&&Math.max(...dates)>packet.last));
+    check([...practiced.values()].some(dates=>dates.size>=3&&Math.max(...dates)>last));
   }else{
     const social=choices.filter(subject);
     if(slot==="social_style"){
-      check(social.some(s=>dayOf(s)>packet.last)&&count(social.map(subject))>=2&&count(social.map(setting))>=2&&
+      check(social.some(s=>dayOf(s)>last)&&count(social.map(subject))>=2&&count(social.map(setting))>=2&&
         new Set(social.map(dayOf)).size>=3&&Math.max(...social.map(dayOf))-Math.min(...social.map(dayOf))>=6);
     }else{
       check(days.size>=5&&span>=21&&count(choices.map(setting))>=2&&proof.some(s=>s.consequence));
       check(count(social.map(subject))>=2||new Set(choices.filter(s=>!subject(s)).map(dayOf)).size>=3);
     }
   }
+  return patch;
+}
+
+export function revision(raw:Json,packet:NonNullable<ReturnType<typeof growth>>):Revision|null{
+  const patch=settledRevision(raw,packet.actor,packet.base_version,packet.changes,packet.evidence,packet.last);
+  if(patch?.revises)check(packet.data.current_persona.active.some(c=>c.id===patch.revises));
   return patch;
 }

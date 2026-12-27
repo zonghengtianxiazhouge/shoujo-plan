@@ -48,7 +48,7 @@ async function setup({lock=true,shellMissing=false,badLoad=false,stalled=false,p
     process:{resourcesPath:'fixture',env:{},platform},
     setInterval(fn,ms){const entry={fn,ms};timers.push(entry);return entry;},
     clearInterval(id){if(id)id.cancelled=true;},
-    setTimeout(fn,ms){if(ms===1800||ms===25000){const entry={fn,ms};timers.push(entry);return entry;}return setTimeout(fn,ms);},
+    setTimeout(fn,ms){if(ms===1800||ms===25000||ms===8000){const entry={fn,ms};timers.push(entry);return entry;}return setTimeout(fn,ms);},
     clearTimeout(id){if(id?.fn)id.cancelled=true;else clearTimeout(id);}
   },{filename:file});
   await turn();
@@ -205,4 +205,62 @@ test('closing invalidates a pending native picker before the checkpoint handshak
   native.resolve({canceled:false,filePaths:['not-a-game-file']});await turn();
   dialog.showOpenDialog=async()=>({canceled:true});
   assert.equal(await imports(e),null);
+});
+
+test('an unconfirmed export cannot stall close or write a late choice',async()=>{
+  const {w,dialog,ipcMain,prompts}=await setup(),wc=w.webContents;
+  const event={sender:wc,senderFrame:wc.mainFrame},native=Promise.withResolvers();
+  dialog.showSaveDialog=()=>native.promise;
+  const pending=ipcMain.handlers.get('shoujo:export-json')(event,{name:'备份.json',text:'{}'});
+  w.close();ipcMain.emit('shoujo:close-ready',event,w.messages.at(-1)[1],true);
+  await turn();assert.equal(w.closed,true);assert.equal(prompts.length,0);
+  native.resolve({canceled:false,filePath:'late.json'});
+  assert.equal(await pending,false);
+});
+
+// Simulate a confirmed export stalled at the final atomic replace. This uses
+// the real IPC and file host; no renderer checkpoint is tracking this write.
+async function closingExport(t,name){
+  const {w,dialog,ipcMain,prompts,dialogs,timers}=await setup(),wc=w.webContents;
+  const event={sender:wc,senderFrame:wc.mainFrame};
+  const io=require('node:fs/promises'),replace=Promise.withResolvers(),started=Promise.withResolvers();
+  const filePath=path.resolve(name),removed=[];
+  dialog.showSaveDialog=async()=>({canceled:false,filePath});
+  t.mock.method(io,'open',async()=>({async writeFile(){},async sync(){},async close(){}}));
+  t.mock.method(io,'rename',(tmp,file)=>{started.resolve({tmp,file});return replace.promise;});
+  t.mock.method(io,'unlink',async tmp=>removed.push(tmp));
+  const exporting=ipcMain.handlers.get('shoujo:export-json');
+  const written=exporting(event,{name,text:'{}'});
+  const {tmp,file}=await started.promise;
+  assert.equal(file,filePath);assert.notEqual(tmp,file);
+  await assert.rejects(exporting(event,{name,text:'{}'}),/当前文件选择/);
+  const close=()=>{w.close();ipcMain.emit('shoujo:close-ready',event,w.messages.at(-1)[1],true);};
+  close();await turn();assert.equal(w.closed,false);assert.equal(prompts.length,0);
+  return {w,wc,prompts,dialogs,written,replace,removed,tmp,close,timeout:timers.find(t=>t.ms===8000)};
+}
+test('an empty title checkpoint waits for the confirmed local backup',async t=>{
+  const {w,replace,written,timeout}=await closingExport(t,'本机进度.json');
+  replace.resolve();assert.equal(await written,true);await turn();
+  assert.equal(w.closed,true);assert.equal(timeout.cancelled,true);
+});
+test('failed archive replace warns before exit, cleans only its temporary and allows another close',async t=>{
+  const {w,prompts,replace,written,removed,tmp,close}=await closingExport(t,'人生档案.json');
+  replace.reject(Error('private disk error'));await assert.rejects(written,/未能写入/);await turn();
+  assert.deepEqual(removed,[tmp]);assert.equal(w.closed,false);assert.match(prompts[0].message,/文件导出失败/);
+  assert.equal(w.messages.at(-1)[0],'shoujo:close-cancelled');
+  close();await turn();assert.equal(w.closed,true);
+});
+test('export deadline offers to stay and a second close still waits for the same write',async t=>{
+  const {w,prompts,replace,written,timeout,close}=await closingExport(t,'档案.json');
+  timeout.fn();await turn();assert.match(prompts[0].message,/导出仍未完成/);assert.equal(w.closed,false);
+  close();await turn();assert.equal(w.closed,false);
+  replace.resolve();await written;await turn();assert.equal(w.closed,true);assert.equal(prompts.length,1);
+});
+test('renderer loss does not bypass a confirmed export or reuse the old page checkpoint',async t=>{
+  const {w,wc,prompts,dialogs,replace,written}=await closingExport(t,'备份.json');
+  dialogs.push(1);
+  wc.emit('render-process-gone',{}, {reason:'crashed'});await turn();
+  assert.equal(w.closed,false);assert.equal(prompts.length,0);
+  replace.resolve();await written;await turn();
+  assert.equal(prompts[0].title,'游戏画面已停止');assert.equal(w.closed,true);
 });

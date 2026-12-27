@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { at,latestTurn,moment,playUntil,suggestion,town } from "./fixtures/lived-stories.ts";
+import { at,latestTurn,moment,playUntil,suggestion,scenarioTown as town } from "./fixtures/lived-stories.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { DAY_MS } from "../src/core/clock.ts";
 import type { EngineSnapshot } from "../src/core/world.ts";
@@ -165,7 +165,7 @@ test("再约莉奈须经两人答应并完成第二次核对，才有共同填�
 test("角色请求只带本人经历；拒绝、缺少意愿或伪造原句不会产生行动",async()=>{
   const {e,s}=await fork();
   const requests:TaskRequest[]=[];
-  s.ordinary({unified:false,async respond(r){
+  s.ordinary({async respond(r){
     requests.push(r);
     const quote=String(r.data.original);
     return {text:JSON.stringify(r.task==="understand"?{items:[{kind:"suggest",quote}],scope:"personal",idea:{key:"own",quote}}:
@@ -179,7 +179,7 @@ test("角色请求只带本人经历；拒绝、缺少意愿或伪造原句不�
   assert.doesNotMatch(JSON.stringify(r.data.episode),/饿|interrupt|分数|饱食|莉奈的心情/);
   assert.equal(latestTurn(e).reply?.mode,"model");
   assert.equal(latestTurn(e).reply?.takeIdea,false);
-  s.ordinary({unified:false,async respond(r){
+  s.ordinary({async respond(r){
     const quote=String(r.data.original);
     return {text:JSON.stringify(r.task==="understand"?{items:[{kind:"request",quote}],scope:"personal",idea:{key:"own",quote}}:
       {say:"我这就去。",refs:[]})};
@@ -198,7 +198,7 @@ test("角色请求只带本人经历；拒绝、缺少意愿或伪造原句不�
 test("模型用不同说法表达同一个主意：只记一次意愿，行动仍由模拟推进",async()=>{
   const {e,s}=await fork();
   const original="把你负责的内容誊上去，剩下那格空着。";
-  s.ordinary({unified:false,async respond(r){
+  s.ordinary({async respond(r){
     if(r.task==="understand"){
       assert.equal(r.data.original,original);
       assert.ok(Object.hasOwn(r.data.ideas as object,"own"));

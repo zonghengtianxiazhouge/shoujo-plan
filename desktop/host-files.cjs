@@ -30,7 +30,7 @@ function suggestedName(name) {
 }
 // Nothing accepts a path from the renderer. Only the native chooser supplies one.
 function createFileHost(dialog,getWindow) {
-  let showing=false, selection;
+  let showing=false, selection, exporting;
   function choose(nativeDialog) {
     // Unblock the closing page, but keep the native picker exclusive until
     // Windows dismisses it. Never apply a late selection to a resumed game.
@@ -43,28 +43,36 @@ function createFileHost(dialog,getWindow) {
     showing=true;
     try { return await fn(); } finally { showing=false; }
   }
+  async function writeExport(data) {
+    if (!data || typeof data!=='object' || Object.keys(data).some(k=>!['name','text'].includes(k))) throw formatError();
+    validateText(data.text);
+    const parent=getWindow();
+    const {canceled,filePath}=await choose(dialog.showSaveDialog(parent,{title:'导出 JSON 文件',
+      defaultPath:suggestedName(data.name),filters,properties:['showOverwriteConfirmation','dontAddToRecent']}));
+    if (canceled || parent.isDestroyed()) return false;
+    if (!safeDestination(filePath)) throw formatError();
+    // A partial disk write must never destroy a player's previous save.
+    const tmp=path.join(path.dirname(filePath),'.shoujo-'+randomUUID()+'.tmp');
+    let owned=false;
+    try {
+      const handle=await fs.open(tmp,'wx',0o600); owned=true;
+      try { await handle.writeFile(data.text,'utf8'); await handle.sync(); } finally { await handle.close(); }
+      await fs.rename(tmp,filePath);
+      owned=false;
+      return true;
+    } catch { throw Error('未能写入所选文件；原文件未被替换'); }
+    finally { if (owned) await fs.unlink(tmp).catch(()=>{}); }
+  }
   return {
     cancelSelection(){selection?.({canceled:true});},
-    exportJson(data) { return exclusive(async()=>{
-      if (!data || typeof data!=='object' || Object.keys(data).some(k=>!['name','text'].includes(k))) throw formatError();
-      validateText(data.text);
-      const parent=getWindow();
-      const {canceled,filePath}=await choose(dialog.showSaveDialog(parent,{title:'导出 JSON 文件',
-        defaultPath:suggestedName(data.name),filters,properties:['showOverwriteConfirmation','dontAddToRecent']}));
-      if (canceled || parent.isDestroyed()) return false;
-      if (!safeDestination(filePath)) throw formatError();
-      // A partial disk write must never destroy a player's previous save.
-      const tmp=path.join(path.dirname(filePath),'.shoujo-'+randomUUID()+'.tmp');
-      let owned=false;
-      try {
-        const handle=await fs.open(tmp,'wx',0o600); owned=true;
-        try { await handle.writeFile(data.text,'utf8'); await handle.sync(); } finally { await handle.close(); }
-        await fs.rename(tmp,filePath);
-        owned=false;
-        return true;
-      } catch { throw Error('未能写入所选文件；原文件未被替换'); }
-      finally { if (owned) await fs.unlink(tmp).catch(()=>{}); }
-    }); },
+    // The chooser is exclusive, so at most one export can outlive its page.
+    // Track it before awaiting the picker: close may race its confirmation.
+    pendingExport(){return exporting;},
+    exportJson(data) {
+      if(exporting)return Promise.reject(Error('请先完成当前文件选择'));
+      exporting=exclusive(()=>writeExport(data)).finally(()=>{exporting=undefined;});
+      return exporting;
+    },
     importJson() { return exclusive(async()=>{
       const parent=getWindow();
       const {canceled,filePaths}=await choose(dialog.showOpenDialog(parent,{title:'读取 JSON 文件',filters,

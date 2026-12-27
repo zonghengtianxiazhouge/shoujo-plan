@@ -1,6 +1,6 @@
 # 在结果发生前，锁定一次成长预测
 
-> 本文提到的 research/r-integrated 脚本及其证据是保留在本机的研究记录，不随本次合入。仓库内可直接复跑的回归在 tests/r-series-*.test.ts。
+> `research/r-integrated` 命令和证据只对应原研究环境，不随仓库提供。[独立诊断](retired-paths.md#哪些结果可以相互比较)用 `npm run diagnose:r-series`。
 
 本机研究选项 `rSeriesEvolution:true` 需要本人档案、分支记忆和已登记练习法。它在共用检查点内登记候选、进入影子或撤回；只有 `rSeriesPracticeShadow:true` 再记录影子预报。两项开关均不进入正式入口。练习影子只允许已有动作的假设，不改身份、历史、分数、关系或作者原文。另一个本机选项能将实证过的局部条目[编入以后的人格档案](r-series-persona-evolution.md)，不直接改世界。
 
@@ -23,7 +23,9 @@ Edge/IndexedDB 在 17:25 写入并关闭，重开读回尚无结果的同一条�
 下一天的受控对照让两边在同一时刻实际开始晚读。宽版又预报完成；窄版在结果前已记「因公告关门时间排除」。两边后来都由原引擎记录同一次失败；行动、资源、选择和随机状态没有变化。实际 Edge 另复验窄版重开，保留原 `a-109` 反例，并由自然的新一轮 `a-142` 支持。窄版仍只做影子核验，未采纳为会改变人物的规则。
 
 ```text
-node --test tests/r-series-evolution.test.ts tests/r-series-practice-candidate.test.ts tests/r-series-commit.test.ts
+node --test tests/research/r-series-evolution.test.ts tests/research/r-series-practice-candidate.test.ts tests/r-series-commit.test.ts
+
+# 以下仅为原研究环境的命令记录
 node research/r-integrated/practice-shadow-run.mjs
 node research/r-integrated/commit-browser.mjs
 ```

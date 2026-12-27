@@ -7,9 +7,9 @@ import { DAY_MS } from "../src/core/clock.ts";
 import { directPower, divineView, outcome } from "../src/divine/runtime.ts";
 import { interactionView } from "../src/interaction/state.ts";
 import { MARKET, quote } from "../src/life/economy.ts";
-import { route } from "../src/life/places.ts";
+import { location, route } from "../src/life/places.ts";
 import { sendLifeInput, createLifeRegistry, giftItem, startLifeWorld, storyLifeCommand, freshActor, reconsiderLife } from "../src/life/runtime.ts";
-import type { Person, Stock } from "../src/life/types.ts";
+import type { Environment, Person, Stock } from "../src/life/types.ts";
 import { MINUTE } from "../src/life/types.ts";
 import { crisisIds } from "../src/content/town/stories.ts";
 import { supportPlan } from "../src/content/town/interventions.ts";
@@ -240,6 +240,39 @@ test("同刻过期先于机会和赠送；失败的试算不发过期回执，�
   assert.equal((e.attribute("life.person.shiori") as Person).resources[item],0);
   assert.equal(e.historyTail(100).filter(x=>x.id==="life.resource"&&
     (x.payload as {source:string}).source==="expired").length,1);
+});
+
+test("自然雨必须恰有一个雨停事件；本地人工天气不拥有也不取消这个事件",()=>{
+  const town=officialTown();
+  const rainyMorning=()=>{
+    for(let seed=1;seed<=32;seed++){
+      const e=town.start(seed);
+      e.advanceVirtual(Date.UTC(2026,11,7,10)-e.nowMs);
+      if((e.attribute("life.environment") as Environment).weather?.residential==="rain")return e;
+    }
+    return assert.fail("虚构周一需要自然降雨");
+  };
+  const e=rainyMorning(),place=location(e.attribute("life.person.lead") as Person);
+  assert.ok(place);
+  directPower(e,"dry-here",{operations:[{op:"weather.override",place,weather:"clear"}]});
+  const snapshot=e.snapshot();
+  const stops=snapshot.world.events.filter(x=>x.id==="town.rain"&&x.payload==="clear");
+  assert.equal(stops.length,1);
+  const missing={...snapshot,world:{...snapshot.world,events:snapshot.world.events.filter(x=>x.id!=="town.rain"||x.payload!=="clear")}};
+  assert.throws(()=>town.restore(missing),/自然降雨与雨停/);
+  const dry=e.snapshot();
+  (dry.world.attributes["life.environment"] as Environment).weather={};
+  assert.throws(()=>town.restore(dry),/自然降雨与雨停/);
+  const split=e.snapshot();
+  (split.world.attributes["life.environment"] as Environment).weather={residential:"rain"};
+  assert.throws(()=>town.restore(split),/自然降雨与雨停/);
+  const next=town.restore(snapshot);
+  directPower(next,"wet-here",{operations:[{op:"weather.override",place,weather:"rain"}]});
+  next.advanceVirtual(stops[0]!.atMs-next.nowMs);
+  const cleared=town.restore(next.snapshot()).attribute("life.environment") as Environment;
+  assert.equal(cleared.weather?.residential,undefined);
+  assert.equal(cleared.weather?.school,undefined);
+  assert.equal(cleared.weatherOverrides?.[place],"rain");
 });
 
 test("天然降雨和放晴仅在天气有实际变化时通知环境订阅者",()=>{
