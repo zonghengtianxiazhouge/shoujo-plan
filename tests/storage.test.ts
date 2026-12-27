@@ -190,6 +190,74 @@ test("检查点只复制新增历史，切换引擎重置前缀；读回与完�
   }
 });
 
+test("读档一次交接世界和分支：无论是否正在阅读，前后跨日都只写完整的新局",()=>{
+  const engine=officialTown().start(19,"aoniwa"),early=engine.snapshot();
+  engine.advanceVirtual(865*60_000+7500);
+  const late=engine.snapshot();
+  const parent={id:"life-"+"a".repeat(32),parent:null,forkAt:null};
+  const later=writeManualSave(late,parent,{key:"new",at:late.world.nowMs,elapsed:125},undefined,{target:"chinatsu",seen:[]});
+  const earlier=writeManualSave(early);
+  for(const reading of [true,false]){
+    let raw=writeRuntimeCache({checkpointWallMs:0,snapshot:early});
+    const writes:string[]=[];
+    const p=playerRuntime(new Date(),()=>0,{read:()=>raw,write(s){writes.push(s);raw=s;}},false,true);
+    try{
+      for(const file of [later,earlier]){
+        const release=reading?p.holdReading():undefined;
+        const before=raw,branches=p.timelines!.choices();
+        const bad=JSON.parse(file);
+        bad.data.timeline={...parent,forkAt:bad.data.world.data.nowMs+1};
+        writes.length=0;
+        assert.throws(()=>p.load(JSON.stringify(bad)),/分支时刻/);
+        assert.equal(raw,before);
+        assert.equal(writes.length,0);
+        assert.deepEqual(p.timelines!.choices(),branches);
+        assert.equal(p.presentationHold,reading?"reading":null);
+
+        p.load(file);
+        release?.(); // A stale lease must not trigger another checkpoint.
+        assert.equal(p.presentationHold,null);
+        assert.equal(p.cacheNotice,"");
+        assert.equal(writes.length,1);
+        const stored=readRuntimeCache(writes[0]!,true),expected=readManualRecord(file,true);
+        assert.equal(stored.presentationBlocked,undefined);
+        assert.deepEqual(stored.snapshot,expected.snapshot);
+        assert.deepEqual(stored.transfer,expected.transfer);
+        assert.deepEqual(stored.sight,expected.sight);
+        assert.equal(stored.timeline?.parent,expected.timeline?.id??null);
+        assert.equal(stored.timeline?.forkAt,expected.snapshot.world.nowMs);
+        assert.deepEqual(stored.timeline,p.timelines!.choices()[0]!.origin);
+        assert.equal(stored.snapshot.world.nowMs,p.observe().time);
+      }
+    }finally{p.close();}
+  }
+});
+
+test("换局后第一次落盘失败，旧进度保持原样，手动重试只保存新局",()=>{
+  const engine=officialTown().start(19,"aoniwa");
+  let raw=writeRuntimeCache({checkpointWallMs:0,snapshot:engine.snapshot()}),denied=false;
+  const p=playerRuntime(new Date(),()=>0,{read:()=>raw,write(s){
+    if(denied)throw Error("空间不足");
+    raw=s;
+  }},false,true);
+  try{
+    const release=p.holdReading()!,before=raw;
+    engine.advanceVirtual(DAY_MS);
+    denied=true;
+    p.load(writeManualSave(engine.snapshot()));
+    release();
+    assert.match(p.cacheNotice,/写入失败/);
+    assert.equal(raw,before);
+    assert.equal(p.observe().time,engine.nowMs);
+    denied=false;
+    assert.equal(p.recoverCache(),true);
+    const stored=readRuntimeCache(raw,true);
+    assert.deepEqual(stored.snapshot,engine.snapshot());
+    assert.equal(stored.timeline?.forkAt,engine.nowMs);
+    assert.equal(p.cacheNotice,"");
+  }finally{p.close();}
+});
+
 test("写入慢时只跟进最新的普通检查点；挂起后仍写入最终进度",async()=>{
   const e=officialTown().start(19,"aoniwa-opening");
   let now=0,release!:()=>void;

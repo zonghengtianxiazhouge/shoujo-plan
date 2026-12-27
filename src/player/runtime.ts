@@ -272,10 +272,15 @@ export function playerRuntime(wall: Date, monotonic: () => number, checkpointSto
   let live=liveMoments(current);
   let readBook=scrapbookReader(current);
   function dropObservationWitness(){watch?.sample(false);witnessedSince=current.nowMs;currentWitness=undefined;live=liveMoments(current);}
-  const presentation=new PresentationClock(monotonic,()=>checkpoint());
+  // Holds belong to one world. A late release from a discarded reader or
+  // model must never checkpoint a different engine or branch.
+  function worldPresentation():PresentationClock {
+    const owner=new PresentationClock(monotonic,()=>{if(owner===presentation)checkpoint();});
+    return owner;
+  }
+  let presentation=worldPresentation();
   const eligibleNow=()=>presentation.eligibleNow();
-  function bindGame() {
-    const bound = current;
+  function bindGame(bound=current) {
     return definition && mioPlayer(bound,definition,() => {
       if (bound !== current || closed) return;
       automatic = true;
@@ -709,23 +714,36 @@ export function playerRuntime(wall: Date, monotonic: () => number, checkpointSto
       if(recollection&&data.timeline&&loaded.attribute(recallBranchKey)!==null&&loaded.attribute(recallBranchKey)!==data.timeline.id)
         throw new TownSaveError("主动回想档不属于所声明的存档分支");
       const loadedWatch=bindWatch(loaded,data.sight);
-      rememberEnding();
-      timelines?.fork(loaded,data.timeline);
-      if(recollection&&timelines)bindRecollectionBranch(loaded,timelines.origin.id);
-      offlineReview.clear();
-      game?.close(); presentation.clear(); releaseOpening=undefined; current = loaded; watch=loadedWatch; dropObservationWitness(); game = bindGame();
-      game?.recoverAbandonedGeneration();
+      const branch=timelines&&forkOrigin(loaded.nowMs,data.timeline);
+      if(recollection&&branch)bindRecollectionBranch(loaded,branch.id);
+      const nextGame=bindGame(loaded);
+      let nextBook:typeof book;
+      try {
+        nextGame?.recoverAbandonedGeneration();
+        nextGame?.deferPastJobs(loaded.nowMs);
+        nextBook=notebookReader(loaded,nextGame?.life()??world.life);
+        rememberEnding();
+        if(branch)timelines!.switchTo(loaded,branch);
+      } catch(error) {nextGame?.close();throw error;}
+
+      // Install the complete replacement before retiring the old game. Clearing
+      // a live reading hold would synchronously persist a half-switched world.
+      const previous=game;
+      current=loaded;game=nextGame;watch=loadedWatch;
+      presentation=worldPresentation();releaseOpening=undefined;
       if(data.transfer)playbackMemory.transfer=data.transfer;else delete playbackMemory.transfer;
       if(data.arrival)playbackMemory.arrival=data.arrival;else delete playbackMemory.arrival;
-      game?.deferPastJobs(current.nowMs);
+      dropObservationWitness();
+      offlineReview.clear();
       remaining=0;paceBacklog=false;
       stamp="";
-      clock = new OnlineSession(current,eligibleNow()); book = notebookReader(current,life());
-      readBook=scrapbookReader(current);
+      clock=new OnlineSession(current,eligibleNow());
+      book=nextBook;readBook=scrapbookReader(current);
       // The imported history remains deferred, but new online days must settle normally.
       automatic = true; checkedRevision = -1; batchError = "";
       fault = "";
       if (cache === "protected") cache = "imported";
+      previous?.close();
       checkpoint(true);
     },
   };
