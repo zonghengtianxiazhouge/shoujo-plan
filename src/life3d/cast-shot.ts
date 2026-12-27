@@ -3,15 +3,39 @@ import { PerspectiveCamera, Vector3, type Object3D } from "three";
 const up=new Vector3(0,1,0), feet=new Vector3(),head=new Vector3();
 const right=new Vector3(),vertical=new Vector3(),out=new Vector3(),centre=new Vector3(),q=new Vector3();
 const points:Array<Vector3>=[];
+
+// Don't dolly the whole group on every breath. Keep a 5 mm dead band
+// inside the 28 cm headroom, tracking the edge continuously beyond it.
+// This guides the camera only; neither the actual pose nor any camera
+// matrix used to draw or reflect it is rounded.
+export class CastTripod {
+  private poles:{id:number;base:Vector3;y:number}[]=[];
+  reset(){this.poles.length=0;}
+  group(actors:readonly Object3D[]){
+    if(this.poles.length!==actors.length||actors.some((a,i)=>a.id!==this.poles[i]!.id))this.reset();
+  }
+  height(index:number,actor:Object3D,base:Vector3,y:number){
+    const pole=this.poles[index]??(this.poles[index]={id:actor.id,base:base.clone(),y});
+    if(!pole.base.equals(base)){
+      pole.base.copy(base);
+      pole.y=y;
+    }else pole.y=Math.max(y-.005,Math.min(y+.005,pole.y));
+    return pole.y;
+  }
+}
+
 /** Fit the actual observer group, keeping original scene placements and seated heights. */
-export function frameCast(camera:PerspectiveCamera,actors:readonly Object3D[],classroom:boolean,maxDistance=Infinity){
+export function frameCast(camera:PerspectiveCamera,actors:readonly Object3D[],classroom:boolean,maxDistance=Infinity,tripod?:CastTripod){
+  tripod?.group(actors);
   if(actors.length<2)return 0;
   let count=0;
-  for(const actor of actors){
+  for(let i=0;i<actors.length;i++){
+    const actor=actors[i]!;
     actor.getWorldPosition(feet);
     const joint=actor.getObjectByName("head");
     if(joint)joint.getWorldPosition(head);else head.copy(feet).addScaledVector(up,1.34);
-    for(const y of [feet.y,head.y+.28])for(const x of [-.22,.22])for(const z of [-.12,.12]){
+    const eye=tripod?tripod.height(i,actor,feet,head.y):head.y;
+    for(const y of [feet.y,eye+.28])for(const x of [-.22,.22])for(const z of [-.12,.12]){
       const p=points[count]??(points[count]=new Vector3());p.set(feet.x+x,y,feet.z+z);count++;
     }
   }

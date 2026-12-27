@@ -4,6 +4,7 @@ import test from "node:test";
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Vector3 } from "three";
 import { CameraBarriers } from "../src/life3d/camera-barriers.ts";
 import { ObservationCamera } from "../src/life3d/observation-camera.ts";
+import { CastTripod, frameCast } from "../src/life3d/cast-shot.ts";
 import type { Locations } from "../src/life3d/catalog.ts";
 
 function bench(){
@@ -79,6 +80,45 @@ test("L2 uses presentation time, does not discard fixed camera, and never overri
   base.position.set(8,2,-8);base.lookAt(target);assert.deepEqual(render("classroom",false,true),base.position);
   assert.equal(rig.storyFocus,false);
 });
+test("同框镜头稳住呼吸，但换姿势越过余量时，从边界连续跟拍",()=>{
+  const tripod=new CastTripod(),lens=new PerspectiveCamera(51,16/9,.02,210);
+  const group=[-.9,-.3,.3,.9].map(x=>{
+    const root=new Group(),head=new Group();
+    root.position.x=x;head.name="head";head.position.y=1.15;root.add(head);
+    return root;
+  });
+  const pose=(stable=true)=>{
+    const d=frameCast(lens,group,true,Infinity,stable?tripod:undefined);
+    return [d,...lens.position.toArray(),...lens.quaternion.toArray()];
+  };
+  const first=pose();
+  assert.deepEqual(first,pose(false));
+  const head=group[0]!.children[0]!;
+  head.position.y+=.003;
+  assert.notDeepEqual(pose(false),first);
+  assert.deepEqual(pose(),first);
+  const actual=head.position.y;
+  head.position.y=1.155001;
+  const tracking=pose();
+  assert.notDeepEqual(tracking,first);
+  assert.ok(Math.max(...tracking.map((x,i)=>Math.abs(x-first[i]!)))<.00001);
+  head.position.y=1.57;
+  const upright=pose();
+  assert.ok(Math.abs(upright[2]!-first[2]!)>.02);
+  assert.ok(Math.abs(upright[2]!-pose(false)[2]!)<.005);
+  head.position.y=actual;
+  group[0]!.position.x+=.02;
+  assert.deepEqual(pose(),pose(false));
+  assert.equal(head.position.y,actual);
+  head.position.y+=.002;
+  assert.notDeepEqual(pose(),pose(false));
+  group[1]=group[1]!.clone();
+  assert.deepEqual(pose(),pose(false));
+  head.position.y-=.002;
+  tripod.reset();assert.deepEqual(pose(),pose(false));
+  assert.equal(frameCast(lens,group.slice(0,1),false,Infinity,tripod),0);
+});
+
 test("manual indoor motion cannot cross a registered wall in either direction",()=>{
   const m=new Mesh(new BoxGeometry(.2,3,3),new MeshBasicMaterial());m.name="Stucco";
   const scene=new Group();scene.add(m);scene.updateMatrixWorld(true);
