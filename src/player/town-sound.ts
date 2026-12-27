@@ -3,6 +3,7 @@ import { places } from "../content/town/map.ts";
 import type { SimulationEngine } from "../core/engine.ts";
 import { dayNumber,occurrence,pauses } from "../life/calendar.ts";
 import { lifeActor,lifeEnvironment } from "../life/runtime.ts";
+import { open } from "../life/places.ts";
 import { MINUTE } from "../life/types.ts";
 import type { Observation } from "../observation/types.ts";
 
@@ -14,12 +15,11 @@ const campus=(id?:string|null)=>id==="school"||!!id&&places[id]?.parent==="schoo
 export function schoolBellAt(engine:SimulationEngine,at:number){
   const read={getAttribute:(id:string)=>engine.attribute(id)};
   const env=lifeEnvironment(read),day=dayNumber(at);
-  if(env.closed.includes("school"))return false;
   return castIds.some(id=>{
     const student=lifeActor(read,id);
     return periods.some(period=>{
-      const p=occurrence(student,day,period);
-      return p&&campus(p.entry.place)&&!env.closed.includes(p.entry.place)&&
+      const p=occurrence(student,day,period,true);
+      return p&&campus(p.entry.place)&&open({places,edges:[]},env,p.entry.place,p.end===at?at-1:at)&&
         (p.start===at||p.end===at||pauses(p,env.circulation).some(b=>b.start===at||b.end===at));
     });
   });
@@ -75,26 +75,36 @@ function soundscape(ctx:AudioContext){
     samples[i+Math.round(.303*hz)]!+=.58*value;
   }
   let strike:AudioBufferSourceNode|undefined,mix="";
+  function stopBell(at:number){
+    const playing=strike;strike=undefined;
+    if(playing)playing.stop(at);
+  }
   return {
     ctx,
-    play(inside:boolean,wet:boolean,volume:number,bell:boolean){
+    play(inside:boolean,wet:boolean,volume:number,bell:boolean,live:boolean){
       const key=[inside,wet,volume].join();
       if(mix!==key){
         mix=key;
         room(inside?185:380,inside ? .047 : .075);
         rain(inside?1080:2400,wet ? (inside ? .114 : .173) : 0);
+        master.gain.cancelScheduledValues(ctx.currentTime);
         master.gain.setTargetAtTime(volume/100,ctx.currentTime,.03);
       }
+      if(!live||bell)stopBell(ctx.currentTime);
       if(bell){
-        strike=ctx.createBufferSource();strike.buffer=hit;
-        strike.connect(master);strike.start();
+        const next=ctx.createBufferSource();next.buffer=hit;
+        next.onended=()=>{next.disconnect();if(strike===next)strike=undefined;};
+        next.connect(master);next.start();strike=next;
       }
     },
     mute(){
       if(!mix)return;
       const now=ctx.currentTime,end=now+.012;
-      master.gain.cancelAndHoldAtTime(now).linearRampToValueAtTime(0,end);
-      strike?.stop(end);strike=undefined;mix="";
+      const gain=master.gain;
+      if(typeof gain.cancelAndHoldAtTime==="function")gain.cancelAndHoldAtTime(now);
+      else {const value=gain.value;gain.cancelScheduledValues(now);gain.setValueAtTime(value,now);}
+      gain.linearRampToValueAtTime(0,end);
+      stopBell(end);mix="";
     }
   };
 }
@@ -103,11 +113,19 @@ function townSound(unavailable:()=>void){
   let audio:ReturnType<typeof soundscape>|undefined,enabled=false,volume=0;
   let last:{time:number;wall:number}|undefined;
   const foreground=()=>!document.hidden&&document.hasFocus();
-  function reset(){last=undefined;audio?.mute();}
+  let resuming:AudioContext|undefined;
+  function reset(){
+    last=undefined;
+    if(audio&&audio.ctx.state!=="closed")try{audio.mute();}catch{fail(audio.ctx);}
+  }
+  function dispose(ctx:AudioContext){
+    ctx.onstatechange=null;
+    if(ctx.state!=="closed")void ctx.close().catch(()=>{});
+  }
   function close(){
-    reset();
-    if(audio&&audio.ctx.state!=="closed")void audio.ctx.close();
-    audio=undefined;
+    last=undefined;
+    const closing=audio;audio=undefined;resuming=undefined;
+    if(closing)dispose(closing.ctx);
   }
   function fail(ctx?:AudioContext){
     if(ctx&&audio?.ctx!==ctx)return;
@@ -116,12 +134,21 @@ function townSound(unavailable:()=>void){
   function unlock(event?:Event){
     if(!enabled||!volume||!foreground()||event&&!event.isTrusted||!navigator.userActivation.hasBeenActive)return;
     try{
+      if(audio?.ctx.state==="closed")close();
       if(!audio){
         const ctx=new AudioContext();
-        try{audio=soundscape(ctx);}catch{void ctx.close();fail();return;}
+        try{audio=soundscape(ctx);}catch{dispose(ctx);fail();return;}
+        ctx.onstatechange=()=>{
+          if(audio?.ctx!==ctx)return;
+          if(ctx.state==="closed")fail(ctx);
+          else if(ctx.state!=="running")reset();
+        };
       }
       const {ctx}=audio;
-      if(ctx.state==="suspended")void ctx.resume().catch(()=>fail(ctx));
+      if(ctx.state!=="running"&&resuming!==ctx){
+        resuming=ctx;
+        void ctx.resume().catch(()=>fail(ctx)).finally(()=>{if(resuming===ctx)resuming=undefined;});
+      }
     }catch{fail();}
   }
   const listeners=new AbortController(),options={capture:true,signal:listeners.signal};
@@ -129,7 +156,7 @@ function townSound(unavailable:()=>void){
   document.addEventListener("keydown",unlock,options);
   window.addEventListener("focus",unlock,{signal:listeners.signal});
   window.addEventListener("blur",reset,{signal:listeners.signal});
-  document.addEventListener("visibilitychange",reset,options);
+  document.addEventListener("visibilitychange",()=>{reset();if(!document.hidden)unlock();},options);
   return {
     set(on:boolean,amount:number){
       enabled=on;volume=Math.max(0,Math.min(100,amount));
@@ -149,7 +176,7 @@ function townSound(unavailable:()=>void){
       const ring=live&&!!last&&last.time<minute&&wall-last.wall<MINUTE&&time-last.time<MINUTE&&
         time-last.time<=(wall-last.wall+250)*rate&&bellAt(minute);
       if(!live||time!==last?.time)last=live?{time,wall}:undefined;
-      audio.play(inside,view.weather==="rain",volume,ring);
+      try{audio.play(inside,view.weather==="rain",volume,ring,live);}catch{fail(audio.ctx);}
     },
     reset,
     destroy(){listeners.abort();close();}
@@ -170,7 +197,10 @@ export function bindTownSound(panel:HTMLElement){
   const volume=section.querySelector<HTMLInputElement>("#town-volume")!;
   const amount=section.querySelector("output")!,status=section.querySelector("p")!;
   const message=(text:string)=>{status.hidden=!text;status.textContent=text;};
-  const sound=townSound(()=>message("声音暂时无法播放，请检查声音设备后重新开启。"));
+  const sound=townSound(()=>{
+    on.checked=false;volume.disabled=true;
+    message("声音暂时无法播放，请检查声音设备后重新开启。");
+  });
   try{
     const saved=JSON.parse(localStorage.getItem(soundKey)??"null");
     if(saved?.version===1&&Number.isInteger(saved.volume)&&saved.volume>=0&&saved.volume<=100){
