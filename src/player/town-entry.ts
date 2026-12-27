@@ -7,6 +7,7 @@ import { startTownPlayer, type MountObserver, type MountExperience } from "./tex
 import { recentDialogueWindow } from "../interaction/recent-dialogue.ts";
 
 const recentTurnsKey = "shoujo.r-series.recent-dialogue.v1";
+declare const __SHOUJO_DESKTOP__:boolean;
 function recentDialoguePreference() {
   let turns:number=recentDialogueWindow.default;
   try {
@@ -23,7 +24,7 @@ export async function startTown(observer:(world:PlayerRuntime)=>MountObserver, m
   prologue?:readonly string[],preparePrologue?:()=>void) {
   const root=document.getElementById("player")!;
   document.documentElement.setAttribute("data-town","");
-  const longDialoguePreview=new URLSearchParams(location.search).get("r-series")==="context";
+  const longDialoguePreview=typeof __SHOUJO_DESKTOP__!=="undefined" && __SHOUJO_DESKTOP__ ? false : new URLSearchParams(location.search).get("r-series")==="context";
   const previewSuffix = longDialoguePreview ? ".r-series-context" : "";
   let archiveStore:WebCache|undefined, timelineStore:Parameters<typeof playerRuntime>[7];
   let freshTown=false,entry:Awaited<ReturnType<typeof verifiedOpening>>|undefined;

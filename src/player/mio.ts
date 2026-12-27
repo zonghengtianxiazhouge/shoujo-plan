@@ -88,6 +88,7 @@ const intentNotices = { semantic_conflict:"回复与实际安排不符，没有�
   intention_storage:"没有确认写入，回复未发出。" };
 const errors = { invalid:"模型格式或引用未通过校验",timeout:"超时",unavailable:"服务不可用",interrupted:"上次处理已中断",
   context_insufficient:"模型的上下文空间装不下这轮必需的内容",...intentNotices };
+declare const __SHOUJO_DESKTOP__:boolean;
 const mode = (value: string) => value === "model" ? "真实模型" : "离线示例";
 export const conversationReply = (t:Pick<Turn,"reply">) => t.reply ?
   {text:t.reply.text,at:t.reply.at,source:t.reply.programVoice?"程序短答":mode(t.reply.mode)}:null;
@@ -324,14 +325,16 @@ export function mioPlayer(engine: SimulationEngine, definition: ReturnType<typeo
       return { coins:person().resources[formal?"cny":"coins"], rain:s.powers.includes("weather"), grantCoins:s.powers.includes("resource"), opportunity:s.powers.includes("chain.create"),
         modern:isModern, passage:isModern && s.powers.includes("passage"),
         oracle:isModern ? s.powers.includes("oracle") : undefined,
-        extensions:s.extensionsEnabled === true, studyGranted:s.powers.includes(studyPower), knowledge:person().attributes.knowledge,
+        extensions:s.extensionsEnabled === true, studyGranted:typeof __SHOUJO_DESKTOP__!=="undefined" && __SHOUJO_DESKTOP__ ? false : s.powers.includes(studyPower), knowledge:person().attributes.knowledge,
         last:formal ? result === "pending" ? "神谕尚未生效" :
           result === "fulfilled" || result === "applied" ? "神谕已生效" : result === "failed" ? "神谕未能生效" : "" :
           result === "pending" ? "最近愿望仍在发展。" : result === "fulfilled" ? "最近愿望已实现。" : result === "failed" ? "最近机会已结束。" : "" };
     },
     extensions(enabled:boolean) { engine.runBehavior(SET_EXTENSIONS,enabled); },
-    study() { directPower(engine, request(), { operations:[{op:studyPower,delta:1}] }); },
-    grant(stage:string) { engine.runBehavior(GRANT,stage); },
+    lab:typeof __SHOUJO_DESKTOP__!=="undefined" && __SHOUJO_DESKTOP__ || formal ? undefined : {
+      study() { directPower(engine, request(), { operations:[{op:studyPower,delta:1}] }); },
+      grant(stage:string) { engine.runBehavior(GRANT,stage); },
+    },
     direct(power:"rain"|"coins") {
       if (modern()) return performPower(power==="rain" ? {kind:"weather",weather:"rain"} :
         {kind:"gift",key:"cny",quantity:60}).text;

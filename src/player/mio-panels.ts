@@ -46,9 +46,9 @@ export function mioPanels(world:PlayerRuntime, body:HTMLElement, note:HTMLElemen
       <span>当前知识 <output id="study-value"></output></span>
     </details><h3>许愿</h3><form id="wish-form"><label>你的愿望 <input id="wish-text" maxlength="2048" required autocomplete="off"></label><button class="wish-submit">许愿</button></form>
     <output id="wish-mode"></output><p id="wish-outcome"></p>`;
-    el("grant").onclick=()=>void run(g=>g.grant(el<HTMLSelectElement>("grant-stage").value),"已授予所选阶段");
-    el("grant-study").onclick=()=>void run(g=>g.grant("fixture-study"),"已授予知识试验项");
-    el("study").onclick=()=>void run(g=>g.study(),"知识试验项已执行");
+    el("grant").onclick=()=>void run(g=>g.lab!.grant(el<HTMLSelectElement>("grant-stage").value),"已授予所选阶段");
+    el("grant-study").onclick=()=>void run(g=>g.lab!.grant("fixture-study"),"已授予知识试验项");
+    el("study").onclick=()=>void run(g=>g.lab!.study(),"知识试验项已执行");
     el<HTMLInputElement>("extensions-enabled").onchange=e=>{
       const enabled=(e.currentTarget as HTMLInputElement).checked;
       void run(g=>g.extensions(enabled),enabled?"本档扩展已开启":"本档扩展已关闭");

@@ -39,6 +39,7 @@ import type { ReflectionOption } from "../interaction/reflection.ts";
 import { planChoice } from "../r3/local-plan.ts";
 import type { PlanOption } from "../r3/local-plan.ts";
 const stamp = (s: InteractionState, j: Job) => ({ timeline: s.timeline, id: j.id, task: j.task, attempt: j.attempt });
+declare const __SHOUJO_DESKTOP__:boolean;
 export type ServiceMap = Partial<Record<"mock" | "deepseek" | "compatible", TaskPort>>;
 type Foreground = { active(): boolean; isDeferred(job: Job): boolean };
 export type WorkScope = { skipInitiative?:(actor:string)=>boolean; accepts: (job: Job) => boolean; contact: boolean; unavailable?: (job: Job) => void; foreground?:Foreground; beginDiagnostic?:BeginModelTrace; holdGeneration?:()=>()=>void };
@@ -307,79 +308,81 @@ export class InteractionRunner {
       if (!service) throw new Error();
       let mode:Mode=request.settings.provider==="mock" ? "mock" : "model";
       // Remote experiments require a separately verified route and fee grant.
-      if((managed||trialHearing||cognition)&&(!this.#intention||mode!=="mock")) throw Error("试验调用需要本机核验入口");
+      if((managed||trialHearing||cognition)&&(typeof __SHOUJO_DESKTOP__!=="undefined" && __SHOUJO_DESKTOP__||!this.#intention||mode!=="mock")) throw Error("试验调用需要本机核验入口");
       // No lease for a simple local answer, an unready reply, or settings validation.
       // Keep a real game request held through parsing AND the one authorized settlement.
       if(mode==="model" || this.#intention)hold();
-      const budget=this.#intention?.budget;
-      if((managed||trialHearing||cognition)&&budget){
-        const binding=await budget.bind(j,ticket.attempt);
-        budgeted=budgetedIntention(binding,controller,service);
-        if(binding.meter)mode=binding.meter.source;
-      }
-      if(cognition){
-        if(!budgeted)throw new IntentionBudgetFailure("intention_budget","独立认知任务需要已授权的前台额度");
-        const decision=await budgeted.ask("express",request,r=>{
-          const raw=modelJson(r.text);
-          return {ok:true,value:planning?
-            {steps:planChoice(raw,request!.data.planningOptions as Pick<PlanOption,"id"|"intention">[],
-              request!.data.planningAnchor as string|null)}:
-            {goal:reflectionChoice(raw,request!.data.reflectionOptions as ReflectionOption[])}};
-        });
-        if(this.#closed||engine.ended||controller.signal.aborted)return;
-        if(!decision.ok)throw Error("独立认知任务没有候选收据");
-        error="invalid";
-        command(engine,WORK,{op:"result",...ticket,value:json(decision.value),mode});
-        const applied=interactionView(engine);
-        terminal=planning ? "planning_"+(applied.plans?.[j.owner]?.result?.status??"expired") :
-          applied.jobs[j.id]?.status!=="done"?"reflection_expired":
-          decision.value.goal?"reflection_proposed":"reflection_no_candidate";
-        return;
-      }
-      const ask:IntentionTransport=budgeted?.ask??(async(phase,r,inspect)=>{
-        const now=Date.now();
-        const past=engine.historyBetween(turn!.at,engine.nowMs,intentionCalls).map(h=>h.payload as AttemptLog).filter(p=>p.owner===j.owner);
-        const opened=past[0]?.wall??now, remaining=opened+callBudgetPolicy.opportunityMs-now;
-        if(now<opened || remaining<=0 || past.length>=callBudgetPolicy.attemptsPerOpportunity || past.some(p=>p.phase===phase)) {
-          error="intention_limit";throw Error("本轮试验机会已用完");
+      if((typeof __SHOUJO_DESKTOP__==="undefined" || !__SHOUJO_DESKTOP__) && (managed||trialHearing||cognition)){
+        const budget=this.#intention?.budget;
+        if(budget){
+          const binding=await budget.bind(j,ticket.attempt);
+          budgeted=budgetedIntention(binding,controller,service);
+          if(binding.meter)mode=binding.meter.source;
         }
-        controller.signal.throwIfAborted();
-        command(engine,SPEND_INTENTION_CALL,{owner:j.owner,job:j.id,attempt:ticket.attempt,phase,wall:now});
-        let cancel:()=>void=()=>{};
-        error="unavailable";
-        const deadline=new Promise<never>((_,reject)=>{
-          cancel=()=>reject(Error("本轮已取消"));
-          controller.signal.addEventListener("abort",cancel,{once:true});
-          timer=setTimeout(()=>{error="timeout";controller.abort();},Math.min(r.settings.timeoutMs,remaining));
-        });
-        try {
-          stage="模型或离线服务";
-          const result=await Promise.race([service.respond({...r,signal:controller.signal,...(wire&&mode==="model"?{diagnostic:wire}:{})}),deadline]);
-          if(Date.now()-now>=remaining){error="timeout";throw Error("本轮试验机会已超时");}
+        if(cognition){
+          if(!budgeted)throw new IntentionBudgetFailure("intention_budget","独立认知任务需要已授权的前台额度");
+          const decision=await budgeted.ask("express",request,r=>{
+            const raw=modelJson(r.text);
+            return {ok:true,value:planning?
+              {steps:planChoice(raw,request!.data.planningOptions as Pick<PlanOption,"id"|"intention">[],
+                request!.data.planningAnchor as string|null)}:
+              {goal:reflectionChoice(raw,request!.data.reflectionOptions as ReflectionOption[])}};
+          });
+          if(this.#closed||engine.ended||controller.signal.aborted)return;
+          if(!decision.ok)throw Error("独立认知任务没有候选收据");
           error="invalid";
+          command(engine,WORK,{op:"result",...ticket,value:json(decision.value),mode});
+          const applied=interactionView(engine);
+          terminal=planning ? "planning_"+(applied.plans?.[j.owner]?.result?.status??"expired") :
+            applied.jobs[j.id]?.status!=="done"?"reflection_expired":
+            decision.value.goal?"reflection_proposed":"reflection_no_candidate";
+          return;
+        }
+        const ask:IntentionTransport=budgeted?.ask??(async(phase,r,inspect)=>{
+          const now=Date.now();
+          const past=engine.historyBetween(turn!.at,engine.nowMs,intentionCalls).map(h=>h.payload as AttemptLog).filter(p=>p.owner===j.owner);
+          const opened=past[0]?.wall??now, remaining=opened+callBudgetPolicy.opportunityMs-now;
+          if(now<opened || remaining<=0 || past.length>=callBudgetPolicy.attemptsPerOpportunity || past.some(p=>p.phase===phase)) {
+            error="intention_limit";throw Error("本轮试验机会已用完");
+          }
           controller.signal.throwIfAborted();
-          if(diagnostic&&mode==="mock")diagnostic.update({format:"离线示例（无网络请求）",response:result.text});
-          stage="解析与协议校验";
-          return inspect(result);
-        } finally {clearTimeout(timer);controller.signal.removeEventListener("abort",cancel);}
-      });
-      if(managed) {
-        await runIntentionTurn(context!,request,this.#config,this.#intention!,j.owner,ticket.attempt,mode,controller.signal,ask,budgeted?.checkTime,
-          marker=>programAnswer(s,turn!,current,storyView(engine),marker,this.#options.rSeriesNaturalBoundary==="hybrid"));
-        terminal=interactionView(engine).turns[j.owner]?.silence?"silence":"delivered";
-        return;
-      }
-      if(trialHearing) {
-        const understood=await ask("understand",request,r=>({ok:true,
-          value:readSubjectiveHearing(modelJson(r.text),String(request!.data.original),request!.data.socialContext as AppraisalOffer)}));
-        if(!understood.ok)throw Error("不能用修复草稿给来话结算");
-        const semantic=this.#semantic ? await probeSemanticRecall(engine,this.#options,this.#semantic,j.owner,json(understood.value),controller.signal) : undefined;
-        if(this.#closed || engine.ended||controller.signal.aborted) return;
-        beforeSettlement=false;
-        error="invalid";
-        command(engine,WORK,{op:"result",...ticket,value:understood.value,mode,...(semantic?{semanticRecall:json(semantic)}:{})});
-        terminal="understood"; // The express job owns the rest of this same root.
-        return;
+          command(engine,SPEND_INTENTION_CALL,{owner:j.owner,job:j.id,attempt:ticket.attempt,phase,wall:now});
+          let cancel:()=>void=()=>{};
+          error="unavailable";
+          const deadline=new Promise<never>((_,reject)=>{
+            cancel=()=>reject(Error("本轮已取消"));
+            controller.signal.addEventListener("abort",cancel,{once:true});
+            timer=setTimeout(()=>{error="timeout";controller.abort();},Math.min(r.settings.timeoutMs,remaining));
+          });
+          try {
+            stage="模型或离线服务";
+            const result=await Promise.race([service.respond({...r,signal:controller.signal,...(wire&&mode==="model"?{diagnostic:wire}:{})}),deadline]);
+            if(Date.now()-now>=remaining){error="timeout";throw Error("本轮试验机会已超时");}
+            error="invalid";
+            controller.signal.throwIfAborted();
+            if(diagnostic&&mode==="mock")diagnostic.update({format:"离线示例（无网络请求）",response:result.text});
+            stage="解析与协议校验";
+            return inspect(result);
+          } finally {clearTimeout(timer);controller.signal.removeEventListener("abort",cancel);}
+        });
+        if(managed) {
+          await runIntentionTurn(context!,request,this.#config,this.#intention!,j.owner,ticket.attempt,mode,controller.signal,ask,budgeted?.checkTime,
+            marker=>programAnswer(s,turn!,current,storyView(engine),marker,this.#options.rSeriesNaturalBoundary==="hybrid"));
+          terminal=interactionView(engine).turns[j.owner]?.silence?"silence":"delivered";
+          return;
+        }
+        if(trialHearing) {
+          const understood=await ask("understand",request,r=>({ok:true,
+            value:readSubjectiveHearing(modelJson(r.text),String(request!.data.original),request!.data.socialContext as AppraisalOffer)}));
+          if(!understood.ok)throw Error("不能用修复草稿给来话结算");
+          const semantic=this.#semantic ? await probeSemanticRecall(engine,this.#options,this.#semantic,j.owner,json(understood.value),controller.signal) : undefined;
+          if(this.#closed || engine.ended||controller.signal.aborted) return;
+          beforeSettlement=false;
+          error="invalid";
+          command(engine,WORK,{op:"result",...ticket,value:understood.value,mode,...(semantic?{semanticRecall:json(semantic)}:{})});
+          terminal="understood"; // The express job owns the rest of this same root.
+          return;
+        }
       }
       const timeout = new Promise<never>((_,reject) => {
         controller.signal.addEventListener("abort", () => reject(new Error("aborted")), {once:true});
@@ -435,7 +438,7 @@ export class InteractionRunner {
         const detail=(stage==="解析与协议校验"||stage==="程序结算与送达")&&cause instanceof Error?cause.message:"";
         reasons.push(stage+"失败"+(detail?"："+detail:""));
       }
-      if(managed||trialHearing||cognition) {
+      if((typeof __SHOUJO_DESKTOP__==="undefined" || !__SHOUJO_DESKTOP__) && (managed||trialHearing||cognition)) {
         if(cause instanceof IntentRejected) error=cause.reason==="infeasible"?"intention_infeasible":cause.reason==="unwilling"?"intention_unwilling":
           cause.reason==="stale"?"intention_stale":cause.reason==="storage"?"intention_storage":cause.reason;
         if(cause instanceof IntentionBudgetFailure) error=cause.jobError;
