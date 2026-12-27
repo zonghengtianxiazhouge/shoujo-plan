@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { build } from "esbuild";
 import builder from "./builder.cjs";
 import {largeJob,stageReserve} from "./storage.mjs";
@@ -18,10 +20,14 @@ await using lock=process.env.SHOUJO_WIN_JOB?null:await largeJob(stageReserve);
 if(!process.env.SHOUJO_WIN_JOB)await clearStage(desktop);
 await mkdir(stage);
 await mkdir(renderer,{recursive:true});await mkdir(resources,{recursive:true});
+const tracked=existsSync(join(root,".git"));
+const revision=tracked?execFileSync("git",["rev-parse","--short=9","HEAD"],{cwd:root,encoding:"utf8",windowsHide:true}).trim():"源码导出";
+const dirty=tracked&&execFileSync("git",["status","--porcelain","--untracked-files=no"],{cwd:root,encoding:"utf8",windowsHide:true}).trim();
+const buildLabel=revision+(dirty?" · 本地修改":"");
 const game=await build({
   absWorkingDir:root,entryPoints:["src/life3d/desktop.ts"],outfile:join(renderer,"game.js"),
   bundle:true,format:"iife",platform:"browser",target:"es2022",loader:{".html":"text"},
-  define:{__SHOUJO_DESKTOP__:"true",__SHOUJO_MODEL_DEBUG__:String(process.env.SHOUJO_HIDE_MODEL_DIAGNOSTICS!=="1")},
+  define:{__SHOUJO_BUILD__:JSON.stringify(buildLabel),__SHOUJO_DESKTOP__:"true",__SHOUJO_MODEL_DEBUG__:String(process.env.SHOUJO_HIDE_MODEL_DIAGNOSTICS!=="1")},
   // Trial factories register nothing on import. Drop their data initializers along with the unused factory.
   plugins:[{name:"trial-factories",setup(build){
     build.onResolve({filter:/^\.\/town-trials\.ts$/},args=>({path:resolve(args.resolveDir,args.path),sideEffects:false}));
@@ -70,7 +76,7 @@ await copyFile(join(root,"node_modules/three/LICENSE"),join(resources,"Three-LIC
 const helpers=(await readdir(desktop)).filter(n=>/^host(?:-[a-z0-9-]+)?\.cjs$/.test(n));
 for(const n of ["main.cjs","preload.cjs","voice-hearing.json",...helpers])await copyFile(join(desktop,n),join(app,n));
 const v=JSON.parse(await readFile(join(root,"package.json"),"utf8")).version;
-await writeFile(join(app,"package.json"),JSON.stringify({name:"shoujo-plan",productName:"少女计划",version:v,private:true,description:"少女计划 · 一座小镇，四段独立的生活。",author:"Project Shoujo",main:"main.cjs"}));
+await writeFile(join(app,"package.json"),JSON.stringify({name:"shoujo-plan",productName:"少女计划",version:v,buildLabel,private:true,description:"少女计划 · 一座小镇，四段独立的生活。",author:"Project Shoujo",main:"main.cjs"}));
 await writeFile(join(stage,"icon.png"),gameIcon());
 if(!process.env.SHOUJO_WIN_JOB)await recordStage(desktop);
 console.log("Desktop renderer + "+Object.keys(manifest.files).length+" lazy assets ("+Object.values(manifest.files).reduce((s,x)=>s+x.size,0)+" bytes).");
