@@ -8,8 +8,8 @@ import {displayFields} from "../src/adapters/model-profile.ts";
 import {officialTown} from "../src/app/town-session.ts";
 import {bindMioSession} from "../src/app/mio-session.ts";
 import {firstEvening,meetingPrompt} from "../src/content/town/first-contact.ts";
-import {readManualRecord,readRuntimeCache,writeRuntimeCache} from "../src/storage/schemas.ts";
-import {backupTownProgress,entryScope} from "../src/player/model-entry.ts";
+import {readManualRecord,readRuntimeCache,writeManualSave,writeRuntimeCache} from "../src/storage/schemas.ts";
+import {backupTownProgress,confirmProgress,entryScope} from "../src/player/model-entry.ts";
 import {playerRuntime} from "../src/player/runtime.ts";
 
 const provider={protocol:"chat" as const,baseURL:"http://127.0.0.1:17055/v1"};
@@ -201,15 +201,76 @@ test("同学独立线路验证失败时不登记、不丢澪的连接；已关�
 
 test("标题拒绝当前封装里的旧世界，备份不重写，探测前截止",async t=>{
   const {sent}=setup(t),town=officialTown();
+  let writes=0;
   for(const [section,key] of [["town.life","powerEdition"],["town.life","storyEdition"],
     ["town.life","schoolEdition"],["life.environment","circulation"],["life.environment","survey"]] as const){
     const s=town.start(19,"aoniwa-opening").snapshot();
     Reflect.deleteProperty(s.world.attributes[section] as object,key);
     const source=writeRuntimeCache({snapshot:s,checkpointWallMs:1});
     assert.throws(()=>entryScope({fresh:false,source}));
+    assert.throws(()=>entryScope({fresh:false,source:writeManualSave(s),manual:true}));
+    assert.throws(()=>playerRuntime(new Date(),()=>0,{read:()=>source,write(){writes++;}},false,true));
     assert.match(await backupTownProgress(async()=>source),/原件已保留/);
   }
+  assert.equal(writes,0);
   assert.equal(sent.length,0);
+});
+
+test("读不到、格式不对、验证期间换档，都不能当成新局或继续原来选中的局",async t=>{
+  const {sent}=setup(t);
+  const state={fresh:false,source:writeRuntimeCache({snapshot:officialTown().start().snapshot(),checkpointWallMs:1})} as const;
+  const missing={fresh:true,source:null};
+  assert.throws(()=>entryScope({fresh:false,source:null}));
+  assert.throws(()=>entryScope({fresh:false,source:[state.source] as unknown as string}));
+  assert.throws(()=>entryScope({...state,manual:true}));
+  assert.throws(()=>playerRuntime(new Date(),()=>0,{read:()=>{throw Error("无法读取");},write:()=>assert.fail()},false,true),/无法读取/);
+  await assert.rejects(confirmProgress(state,async()=>{throw Error("无法读取");}),/无法读取/);
+  await assert.rejects(confirmProgress(state,async()=>missing),/已变化/);
+  await assert.rejects(confirmProgress(missing,async()=>state),/已变化/);
+  await assert.rejects(confirmProgress(state,async()=>({...state,source:state.source+" "})),/已变化/);
+  await confirmProgress(state,async()=>({...state}));
+  assert.equal(sent.length,0);
+});
+
+test("离线选择当前档不走时；验证成功后从手动档分支，原进度不读不写，同学不自动续权",async t=>{
+  const {sent,token}=setup(t),town=officialTown(),e=town.start(19,"aoniwa");
+  const previous=bindMioSession(e,town);
+  previous.ordinary({async respond(){throw Error("不应调用");}});
+  previous.enablePairs();previous.close();
+  const origin={id:"life-"+"b".repeat(32),parent:null,forkAt:null};
+  const recovery=writeManualSave(e.snapshot(),origin,undefined,undefined,{target:"chinatsu",seen:[]});
+  const state={fresh:false,manual:true,source:recovery} as const;
+  const scope=entryScope(state);
+  assert.equal(scope.at,e.nowMs);
+  assert.equal(scope.school,true);
+  assert.equal(sent.length,0);
+  let mono=120000,reads=0,writes=0;
+  const broken={read:()=>{reads++;throw Error("损坏");},write:()=>{writes++;}};
+  await assert.rejects(prepareTownConnection(scope,"failed",token,provider,{}),/401|密钥|授权/);
+  const connection=await prepareTownConnection(scope,"entry",token,provider,{social:{model:"peer"}});
+  await confirmProgress(state,async()=>{broken.read();return state;});
+  const player=playerRuntime(new Date(),()=>mono,broken,false,{opening:false,connection,recovery});
+  try{
+    assert.equal(player.game?.models.ordinary,"entry");
+    assert.equal(player.game?.schoolLife.enrolled,true);
+    assert.equal(player.game?.schoolLife.active,false);
+    assert.equal(player.observe().time,scope.at);
+    assert.equal(player.watch?.sight.target,"chinatsu");
+    const fork=readManualRecord(player.save(),true).timeline!;
+    assert.equal(fork.parent,origin.id);
+    assert.equal(fork.forkAt,scope.at);
+    assert.notEqual(fork.id,origin.id);
+    mono+=120000;player.tick(false);
+    assert.ok(player.observe().time>scope.at);
+    assert.equal(player.canRecoverCache,false);
+    player.checkpoint(true);
+    player.suspend();
+    await assert.rejects(player.settled(),/尚未全部保留/);
+  }finally{player.close();}
+  assert.equal(reads,0);
+  assert.equal(writes,0);
+  assert.deepEqual(sent.map(r=>r.model),["failed","entry"]);
+  assert.ok(sent.every(x=>x.prompt==='返回 {"ok":true}'));
 });
 
 test("曾开启的青庭局重连后本次关闭，午夜只发澪的请求",async t=>{

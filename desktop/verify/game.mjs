@@ -14,7 +14,7 @@ import {observeWorld} from "../../src/observation/adapter.ts";
 import {shotFor} from "../../src/life3d/catalog.ts";
 import {frameMetrics,counterSummary,processCpu,rendererProblem} from "./metrics.mjs";
 import {sampleWindows,processInfo} from "./process.mjs";
-import {ownedDialog} from "./native-ui.mjs";
+import {activateGameLoad,ownedDialog} from "./native-ui.mjs";
 import os from "node:os";
 
 export const hash=x=>createHash("sha256").update(x).digest("hex");
@@ -162,23 +162,20 @@ export async function expectNavigation(p,{records=false,power=false}={}){
     ...power?["power"]:[],"folio-saves","settings"]);
   assert.ok(await p.locator("#place-map").isEnabled());
 }
-export async function nativeFile(app,kind,path,click){
-  await ownedDialog(app,kind,path,click);
+export async function openNativeSave(app,source,tmp,activate){
+  const path=join(tmp,"load-"+randomUUID()+".json");await writeFile(path,source,{flag:"wx"});
+  await ownedDialog(app,"open",path,activate);
 }
 export async function restore(app,source,tmp,{reject=false}={}){
   const p=app.page;if(app.kind==="html"){await loadFile(p,source);return;}
   await recordAction(p,"load");
-  const path=join(tmp,"load-"+randomUUID()+".json");await writeFile(path,source,{flag:"wx"});
-  // Desktop HTML may keep its accessibility label/input. Click the visible label/button,
-  // not setInputFiles: the packaged adapter actually opens a native dialog.
-  const pick=p.locator('#load-file-native:visible,#desktop-load-file:visible,button#load-file:visible,label.settings-file:visible,button[data-desktop-import]:visible').first();
-  await nativeFile(app,"open",path,()=>pick.click());
+  await openNativeSave(app,source,tmp,()=>activateGameLoad(p));
   await p.locator("#settings-note").filter({hasText:reject?/未能读取文件.*当前进度已保留/:"读档成功"}).waitFor();
 }
 export async function exported(app,tmp){
   const p=app.page;await recordAction(p,"save");
   const path=join(tmp,"save-"+randomUUID()+".json");
-  await nativeFile(app,"save",path,()=>p.locator("#save-file").click());
+  await ownedDialog(app,"save",path,()=>p.locator("#save-file").click());
   for(let i=0;i<100;i++){try{const v=await readFile(path,"utf8");readManualSave(v);return v;}catch{await sleep(60);}}
   throw Error("Native export did not write a valid manual save");
 }

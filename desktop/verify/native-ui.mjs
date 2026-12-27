@@ -22,7 +22,7 @@ export async function ownedDialog(app,kind,path,click){
   try{
     // A synchronous native shell dialog can suspend the renderer/automation action.
     // Observe BOTH tasks; don't discard the native failure if the JS click times out.
-    const [helper,action]=await Promise.allSettled([ps("dialog.ps1",[app.cp.pid,kind,path,stem],36_000),Promise.resolve().then(kind==="open"?()=>activateGameLoad(app.page):click)]);
+    const [helper,action]=await Promise.allSettled([ps("dialog.ps1",[app.cp.pid,kind,path,stem],36_000),Promise.resolve().then(click)]);
     if(helper.status==="rejected"||action.status==="rejected"){
       const e=helper.status==="rejected"?helper.reason:action.reason;
       e.nativeDiagnostic={...e.nativeDiagnostic,helper:helper.status,rendererAction:action.status,

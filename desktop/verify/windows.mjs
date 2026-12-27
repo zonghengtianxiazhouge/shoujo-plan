@@ -16,6 +16,7 @@ import {runDpi} from "./dpi.mjs";
 import {acceptancePlan,clientRun,runFunctionalJobs,nativeOnlyJob} from "./functional-plan.mjs";
 import {walkthrough,verifyRestart,missingAsset,noWebGL,runNativeRole} from "./functional.mjs";
 import {verifyModelPersistence} from "./model-persistence.mjs";
+import {verifyTitleRecovery} from "./title-recovery.mjs";
 import {originChecks,median,assertClientSample} from "./metrics.mjs";
 
 const values=parseArgs({options:Object.fromEntries(["exe","html","browser","out","mode","width","height","quality","pacing","seconds","pairs","soak-seconds","only","power-note","graphics-note","graphics","functional-scope"].map(k=>[k,{type:"string"}]))}).values;
@@ -74,6 +75,7 @@ async function run(kind,number,wantsPerf,role=null){
       // Native roles use their own scene with no outer benchmark or metrics emulation.
       // Record each step separately in case a system dialog stops responding.
       if(role==="model-persistence")await check("remember-models-windows-relaunch",()=>verifyModelPersistence(app,tmp,profile,mark));
+      else if(role==="title-recovery")await check("protected-title-recovery",()=>verifyTitleRecovery(app,tmp,mark));
       else await check(role==="native-files"?"native-json-roundtrip":"model-discovery-and-credential-isolation",()=>runNativeRole(app,tmp,role,mark));
       await mark("native-case-returned");
       assert.deepEqual(r.errors,[],"Uncaught renderer error or crash");assert.deepEqual(r.outsideNetworkRequests,[],"Offline player attempted outside HTTP");

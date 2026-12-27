@@ -26,6 +26,9 @@ function origin(at:number|null, parent:string|null):TimelineOrigin {
   crypto.getRandomValues(entropy);
   return {id:"life-"+Array.from(entropy,b=>b.toString(16).padStart(2,"0")).join(""),forkAt:at,parent};
 }
+export function forkOrigin(at:number,source?:TimelineOrigin){
+  return origin(at,source?.id??null);
+}
 export function timelineBook(first:SimulationEngine, base:()=>LifeConfig, transparent:()=>boolean, restored?:TimelineOrigin, store?:TimelineStore) {
   let engine=first, current=restored??origin(null,null), reader=townChronicle(first,base);
   let frozen:Timeline[]=[], overflow:Timeline|undefined, notice="", writeSequence=0;
@@ -119,7 +122,7 @@ export function timelineBook(first:SimulationEngine, base:()=>LifeConfig, transp
     },
     fork(next:SimulationEngine,source?:TimelineOrigin) {
       retain(capture());
-      engine=next;current=origin(next.nowMs,source?.id??null);reader=townChronicle(next,base);cached=undefined;
+      engine=next;current=forkOrigin(next.nowMs,source);reader=townChronicle(next,base);cached=undefined;
     },
   };
 }

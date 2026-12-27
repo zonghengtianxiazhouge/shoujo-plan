@@ -22,12 +22,15 @@ export async function entryServer(){
       for await(const part of req){body+=part;if(body.length>8192)throw Error();}
       if(req.method!=="POST"||req.url!=="/v1/chat/completions"||req.headers.authorization||
         !probe(JSON.parse(body)))throw Error();
-      counts.probes++;res.end(reply);
+      counts.probes++;
+      if(service.unavailable){res.writeHead(503).end("{}");return;}
+      res.end(reply);
     }catch{counts.unexpected++;res.writeHead(400).end("{}");}
   });
   await new Promise((resolve,reject)=>server.once("error",reject).listen(0,"127.0.0.1",resolve));
-  return {url:"http://127.0.0.1:"+server.address().port+"/v1",model,counts,
+  const service={url:"http://127.0.0.1:"+server.address().port+"/v1",model,counts,unavailable:false,
     close:()=>new Promise(resolve=>server.close(resolve))};
+  return service;
 }
 async function webService(page){
   const counts={probes:0,unexpected:0};

@@ -99,9 +99,17 @@ node desktop/verify/windows.mjs --exe "$exe" --out desktop/verify-output/restart
 
 仅在 GitHub 托管的临时 Windows runner 上可将 `hardware` 换成 `swiftshader`。该命令不会跑性能对照或 15 分钟耐久。它用新测试档启动正式 EXE，写入已核实的 1× 暂停世界；关闭真实游戏窗口后，以 Win32 进程句柄和 Node 退出码双重核实退出，重新启动并验证存档全量快照和时间线均未变。随后确认设置中没有离线倍率，在 1× 运行态再次正常关闭、等待、重开；核对标题页进度和实际运行时间，确认关窗期间不推进。只在两次关闭及两次恢复都成功后通过。查 `report.json` 的 `checks[name=restart-isolated-profile]` 及 `runs[].profileLabel`。
 
-`--functional-scope all`（默认）分别在新进程/独立临时档依次完成 `interaction`、`native-files`、`model`、`model-persistence`、`restart`、`endurance`、`assets`；单项失败不阻挡其他项。smoke 默认不做耐久，专跑耐久时须给 `--soak-seconds` 或选 full。功能验收用的重启档不再被 120× 的性能/耐久采样改变；请勿用旧 full 报告的串扰结果判定产品重启。
+`--functional-scope all`（默认）分别在新进程/独立临时档依次完成 `interaction`、`native-files`、`title-recovery`、`model`、`model-persistence`、`restart`、`endurance`、`assets`；单项失败不阻挡其他项。smoke 默认不做耐久，专跑耐久时须给 `--soak-seconds` 或选 full。功能验收用的重启档不再被 120× 的性能/耐久采样改变；请勿用旧 full 报告的串扰结果判定产品重启。
 
-模型连接和本机记忆可单独定向验收：
+### 标题拒载和恢复
+
+```powershell
+node desktop/verify/windows.mjs --exe "$exe" --out desktop/verify-output/title-recovery --only functional --functional-scope title-recovery --graphics software
+```
+
+此项也随 `--only cloud` 运行。在独立临时档记住回环服务后，分别注入非字符串、破损 JSON、读库异常和缺少当前校园规则的进度。检查标题显示后进度失效、离线恢复、原生文件框拒绝旧档都不探测模型、不开局、不覆盖原件。选到当前档后先让连接失败，再重试成功；核对实机时钟和导出档的分支来源、分支时刻，重开仍保留原件。见 `report.json` 的 `protected-title-recovery` 和 `protected-title.png`。首次记住服务的探测单独计数。
+
+### 模型连接和本机记忆
 
 ```powershell
 node desktop/verify/windows.mjs --exe "$exe" --out desktop/verify-output/model-persistence --only functional --functional-scope model-persistence --mode smoke --graphics hardware
