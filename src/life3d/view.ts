@@ -141,9 +141,12 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
     request=0;
     if(visiting || !active || document.hidden || failed || !stage)return;
     try {
+      // Input can arrive after rAF's timestamp but before this callback.
+      // Show the time actually played, without moving the scheduler's clock.
+      const poseTimestamp=!last.paused&&frameTime.staleResume(timestamp)?performance.now():timestamp;
       if(stage.ready && stage.due(timestamp)) {
         const speaking=reply&&!reply.hidden&&reply.dataset.speaker==="mio"&&!reply.hasAttribute("data-silent");
-        const shown=stage.frame(frameTime.seconds(timestamp),speaking?placeSpeech:undefined);
+        const shown=stage.frame(frameTime.seconds(poseTimestamp),speaking?placeSpeech:undefined);
         if(shown){
           // One local print per location request, never from a private shot,
           // another character, or an approach between rooms.
@@ -164,7 +167,7 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
           setSceneAction(line);
           if(privateShot)figure.removeAttribute("data-awaiting-private");
           if(!notice.hidden)message("");
-          frameTime.drawn(timestamp);
+          frameTime.drawn(poseTimestamp);
           if(!presented){presented=true;reportScene(null);}
           if(last.paused&&!privateShot)stage.prepareWalk();
         }

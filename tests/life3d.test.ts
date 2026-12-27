@@ -134,16 +134,22 @@ test("从静止教室继续时，动作只走点击后的时间；旧回调、�
   assert.equal(draw(1200),paused);
   pose.update({...view,paused:false});
   timer.resume(1380);
-  assert.equal(draw(1379),paused);
-  assert.ok(Math.abs(draw(1383)-paused-.003)<1e-8);
+  assert.equal(timer.staleResume(1379),true);
+  assert.equal(timer.staleResume(1380),true); // The callback at 1379 did not draw.
+  assert.equal(timer.staleResume(1382),false);
+  assert.ok(Math.abs(draw(timer.staleResume(1380)?1383:1380)-paused-.003)<1e-8);
+  assert.equal(timer.staleResume(1381),false);
+  assert.ok(Math.abs(draw(1381)-paused-.003)<1e-8);
+  assert.ok(Math.abs(draw(1385)-paused-.005)<1e-8);
   pose.update({...view,paused:true});
-  assert.ok(Math.abs(draw(1600)-paused-.003)<1e-8);
+  assert.ok(Math.abs(draw(1600)-paused-.005)<1e-8);
   pose.update({...view,paused:false});
   timer.resume(1760);
   assert.equal(timer.seconds(1763),.003); // A skipped draw does not consume motion.
-  assert.ok(Math.abs(draw(1768)-paused-.011)<1e-8);
+  assert.ok(Math.abs(draw(1768)-paused-.013)<1e-8);
   assert.equal(timer.seconds(2000),.1);
-  timer.reset();timer.resume(2100);
+  timer.resume(2080);timer.reset();timer.resume(2100);
+  assert.equal(timer.staleResume(2070),false);
   assert.equal(timer.seconds(2300),0);
 });
 
