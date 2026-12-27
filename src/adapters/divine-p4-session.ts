@@ -15,7 +15,7 @@ import type { DivineConfig } from "../divine/runtime.ts";
 import { WishService } from "../divine/wishes.ts";
 import type { WishModel } from "../divine/wishes.ts";
 import { recordClaims } from "../interaction/daily.ts";
-import { assertInteractionRestore, migrateInteractionSnapshot } from "../interaction/restore.ts";
+import { assertInteractionRestore } from "../interaction/restore.ts";
 import { command, createInteractionRegistry, startInteractionWorld } from "../interaction/runtime.ts";
 import { BEGIN, INIT, interactionView, stateOf, STATE, storeState } from "../interaction/state.ts";
 import { emptyState } from "../interaction/types.ts";
@@ -69,7 +69,7 @@ function bindScenario({life,options,stories}:Scenario,config:DivineConfig,editio
     const rules = snap.world.ruleset;
     let restored;
     if (rules === registry.id || (!options.appraisalRules && !options.languageRules && (rules === config.life.id || rules === previousCampus))) {
-      restored = restoreDivine(registry, config, migrateInteractionSnapshot(snap,config.life,options), previousCampus);
+      restored = restoreDivine(registry, config, snap, previousCampus);
     } else {
       if (edition!=="lab"||!previousDivine) throw new Error(edition==="town" ? "请选择正式小镇存档。校园试验档请从旧入口打开。" : "请选择朝仓澪的交流存档或同世界集成存档。");
       const previous = { ...config, life: { ...config.life, id: previousDivine } };

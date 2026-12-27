@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { bindMioSession } from "../../src/app/mio-session.ts";
+import { writeManualSave } from "../../src/storage/schemas.ts";
 import type { officialTown } from "../../src/app/town-session.ts";
 import { supportPlan } from "../../src/content/town/interventions.ts";
 import type { Support } from "../../src/content/town/interventions.ts";
@@ -36,4 +38,16 @@ export function townAfterGoodEnd(town:ReturnType<typeof officialTown>) {
   }
   assert.equal(townEnding(world)?.kind,"good");
   return world;
+}
+
+// Build the fixture with today's rules, including an actual conversation and
+// settled local pages. Do not migrate an exported pre-release world in tests.
+export async function townDayEight(town:ReturnType<typeof officialTown>){
+  const e=town.start(19),session=bindMioSession(e,town);
+  try{
+    await session.advance(55*60_000);
+    await session.say("还记得今天的晚霞吗？");
+    await session.advance(8*DAY_MS);
+    return writeManualSave(e.snapshot());
+  }finally{session.close();}
 }

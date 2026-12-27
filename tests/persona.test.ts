@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { gunzipSync } from "node:zlib";
-import { readFileSync } from "node:fs";
 import { mioWorldConfig, mio } from "../src/content/asakura-mio.ts";
 import { interactionLife,interactionOptions } from "../src/content/interaction-lab.ts";
 import { campusStories } from "../src/content/story-lab.ts";
@@ -13,17 +11,28 @@ import { deliveredVoice } from "../src/model/persona-expression.ts";
 import type { TaskRequest } from "../src/model/tasks.ts";
 import { mockSettings } from "../src/model/tasks.ts";
 import { interactionMock } from "../src/model/interaction-mock.ts";
-import { readManualSave } from "../src/storage/schemas.ts";
+import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 import { validProfile } from "../src/interaction/context.ts";
 import { tendencyLines,validateCard } from "../src/interaction/persona.ts";
 import { sendStoryInput,storyView } from "../src/story/runtime.ts";
 import { sendLifeInput, lifeView } from "../src/life/runtime.ts";
 import { experimentFrame,renderArm } from "../research/persona/frame.ts";
 
-test("real baseline save restores frozen diary, delivered reply, day cutoff and interrupted expression",async()=>{
-  const text=gunzipSync(Buffer.from(readFileSync(new URL("./fixtures/p4-0cb9d5e.save.gz.b64",import.meta.url),"utf8"),"base64")).toString();
-  const snapshot=readManualSave(text), life=interactionLife(), options=interactionOptions();
-  const registry=createInteractionRegistry(life,campusStories(),options);
+test("current save restores frozen diary, delivered reply, day cutoff and interrupted expression",async()=>{
+  const life=interactionLife(),options=interactionOptions(),registry=createInteractionRegistry(life,campusStories(),options);
+  const live=startInteractionWorld(registry,{seed:17,startMs:Date.UTC(2026,11,7,23,57)});
+  const first=new InteractionRunner(live,options,{defaults:mockSettings},{mock:interactionMock});
+  try{
+    command(live,BEGIN,{id:"old-first",input:"你好",actor:"lead"});
+    await first.run();
+    live.advanceVirtual(4*60000);await first.run();
+  }finally{first.close();}
+  command(live,BEGIN,{id:"old-pending",input:"明天再说？",actor:"lead"});
+  const timeline=interactionView(live).timeline,ticket={timeline,task:"understand",id:"u-old-pending"};
+  command(live,WORK,{...ticket,op:"claim",attempt:0,refs:[]});
+  command(live,WORK,{...ticket,op:"result",attempt:1,mode:"mock",value:{items:[]}});
+  command(live,WORK,{timeline,task:"express",id:"v-old-pending",op:"claim",attempt:0,refs:[]});
+  const snapshot=readManualSave(writeManualSave(live.snapshot()));
   const e=restoreInteractionWorld(registry,life,options,snapshot), before=interactionView(e);
   assert.equal(before.turns["old-first"]!.reply!.text,"嗯，我在听。");
   assert.equal(before.jobs["v-old-pending"]!.status,"running");

@@ -1,8 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import test from "node:test";
-import { gunzipSync } from "node:zlib";
 import { officialTown } from "../src/app/town-session.ts";
 import { authoredCrises, crisisIds } from "../src/content/town/crises.ts";
 import { supportPlan } from "../src/content/town/interventions.ts";
@@ -46,25 +43,24 @@ const heard=(s:StoryState,who:string) => knownBy(s,who,Number.MAX_SAFE_INTEGER).
 const full:Run={gifts:{4:205,29:100},plans:{6:["teacher","family"],8:["lesson"],9:["reading"],10:["friend"],
   14:["reading"],17:["lesson"],19:["friend"],22:["teacher"],27:["reading"]}};
 
-test("真实的旧正式档只恢复已有证据与时钟，继续走原先的 V1 危机",()=>{
-  const compressed=readFileSync(new URL("./fixtures/p1-town-ed24c20-day8.save.gz.b64",import.meta.url),"utf8");
-  const source=gunzipSync(Buffer.from(compressed,"base64"));
-  assert.equal(createHash("sha256").update(source).digest("hex"),"fdc136d0bcf69f1e16d3209b73aef50e10da6abb305e5ee38bc424783decf878");
-  const saved=readManualSave(source.toString()), e=town.restore(saved);
+test("缺少现行危机标识的世界不走旧版结算",()=>{
+  const saved=town.start(19).snapshot();
+  delete (saved.world.attributes["town.life"] as Record<string,unknown>).crisisEdition;
+  assert.throws(()=>town.restore(saved),/危机定义版本/);
+});
+
+test("当前危机存读保留事实、队列和时钟，继续模拟与直接推进一致",()=>{
+  const live=town.start(19);
+  live.advanceVirtual(8*DAY_MS);
+  const saved=readManualSave(writeManualSave(live.snapshot())),e=town.restore(saved);
   const original=saved.world.attributes[STORY] as StoryState;
   assert.deepEqual(e.snapshot().journal,saved.journal);
   assert.deepEqual(e.snapshot().world.events,saved.world.events);
   assert.deepEqual(storyView(e),original);
-  assert.ok(crisisIds.every(id=>original.active[id]?.version===1 && original.definitions[id+"@1"]?.entry==="situation"));
-  const before=townStats(e);
-  assert.equal(before.crisisEdition,undefined);
-  e.advanceVirtual(28*DAY_MS);
-  const s=storyView(e);
-  assert.equal(townEnding(e)?.kind,"bad");
-  assert.equal(townStats(e).reviewed,24);
-  assert.deepEqual(s.facts.slice(0,original.facts.length),original.facts);
-  assert.ok(!s.facts.some(f=>["campus-repeated","study-outline","budget-list-short"].includes(f.tag)));
-  assert.ok(crisisIds.every(id=>!s.definitions[id+"@2"]));
+  assert.ok(crisisIds.every(id=>original.definitions[id+"@2"]));
+  for(const w of [live,e])w.advanceVirtual(28*DAY_MS);
+  assert.deepEqual(e.snapshot(),live.snapshot());
+  assert.deepEqual(storyView(e).facts.slice(0,original.facts.length),original.facts);
 });
 
 test("日结故事可以建议行动，模型与原始图均不能冒充正式证据或替危机结案",()=>{

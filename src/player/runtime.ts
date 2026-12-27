@@ -31,7 +31,7 @@ import type { TownConnection } from "../app/mio-connection.ts";
 import { mioPlayer } from "./mio.ts";
 import { campusWorld } from "../observation/world.ts";
 import type { Command } from "../observation/types.ts";
-import { LegacyTownSave, readManualRecord, readRuntimeCache, writeManualSave, writeRuntimeCache } from "../storage/schemas.ts";
+import { checkpointEncoder, LegacyTownSave, readManualRecord, readRuntimeCache, writeManualSave } from "../storage/schemas.ts";
 import type { PlaybackMemory } from "../storage/schemas.ts";
 import type { RuntimeCacheStore } from "../storage/port.ts";
 import { integer, json, sameJson } from "../core/json.ts";
@@ -341,7 +341,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     } catch { archiveStore=undefined; archiveNotice="旧结局档案无法读取，原记录已保留。"; }
   }
   let busy = false, batchError = "", automatic = true, checkedRevision = -1, closed = false;
-  let remaining=0;
+  let remaining=0,paceBacklog=false;
   let interactionDone: Promise<void> | undefined;
   async function interact<T>(run: (active: NonNullable<typeof game>) => Promise<T> | T, configuring = false): Promise<T> {
     if (current.ended) throw new Error("这一段人生已结束。你可以读档，或回看人生档案。");
@@ -376,12 +376,17 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
         if(!current.paused&&!current.ended){
           // Only time earned *before* a request may remain. PresentationClock
           // excludes the entire wait; no repayment of model or sleep latency.
-          const target=current.nowMs+remaining+elapsed*current.rate("online");
+          // A pause can bisect a long pulse at a decision. Preserve earned
+          // time, but drain that balance gradually rather than jumping on resume.
+          const earned=elapsed*current.rate("online");
+          const spend=paceBacklog?Math.min(remaining,earned):remaining;
+          const target=current.nowMs+spend+earned;
           due=game.stepLive(target);
-          remaining=current.ended?0:target-current.nowMs;
+          remaining=current.ended?0:remaining-spend+(target-current.nowMs);
+          if(!remaining)paceBacklog=false;
         }
       }else{
-        remaining=0;
+        remaining=0;paceBacklog=false;
         clock.pulse(eligibleNow());
         if(dispatch&&!busy&&game&&(!trial||!current.paused)&&checkedRevision!==current.historySize){
           checkedRevision=current.historySize;
@@ -396,7 +401,9 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       fault = "世界暂停在最后成功的一刻。请在设置中保存进度或读取其他存档。";
     }
   }
+  const encodeCheckpoint=checkpointEncoder();
   let stamp = "", saveGeneration = 0;
+  let writing=false, queued=false;
   function currentStamp() { return [watch?.sight.target,watch?.sight.seen.length,current.nowMs,current.historySize,current.paused,current.rate("online"),Boolean(presentation.reason)].join(":"); }
   function writeCurrent(leaving=false): boolean | Promise<boolean> {
     if (!store || fault) return false;
@@ -410,7 +417,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     };
     try {
       stamp=target;
-      const job=store.write(writeRuntimeCache({checkpointWallMs:suspendedAt ?? wallClock(), snapshot:current.snapshot(),
+      const job=store.write(encodeCheckpoint(current,{checkpointWallMs:suspendedAt ?? wallClock(),
         ...(!leaving&&presentation.reason?{presentationBlocked:true as const}:{}),
         ...playbackMemory,...(sight()?{sight:sight()!}:{}),
         ...(timelines ? {timeline:timelines.origin} : {})}));
@@ -463,7 +470,20 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   function checkpoint(force = false): void {
     if (closed || intentionWriting) return;
     rememberEnding();
-    if (cache === "ready" && (force || !formal || stamp!==currentStamp())) void writeCurrent();
+    if(cache!=="ready"||!force&&formal&&stamp===currentStamp())return;
+    // Collapse ordinary autosaves during a slow commit. Never defer import,
+    // suspend, closing or the explicit recovery/conflict paths.
+    if(formal&&!trial&&!force&&suspendedAt===undefined){
+      if(writing){queued=true;return;}
+      const job=writeCurrent();
+      if(typeof job!=="boolean"){
+        writing=true;
+        void job.then(()=>{
+          writing=false;
+          if(queued){queued=false;checkpoint();}
+        });
+      }
+    }else void writeCurrent();
   }
   // Only page shutdown and an OS suspend park the simulation. Hiding or
   // minimizing a live window does not change the clock or its authorizations.
@@ -472,6 +492,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     tick(false);
     dropObservationWitness();
     suspendedAt=wallClock();
+    if(remaining>0)paceBacklog=true;
     if(trial)game?.idle();
     if(game?.advancing)game.cancelGeneration();
     checkpoint();
@@ -589,7 +610,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       return interact(async g=>{
         automatic=true;
         const from=current.nowMs,before=writtenDates();
-        remaining=0;
+        remaining=0;paceBacklog=false;
         try {await g.advance(delta);}
         finally {clock=new OnlineSession(current,eligibleNow());}
         if(!timelines||current.ended)return;
@@ -660,6 +681,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       try {
         if(trial && command.type==="pause" && command.paused)game?.idle();
         const result = perform(current, life(), command);
+        if(result.accepted&&command.type==="pause"&&command.paused&&remaining>0)paceBacklog=true;
         if (result.accepted) checkpoint();
         return result;
       } catch (error) {
@@ -684,7 +706,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       if(data.transfer)playbackMemory.transfer=data.transfer;else delete playbackMemory.transfer;
       if(data.arrival)playbackMemory.arrival=data.arrival;else delete playbackMemory.arrival;
       game?.deferPastJobs(current.nowMs);
-      remaining=0;
+      remaining=0;paceBacklog=false;
       stamp="";
       clock = new OnlineSession(current,eligibleNow()); book = notebookReader(current,life());
       readBook=scrapbookReader(current);
@@ -692,7 +714,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       automatic = true; checkedRevision = -1; batchError = "";
       fault = "";
       if (cache === "protected") cache = "imported";
-      checkpoint();
+      checkpoint(true);
     },
   };
 }

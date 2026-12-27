@@ -8,7 +8,7 @@ import { integer, record } from "../src/core/json.ts";
 import { createDebugRegistry, ENQUEUE_TEST, TEST_EVENT } from "../src/debug/rules.ts";
 import { MockModel } from "../src/model/mock.ts";
 import { VersionedCodec } from "../src/storage/codec.ts";
-import { historyCodec, readManualSave, readRuntimeCache, worldCodec, writeManualSave, writeRuntimeCache } from "../src/storage/schemas.ts";
+import { checkpointEncoder, historyCodec, readManualSave, readRuntimeCache, worldCodec, writeManualSave, writeRuntimeCache } from "../src/storage/schemas.ts";
 
 test("手动存档保留虚拟时刻、随机进度、时钟余数、同刻队列和历史，恢复后与连跑相同", () => {
   const registry = createDebugRegistry();
@@ -46,17 +46,11 @@ test("缓存、世界与历史可以分别编解码；手动文件与自动缓�
   assert.throws(() => readRuntimeCache(writeManualSave(snapshot)), /需要 shoujo\.debug\.cache/);
 });
 
-test("迁移按版本逐步运行、验证新格式，并拒绝未来版或中断的迁移链", () => {
-  const codec = new VersionedCodec("fixture", 3, (value) => integer(record(value, "样例").count, "count"),
-    new Map<number, (data: unknown) => unknown>([
-      [1, (data) => ({ n: data })],
-      [2, (data) => ({ count: record(data, "v2").n })],
-    ]));
-  assert.equal(codec.decode({ kind: "fixture", version: 1, data: 4 }), 4);
-  assert.throws(() => codec.decode({ kind: "fixture", version: 1, data: -1 }), /count/);
-  assert.throws(() => codec.decode({ kind: "fixture", version: 4, data: {} }), /来自更新版本/);
-  const gap = new VersionedCodec("fixture", 2, Number);
-  assert.throws(() => gap.decode({ kind: "fixture", version: 1, data: 0 }), /缺少 v1 → v2/);
+test("开发期只接收当前格式，旧版和未来版均拒绝", () => {
+  const codec = new VersionedCodec<number,{count:number}>("fixture", 3, (value) => integer(record(value,"样例").count,"count"));
+  assert.equal(codec.decode(codec.encode({count:4})),4);
+  assert.throws(()=>codec.decode({kind:"fixture",version:2,data:{count:4}}),/旧版本/);
+  assert.throws(()=>codec.decode({kind:"fixture",version:4,data:{}}),/来自更新版本/);
 });
 
 test("坏文件和不兼容规则显式失败，不替换原世界", () => {
@@ -106,5 +100,64 @@ test("新小镇进度不覆盖旧槽，拒读旧档不换局；行动留证，�
     assert.throws(()=>p.load(JSON.stringify(old)),/测试存档/);
     assert.equal(p.save(),before);
     assert.throws(()=>p.load(saved.replace('"version":1','"version":99')),/更新版本/);
+  }finally{p.close();}
+});
+
+test("小镇在唤醒已结算、同刻决策尚未执行时可存读；不补日志，不重复决策",()=>{
+  const town=officialTown();
+  let interrupted=true;
+  town.registry.registerEvent({id:"test.checkpoint",handle(){if(interrupted)throw Error("同刻中断");}});
+  const e=town.start(19,"aoniwa-opening"),wake=e.snapshot().world.events.find(v=>v.id==="life.wake")!;
+  e.scheduleAt(wake.atMs,"test.checkpoint",null);
+  assert.throws(()=>e.advanceVirtual(wake.atMs-e.nowMs),/同刻中断/);
+  const snapshot=e.snapshot(),decision=snapshot.world.events.find(v=>v.id==="life.decide")!;
+  assert.deepEqual(decision.payload,{actor:wake.payload,wake:wake.sequence});
+  assert.ok(!snapshot.journal.some(h=>h.id==="life.wake"||h.id==="life.decide"));
+  const restored=[town.restore(readManualSave(writeManualSave(snapshot))),
+    town.restore(readRuntimeCache(writeRuntimeCache({snapshot,checkpointWallMs:1}),true).snapshot)];
+  Object.assign(decision,{payload:{actor:wake.payload,wake:wake.sequence+1}});
+  assert.throws(()=>town.restore(snapshot),/唤醒/);
+  Object.assign(decision,{payload:wake.payload});
+  assert.throws(()=>town.restore(snapshot),/唤醒/);
+  interrupted=false;
+  e.advanceVirtual(60_000);
+  for(const replay of restored){
+    replay.advanceVirtual(60_000);
+    assert.deepEqual(replay.snapshot(),e.snapshot());
+  }
+});
+
+test("检查点只复制新增历史，切换引擎重置前缀；读回与完整快照完全一致",t=>{
+  const town=officialTown(),encode=checkpointEncoder(),meta={checkpointWallMs:57};
+  for(const seed of [18,19]){
+    const e=town.start(seed,"aoniwa-opening");
+    const calls=t.mock.method(e,"historyTail");
+    let count=0;
+    for(const step of [0,DAY_MS,0,60000]){
+      e.advanceVirtual(step);
+      const actual=readRuntimeCache(encode(e,meta),true);
+      if(e.historySize!==count)assert.equal(calls.mock.calls.at(-1)?.arguments[0],e.historySize-count);
+      else assert.equal(calls.mock.callCount(),0);
+      count=e.historySize;
+      assert.deepEqual(actual.snapshot,e.snapshot());
+      calls.mock.resetCalls();
+    }
+  }
+});
+
+test("写入慢时只跟进最新的普通检查点；挂起后仍写入最终进度",async()=>{
+  const e=officialTown().start(19,"aoniwa-opening");
+  let now=0,release!:()=>void;
+  const written:string[]=[];
+  const p=playerRuntime(new Date(),()=>now,{read:()=>writeRuntimeCache({snapshot:e.snapshot(),checkpointWallMs:1}),
+    write(s){written.push(s);if(written.length===1)return new Promise<void>(ok=>{release=ok;});}},false,"opening");
+  try{
+    for(let i=0;i<4;i++){now+=1000;p.tick(false);p.checkpoint();}
+    assert.equal(written.length,1);
+    release();await new Promise<void>(resolve=>setImmediate(resolve));
+    assert.equal(written.length,2);
+    assert.equal(readRuntimeCache(written.at(-1)!,true).snapshot.world.nowMs,p.observe().time);
+    p.suspend();await p.settled();
+    assert.equal(readRuntimeCache(written.at(-1)!,true).snapshot.world.nowMs,p.observe().time);
   }finally{p.close();}
 });

@@ -167,10 +167,11 @@ function validateLifeRestore(config: LifeConfig, { world, journal }: EngineSnaps
       throw new Error("生活遭遇计时与配置不匹配");
     }
   }
+  const compact=!!(world.attributes[ENV] as Environment).circulation;
   const pending = new Map<string, ScheduledEvent>();
   for (const event of world.events) {
     if (event.id !== WAKE && event.id !== DECIDE) continue;
-    const actor = event.payload;
+    const actor = compact && event.id===DECIDE && object(event.payload) ? event.payload.actor : event.payload;
     if (typeof actor !== "string" || !Object.hasOwn(config.actors, actor) || pending.has(actor)) {
       throw new Error(`角色唤醒队列项无主或重复：${event.sequence}`);
     }
@@ -210,9 +211,11 @@ function validateLifeRestore(config: LifeConfig, { world, journal }: EngineSnaps
       if (event.sequence !== timer.sequence) throw new Error(`角色唤醒序号不匹配：${id}`);
       continue;
     }
-    // Between the two events the actor still holds the consumed wake's sequence.
+    // Compact worlds keep the consumed wake receipt only on the pending decision.
+    const proof=compact ? (object(event.payload)&&event.payload.wake===timer.sequence)
+      : committedWake(journal,world.nowMs,id);
     if (timer.at !== world.nowMs || timer.sequence >= event.sequence || world.events.some((e) => e.sequence === timer.sequence) ||
-        !committedWake(journal, world.nowMs, id)) throw new Error(`同刻决策缺少已结算的角色唤醒：${id}`);
+        !proof) throw new Error(`同刻决策缺少已结算的角色唤醒：${id}`);
   }
 }
 
@@ -680,8 +683,13 @@ export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, reso
     // Keep the detailed scheduler trace in the historical labs only. Filtering before
     // insertion preserves every committed journal index, including personal witnesses.
     const record = (read:AttributeReader) => !(read(ENV) as Environment).circulation;
-    r.registerEvent({ id: WAKE, record, handle(ctx, id) { ctx.scheduleAt(ctx.nowMs, DECIDE, id); } });
-    r.registerEvent({ id: DECIDE, record, handle(ctx, id) { runWake(resolve(ctx.getAttribute), ctx, identifier(id), observe, goals, planning,alternatives); } });
+    r.registerEvent({ id: WAKE, record, handle(ctx, id) {
+      ctx.scheduleAt(ctx.nowMs, DECIDE, record(ctx.getAttribute)?id:{actor:id,wake:ctx.eventSequence!});
+    } });
+    r.registerEvent({ id: DECIDE, record, handle(ctx, data) {
+      const id=identifier(object(data)?data.actor:data);
+      runWake(resolve(ctx.getAttribute), ctx, id, observe, goals, planning,alternatives);
+    } });
   } });
   return registry;
 }

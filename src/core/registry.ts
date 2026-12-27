@@ -6,6 +6,8 @@ export type AttributeReader = (id: string) => Json;
 
 export interface SimulationContext {
   readonly nowMs: number;
+  /** Present only while settling a queued event, never for an external command. */
+  readonly eventSequence?: number;
   /** Position in the ordered log, including earlier notes in this transaction. */
   readonly journalCursor: number;
   getAttribute(id: string): Json;

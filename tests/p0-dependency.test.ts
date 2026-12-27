@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { gunzipSync } from "node:zlib";
-import { readFileSync } from "node:fs";
 import { DAY_MS } from "../src/core/clock.ts";
 import type { SimulationEngine } from "../src/core/engine.ts";
 import type { Json } from "../src/core/json.ts";
@@ -12,7 +10,7 @@ import { InteractionRunner } from "../src/adapters/interaction-runner.ts";
 import { interactionLife, interactionOptions } from "../src/content/interaction-lab.ts";
 import { campusStories } from "../src/content/story-lab.ts";
 import { MINUTE } from "../src/life/types.ts";
-import { command, createInteractionRegistry, restoreInteractionWorld, startInteractionWorld } from "../src/interaction/runtime.ts";
+import { command, createInteractionRegistry, startInteractionWorld } from "../src/interaction/runtime.ts";
 import { BEGIN, WORK, STATE, interactionView as view } from "../src/interaction/state.ts";
 import { confideTopic, shareTopic } from "../src/interaction/relationship.ts";
 import type { Choice, InteractionState } from "../src/interaction/types.ts";
@@ -21,7 +19,6 @@ import { interactionMock } from "../src/model/interaction-mock.ts";
 import { townInteractionMock } from "../src/model/town-mock.ts";
 import { mockSettings } from "../src/model/tasks.ts";
 import type { TaskPort } from "../src/model/tasks.ts";
-import { readManualSave } from "../src/storage/schemas.ts";
 import { storyView } from "../src/story/runtime.ts";
 
 const town = officialTown(), opening = town.start(20261206).snapshot();
@@ -182,19 +179,11 @@ test("trust can tip a marginal player's proposal, dependency cannot force it, an
   assert.equal(view(engine).turns.cap!.completedSupport!.dependencyChange,1);
 });
 
-test("legacy saves seed only today's independent metric; malformed maps and private text reject the whole import", () => {
-  const raw = gunzipSync(Buffer.from(readFileSync(new URL("./fixtures/p4-0cb9d5e.save.gz.b64",import.meta.url),"utf8"),"base64")).toString();
-  const snapshot = readManualSave(raw), life = interactionLife(), config = interactionOptions();
-  const registry = createInteractionRegistry(life,campusStories(),config);
-  const restored = restoreInteractionWorld(registry,life,config,snapshot);
-  const old = snapshot.world.attributes[STATE] as Record<string,Json>, newer = view(restored);
-  assert.equal(old.version,1); assert.ok(!("dependency" in old)); assert.equal(newer.version,2);
-  assert.deepEqual(newer.dependency,{lead:config.dependency.initial,friend:config.dependency.initial});
-  assert.deepEqual(newer.turns,old.turns); assert.deepEqual(newer.pages,old.pages); assert.deepEqual(newer.dayProfiles,old.dayProfiles);
+test("当前档拒绝旧交流状态、错误的依赖数值和私人文本污染", () => {
   const modern = townAxes(75,5).snapshot();
   const legacy = structuredClone(modern), legacyState = legacy.world.attributes[STATE] as Record<string,Json>;
   legacyState.version = 1; delete legacyState.dependency;
-  assert.equal(view(town.restore(legacy)).dependency.lead,town.options.dependency.initial);
+  assert.throws(()=>town.restore(legacy));
   for (const v of [-1,101,"5",null,undefined]) {
     const bad = structuredClone(modern), d = (bad.world.attributes[STATE] as InteractionState).dependency as Record<string,unknown>;
     if (v === undefined) delete d.lead; else d.lead = v;

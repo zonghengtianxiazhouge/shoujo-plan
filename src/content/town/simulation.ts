@@ -47,7 +47,7 @@ export type TownLife = {
   storyEdition?:1|2;
   schoolEdition?:typeof schoolEdition;
   powerEdition?:typeof TOWN_POWER_EDITION;
-  crisisEdition?:2; // V1 runs keep their embedded main stories and original recovery rules.
+  crisisEdition:2;
   started:number; reviewed:number; meals:number; comfortableDays:number; difficultDays:number; studyDays:number;
   safeSchoolDays:number; incidents:number; hardship:number; severe:number; stable:number;
   teacherAt:number|null; tutorAt:number|null; familyAt:number|null; budgetingAt:number|null;
@@ -85,11 +85,10 @@ export function assertTownRestore({world,journal}:EngineSnapshot, life:LifeConfi
   if (!object(s) || !count(s.started) || s.started===0 || s.started>world.nowMs)
     return fail("正式小镇的开局状态不正确");
   const stories=world.attributes[STORY] as StoryState|undefined;
-  if (s.crisisEdition!==undefined && s.crisisEdition!==2 || !stories || !crisisIds.every(id=>{
+  if (s.crisisEdition!==2 || !stories || !crisisIds.every(id=>{
     const chain=stories.active?.[id] ?? stories.archive?.[id];
     const graph=chain && stories.definitions?.[id+"@"+chain.version];
-    // Previously imported V1 playtest revisions retain their required entry and may have a later version number.
-    return chain?.definition===id && graph && (s.crisisEdition===2 ? chain.version>=2 && graph.entry!=="situation" : graph.entry==="situation");
+    return chain?.definition===id && graph && chain.version>=2 && graph.entry!=="situation";
   }))
     return fail("正式小镇的危机定义版本与开局不一致");
   const start=s.started, day=s.day;
@@ -233,7 +232,7 @@ export const observeTown: NonNullable<StoryOptions["activity"]> = (ctx,life,chan
           publish({ ...observe("campus-incident",[lead],"classroom",["exclusion-history"],3,
             {description:"分组时澪又被晾在外面。"}), actors:[lead,"rina","classmates"],
             relationships:[{from:lead,to:"rina",delta:-1.8},{from:"rina",to:lead,delta:-.75}] });
-          if (s.crisisEdition===2 && s.incidents===3) {
+          if (s.incidents===3) {
             s.made["campus-repeated"]=true;
             publish(observe("campus-repeated",[lead],"classroom",["campus-incident"]));
           }
@@ -245,7 +244,7 @@ export const observeTown: NonNullable<StoryOptions["activity"]> = (ctx,life,chan
   const f = change.facts.find(f => f.phase === "complete" && townActivities.has(f.action));
   if (!f) return;
   const s = stateOf(ctx);
-  const actionStory = s.crisisEdition===2 && f.origin ? ctx.getAttribute(STORY) as StoryState : null;
+  const actionStory = f.origin ? ctx.getAttribute(STORY) as StoryState : null;
   const slot = f.origin ? actionStory?.active[f.origin]?.slot : null;
   const occasion = slot && slot.action===f.action && slot.stage==="actual"
     ? actionStory!.facts.slice().reverse().find(row=>row.chain===f.origin && row.tag==="appointment-started") : undefined;
@@ -259,42 +258,40 @@ export const observeTown: NonNullable<StoryOptions["activity"]> = (ctx,life,chan
   if (change.id === "rina" && f.action === "movie") publishOnce("ri-film-seen",[]);
   if (change.id === "rina" && f.action === "team-project") publishOnce("ri-project-done",[]);
   if (change.id === lead) {
-    if (s.crisisEdition===2) {
-      if (classes.includes(f.action)) {
-        const support=schoolSupport(s,ctx.nowMs);
-        if (support) {
-          s.day.supportFrom=support;
-          // She can use the filled page in a later lesson even if the
-          // teacher had already found her a group before it was signed.
-          const usedHerSheet=s.storyEdition===2&&support==="work-split-signed";
-          publishOnce(classSupport[support].used,usedHerSheet?[lead]:[],[support],[],1);
-        }
+    if (classes.includes(f.action)) {
+      const support=schoolSupport(s,ctx.nowMs);
+      if (support) {
+        s.day.supportFrom=support;
+        // She can use the filled page in a later lesson even if the
+        // teacher had already found her a group before it was signed.
+        const usedHerSheet=s.storyEdition===2&&support==="work-split-signed";
+        publishOnce(classSupport[support].used,usedHerSheet?[lead]:[],[support],[],1);
       }
-      if(!s.made["lunch-apart"]&&meals.includes(f.action)){
-        const run=change.before.active.find(r=>r.serial===f.serial);
-        const separate=lifeEnvironment(ctx).circulation===circulation?
-          run&&apartAtSchool(ctx,life,f.place,run.start):
-          f.action==="eat-lunch"&&location(lifeActor(ctx,"chinatsu"))!==f.place;
-        if(separate)publishOnce("lunch-apart",[lead],["friendship-history"]);
-      }
-      if ((s.day.lessons>0 || s.studyDays>0) && ["homework","library-study"].includes(f.action))
-        publishOnce("study-outline",[lead],["grades-history"]);
-      if (s.tutorAt!==null && ctx.nowMs>s.tutorAt && ["homework","library-study","school-exam"].includes(f.action))
-        publishOnce("study-retried",[lead],["study-help"]);
-      if (ownTime.includes(f.action) && !s.made["friend-own-time"] && (s.friendTalks>0 || s.made["campus-safe"])) {
-        const source=s.friendTalks>0?"friend-heard":"campus-safe";
-        const first=(ctx.getAttribute(STORY) as StoryState).facts.find(row=>row.tag===source);
-        if (first && dayNumber(first.at)<dayNumber(ctx.nowMs)) publishOnce("friend-own-time",[lead],[source]);
-      }
-      const onBudget=s.budgetingAt!==null && ctx.nowMs-s.budgetingAt<7*DAY_MS;
-      if (onBudget && ["cook","cook-fresh"].includes(f.action)) publishOnce("pantry-cooked",[],["budget-plan"]);
-      if (onBudget && f.action==="eat-home" && s.made["pantry-cooked"])
-        publishOnce("meal-from-plan",[lead],["pantry-cooked"]);
-      if (meals.includes(f.action)) {
-        if (s.familyAt!==null && ctx.nowMs>s.familyAt) publishOnce("meal-after-call",[],["family-help"]);
-        if ((change.after.resources.cny ?? 0)>=calibration.reserveBalance)
-          publishOnce("meal-with-reserve",[],["budget-history"]);
-      }
+    }
+    if(!s.made["lunch-apart"]&&meals.includes(f.action)){
+      const run=change.before.active.find(r=>r.serial===f.serial);
+      const separate=lifeEnvironment(ctx).circulation===circulation?
+        run&&apartAtSchool(ctx,life,f.place,run.start):
+        f.action==="eat-lunch"&&location(lifeActor(ctx,"chinatsu"))!==f.place;
+      if(separate)publishOnce("lunch-apart",[lead],["friendship-history"]);
+    }
+    if ((s.day.lessons>0 || s.studyDays>0) && ["homework","library-study"].includes(f.action))
+      publishOnce("study-outline",[lead],["grades-history"]);
+    if (s.tutorAt!==null && ctx.nowMs>s.tutorAt && ["homework","library-study","school-exam"].includes(f.action))
+      publishOnce("study-retried",[lead],["study-help"]);
+    if (ownTime.includes(f.action) && !s.made["friend-own-time"] && (s.friendTalks>0 || s.made["campus-safe"])) {
+      const source=s.friendTalks>0?"friend-heard":"campus-safe";
+      const first=(ctx.getAttribute(STORY) as StoryState).facts.find(row=>row.tag===source);
+      if (first && dayNumber(first.at)<dayNumber(ctx.nowMs)) publishOnce("friend-own-time",[lead],[source]);
+    }
+    const onBudget=s.budgetingAt!==null && ctx.nowMs-s.budgetingAt<7*DAY_MS;
+    if (onBudget && ["cook","cook-fresh"].includes(f.action)) publishOnce("pantry-cooked",[],["budget-plan"]);
+    if (onBudget && f.action==="eat-home" && s.made["pantry-cooked"])
+      publishOnce("meal-from-plan",[lead],["pantry-cooked"]);
+    if (meals.includes(f.action)) {
+      if (s.familyAt!==null && ctx.nowMs>s.familyAt) publishOnce("meal-after-call",[],["family-help"]);
+      if ((change.after.resources.cny ?? 0)>=calibration.reserveBalance)
+        publishOnce("meal-with-reserve",[],["budget-history"]);
     }
     if (meals.includes(f.action)) s.day.meals++;
     if (classes.includes(f.action)) s.day.lessons++;
@@ -323,16 +320,16 @@ export const observeTown: NonNullable<StoryOptions["activity"]> = (ctx,life,chan
     if (f.action === "school-exam") publishAction(observe("exam-finished",[lead],f.place,["exam-notice"]));
   }
   if (f.origin && (["talk-old-friend","shared-reading"].includes(f.action) ||
-      s.crisisEdition===2 && (f.origin==="campus-crisis"||s.storyEdition&&f.origin==="episode-recheck"||
+      (f.origin==="campus-crisis"||s.storyEdition&&f.origin==="episode-recheck"||
         s.storyEdition===2&&f.origin==="episode-return-form") && f.action==="compare-roles")) {
     // Failed meetings in a multi-step model proposal may share a chain ID with a later invitation.
     // Match both completions against the same accepted slot before writing a shared memory.
-    if (s.crisisEdition===2 && (!occasion || !slot || slot.actors.length!==2 ||
-        !slot.actors.includes(f.actor) || slot.place!==f.place)) {
+    if (!occasion || !slot || slot.actors.length!==2 ||
+        !slot.actors.includes(f.actor) || slot.place!==f.place) {
       ctx.setAttribute(TOWN,s);
       return;
     }
-    const meeting = occasion ? f.origin+"/"+occasion.id : f.origin;
+    const meeting = f.origin+"/"+occasion.id;
     const pair = s.met[meeting] ??= [];
     if (!pair.includes(f.actor)) pair.push(f.actor);
     if (pair.length === 2) {
@@ -345,7 +342,7 @@ export const observeTown: NonNullable<StoryOptions["activity"]> = (ctx,life,chan
           {actor:lead,tag:"work-split-mio",channel:"experienced"},{actor:peer,tag:"work-split-rina",channel:"experienced"}],
           relationships:[{from:lead,to:peer,delta:3},{from:peer,to:lead,delta:3}]});
       } else if (f.action === "talk-old-friend" && both && peer === "chinatsu") {
-        const earlier=s.crisisEdition===2 && s.friendTalks>0 && !s.made["friend-returned"] && !s.made["friendship-choice"]
+        const earlier=s.friendTalks>0 && !s.made["friend-returned"] && !s.made["friendship-choice"]
           ? actionStory?.facts.find(row=>row.tag==="friend-heard") : undefined;
         s.friendTalks++;
         publishAction({ ...observe("friend-heard",[lead],f.place,["friendship-history"]),actors:pair,
@@ -361,7 +358,7 @@ export const observeTown: NonNullable<StoryOptions["activity"]> = (ctx,life,chan
         if (both) s.noteExchanges++;
         publishAction({ ...observe("shared-notes",pair,f.place), relationships:[
           {from:pair[0]!,to:pair[1]!,delta:5},{from:pair[1]!,to:pair[0]!,delta:5}] });
-        if (s.crisisEdition===2 && both && s.noteExchanges===2) {
+        if (both && s.noteExchanges===2) {
           const first=actionStory?.facts.find(row=>row.tag==="shared-notes" && row.actors.includes(lead));
           if (first) publishOnce("peer-study-circle",[lead],["shared-notes"],[first.id]);
         }

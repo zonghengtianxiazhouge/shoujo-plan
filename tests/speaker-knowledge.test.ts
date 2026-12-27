@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
+import {townDayEight} from "./fixtures/town-save-cases.ts";
 import test from "node:test";
-import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { supportPlan } from "../src/content/town/interventions.ts";
 import { officialTown } from "../src/app/town-session.ts";
@@ -190,12 +189,11 @@ test("登记契机不等于她知道；真实赴约后只保留邀约与经历�
   } finally {session.close();}
 });
 
-test("真实旧 P1 正式小镇存档能读取，旧对白和日记不重写",()=>{
-  const encoded=readFileSync(new URL("./fixtures/p1-town-ed24c20-day8.save.gz.b64",import.meta.url),"utf8").trim();
-  const prior=readManualSave(gunzipSync(Buffer.from(encoded,"base64")).toString("utf8"));
-  const t=fixture(), restored=t.restore(prior);
+test("当前小镇存读不重写已送达对白和日记",async()=>{
+  const t=fixture(),prior=readManualSave(await townDayEight(t)),restored=t.restore(prior);
   const original=prior.world.attributes["interaction.world"] as ReturnType<typeof interactionView>;
   const state=interactionView(restored);
+  assert.ok(Object.values(original.turns).some(t=>t.receipt));
   assert.deepEqual(state.turns,original.turns);
   assert.deepEqual(Object.values(state.pages).map(p=>p.result),Object.values(original.pages).map(p=>p.result));
   assert.deepEqual(t.restore(readManualSave(writeManualSave(restored.snapshot()))).snapshot(),restored.snapshot());

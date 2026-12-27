@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
+import {townDayEight} from "./fixtures/town-save-cases.ts";
 import test from "node:test";
 import { officialTown } from "../src/app/town-session.ts";
 import { directPower } from "../src/divine/runtime.ts";
@@ -174,21 +173,18 @@ test("模型只能从本人当日证据建议一个登记目标，坏建议不�
   midnight(e); assert.equal(person(e,who).development!.reflection,null);
 });
 
-test("真实 ed24c20 手动档保留旧目标与冻结日记，首次后续复盘没有补造旧行动", () => {
-  const raw = gunzipSync(Buffer.from(readFileSync(new URL("./fixtures/p1-town-ed24c20-day8.save.gz.b64",import.meta.url),"utf8"),"base64")).toString();
-  const t=officialTown(), snap=readManualSave(raw), e=t.restore(snap);
+test("第八日存读后目标不回退，隔天的复盘不覆盖已冻结的日记",async()=>{
+  const t=officialTown(),snap=readManualSave(await townDayEight(t)),e=t.restore(snap);
   const oldPages=interactionView(e).pages;
-  for(const a of Object.keys(t.config.life.actors)) assert.equal(person(e,a).development,undefined);
+  for(const a of Object.keys(t.config.life.actors))
+    assert.deepEqual(person(e,a).development,(snap.world.attributes["life.person."+a] as Person).development);
   midnight(e);
-  for(const [id,page] of Object.entries(oldPages)) assert.deepEqual(interactionView(e).pages[id],page);
-  for(const a of Object.keys(t.config.life.actors)) {
-    const d=person(e,a).development!;
-    assert.deepEqual(d.practice,{});
-    if (d.focus) assert.deepEqual(d.focus.steps,[]);
-  }
+  for(const [id,page] of Object.entries(oldPages))assert.deepEqual(interactionView(e).pages[id],page);
   e.advanceVirtual(3*DAY_MS);
-  const bad=e.snapshot(), p=bad.world.attributes["life.person.rina"] as Person;
-  p.development!.focus!.steps.push("f-0");
+  const bad=e.snapshot();
+  const p=Object.keys(t.config.life.actors).map(id=>bad.world.attributes["life.person."+id] as Person).find(p=>p.development?.focus);
+  assert.ok(p?.development?.focus);
+  p.development.focus.steps.push("f-0");
   assert.throws(()=>t.restore(bad),/个人目标存档/);
   assert.deepEqual(t.restore(e.snapshot()).snapshot(),e.snapshot());
 });

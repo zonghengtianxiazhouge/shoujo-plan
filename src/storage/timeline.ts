@@ -55,15 +55,7 @@ const history = new VersionedCodec("shoujo.history",2,(raw):HistoryArchive => {
   const entries=parseEntries(data.entries,0,endedAtMs);
   if (entries.at(-1)?.id !== "life.ending" || entries.at(-1)?.atMs !== endedAtMs) throw Error("缺少结局记录");
   return {ruleset:TOWN,endedAtMs,entries};
-}, new Map([[1, raw => {
-  const data=record(raw,"旧版结局档案");
-  // Earlier exports copied the girl's private observations as experiences. Her diary and ending were public.
-  const entries=array(data.entries,"旧版档案条目").map(raw => {
-    const e=record(raw,"旧版条目");
-    return e.id==="life.experience" ? {...e,visibility:"transparent"} : e;
-  });
-  return {...data,entries};
-}]]));
+});
 export const visibleEntries = (entries:readonly ArchiveEntry[], transparent:boolean) => transparent ? entries : entries.filter(e=>e.visibility!=="transparent");
 function document(text: string) {
   if (text.length > maxImportChars) throw Error("人生档案文件太大");
