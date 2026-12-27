@@ -28,21 +28,25 @@ const game=await build({
   }}],
   minify:true,legalComments:"inline",charset:"utf8",metafile:true,
 });
+const worker=await build({absWorkingDir:root,entryPoints:["src/life3d/walk/town-worker.ts"],outfile:join(renderer,"town-worker.js"),bundle:true,format:"iife",platform:"browser",target:"es2022",minify:true,legalComments:"inline",metafile:true});
 // Shared save readers and offline town dialogue stay. Scenario factories and trial transports do not.
 const excluded=new Set([
   "src/app/town-trials.ts","src/observation/world.ts","src/content/observation-campus.ts",
   "src/content/life-lab.ts","src/content/story-lab.ts","src/content/interaction-lab.ts","src/content/divine-lab.ts",
   "src/model/story-mock.ts","src/model/wish-mock.ts","src/content/town/practice-methods.ts",
   "src/content/town/actor-dossiers.ts","src/content/town/mio-language.ts","src/content/town/persona-growth.ts",
+  "src/content/town/experience-appraisals.ts","src/content/town/recall-domains.ts",
+  "src/interaction/evolution.ts","src/interaction/mio-narrative-review.ts",
+  "src/interaction/practice-choice.ts","src/interaction/practice-isolation.ts",
+  "src/interaction/practice-measure.ts","src/interaction/practice-shadow.ts",
   "src/player/browser.ts","src/player/text-renderer.ts","src/player/panels.ts","src/player/mio-panels.ts",
   "src/observation/town-prose.ts","src/observation/player-prose.ts","src/observation/scene-prose.ts",
   "src/observation/detail-prose.ts","src/observation/prose-transition.ts"]);
-for(const output of Object.values(game.metafile.outputs)){
+for(const output of [...Object.values(game.metafile.outputs),...Object.values(worker.metafile.outputs)]){
   for(const [file,info] of Object.entries(output.inputs)){
     if(info.bytesInOutput&&(excluded.has(file)||file.startsWith("src/adapters/r-series-")))throw Error("Non-player code in the Windows renderer: "+file);
   }
 }
-await build({absWorkingDir:root,entryPoints:["src/life3d/walk/town-worker.ts"],outfile:join(renderer,"town-worker.js"),bundle:true,format:"iife",platform:"browser",target:"es2022",minify:true,legalComments:"inline"});
 await writeFile(join(renderer,"game.css"),await playerCSS(true));
 await copyFile(join(root,"src/player/JasonHandwriting1.woff2"),join(renderer,"JasonHandwriting1.woff2"));
 await copyFile(join(root,"src/player/diary-mio.png"),join(renderer,"diary-mio.png"));
