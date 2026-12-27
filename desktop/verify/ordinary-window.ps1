@@ -8,7 +8,7 @@ $ErrorActionPreference='Stop'
 if($env:OS -ne 'Windows_NT' -or $env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows' -or !$env:RUNNER_TEMP){
  [Console]::Error.WriteLine('Ordinary launch observation is limited to disposable hosted Windows');exit 2
 }
-$report=[ordered]@{schema=1;phase='validate-test-paths';status='failed-or-unverified';startedUtc=[datetime]::UtcNow.ToString('o');launchMethod='Windows ShellExecuteEx open verb, no arguments';ordinaryGraphics=$true;cwdDifferent=$false;unicodeSpacePath=$false;openedWindow=$false;firstWindowMs=$null;contentEvidence=$null;holdObservedMs=0;startupError=$null;screenshot=$null;closeDelivered=$false;exits=[ordered]@{launcher=$null;owner=$null};processes=@();failure=$null;forcedCleanupCount=0}
+$report=[ordered]@{schema=1;phase='validate-test-paths';status='failed-or-unverified';startedUtc=[datetime]::UtcNow.ToString('o');launchMethod='Windows ShellExecuteEx open verb, no arguments';ordinaryGraphics=$true;cwdDifferent=$false;unicodeSpacePath=$false;openedWindow=$false;firstWindowMs=$null;firstResponsiveMs=$null;firstContentMs=$null;unresponsiveSamples=0;captures=@();contentEvidence=$null;holdObservedMs=0;startupError=$null;screenshot=$null;closeDelivered=$false;exits=[ordered]@{launcher=$null;owner=$null};processes=@();failure=$null;forcedCleanupCount=0}
 $exitStatus=1
 function pathInfo([string]$value,[string]$base){
  $x=[G0Owned]::LongExistingPath((Resolve-Path -LiteralPath $value).ProviderPath)
@@ -144,6 +144,12 @@ public sealed class G0Ordinary : IDisposable {
   return result.ToArray();
  }
  public bool IsVerifiedGameWindow(IntPtr hwnd){return WindowOwner(hwnd)!=null&&IsWindowVisible(hwnd)&&!IsIconic(hwnd)&&IsWindowEnabled(hwnd);}
+ [DllImport("user32.dll",EntryPoint="SendMessageTimeoutW",SetLastError=true)]
+ static extern IntPtr Ping(IntPtr window,uint message,UIntPtr wp,IntPtr lp,uint flags,uint timeout,out UIntPtr result);
+ public bool Responsive(IntPtr hwnd){
+  UIntPtr result;
+  return IsVerifiedGameWindow(hwnd)&&Ping(hwnd,0,UIntPtr.Zero,IntPtr.Zero,3,250,out result)!=IntPtr.Zero;
+ }
  public Visual Capture(IntPtr hwnd,string path,int timeoutMs){
   if(!IsVerifiedGameWindow(hwnd))return null;
   // PrintWindow renders this HWND alone, so other overlapping applications cannot
@@ -210,6 +216,25 @@ public sealed class G0Ordinary : IDisposable {
  $holdStart=$null;$candidate=[IntPtr]::Zero;$nativeError=$false
  $picture=Join-Path $OutDir 'game.png'
  $startupLimitMs=60000
+ $readySince=$null;$nextSample=0
+ function measureCapture($hwnd,$path){
+  # The first synchronous PrintWindow can block during compositor startup.
+  # Keep just one request in flight and distinguish a hung UI from slow capture.
+  $start=$tree.ElapsedMs
+  $entry=[ordered]@{atMs=$start;elapsedMs=0;content=$false;responsiveAfter=$false;timedOut=$false}
+  try{
+   $frame=$tree.Capture($hwnd,$path,12000)
+   if($frame){$entry.content=$frame.content}
+   return $frame
+  }catch{
+   $entry.timedOut=$_.Exception.GetBaseException() -is [TimeoutException]
+   throw
+  }finally{
+   $entry.elapsedMs=$tree.ElapsedMs-$start
+   $entry.responsiveAfter=$tree.Responsive($hwnd)
+   $report.captures+=$entry
+  }
+ }
  do{
   $tree.Refresh()
   $winner=[IntPtr]::Zero
@@ -225,18 +250,27 @@ public sealed class G0Ordinary : IDisposable {
   if($nativeError){throw 'Verified game-owned startup error dialog'}
   if($winner -ne [IntPtr]::Zero){
    if(!$report.openedWindow){$report.openedWindow=$true;$report.firstWindowMs=$tree.ElapsedMs}
-   if($winner -ne $candidate){$holdStart=$null;$candidate=$winner}
-   if($null -eq $holdStart){
-    $v=$tree.Capture($winner,$null,2500)
-    if($v -and $v.content){$holdStart=$tree.ElapsedMs;$owner=$tree.WindowOwner($winner)}
-   }elseif($tree.ElapsedMs-$holdStart -ge $HoldSeconds*1000){
-    $v=$tree.Capture($winner,$picture,2500)
-    if($v -and $v.content -and (Test-Path -LiteralPath $picture)){
+   if($winner -ne $candidate){$holdStart=$null;$readySince=$null;$candidate=$winner;$nextSample=0}
+   if(!$tree.Responsive($winner)){
+    $report.unresponsiveSamples++;$holdStart=$null;$readySince=$null
+   }elseif($null -eq $readySince){
+    $readySince=$tree.ElapsedMs
+    if($null -eq $report.firstResponsiveMs){$report.firstResponsiveMs=$readySince}
+   }elseif($tree.ElapsedMs-$readySince -ge 500 -and $tree.ElapsedMs -ge $nextSample){
+    $final=$null -ne $holdStart -and $tree.ElapsedMs-$holdStart -ge $HoldSeconds*1000
+    $saveTo=if($final){$picture}else{$null}
+    $v=measureCapture $winner $saveTo
+    $nextSample=$tree.ElapsedMs+1000
+    if(!$v -or !$v.content -or !$report.captures[-1].responsiveAfter -or !$tree.IsVerifiedGameWindow($winner)){
+     $holdStart=$null
+    }elseif($null -eq $holdStart){
+     $holdStart=$tree.ElapsedMs;$owner=$tree.WindowOwner($winner)
+     if($null -eq $report.firstContentMs){$report.firstContentMs=$holdStart}
+    }elseif($final -and $tree.WindowOwner($winner) -eq $owner -and (Test-Path -LiteralPath $picture)){
      $report.contentEvidence=$v;$report.screenshot='game.png';$report.holdObservedMs=$tree.ElapsedMs-$holdStart;break
     }
-    $holdStart=$null
    }
-  }else{$candidate=[IntPtr]::Zero;$holdStart=$null}
+  }else{$candidate=[IntPtr]::Zero;$holdStart=$null;$readySince=$null}
   if($tree.Root.Exited -and @($tree.Members|Where-Object {!$_.Exited}).Count -eq 0){throw 'Launcher and every observed descendant exited before a sustained game window'}
   Start-Sleep -Milliseconds 140
  }while($tree.ElapsedMs -lt $startupLimitMs -or ($null -ne $holdStart -and $tree.ElapsedMs -lt ($startupLimitMs+($HoldSeconds+4)*1000)))

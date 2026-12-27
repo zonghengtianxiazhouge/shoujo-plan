@@ -40,12 +40,15 @@ jobs:
         if: steps.reuse.outputs.reused != 'true'
         shell: bash
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.before }}
           DRAFT: ${{ github.event.pull_request.draft }}
         run: |
           # Final acceptance keeps all unit tests; semantic changes retain long simulations.
           # Drafts use focused dependency-based unit tests, not repeated full acceptance.
           level=full
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            BASE="$(node tools/ci-proof.mjs base)" || BASE=
+          fi
           if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch && -n "$BASE" ]] && git diff --no-renames --name-only -z "$BASE" HEAD > "$RUNNER_TEMP/changed"; then
             level=docs
             while IFS= read -r -d '' file; do

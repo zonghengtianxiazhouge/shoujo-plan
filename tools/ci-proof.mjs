@@ -29,12 +29,30 @@ const headInfo = () => ({parents:git("rev-list","--parents","-n","1","HEAD").spl
 const event = () => JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH,"utf8"));
 const gh = (...args) => execFileSync("gh",args,{encoding:"utf8",timeout:30_000,maxBuffer:8*1024*1024});
 const artifactName = attempt => "simulation-verified-attempt-"+attempt;
+// A queued PR run can check out a newer merge than event.base.sha.
+// Scope and proof must describe the SAME checked-out tree, not a stale base.
+export function checkedPullMerge(payload, env, read=git) {
+  const pr=payload.pull_request, repo=env.GITHUB_REPOSITORY_ID;
+  if(env.GITHUB_EVENT_NAME!=="pull_request" || !pr || !id(pr.number) ||
+     env.GITHUB_REF!=="refs/pull/"+pr.number+"/merge" || !id(repo) ||
+     String(pr.base?.repo?.id)!==repo || String(pr.head?.repo?.id)!==repo ||
+     !sha(env.GITHUB_SHA) || !sha(pr.head.sha))return null;
+  try {
+    const [checkout,...parents]=read("rev-list","--parents","-n","1","HEAD").split(" ");
+    if(checkout!==env.GITHUB_SHA || parents.length!==2 || !parents.every(sha) ||
+       parents[1]!==pr.head.sha || parents[0]===parents[1])return null;
+    read("cat-file","-e",parents[0]+"^{commit}");
+    const tree=read("rev-parse","HEAD^{tree}");
+    if(!sha(tree))return null;
+    read("cat-file","-e",tree+"^{tree}");
+    return {base:parents[0],head:parents[1],tree};
+  }catch{return null;}
+}
 function writeProof(dest, level) {
-  const pr=event().pull_request;
-  const {parents,tree}=headInfo();
-  const merge=normalMerge(parents,pr?.base?.sha,tree);
-  if (!merge || !pr || pr.draft || pr.head.sha!==merge.head || String(pr.head.repo?.id)!==process.env.GITHUB_REPOSITORY_ID ||
-      !["tests","full"].includes(level)) return;
+  const payload=event();
+  const merge=checkedPullMerge(payload,process.env);
+  if(!merge || payload.pull_request.draft!==false || !["tests","full"].includes(level) ||
+     !id(process.env.GITHUB_RUN_ID)||!id(process.env.GITHUB_RUN_ATTEMPT)) return;
   fs.writeFileSync(dest, JSON.stringify({version:1,ready:true,level,...merge,runId:process.env.GITHUB_RUN_ID,attempt:process.env.GITHUB_RUN_ATTEMPT})+"\n");
 }
 function reuse() {
@@ -53,17 +71,19 @@ function reuse() {
         console.log("Same tested merge tree; reused successful ready PR run "+run.id);
         return true;
       }
-    } catch { /* older run, missing proof or mismatched tree: keep looking */ }
+    } catch { /* missing or invalid proof: keep looking */ }
+    finally { fs.rmSync(directory,{recursive:true,force:true}); }
   }
   return false;
 }
 if (process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
-  if (process.argv[2]==="stamp") writeProof(process.argv[3],process.argv[4]);
+  if (process.argv[2]==="base") console.log(checkedPullMerge(event(),process.env)?.base??"");
+  else if (process.argv[2]==="stamp") writeProof(process.argv[3],process.argv[4]);
   else if (process.argv[2]==="reuse") {
     let reused=false;
     try { reused=reuse(); } catch(e) { console.log("No reusable result: "+e.message.split("\n")[0]); }
     fs.appendFileSync(process.env.GITHUB_OUTPUT,"reused="+reused+"\n");
     if (reused && process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"Simulation checks: **reused exact tested ready-PR tree**\n");
-  } else throw new Error("Expected stamp or reuse");
+  } else throw new Error("Expected base, stamp or reuse");
 }
 
