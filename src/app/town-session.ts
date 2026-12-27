@@ -160,6 +160,11 @@ export function officialTown({languageRevision,rSeriesPersona=false,rSeriesAppra
     limits:{active:22,maxMinutes:366*1440,importantPerDay:6}}},{
     policy:townPolicy(),scheduledStages:["environment","resources","opportunities","final",...contextualGrant.stages],
     contextualGrant,
+    guardStoryEdit(id,change) {
+      crisisInputGuards.externalInput?.({id});
+      // Only the timing compiler may move a future goal window; the character owns the goal.
+      if(change==="cancel")guardPersonalInput({id});
+    },
     formalPowers:{active:powerEdition,protagonist:"lead",passage:publicPassage,
       weatherChanged:(ctx,life)=>weatherAtSchool(ctx,life,observed)},
     wishAllowed: read=>!powerEdition(read)||(read(STATE) as DivineState).powers.includes("oracle"),

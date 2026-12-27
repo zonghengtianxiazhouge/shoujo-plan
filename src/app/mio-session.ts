@@ -270,7 +270,8 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     if(!signal.aborted&&!engine.ended&&mind.ready())await mind.drain();
   }
   function planner(port?: WishModel) {
-    const exact = town ? exactTownIntent : exactLabIntent;
+    const contextual=!!config.formalPowers?.active(key=>engine.attribute(key));
+    const exact = town ? (text:string)=>exactTownIntent(text,contextual) : exactLabIntent;
     const offline: WishModel = town ? { async respond({ prompt }) {
       const frame = JSON.parse(prompt) as WishFrame;
       const idea = supportIdea(frame.wish);

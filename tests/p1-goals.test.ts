@@ -217,6 +217,11 @@ test("神谕合法顺延个人目标，新时段可恢复、反复读取不重�
   const t=officialTown(),e=t.start(20261206,"aoniwa-opening");
   e.advanceVirtual(6*DAY_MS);
   const goal=Object.values(storyView(e).active).find(x=>x.definition==="intention-chinatsu-packed-lunch")!;
+  const before=e.snapshot();
+  assert.throws(()=>directPower(e,"cancel-goal",{operations:[{op:"chain.cancel",target:goal.id}]}),/个人目标/);
+  assert.throws(()=>directPower(e,"cancel-crisis",{operations:[{op:"chain.cancel",target:"money-crisis"}]}),/正式危机/);
+  assert.throws(()=>directPower(e,"move-crisis",{operations:[{op:"chain.revise",target:"money-crisis",node:"menu",version:2,start:9000,end:525600}]}),/正式危机/);
+  assert.deepEqual(e.snapshot(),before);
   directPower(e,"edit",{operations:[{op:"chain.revise",target:goal.id,node:"pursue",version:2,start:1440,end:(goal.deadline-goal.origin)/60_000}]});
   const snapshot=readManualSave(writeManualSave(e.snapshot())),copy=t.restore(snapshot);
   assert.equal(storyView(copy).active[goal.id]?.version,2);

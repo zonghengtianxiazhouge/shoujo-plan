@@ -25,6 +25,7 @@ import type { PassageRules } from "./passage.ts";
 export type DivineConfig = { life: LifeConfig; policy: Policy; opportunities: OpportunityRules; publicNames?: string[];
   scheduledStages?: readonly string[];
   contextualGrant?: { note: string; stages: readonly string[] };
+  guardStoryEdit?: (id:string, change:"window"|"cancel")=>void;
   wishAllowed?: (read: AttributeReader) => boolean;
   formalPowers?: { active: (read:AttributeReader)=>boolean; protagonist:string; passage:PassageRules;
     weatherChanged?:(ctx:SimulationContext,life:LifeConfig)=>void };
@@ -77,10 +78,14 @@ function intervention(config: DivineConfig, ctx: SimulationContext, life: LifeCo
 function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState, raw: Json, request: string, index: number): string | null {
   const op = id((raw as Record<string, Json>)?.op);
   const formal = config.formalPowers?.active(ctx.getAttribute) ? config.formalPowers : undefined;
-  const require = (power: string) => permit(state, config.policy, power);
+  // Power names in the ledger are stable. They are not executable aliases for contextual operations.
+  const require = (power: string) => {
+    if (formal && (power==="resource" || power==="weather")) throw new Error("情境权能不能使用旧式资源或天气指令");
+    permit(state, config.policy, power);
+  };
   if (op==="weather.override" || op==="gift" || op==="passage") {
     if (!formal) throw new Error("这个存档不使用情境权能");
-    require(op==="weather.override" ? "weather" : op==="gift" ? "resource" : op);
+    permit(state,config.policy,op==="weather.override" ? "weather" : op==="gift" ? "resource" : op);
   } else require(op);
   const entries = ctx.getAttribute(CATALOG) as Json[];
   const life = catalogLife(config.life, entries);
@@ -132,6 +137,7 @@ function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState
     const story = ctx.getAttribute(STORY) as StoryState;
     const target = (raw as Record<string, Json>).target;
     const existing = op === "chain.revise" && target !== undefined ? story.active[ref(target, story.active)] : undefined;
+    if(existing)config.guardStoryEdit?.(existing.id,"window");
     const graph = existing ? reviseFutureWindow(raw, life, existing, story.definitions[existing.definition + "@" + existing.version]!,
       ctx.nowMs, story.limits, config.opportunities, entries, require) :
       compileChain(raw, life, story.limits, config.opportunities, entries, require);
@@ -146,6 +152,7 @@ function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState
     const d = row(raw, "op target", "撤回未来事件");
     const story = ctx.getAttribute(STORY) as StoryState;
     const key = ref(d.target, story.active);
+    config.guardStoryEdit?.(key,"cancel");
     const chain = story.active[key]!;
     if (chain.slot && chain.slot.stage !== "soft" || chain.started && !state.recipes[chain.definition + "@" + chain.version])
       throw new Error("只能撤回仍可修改的未来计划");
