@@ -23,26 +23,39 @@ const delta=(a:Point3,b:Point3):Point3=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
 const scale=(a:Point3,n:number):Point3=>[a[0]*n,a[1]*n,a[2]*n];
 
 type Plane={x:number;y:number;z:number;ax:number;ay:number;az:number;horiz:number;d:number};
-function plane([x,y,z]:Point3,p:Point3,inset=0):Plane{
- return {x,y,z,ax:Math.abs(x),ay:Math.abs(y),az:Math.abs(z),horiz:Math.hypot(x,z),d:x*p[0]+y*p[1]+z*p[2]+inset};
+export type Cone=Plane[];
+function plane(target:Cone,i:number,x:number,y:number,z:number,p:Point3,inset=0){
+ const a=target[i]??={x:0,y:0,z:0,ax:0,ay:0,az:0,horiz:0,d:0};
+ a.x=x;a.y=y;a.z=z;
+ a.ax=Math.abs(x);a.ay=Math.abs(y);a.az=Math.abs(z);
+ a.horiz=Math.hypot(x,z);
+ a.d=x*p[0]+y*p[1]+z*p[2]+inset;
 }
 
 // The first plane puts the entire box strictly behind the wall. For each
-// edge, a ray from the eye has slope (edge - eyeU) / (wall - eyeN).
-// Take the smallest slope over an enclosing square of possible eye offsets.
-// A box inside all four half-spaces projects wholly inside the inset panel.
-export function cone({center,u,v,normal,w,h}:Panel,eye:Point3,radius=margin){
+// edge take the shallowest slope over the same ball of possible eyes.
+// A plane of slope s contains the ball on the inner side exactly when
+// edge - s*d >= radius*sqrt(1+s*s) (the axes are orthonormal). The lower
+// root gives the tangent even for a negative slope, outside the panel.
+// Persistent callers own their planes. A caller that consumes the result
+// immediately can provide scratch storage for the next five planes.
+export function cone({center,u,v,normal,w,h}:Panel,eye:Point3,radius=margin,target?:Cone){
  const p=delta(center,eye),signed=dot(p,normal),d=Math.abs(signed);
  if(d<=radius+.5)return;
  const n=signed>0?normal:scale(normal,-1);
- const planes=[plane(scale(n,-1),center)];
- for(const [axis,half] of [[u,w],[v,h]] as const){
-  for(const sign of [-1,1]){
-   const edge=half+sign*dot(p,axis)-radius;
-   const slope=edge/(edge>=0?d+radius:d-radius);
-   planes.push(plane(delta(scale(axis,sign),scale(n,slope)),center,half));
+ const planes=target??[];
+ plane(planes,0,-n[0],-n[1],-n[2],center);
+ const dd=d*d-radius*radius;
+ let i=1;
+ for(let side=0;side<2;side++){
+  const axis=side?v:u,half=side?h:w,offset=dot(p,axis);
+  for(let sign=-1;sign<=1;sign+=2){
+   const edge=half+sign*offset;
+   const slope=radius===0?edge/d:(edge*d-radius*Math.sqrt(dd+edge*edge))/dd;
+   plane(planes,i++,axis[0]*sign-n[0]*slope,axis[1]*sign-n[1]*slope,axis[2]*sign-n[2]*slope,center,half);
   }
  }
+ planes.length=i;
  return planes;
 }
 

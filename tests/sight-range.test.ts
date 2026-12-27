@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {cone,hiddenFrom,sceneSight,type Panel,type Point3,type SightMap} from '../src/life3d/walk/sight-cones.ts';
+import {cone,hiddenFrom,margin,sceneSight,type Panel,type Point3,type SightMap} from '../src/life3d/walk/sight-cones.ts';
 import {watchVehicle} from '../src/life3d/walk/motoring.ts';
 import {makeSightMap,sightCache} from '../src/life3d/walk/sight.ts';
 import type {Plan} from '../src/life3d/walk/path.ts';
@@ -38,6 +38,45 @@ test('镜头离焦点最远时，遮挡证书也只使用尚未切换远景的�
   ]);
   assert.equal(hiddenFrom(map,[0,0,0])[0],Number(d<=80));
  }
+});
+
+test('机位球切线收紧窗边判定；正对、斜看和墙的两侧都保留能露出一角的物体',()=>{
+ for(const [x,w,inside,outside] of [[0,2,3.7,3.8],[3,1,-1.32,-1.23]] as const){
+  const panel:Panel={center:[0,0,0],u:[1,0,0],v:[0,1,0],normal:[0,0,1],w,h:2};
+  const blocks=[{x:0,y:0,z:0,yaw:0,panels:[panel]}];
+  // Directly intersect rays from the camera circle with z=0. The
+  // enclosing square used to miss both fully hidden boxes.
+  function exposed(center:number){
+   for(let i=0;i<360;i++){
+    const t=i*Math.PI/180,u=x+margin*Math.cos(t),d=4+margin*Math.sin(t);
+    for(const a of [center-.01,center+.01])for(const b of [3.99,4.01]){
+     if(Math.abs(u+(a-u)*d/(d+b))>=w)return true;
+    }
+   }
+   return false;
+  }
+  assert.equal(exposed(inside),false);
+  assert.equal(exposed(outside),true);
+  for(const z of [-4,4]){
+   const boxes=new Float32Array([inside,0,-z,.01,.01,.01,outside,0,-z,.01,.01,.01]);
+   assert.deepEqual([...hiddenFrom({blocks,boxes},[x,0,z])],[1,0]);
+  }
+ }
+});
+
+test('窗面投影可复用五平面容器，切换墙面、观察侧和半径均按当前机位重算',()=>{
+ const a:Panel={center:[0,0,0],u:[1,0,0],v:[0,1,0],normal:[0,0,1],w:2,h:1};
+ const b:Panel={center:[3,1,-4],u:[0,0,-1],v:[0,1,0],normal:[1,0,0],w:1,h:3};
+ const eye:Point3=[1,2,4],saved=cone(a,eye)!,scratch=cone(a,eye)!;
+ const slots=scratch.slice();
+ assert.equal(cone(b,[3.5,1,-4],0,scratch),undefined);
+ for(const panel of [b,a])for(const x of [1,6])for(const r of [0,margin]){
+  const at:Point3=[x,2,x-3];
+  assert.equal(cone(panel,at,r,scratch),scratch);
+  assert.deepEqual(scratch,cone(panel,at,r));
+  assert.ok(slots.every((p,i)=>p===scratch[i]));
+ }
+ assert.deepEqual(saved,cone(a,eye));
 });
 
 test('方向分组在八个卦限、扇区和高度分界、主轴并列及墙面两侧都与逐盒五平面测试一致',()=>{

@@ -11,6 +11,18 @@ function district(){
  const layouts=paintLayouts(render,walls);
  return {walls,layouts,scene:new T.Scene(),g:new T.BoxGeometry()};
 }
+test("只在同层无色深度预绘内先写人物、近物，再写整座建筑",()=>{
+ const g=new T.BoxGeometry(),depth=new T.MeshBasicMaterial({colorWrite:false});
+ const items=[new T.Mesh(g),new T.BatchedMesh(1,32,40),new T.InstancedMesh(g,depth,1),new T.SkinnedMesh(g)]
+  .map((object,id)=>({material:depth,groupOrder:0,renderOrder:-1,materialVariant:0,z:0,id,geometry:g,object,group:null}));
+ const ids=(a:typeof items)=>a.slice().sort(townOrder).map(i=>i.id);
+ assert.deepEqual(ids(items),[3,2,1,0]);
+ assert.deepEqual(ids(items.map(i=>({...i,renderOrder:0}))),[0,1,2,3]);
+ const color=new T.MeshBasicMaterial();
+ assert.deepEqual(ids(items.map(i=>({...i,material:color}))),[0,1,2,3]);
+ items[3]!.groupOrder=1;
+ assert.deepEqual(ids(items),[2,1,0,3]);
+});
 test("普通、实例和批次分开持有程序；同布局复用并保持街景着色和原排序",()=>{
  const {walls,layouts,scene,g}=district();
  const plain=new T.Mesh(g,walls),a=new T.InstancedMesh(g,walls,2),b=new T.InstancedMesh(g,walls,1);
