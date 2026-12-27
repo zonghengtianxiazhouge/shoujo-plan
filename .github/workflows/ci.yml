@@ -93,7 +93,9 @@ jobs:
           node tools/p5-joint.mjs
           npm run simulate:town
           npm run simulate:p1
-          npm run replay:town
+          set -o pipefail
+          npm run --silent replay:town | tee dist/town-replay.log
+          test -s dist/town-replay.log
       - uses: actions/upload-artifact@v6
         if: steps.scope.outputs.level == 'full'
         with:
@@ -105,8 +107,8 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: steps.scope.outputs.level == 'full'
         with:
-          name: shoujo-p0-evidence
-          path: dist/p0-evidence/
+          name: shoujo-town-replay
+          path: dist/town-replay.log
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
         if: steps.scope.outputs.level == 'full'
