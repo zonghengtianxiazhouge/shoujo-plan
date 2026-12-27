@@ -157,7 +157,6 @@ function unpackSnapshot(input: unknown, town=false): EngineSnapshot {
 }
 
 type ManualRecord = PlaybackMemory & { snapshot: EngineSnapshot; timeline?: TimelineOrigin };
-const migrations = new Map<number,(data:unknown)=>unknown>([[1, data => data],[2, data => data]]);
 function playback(data:Record<string,unknown>,snapshot:EngineSnapshot):ManualRecord {
   return {snapshot,...readSight(data.sight,snapshot.journal.length),...readTransfer(data.transfer,snapshot.world.nowMs),
     ...readArrival(data.arrival,snapshot.world.nowMs),...(data.timeline===undefined?{}:{timeline:parseOrigin(data.timeline,snapshot.world.nowMs)})};
@@ -178,8 +177,8 @@ function progress(input:unknown,town:boolean):RuntimeCache {
     {targetMs:integer(offline.targetMs, "剩余离线目标", now, Math.min(MAX_TIME_MS, now + OFFLINE_LIMIT_MS))})}};
 }
 const saveCodec = new VersionedCodec<ManualRecord,SnapshotDocument & PlaybackMemory & {timeline?:TimelineOrigin}>("shoujo.debug.save",2,
-  raw=>manual(raw,false),migrations);
-const cacheCodec = new VersionedCodec<RuntimeCache, CacheDocument>("shoujo.debug.cache",3,raw=>progress(raw,false),migrations);
+  raw=>manual(raw,false));
+const cacheCodec = new VersionedCodec<RuntimeCache, CacheDocument>("shoujo.debug.cache",3,raw=>progress(raw,false));
 type TownSnapshot=ReturnType<typeof townSnapshot>;
 const townSave=new VersionedCodec<ManualRecord,TownSnapshot & Omit<ManualRecord,"snapshot">>("shoujo.town.save",1,raw=>manual(raw,true));
 const townCache=new VersionedCodec<RuntimeCache,Omit<RuntimeCache,"snapshot"|"offline">&{snapshot:TownSnapshot}>(
@@ -192,7 +191,7 @@ export function writeManualSave(snapshot: EngineSnapshot, timeline?: TimelineOri
   const fields={...readSight(sight,snapshot.journal.length),...(timeline ? {timeline} : {}),...(transfer?{transfer}:{}),...readArrival(arrival,snapshot.world.nowMs)};
   if(snapshot.world.ruleset===TOWN)return JSON.stringify(townSave.encode({...townSnapshot(snapshot),...fields}))+"\n";
   const file=saveCodec.encode({...packSnapshot(snapshot),...fields});
-  return JSON.stringify(timeline ? file : {...file,version:1},null,2)+"\n";
+  return JSON.stringify(file,null,2)+"\n";
 }
 
 export function readManualSave(text: string): EngineSnapshot {
@@ -207,13 +206,39 @@ export function readManualRecord(text: string,player=false): ManualRecord {
   return saveCodec.decode(raw);
 }
 
+// Cache only immutable, already serialized rows, never live attributes. An
+// engine can only append history; switching worlds invalidates the prefix.
+type CheckpointSource=Pick<import("../core/engine.ts").SimulationEngine,"snapshotState"|"historySize"|"historyTail">;
+export function checkpointEncoder(){
+  let source:CheckpointSource|undefined, count=0, rows="";
+  return (engine:CheckpointSource,meta:Omit<RuntimeCache,"snapshot"|"offline">)=>{
+    if(engine!==source){source=engine;count=0;rows="";}
+    const state=engine.snapshotState();
+    if(state.world.ruleset!==TOWN)
+      return writeRuntimeCache({...meta,snapshot:{...state,journal:engine.historyTail(engine.historySize)}});
+    if(engine.historySize>count){
+      const tail=engine.historyTail(engine.historySize-count);
+      const appended=JSON.stringify(tail.map(townRow)).slice(1,-1);
+      rows+=(count?",":"")+appended;
+      count=engine.historySize;
+    }
+    // Only splice our own serialized arrays. No marker search in player text.
+    const snapshot=townSnapshot({...state,journal:[]});
+    const {kind,version}=townCache.encode({...meta,snapshot});
+    const {journal:_,...head}=snapshot;
+    const inside=JSON.stringify(head).slice(0,-1)+',"journal":['+rows+']}';
+    return JSON.stringify({kind,version}).slice(0,-1)+',"data":'+
+      JSON.stringify(meta).slice(0,-1)+',"snapshot":'+inside+'}}';
+  };
+}
+
 export function writeRuntimeCache(cache: RuntimeCache): string {
   if(cache.snapshot.world.ruleset===TOWN){
     const {offline:_,snapshot,...rest}=cache;
     return JSON.stringify(townCache.encode({...rest,snapshot:townSnapshot(snapshot)}));
   }
   const file=cacheCodec.encode({...cache,snapshot:packSnapshot(cache.snapshot)});
-  return JSON.stringify(cache.timeline ? file : {...file,version:2});
+  return JSON.stringify(file);
 }
 
 export function readRuntimeCache(text: string,player=false): RuntimeCache {

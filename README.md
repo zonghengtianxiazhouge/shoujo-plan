@@ -31,7 +31,7 @@
 
 ### Windows 桌面版
 
-**本分支试玩：山川连街 · 窗风。** 本地构建后，在 `desktop/release/win-unpacked/` 双击 `少女计划.exe`。新局点「开始」，先连接模型服务，再逐页读完五屏，周日 18:45，澪正坐在书桌前。第一次发话可以先读纸条、改稿再发。她喊停或沉默时，时间就会往前走。聊过两轮，她愿意听下去也能恢复自由操作，最迟第三轮结束序幕。之后点右上角信封「问问旁白」查看她的近况，点左上时钟调速，右上角软盘存读档。已有进度连接后直接续玩。即使连不上模型，也可以在标题页点「备份本机进度」。备份能在游戏内读档，不推进时间，不覆盖本机进度。
+**本分支试玩：山川连街 · 窗风。** 本地构建后，在 `desktop/release/win-unpacked/` 双击 `少女计划.exe`。新局点「开始」，先连接模型服务，再逐页读完五屏，周日 18:45，澪正坐在书桌前。第一次发话可以先读纸条、改稿再发。她喊停或沉默时，时间就会往前走。聊过两轮，她愿意听下去也能恢复自由操作，最迟第三轮结束序幕。之后点右上角信封「问问旁白」查看她的近况，点左上时钟调速，右上角软盘存读档。已有进度连接后直接续玩。即使连不上模型，也可以在标题页点「备份本机进度」。当前格式的备份能在游戏内读档，不推进时间，不覆盖本机进度。
 
 **只想在青庭町走走？** 在标题页选「自由探索」，不用配置或验证模型，不会开始或改写生活进度，退出回到标题页。已在 3D 生活中，点左下角地名旁的罗盘或按 G。WASD 走、Shift 跑、拖动环视。按 M 选「站前商店街 → 青庭写真馆 → 在此出发」，出门找橘猫，在长椅前停下按空格坐一会儿。想沿路走就选「只指路」。退出回到原来的生活进度。
 
@@ -43,9 +43,7 @@
 
 [小镇与制作方法](docs/research/walkable-town.md) · [地图操作](docs/architecture/town-map.md) · [游戏界面](docs/architecture/page-edge.md)
 
-**此前公开的版本（不含本分支改动）：** 在 [GitHub Release](https://github.com/zonghengtianxiazhouge/shoujo-plan/releases/tag/v0.1.0-g0-preview.2) 的附件中下载 `Shoujo-Unpacked-…-x64.zip`，选择「全部解压」，再双击解压目录里的 `少女计划.exe`。请保留同目录的资源和 DLL。后续 Windows 版本只发布 ZIP，旧版本的安装包不必下载。该旧版 ZIP 包含文字与 3D，离线可玩，无需安装 Node。当前构建未签名。
-
-**本次从新局开始。** 新版不会读取或删除此前的测试进度和旧存档文件。要重看旧局，请用原版本。此后「继续游戏」回到关窗时刻；手动读档另起时间线，旧时间线只供回顾。想保留能继续玩的分支，请先手动存档。
+**开发期间只支持当前格式。** 旧文件不迁移也不覆盖。「继续游戏」回到关窗时刻；手动读档另起时间线，旧时间线只供回顾。想保留能继续玩的分支，请先手动存档。
 
 当前 Windows 客户端只提供 3D 观察，需要 WebGL 2。画面中断时可原地重新载入场景。对话、旁白、日记和手账照常阅读。网页版和独立文字版不再更新。详见 [3D 与动作检片说明](docs/architecture/life3d.md)。
 
@@ -79,82 +77,31 @@ Windows 可以勾选「在这台电脑上加密记住」。下次打开不用重
 
 **回看故事：** 标题页和「设置 → 常规」都能重读七段「故事序章」。详见[初遇与旁白](docs/architecture/aoniwa-mind.md)。
 
-详细方向见[第二轮玩家体验设计](docs/design/player-experience-round2-2026-12-03.md)，实测与限制见[第二轮整体验收](docs/research/round2-integrated-acceptance.md)及 [PR #46](https://github.com/zonghengtianxiazhouge/shoujo-plan/pull/46)。付费模型的生成表现取决于所选服务；本轮验收不代表所有服务已经逐一实测。
-
 想了解实际运行效果，可以查看[3D 游戏录像与场景实测](docs/assets/life3d/validation.md)、[日常动作演示](docs/assets/life3d/longform.md)及[小镇地图说明](docs/architecture/town-map.md)。
 
 ## 设计与开发文档
 
-<details>
-<summary>产品设计</summary>
+**从最新 main 开发，只维护 Windows 3D。** 每次按要改的行为选一行。当前程序的规则和过去的实现不同，尤其是读档、跨日、模型连接和测试入口。
 
-| 文档 | 内容 |
-| --- | --- |
-| [完整设计基线](docs/design/v0.2/00_版本索引与变更记录.md) | 世界、人物、时间、事件与核心机制 |
-| [第一轮玩家文案与信息呈现](docs/design/player-copy-and-presentation-2026-12-03.md) | 观察、交流、日记和档案的呈现原则 |
-| [第二轮玩家体验设计](docs/design/player-experience-round2-2026-12-03.md) | 最新确认的文案、交互和体验方向 |
-| [P2 虚拟生命模拟](docs/design/v0.3/00_P2_虚拟生命模拟增量设计.md) | 生活行为与模拟机制 |
-| [P3 动态故事](docs/design/v0.4/00_P3_动态故事系统设计与验收.md) | 事件链与因果规则 |
-| [P4 模型交互、记忆与日记](docs/design/v0.5/00_P4_模型交互记忆与日记.md) | 模型协议和人物认知 |
-| [P5 权能机制](docs/design/v0.6/00_P5_神权与许愿.md) | 权限、干预及验证 |
+| 要改的行为 | 先看 | 核对结果 |
+| --- | --- | --- |
+| 生活、时钟、目标、约定与日记 | [生活与存读](docs/architecture/living-town.md) · [故事实例](docs/architecture/lived-stories.md) | 当事人实际到场、各自知情、隔天有后果 |
+| 对话、旁白、人物成长 | [心智与初遇](docs/architecture/aoniwa-mind.md) | 没有跨角色读心，草稿不入账，失败可重试 |
+| 连接、任务开关和计量 | [模型配置](docs/architecture/model-center.md) · [调试](docs/architecture/model-diagnostics.md) | 关闭不请求，实际用量不漏记、不重复 |
+| 3D 观察、探索与客户端 | [小镇地图](docs/architecture/town-map.md) · [桌面客户端](docs/architecture/g0-desktop.md) | 场景变化不改世界，能启动、存读、正常退出 |
+| 重构和清理 | [工程约定](AGENTS.md) · [现行与历史的边界](docs/architecture/retired-paths.md) | 更新依赖方和验证，不恢复旧版行为 |
 
-历史文档中的称谓与玩法，以后续明确确认的修订为准。
-
-</details>
-
-<details>
-<summary>架构、实验与技术说明</summary>
-
-- [陪伴与生活](docs/architecture/living-town.md) · [模型配置与用量](docs/architecture/model-center.md)
-- [正式小镇](docs/architecture/p6-town.md) · [3D 观察](docs/architecture/life3d.md) · [地图](docs/architecture/town-map.md)
-- [人物目标与成长](docs/architecture/p1-personal-goals.md) · [P1 交付与实测](docs/architecture/p1-integration-report.md)
-- [旧版文字前端（历史）](docs/architecture/text-frontend.md) · [玻璃导航与交互](docs/architecture/ui-glass-motion.md)
-- [P0 实验与回放](docs/architecture/p0-integration-report.md) · [原始实验记录](research/p0/README.md)
-- [P2 架构](docs/architecture/p2.md) · [P3 架构](docs/architecture/p3.md) · [P4 架构](docs/architecture/p4.md)
-- [P5 验收](docs/architecture/p5-test-report.md) · [长期模拟报告](docs/architecture/p6-test-report.md)
-- [R1 统一事件评价：试验入口与真实模型对照](research/r1/README.md)（正式小镇仍使用原规则）
-- [R2 朝仓澪动态语言人格：复现与对白盲评](research/r2/README.md)（试验独立，正式表达未切换）
-
-</details>
-
-### 开发原则
-
-程序维护客观世界与统一时钟。人物决定想做什么；程序检查条件，按实际行动结算。表现层不决定世界事实；角色只能使用自己可知的信息。模拟核心不依赖特定模型、渲染器或网络服务。
-
-优先保证人物自主性、当前存档的可恢复性与可验证的因果关系。历史模拟实验仍可独立运行。
+历史设计、阶段验收和独立研究用于追溯，不是当前客户端的兼容清单。
 
 ### 构建与测试
 
-[正式客户端与历史实验的边界](docs/architecture/retired-paths.md)列出已退役的入口、仍需保留的旧档校验及构建检查。
+Node.js 24、Git LFS、Windows x64。首次打包用 `./desktop/build-win.ps1`；已装好锁定依赖和资源时，运行 `npm run desktop:dev` 开发、`npm run desktop:win` 打包。构建入口为 `src/life3d/desktop.ts`。标题右下角显示源码提交和进度代际；版本号 0.1.0 不能区分开发包。
 
-建议使用 Node.js 24 和 Git LFS。Windows 的一键打包为 PowerShell `./desktop/build-win.ps1`，首次开发启动说明见[桌面客户端文档](docs/architecture/g0-desktop.md)。
-
-日常改界面或模型设置，运行 **`npm run check:pr`**。它检查类型、存档、凭证、用量统计、模型关闭、交流和引导等关键行为。可追加相关用例，例如 `npm run check:pr -- tests/town-notebook.test.ts`。改动玩家操作时，再在临时档走一次实际路径。窗口、模型或存档只需选对应的[客户端专项检查](desktop/verify/README.md)。
-
-| 阶段 | 自动检查 |
+| 场景 | 执行 |
 | --- | --- |
-| 仅文档 | 检查改动中的冲突标记，不安装项目依赖 |
-| 草稿 PR | 类型检查及变更依赖关联的测试，包括渲染、界面与原生边界专项、改动的测试；原生改动仍在开发机选对应 Windows 测试；范围不明时回退全部单测，不跑长模拟或 Windows 全量打包 |
-| 转 Ready 或 Ready PR 更新 | 非纯文档运行全部单元测试；模拟核心、心智交互、会话、存储、长模拟入口按原范围执行完整模拟和回放 |
-| Ready PR 涉及桌面宿主、打包、启动、凭证、存档、场景及资源 | 则按 Windows 工作流的变更范围运行 ZIP 与云端功能验收 |
-| 合入主线 | 只有存在该版本成功的 Ready PR 全量单测证明、两个父提交和完整 Git 树均精确相同时复用；直接推送、额外变化或无证明时重新跑全量单测；不重复长模拟 |
+| 日常改动 | 集中修改后运行 `npm run typecheck` 和受影响的测试。界面与模型常用 `npm run check:pr`；桌面宿主用 `npm run test:desktop`。 |
+| 操作和恢复 | [Windows 专项](desktop/verify/README.md)用隔离资料验证真实路径。模型开关、取消和重试使用本机模拟服务。 |
+| 正式交验 | 非纯文档 Ready PR 跑全部单测；核心变化加长模拟与回放，桌面变化按范围验证 Windows ZIP 和实际启动。 |
+| 合并后 | 只有成功的非草稿 PR 的实际父提交、树、运行和尝试次数都能核对时才复用。缺证明或有新增变化时重跑单测。 |
 
-日常保持草稿 PR，相关测试在开发中即可运行，正式交验时再转 Ready。新提交取消同一 PR 的旧版检查。具体范围见 [模拟工作流](.github/workflows/ci.yml) 和 [Windows 工作流](.github/workflows/g0-windows.yml)。发布前或需单独验收时，在 Actions 选目标分支手动运行 **Simulation checks** 或 **G0 packaged Windows**。需要两项时用同一版本；云端验收不替代发布前的真机验收。`npm run check` 仍按原定义执行单测和阶段实验。
-
-<details>
-<summary>开发者调试与历史入口</summary>
-
-- [模型调试](docs/architecture/model-diagnostics.md)：在正式玩家入口查看普通交流的实际请求、原始回复与程序判定；发版可隐藏。
-- 以下旧页面只供查阅历史，不再随客户端构建或上传到 Actions。
-- 权能试验：`dist/p5/index.html`，参见 [P5 验收说明](docs/architecture/p5-test-report.md)。
-- 旧阶段入口：`dist/debug/index.html?mode=p1`、`?mode=p2`、`?mode=p3`、`?mode=p4`。
-- 旧校园档：本机 3D 服务的 `/life.html?mode=mio-campus`；旧观察档：`?mode=campus`。旧试验货币不会自动转换为正式世界的货币。
-- 浏览器运行进度、手动存档与只读档案是不同的数据类型。手动读档会形成历史分支；只读档案导入不会覆盖当前世界。
-
-</details>
-
-### 协作
-
-遵循 [AGENTS.md](AGENTS.md)。Chat 与项目所有者负责产品设计和重大决策；Codex 实现并提交独立 PR；Dot 负责协调、独立试玩、审查和合并。未确认的玩法不擅自定稿，未通过实际验证的功能不声称已经交付。
-
-本项目为非商业、全年龄向的私人开发项目。仓库与资产的使用遵循现有授权边界；未声明对外开放的代码或美术许可。
+[模拟工作流](.github/workflows/ci.yml) · [Windows 工作流](.github/workflows/g0-windows.yml)。草稿快测不能替代交验，云端功能验收不代表实机性能。Codex 提交 PR，Dot 独立验收和合并。仓库和艺术资产均按现有授权使用。

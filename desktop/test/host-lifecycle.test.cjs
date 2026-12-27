@@ -132,3 +132,24 @@ test('startup distinguishes missing shell, navigation failure, and another proce
   x=await setup({lock:false});assert.equal(x.w,undefined);assert.equal(x.app.quitting,true);
   assert.match(x.errors[0].message,/G0-S03/);assert.ok(x.events.some(([stage])=>stage==='lock-not-acquired'));
 });
+
+test('crash while checkpointing offers recovery instead of resuming a dead renderer',async()=>{
+  for(const answer of [0,1]){
+    const {w,prompts,dialogs}=await setup();dialogs.push(answer);
+    w.close();w.url='';
+    w.webContents.emit('render-process-gone',{}, {reason:'crashed'});
+    await turn();
+    assert.equal(prompts.length,1);assert.equal(prompts[0].title,'游戏画面已停止');
+    assert.equal(w.closed,answer===1);
+    assert.ok(!w.messages.some(([id])=>id==='shoujo:close-cancelled'));
+    if(answer===0)assert.equal(w.url,HOME);
+  }
+});
+test('crash during the unsaved warning reloads only when the user stays',async()=>{
+  const {w,prompts,ipcMain}=await setup(),wc=w.webContents;
+  w.close();w.url='';
+  ipcMain.emit('shoujo:close-ready',{sender:wc,senderFrame:wc.mainFrame},w.messages[0][1],false);
+  await Promise.resolve();
+  wc.emit('render-process-gone',{}, {reason:'crashed'});
+  await turn();assert.equal(prompts.length,1);assert.equal(w.url,HOME);assert.equal(w.closed,false);
+});

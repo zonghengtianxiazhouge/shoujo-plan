@@ -4,7 +4,7 @@ import { available, compatible, progress, reserves } from "../life/actions.ts";
 import { project } from "../life/attributes.ts";
 import { dayNumber, occurrence, plansNear } from "../life/calendar.ts";
 import { ancestors, conditions, departure as leaveBy, location, matches, open, ordinaryPlace, route, weatherAt } from "../life/places.ts";
-import { lifeActor, lifeEnvironment, lifePeerPlace } from "../life/runtime.ts";
+import { freshActor, lifeActor, lifeEnvironment, lifePeerPlace } from "../life/runtime.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { MINUTE } from "../life/types.ts";
 import type { Appointment, Chain, Query, Slot, StoryState } from "./types.ts";
@@ -108,7 +108,7 @@ export function queryValue(w: QueryWorld, q: Query): { ok: boolean; value: numbe
 }
 
 export function availableResource(w: QueryWorld, actor: string, key: string): number {
-  return available({ person: lifeActor(w.ctx, actor) }, key);
+  return available({ person: freshActor(w.ctx, actor) }, key);
 }
 
 export function chooseSlot(w: QueryWorld, offer: Appointment, departure = w.ctx.nowMs): { slot: Slot | null; reason: string[] } {

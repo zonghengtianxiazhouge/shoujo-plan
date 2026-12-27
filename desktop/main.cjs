@@ -84,16 +84,21 @@ function settleRenderer(w) {
     try { w.webContents.send('shoujo:prepare-close',nonce); } catch { done(false); }
   });
 }
-async function requestClose(w) {
+async function requestClose(w,gone,recover) {
   if (closing) return;
   closing=true;
   try {
     const ok=await settleRenderer(w);
     if (!ok && !w.isDestroyed()) {
+      if(gone())return await recover();
       const {response}=await dialog.showMessageBox(w,{type:'warning',title:'运行记录尚未确认',
         message:'尚未确认本次运行记录已写完。',detail:'可以留在游戏中重试。仍然退出时，下次只能从上一次成功写入的运行记录继续；手动存档不会改变。',
         buttons:['留在游戏','仍然退出'],defaultId:0,cancelId:0,noLink:true});
-      if (response!==1) {w.webContents.send('shoujo:close-cancelled');return;}
+      if (response!==1) {
+        if(w.isDestroyed())return;
+        if(gone())return await recover(true);
+        w.webContents.send('shoujo:close-cancelled');return;
+      }
     }
     if (!w.isDestroyed()) { gameSession.flushStorageData(); canClose=true; w.close(); }
   } finally {closing=false;}
@@ -146,10 +151,10 @@ function launch() {
     powerMonitor.off('suspend',sleep);
     powerMonitor.off('resume',wake);
   });
-  let loaded=false, loadCycle=0, showTimer, deadline;
+  let loaded=false, gone=false, recovering=false, loadCycle=0, showTimer, deadline;
   function clearLoadTimers(){clearTimeout(showTimer);clearTimeout(deadline);}
   function beginLoad() {
-    clearLoadTimers();loaded=false;
+    clearLoadTimers();loaded=false;gone=false;
     const cycle=++loadCycle;
     log.write('load-requested');
     showTimer=setTimeout(()=>reveal(w,'timeout'),1800);
@@ -179,22 +184,28 @@ function launch() {
   wc.on('unresponsive',()=>log.write('renderer-unresponsive'));
   wc.on('render-process-gone',(_e,details)=>{
     log.write('renderer-gone',details?.reason,details?.exitCode);
-    cleanupHost();
+    gone=true;cleanupHost();
     if(w.isDestroyed() || canClose || closing || startupFailed)return;
     if(!loaded) {failStartup('window');return;}
-    if(details?.reason==='clean-exit')return;
-    void dialog.showMessageBox(w,{type:'warning',title:'游戏画面已停止',
-      message:'要重新打开小镇吗？',detail:'只会使用上一次成功写入的运行记录，不会读取或更改手动存档。模型服务需重新连接。',
-      buttons:['重新打开','退出'],defaultId:0,cancelId:1,noLink:true}).then(({response})=>{
-      if (w.isDestroyed()) return;
-      if (response===0) {log.write('recovery-reopen');return beginLoad();}
-      canClose=true;w.close();
-    }).catch(()=>failStartup('recovery'));
+    if(details?.reason!=='clean-exit')void recover();
   });
+  async function recover(reopen=false) {
+    if(recovering||w.isDestroyed())return;
+    recovering=true;
+    try {
+      const {response}=reopen?{response:0}:await dialog.showMessageBox(w,{type:'warning',title:'游戏画面已停止',
+      message:'要重新打开小镇吗？',detail:'只会使用上一次成功写入的运行记录，不会读取或更改手动存档。模型服务需重新连接。',
+      buttons:['重新打开','退出'],defaultId:0,cancelId:1,noLink:true});
+      if (w.isDestroyed()) return;
+      if (response===0) {log.write('recovery-reopen');return await beginLoad();}
+      canClose=true;w.close();
+    }catch{failStartup('recovery');}
+    finally{recovering=false;}
+  }
   wc.on('before-input-event',(e,input)=>{
     if (input.type==='keyDown' && input.key==='Escape' && w.isFullScreen()) {e.preventDefault();w.setFullScreen(false);}
   });
-  w.on('close',e=>{if (!canClose) {e.preventDefault();void requestClose(w);}});
+  w.on('close',e=>{if (!canClose) {e.preventDefault();if(!recovering)void requestClose(w,()=>gone,recover).catch(()=>failStartup("recovery"));}});
   w.once('closed',()=>{clearLoadTimers();log.write('window-closed');cleanupHost();if(win===w)win=undefined;});
   w.on('show',()=>log.write('window-shown'));
   w.once('ready-to-show',()=>{log.write('paint-ready');reveal(w,'paint');});

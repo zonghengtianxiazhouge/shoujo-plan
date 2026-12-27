@@ -12,7 +12,8 @@ import { playerRuntime } from "../src/player/runtime.ts";
 import { archiveFactTitle, crisisPoems } from "../src/player/town-evidence.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { townChronicle } from "../src/player/town-chronicle.ts";
-import { readArchive, readTimeline, visibleEntries } from "../src/storage/timeline.ts";
+import { timelineBook } from "../src/player/timeline-book.ts";
+import { encodeTimeline,readArchive, readTimeline, visibleEntries } from "../src/storage/timeline.ts";
 import { readManualRecord, readManualSave, readRuntimeCache } from "../src/storage/schemas.ts";
 
 function memory(initial:string|null=null) {
@@ -139,10 +140,11 @@ test("手动读档从来源处分支，旧日期、交流和导入的阅读副�
   } finally {w.close();}
 });
 
-test("旧结局迁移保留原件与私密经历；普通模式隐藏、通透可读，坏档不会覆盖本机原件",()=>{
-  const entries=[{atMs:start,kind:"note",id:"life.experience",payload:"只属于她的过去"},
+test("拒绝旧版结局；当前结局保留私密经历；普通模式隐藏、通透可读，坏档不会覆盖本机原件",()=>{
+  const entries=[{atMs:start,kind:"note",id:"life.experience",visibility:"transparent",payload:"只属于她的过去"},
     {atMs:start,kind:"note",id:"life.ending",payload:"GOOD END · 当时的记录"}];
-  const raw=JSON.stringify({kind:"shoujo.history",version:1,data:{ruleset:"asakura-town.v1",endedAtMs:start,entries}});
+  const raw=JSON.stringify({kind:"shoujo.history",version:2,data:{ruleset:"asakura-town.v1",endedAtMs:start,entries}});
+  assert.throws(()=>readArchive(raw.replace('"version":2','"version":1')),/旧版本/);
   assert.equal(readArchive(raw).entries[0]!.visibility,"transparent");
   const endings=memory(JSON.stringify([raw])), badShelf=memory("broken original"),w=runtime(memory(),endings,badShelf);
   try {
@@ -151,8 +153,7 @@ test("旧结局迁移保留原件与私密经历；普通模式隐藏、通透�
     assert.ok(!w.archiveFile(w.archives()[0]!).includes("只属于她的过去"));
     w.setTransparent(true);assert.ok(w.archiveFile(w.archives()[0]!).includes("只属于她的过去"));
     assert.equal(w.openArchiveFile(raw),null);assert.equal(endings.value,JSON.stringify([raw]));
-    const legacy=JSON.parse(data);delete legacy.data.timeline;legacy.version=1;
-    w.load(JSON.stringify(legacy));assert.equal(w.timelines!.choices()[0]!.origin.parent,null);
+    w.load(data);
     assert.equal(badShelf.value,"broken original");assert.match(w.archiveNotice,/原文件已保留/);
   } finally {w.close();}
 });
@@ -231,4 +232,18 @@ test("双向人际关系以两份真实人物记录比较；单日和总档一�
   const priorMissing=town.restore({...checkpoint,journal:checkpoint.journal.filter(note=>note.id!==portraitNote||note.atMs!==before.atMs)});
   assert.deepEqual(select(townChronicle(priorMissing,town.config.life).between(dateStart,e.nowMs,true)),[]);
   assert.deepEqual(e.snapshot(),checkpoint);
+});
+
+test("导入可单独阅读但二次转义超限的时间线，不挤掉原件或写坏集合",()=>{
+  const t=officialTown(),e=t.start(19,"aoniwa-opening"),store=memory();
+  const make=()=>timelineBook(e,()=>t.config.life,()=>true,undefined,store);
+  const b=make();
+  const line=(digit:string,payload:string,n:number)=>readTimeline(encodeTimeline({
+    origin:{id:"life-"+digit.repeat(32),forkAt:null,parent:null},from:0,through:e.nowMs,
+    entries:Array.from({length:n},(_,atMs)=>({id:"life.diary",atMs,kind:"note",payload}))}));
+  const first=b.importTimeline(line("1","放学了",1)),original=store.value;
+  const big=b.importTimeline(line("2",'她想了想，"嗯"。'.repeat(100),5300));
+  assert.match(b.notice,/下载/);assert.equal(store.value,original);
+  assert.equal(readTimeline(b.file(big)).entries.length,5300);
+  assert.equal(make().choices()[1]?.key,first);
 });

@@ -50,6 +50,14 @@ export type LifePlanning=(ctx:SimulationContext,w:ActionWorld,finished:readonly 
   after(facts:readonly Fact[]):void;
 };
 export const lifeActor = actorOf;
+
+// The actor wake may still be queued at this instant. Project its expiring lots
+// on the detached attribute value, without writing receipts during a preflight.
+export function freshActor(ctx: Pick<SimulationContext, "getAttribute" | "nowMs">, id:string) {
+  const p=actorOf(ctx,id);
+  expireSupplies(p,ctx.nowMs,()=>{});
+  return p;
+}
 export const lifeEnvironment = envOf;
 export { peerPlace as lifePeerPlace };
 
@@ -159,10 +167,11 @@ function validateLifeRestore(config: LifeConfig, { world, journal }: EngineSnaps
       throw new Error("生活遭遇计时与配置不匹配");
     }
   }
+  const compact=!!(world.attributes[ENV] as Environment).circulation;
   const pending = new Map<string, ScheduledEvent>();
   for (const event of world.events) {
     if (event.id !== WAKE && event.id !== DECIDE) continue;
-    const actor = event.payload;
+    const actor = compact && event.id===DECIDE && object(event.payload) ? event.payload.actor : event.payload;
     if (typeof actor !== "string" || !Object.hasOwn(config.actors, actor) || pending.has(actor)) {
       throw new Error(`角色唤醒队列项无主或重复：${event.sequence}`);
     }
@@ -202,9 +211,11 @@ function validateLifeRestore(config: LifeConfig, { world, journal }: EngineSnaps
       if (event.sequence !== timer.sequence) throw new Error(`角色唤醒序号不匹配：${id}`);
       continue;
     }
-    // Between the two events the actor still holds the consumed wake's sequence.
+    // Compact worlds keep the consumed wake receipt only on the pending decision.
+    const proof=compact ? (object(event.payload)&&event.payload.wake===timer.sequence)
+      : committedWake(journal,world.nowMs,id);
     if (timer.at !== world.nowMs || timer.sequence >= event.sequence || world.events.some((e) => e.sequence === timer.sequence) ||
-        !committedWake(journal, world.nowMs, id)) throw new Error(`同刻决策缺少已结算的角色唤醒：${id}`);
+        !proof) throw new Error(`同刻决策缺少已结算的角色唤醒：${id}`);
   }
 }
 
@@ -443,7 +454,7 @@ function applyCommand(config: LifeConfig, ctx: SimulationContext, cmd: Command, 
     wakeNow(ctx, person, cmd.actor, `schedule-change:${cmd.id}`);
   } else {
     const def = config.opportunities[cmd.id]!;
-    const short = Object.entries(def.resource ?? {}).find(([key, delta]) => delta < 0 && available({ person }, key) < -delta);
+    const short = Object.entries(def.resource ?? {}).find(([key, delta]) => delta < 0 && available({ person:freshActor(ctx,cmd.actor) }, key) < -delta);
     if (short) {
       ctx.note("life.opportunity", { actor: cmd.actor, opportunity: cmd.id, result: "declined", reason: `resource:${short[0]}` });
       return;
@@ -534,8 +545,9 @@ export function giftItem(config: LifeConfig, ctx: SimulationContext, from: strin
   const giver = lifeActor(ctx, from), receiver = lifeActor(ctx, to);
   if (location(giver) === null || location(giver) !== location(receiver)) return false;
   const a = actionWorld(config, ctx, from, giver), b = actionWorld(config, ctx, to, receiver);
+  if (available({person:freshActor(ctx,from)}, item) < 1 ||
+      (freshActor(ctx,to).resources[item] ?? 0) >= config.inventoryCaps[item]!) return false;
   spoil(a); spoil(b);
-  if (available(a, item) < 1 || (receiver.resources[item] ?? 0) >= config.inventoryCaps[item]!) return false;
   const lots=transferItem(config.economy,giver,receiver,item,1);
   for (const [world, delta] of [[a, -1], [b, 1]] as const) {
     world.resource(item,delta,world.person.resources[item]!,`gift:${from}:${to}`,undefined,lots);
@@ -552,8 +564,12 @@ export function storyLifeAction(config: LifeConfig, ctx: SimulationContext, acto
   const w = actionWorld(config, ctx, actor, person);
   const choice = { id: action, origin, source: "story-appointment", score: 0, ...(route ? { route } : {}),
     ...(venueUntil === undefined ? {} : { venueUntil }) };
-  const blocked = actionBlock(w, choice);
+  // Only expire the projection while checking: a refused action has no ledger entries.
+  const check = person.supplies && nextExpiry(person)<=w.now ? freshActor(ctx,actor) : person;
+  if(check!==person)settle(config,check,w.now);
+  const blocked = actionBlock({...w,person:check}, choice);
   if (!blocked && commit) {
+    spoil(w);
     if (!route && person.venueHold?.origin === origin) delete person.venueHold;
     startAction(w, choice);
     wakeNow(ctx, person, actor, choice.source);
@@ -667,8 +683,13 @@ export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, reso
     // Keep the detailed scheduler trace in the historical labs only. Filtering before
     // insertion preserves every committed journal index, including personal witnesses.
     const record = (read:AttributeReader) => !(read(ENV) as Environment).circulation;
-    r.registerEvent({ id: WAKE, record, handle(ctx, id) { ctx.scheduleAt(ctx.nowMs, DECIDE, id); } });
-    r.registerEvent({ id: DECIDE, record, handle(ctx, id) { runWake(resolve(ctx.getAttribute), ctx, identifier(id), observe, goals, planning,alternatives); } });
+    r.registerEvent({ id: WAKE, record, handle(ctx, id) {
+      ctx.scheduleAt(ctx.nowMs, DECIDE, record(ctx.getAttribute)?id:{actor:id,wake:ctx.eventSequence!});
+    } });
+    r.registerEvent({ id: DECIDE, record, handle(ctx, data) {
+      const id=identifier(object(data)?data.actor:data);
+      runWake(resolve(ctx.getAttribute), ctx, id, observe, goals, planning,alternatives);
+    } });
   } });
   return registry;
 }

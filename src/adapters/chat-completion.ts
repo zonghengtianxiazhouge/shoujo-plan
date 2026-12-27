@@ -1,5 +1,5 @@
 import { diagnosticFinish } from "./model-finish-status.ts";
-import { observedCache } from "./provider-api.ts";
+import { reportedUsage } from "./provider-api.ts";
 import { desktopBridge, desktopDocument, desktopModelResponse } from "./desktop-client.ts";
 import { flashSettings, settingsFor } from "../model/tasks.ts";
 import type { ModelSettings, TaskPort, TaskRequest, TaskResult } from "../model/tasks.ts";
@@ -40,10 +40,11 @@ export function validateOfficialConnection(model:string,key:string){
 
 // The browser's official-only entry pins the URL here; the model ID is body data.
 export function officialCompletion(model: string, key: string, system: string, prompt: string,
-  maxOutput: number, signal?: AbortSignal, relay?: URL, history?:readonly HistoryMessage[], diagnostic?:ModelWireTrace): Promise<TaskResult> {
+  maxOutput: number, signal?: AbortSignal, relay?: URL, history?:readonly HistoryMessage[], diagnostic?:ModelWireTrace,
+  record?:(u:TaskResult["usage"])=>void): Promise<TaskResult> {
   validateOfficialConnection(model,key);
   const settings = { ...flashSettings, model, maxOutput, timeoutMs: 45_000 };
-  return sendCompletion(settings, (!desktopDocument() && relay) || new URL("https://api.deepseek.com/chat/completions"), key, system, prompt, signal, fetch, history,diagnostic);
+  return sendCompletion(settings, (!desktopDocument() && relay) || new URL("https://api.deepseek.com/chat/completions"), key, system, prompt, signal, fetch, history,diagnostic,record);
 }
 
 const chatBody = (s:ModelSettings,system:string,prompt:string,history:readonly HistoryMessage[])=>({
@@ -58,7 +59,8 @@ export const officialPayload = (model:string,system:string,prompt:string,maxOutp
 });
 
 async function sendCompletion(s: ModelSettings, url: URL, key: string | undefined, system: string, prompt: string,
-  signal: AbortSignal | undefined, transport: typeof fetch,history:readonly HistoryMessage[]=[],diagnostic?:ModelWireTrace): Promise<TaskResult> {
+  signal: AbortSignal | undefined, transport: typeof fetch,history:readonly HistoryMessage[]=[],diagnostic?:ModelWireTrace,
+  record?:(u:TaskResult["usage"])=>void): Promise<TaskResult> {
   let response: Response;
   try {
     const body = JSON.stringify(chatBody(s,system,prompt,history));
@@ -72,18 +74,20 @@ async function sendCompletion(s: ModelSettings, url: URL, key: string | undefine
         signal:signal??AbortSignal.timeout(s.timeoutMs),headers:{"Content-Type":"application/json",...(key?{Authorization:"Bearer "+key}:{})},body});
     }
   } catch { throw new Error("模型网络失败或超时"); }
-  if (!response.ok) throw new Error(`模型 HTTP ${response.status}`);
+  if (!response.ok) {
+    if(record)record(reportedUsage("chat",(await boundedEnvelope(response).catch(()=>undefined))?.usage));
+    else void response.body?.cancel().catch(()=>{});
+    throw new Error(`模型 HTTP ${response.status}`);
+  }
   try {
     const result = await boundedEnvelope(response);
+    const usage=reportedUsage("chat",result?.usage);
+    record?.(usage);
     const choice = result.choices?.[0];
     if(diagnostic)diagnostic.response({finish:diagnosticFinish("chat",choice?.finish_reason),
       ...(typeof choice?.message?.content==="string"?{text:choice.message.content}:{})});
     if (choice?.finish_reason !== "stop" || typeof choice.message?.content !== "string" ||
         choice.message.content.length > 16_384 || choice.message.tool_calls?.length) throw new Error();
-    const usage = result.usage;
-    const counted = Number.isSafeInteger(usage?.prompt_tokens) && usage.prompt_tokens >= 0 &&
-      Number.isSafeInteger(usage?.completion_tokens) && usage.completion_tokens >= 0;
-    return { text: choice.message.content, ...(counted ? { usage: { input: usage.prompt_tokens, output: usage.completion_tokens,
-      ...observedCache(usage,usage.prompt_tokens) } } : {}) };
+    return {text:choice.message.content,...usage?{usage}:{}};
   } catch { throw new Error("模型响应无效或被截断"); }
 }

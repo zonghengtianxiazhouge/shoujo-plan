@@ -56,7 +56,7 @@ function addressFields(id:string,initial="") {
 function listFields(id:string) {
   return `<datalist id="${id}-available"></datalist>
     <div class="settings-actions">
-      <button type="button" id="${id}-fetch-models" data-model-action="list">获取模型列表</button></div>
+      <button type="button" id="${id}-fetch-models">获取模型列表</button></div>
     <p id="${id}-model-list-note" class="settings-help" role="status"></p>`;
 }
 function taskFields(task:ProviderTask,label:string,title:boolean) {
@@ -93,7 +93,7 @@ export function entryFields() {
       <label class="settings-field"><span>模型 ID</span><input id="ordinary-model" list="ordinary-available"
         maxlength="192" placeholder="填写或从列表选择" autocomplete="off" spellcheck="false"></label>
       <datalist id="ordinary-available"></datalist>
-      <button type="button" id="ordinary-fetch-models" data-model-action="list">获取列表</button>
+      <button type="button" id="ordinary-fetch-models">获取列表</button>
     </div>
     <p id="ordinary-model-list-note" hidden></p>
     <details id="entry-endpoint"><summary>连接选项<span id="entry-host"></span></summary>
@@ -135,7 +135,7 @@ export function modelSection(channel: Channel, title: string) {
         <button type="button" id="${channel}-forget">忘记本机设置</button>
       </div>
     </div>
-    <div class="settings-actions"><button type="button" class="settings-primary" id="${channel}-connect" data-model-action="connect">验证并连接</button>
+    <div class="settings-actions"><button type="button" class="settings-primary" id="${channel}-connect">验证并连接</button>
       <button type="button" id="${channel}-off">断开连接</button></div></section>`;
 }
 

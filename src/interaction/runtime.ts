@@ -15,7 +15,7 @@ import { BEGIN, CALENDAR, INIT, interactionView, PREPARE, STATE, stateOf, storeS
 import { emptyState } from "./types.ts";
 import type { InteractionOptions } from "./types.ts";
 import { changeWork } from "./work.ts";
-import { assertInteractionRestore, migrateInteractionSnapshot } from "./restore.ts";
+import { assertInteractionRestore } from "./restore.ts";
 import { remember } from "./memory.ts";
 import { validateOptions } from "./config.ts";
 import { initialDependency, settleCompletedSupport, shareTopic } from "./relationship.ts";
@@ -141,9 +141,8 @@ export function startInteractionWorld(reg: SimulationRegistry, start: LifeStart,
   return engine;
 }
 export function restoreInteractionWorld(reg: SimulationRegistry, life: LifeConfig, config: InteractionOptions, snap: EngineSnapshot) {
-  const migrated = migrateInteractionSnapshot(snap,life,config);
-  const engine = restoreStoryWorld(reg, life, migrated);
-  assertInteractionRestore(migrated, interactionView(engine), life, config);
+  const engine = restoreStoryWorld(reg, life, snap);
+  assertInteractionRestore(snap, interactionView(engine), life, config);
   return engine;
 }
 export function upgradeStoryWorld(reg: SimulationRegistry, life: LifeConfig, config: InteractionOptions, snap: EngineSnapshot) {

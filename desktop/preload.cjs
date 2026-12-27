@@ -8,9 +8,32 @@ if (process.isMainFrame) {
   // Unlike transient userActivation, this cannot be reused by a timer, an
   // unrelated button or a synthetic event. Keyboard button activation works.
   let selection;
+  // Pin the actual controls once at mount. Later DOM attributes, clones and
+  // similarly named buttons cannot create or promote a model permission.
+  const controls=new WeakMap(),mounted=new Set();
+  function bindModelControls(quick) {
+    const entry=typeof quick==='function';
+    const root=document.querySelector(entry?'#player .entry-sheet':'#player #settings-models');
+    if(!root||mounted.has(entry))return;
+    mounted.add(entry);
+    function bind(button,action,ready){
+      if(button)controls.set(button,{root,action,ready});
+    }
+    for(const lane of ['ordinary','wish']){
+      bind(root.querySelector('#'+lane+'-connect'),'connect');
+      bind(root.querySelector('#'+lane+'-fetch-models'),'list');
+    }
+    for(const id of ['express','understand','autonomy','social','daily','growth','oracle'])
+      bind(root.querySelector('#task-'+id+'-fetch-models'),'list');
+    if(entry)bind(document.querySelector('#player .town-opening-card > #town-start'),'connect',quick);
+  }
   window.addEventListener('click',event=>{
-    const action=event.target?.closest?.('button[data-model-action]')?.dataset.modelAction;
-    selection=event.isTrusted && action ? {event,action} : undefined;
+    selection=undefined;
+    const button=event.target?.closest?.('button'),control=controls.get(button);
+    if(!event.isTrusted||!control||!control.root.isConnected||!button.isConnected||button.disabled||
+        button.closest('[hidden],[inert]')||!button.getClientRects().length)return;
+    if(control.ready?control.ready()!==true:!control.root.contains(button))return;
+    selection={event,action:control.action};
   },true);
   ipcRenderer.on('shoujo:prepare-close',async (_event,nonce)=>{
     let ok=false;
@@ -31,7 +54,7 @@ if (process.isMainFrame) {
       if(sleeping)fn('sleep');
       return ()=>{if(clock===fn)clock=undefined;};
     },
-    version:1,
+    version:1,bindModelControls,
     townLight:(x,y,z)=>ipcRenderer.invoke('shoujo:town-light',x,y,z),
     modelProfiles: () => ipcRenderer.invoke('shoujo:model-profiles'),
     rememberModel: (lane,profile) => ipcRenderer.invoke('shoujo:remember-model',lane,profile),

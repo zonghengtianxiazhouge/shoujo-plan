@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
+import {spawnSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
 import {link,mkdir,readdir,readFile,rename,stat,symlink,utimes,writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {bytes,checkBudget,largeJob,level,temporary,usage} from "../storage.mjs";
@@ -191,4 +193,50 @@ test("refuse to adopt old outputs or replace modified slots; unrelated files sur
   await assert.rejects(publish(dir,await candidate(root,"b"),true),/modified/);
   assert.equal(await version(dir),"a");
   assert.equal(await readFile(join(dir,"notes"),"utf8"),"keep");
+});
+
+test("a dead allocation owner releases no other files, and old unmarked locks stay untouched",async()=>{
+  await using fixture=await temporary();
+  const desktop=join(fixture.path,"desktop"),lock=join(desktop,".space-lock");
+  await mkdir(desktop);
+  const child=spawnSync(process.execPath,["--input-type=module","-e",
+    'import {largeJob} from "./storage.mjs";await largeJob(1,[process.argv[1]]);process.exit(0)',fixture.path],
+    {cwd:fileURLToPath(new URL("../",import.meta.url)),encoding:"utf8",windowsHide:true});
+  assert.equal(child.status,0,child.stderr);
+  assert.equal((await readdir(lock)).length,1);
+  {await using lease=await largeJob(1,[fixture.path]);}
+  await mkdir(lock);
+  await assert.rejects(largeJob(1,[fixture.path]),/遗留锁/);
+  assert.deepEqual(await readdir(lock),[]);
+});
+
+test("rollback isolates a conflicting ZIP and still restores independent slots",async()=>{
+  await using fixture=await temporary();
+  const root=fixture.path,dir=join(root,"release"),next=await candidate(root,"c");
+  for(const tag of ["a","b"])await publish(dir,await candidate(root,tag),true);
+  await assert.rejects(publish(dir,next,true,async(a,b)=>{
+    if(a===join(next,zip)){
+      await writeFile(b,"foreign",{flag:"wx"});
+      throw Error("lost ZIP");
+    }
+    await rename(a,b);
+  }),e=>e instanceof AggregateError&&e.cause.message==="lost ZIP"&&e.errors.length===2);
+  assert.equal(await version(dir),"b");
+  assert.equal(await version(dir,"previous"),"a");
+  assert.equal(await readFile(join(dir,zip),"utf8"),"foreign");
+  assert.equal(await readFile(join(dir,".retiring",zip),"utf8"),"b");
+  await assert.rejects(readSlots(dir),/Interrupted/);
+});
+
+test("never retire an extra file inserted after the inventory",async()=>{
+  await using fixture=await temporary();
+  const root=fixture.path,dir=join(root,"release"),next=await candidate(root,"b");
+  await publish(dir,await candidate(root,"a"),false);
+  const unexpected=join(dir,".retiring","keep.txt");
+  await assert.rejects(publish(dir,next,false,async(a,b)=>{
+    if(a===join(next,zip))await writeFile(unexpected,"keep");
+    return rename(a,b);
+  }),/回滚未完成/);
+  assert.equal(await version(dir),"a");
+  assert.equal(await readFile(unexpected,"utf8"),"keep");
 });

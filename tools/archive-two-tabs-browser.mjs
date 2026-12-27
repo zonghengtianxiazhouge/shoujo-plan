@@ -6,7 +6,8 @@ import { writeManualSave } from "../src/storage/schemas.ts";
 import { townAfterGoodEnd } from "../tests/fixtures/town-save-cases.ts";
 import { createFixture, go, loadFile } from "./frontend-browser.mjs";
 
-const key="shoujo.town.life-archives.v1", repo=officialTown(), bad=repo.start(19);
+import { TOWN_ARCHIVE_KEY as key } from "../src/player/runtime.ts";
+const repo=officialTown(), bad=repo.start(19);
 bad.advanceVirtual(30*DAY_MS);
 const good=townAfterGoodEnd(repo);
 const browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE});

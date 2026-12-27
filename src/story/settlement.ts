@@ -3,8 +3,8 @@ import type { Json } from "../core/json.ts";
 import { compatible, progress } from "../life/actions.ts";
 import { sum } from "../life/attributes.ts";
 import { dayNumber } from "../life/calendar.ts";
-import { conditions, location, matches, route } from "../life/places.ts";
-import { cancelStoryLife, holdVenue, lifeActor, lifeEnvironment, lifePeerPlace, storyLifeAction, storyLifeCommand, storyLifeEffects } from "../life/runtime.ts";
+import { conditions, location, matches, open, route } from "../life/places.ts";
+import { cancelStoryLife, holdVenue, freshActor, lifeActor, lifeEnvironment, lifePeerPlace, storyLifeAction, storyLifeCommand, storyLifeEffects } from "../life/runtime.ts";
 import { MINUTE } from "../life/types.ts";
 import type { Effects, Metrics, Person, Route } from "../life/types.ts";
 import { addFact, observe } from "./ledger.ts";
@@ -30,7 +30,7 @@ export function effectsBlocked(w: QueryWorld, effects: DeclaredEffect[]): boolea
   for (const e of effects) if (e.type === "resource") {
     const id = `${e.actor}:${e.key}`;
     const initial = availableResource(w, e.actor, e.key);
-    const held = sum(lifeActor(w.ctx, e.actor).resources, e.key) - initial;
+    const held = sum(freshActor(w.ctx, e.actor).resources, e.key) - initial;
     const capacity = w.life.inventoryCaps[e.key]! - held;
     const proposed = (available.get(id) ?? initial) + e.delta;
     if (proposed < 0 || e.exact && proposed > capacity) return true;
@@ -178,6 +178,8 @@ export function perform(w: QueryWorld, until: number, notify: Notify): SlotResul
       const moving = p.active.find(run => run.route);
       if (!here && moving) {
         const arrival = moving.segmentStart - moving.elapsed + moving.duration;
+        // An unrelated trip must finish and release the actor before replanning.
+        // Here the strict inequality guarantees the extra tick fits before the appointment.
         if (arrival >= now && arrival < slot.start) return { kind: "wait", at: Math.min(until, arrival + 1) };
       }
       if (here === slot.place) continue;
@@ -198,19 +200,23 @@ export function perform(w: QueryWorld, until: number, notify: Notify): SlotResul
     notify(["appointment"]);
   }
   if (now < slot.start) return { kind: "wait", at: Math.min(until, slot.start) };
-  // The P2 move and appointment start may share a millisecond. Let the queued
-  // P2 arrival settle before re-checking presence, without manufacturing arrival.
+  const end=now+action.minutes*MINUTE;
+  const latestEnd=Math.min(until,chain.deadline,chain.origin+slot.offer.latest*MINUTE);
+  // Preserve the recorded one-tick handoff when it fits. At the very last
+  // feasible start, queue behind the arrival at this same instant instead.
   if (now === slot.start && slot.actors.some((actor) => lifeActor(ctx, actor).active.some((r) =>
     r.origin === chain.id && r.route && r.segmentStart - r.elapsed + r.duration === now))) {
-    return { kind: "wait", at: Math.min(until, now + 1) };
+    const room=end<latestEnd&&open(life,env,slot.place,end);
+    return { kind: "wait", at: room?now+1:now };
   }
   if(slot.absent?.length)return {kind:"blocked",reasons:slot.absent.map(id=>"absent:"+id)};
+  if(end>latestEnd)return blocked("appointment-window");
   const venue = conditions(life, env, slot.place, action, now, (id) => lifePeerPlace(life, ctx, id) === slot.place, slot.action);
   if (venue) return blocked(venue);
   for (const actor of slot.actors) {
     const person = lifeActor(ctx, actor);
     if (location(person) !== slot.place) return blocked(`absent:${actor}`);
-    const commitments = availability(w, actor, slot.action, now, slot.end);
+    const commitments = availability(w, actor, slot.action, now, end);
     if (commitments.hard || commitments.cost > slot.cost + 10)
       return blocked(commitments.reasons[0] ?? "new-conflict");
     const reason = storyLifeAction(life, ctx, actor, slot.action, chain.id);
@@ -220,7 +226,7 @@ export function perform(w: QueryWorld, until: number, notify: Notify): SlotResul
   if (waitForLife) return { kind: "wait", at: now };
   for (const actor of slot.actors) storyLifeAction(life, ctx, actor, slot.action, chain.id, true);
   slot.stage = "actual";
-  slot.end = now + action.minutes * MINUTE;
+  slot.end = end;
   notify(["appointment"]);
   const mark = fact(w, "appointment-started", "activity", { action: slot.action }, 2, slot.actors, slot.place);
   notify([`fact:${mark.tag}`], mark.id);

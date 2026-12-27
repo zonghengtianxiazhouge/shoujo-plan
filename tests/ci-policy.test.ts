@@ -4,7 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { planDraftTests } from "../tools/ci-draft-tests.mjs";
-import { normalMerge, acceptedRun, matchesProof } from "../tools/ci-proof.mjs";
+import { execFileSync } from "node:child_process";
+import { checkedPullMerge, normalMerge, acceptedRun, matchesProof } from "../tools/ci-proof.mjs";
 
 test("draft selection follows transitive imports, dependencies and changed tests", () => {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),"shoujo-draft-"));
@@ -54,3 +55,34 @@ test("a main merge can reuse exactly the successful ready-PR tree and attempt", 
   assert.equal(matchesProof(null,merge,run),false);
 });
 
+
+test("PR 范围和证明采用合成树第一父；不能证明来源时保守回退",()=>{
+  const cwd=fs.mkdtempSync(path.join(os.tmpdir(),"shoujo-pr-"));
+  const git=(...args:string[])=>execFileSync("git",["-c","user.name=Test","-c","user.email=test@example.invalid",...args],{cwd,encoding:"utf8"}).trim();
+  const commit=(file:string)=>{
+    fs.mkdirSync(path.dirname(path.join(cwd,file)),{recursive:true});
+    fs.writeFileSync(path.join(cwd,file),"fixture");
+    git("add",file);git("commit","-qm",file);
+    return git("rev-parse","HEAD");
+  };
+  try{
+    git("init","-q","-b","main");
+    const stale=commit("README.md"),base=commit("src/life/runtime.ts");
+    for(const file of ["src/life3d/lighting.ts","src/core/world.ts"]){
+      git("switch","-q","--detach",stale);
+      const head=commit(file);
+      git("switch","-q","--detach",base);
+      git("merge","--no-edit","--no-ff",head);
+      const repo={id:1},pr={number:17,base:{sha:stale,repo},head:{sha:head,repo},draft:false};
+      const env={GITHUB_EVENT_NAME:"pull_request",GITHUB_REF:"refs/pull/17/merge",GITHUB_SHA:git("rev-parse","HEAD"),GITHUB_REPOSITORY_ID:"1"};
+      const info=checkedPullMerge({pull_request:pr},env,git)!;
+      assert.deepEqual(info,{base,head,tree:git("rev-parse","HEAD^{tree}")});
+      assert.equal(git("diff","--name-only",info.base,"HEAD"),file);
+      assert.equal(checkedPullMerge({pull_request:pr},{...env,GITHUB_REF:"refs/heads/main"},git),null);
+      assert.equal(checkedPullMerge({pull_request:{...pr,head:{...pr.head,sha:stale}}},env,git),null);
+      assert.equal(checkedPullMerge({pull_request:{...pr,head:{...pr.head,repo:{id:9}}}},env,git),null);
+      assert.equal(normalMerge([base,head],stale,info.tree),null);
+      assert.equal(matchesProof(undefined,info,{id:7,run_attempt:1}),false);
+    }
+  }finally{fs.rmSync(cwd,{recursive:true,force:true});}
+});

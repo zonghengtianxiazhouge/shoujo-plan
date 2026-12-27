@@ -55,8 +55,7 @@ const sections: Record<Category,string> = {
     ${appearanceChoices("theme","主题",[["light","浅色"],["dark","深色"],["system","跟随系统"]])}
     ${appearanceChoices("text-size","文字大小",[["standard","标准"],["large","大字"]])}
     ${appearanceChoices("motion","界面动效",[["full","完整"],["reduced","减少"]])}
-    <p class="settings-help">跟随系统的减少动态效果设置。</p>
-    <button type="button" id="clear-wallpaper" hidden>清除旧背景图片</button></section>`,
+    <p class="settings-help">跟随系统的减少动态效果设置。</p></section>`,
   saves: `<section class="settings-group"><h3>存档管理</h3>
     <p>将此刻的世界保存到文件。读取存档会从当时分出一条时间线。此前的生活可在档案中回顾，模型连接需要重新建立。</p>
     <div class="settings-actions"><button type="button" class="settings-primary" id="save-file">保存存档</button>
@@ -360,13 +359,6 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     }); };
   }
 
-  const clearWallpaper=button("clear-wallpaper");
-  clearWallpaper.hidden=!appearance.hasLegacyWallpaper;
-  clearWallpaper.onclick=()=>{
-    const cleared=appearance.clearLegacyWallpaper();
-    clearWallpaper.hidden=cleared;
-    notice("appearance",cleared?"已清除旧背景图片。":"未能清除旧背景图片，请重试。");
-  };
   const applied = (stored: boolean, message: string) => {
     notice("appearance", stored ? message : "本次已更改外观，但未能保存。下次启动时会沿用原来的设置。");
     refresh();

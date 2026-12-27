@@ -48,13 +48,15 @@ export function timelineBook(first:SimulationEngine, base:()=>LifeConfig, transp
     const encoded=encodeTimeline(t);
     const key=recordKey(t);
     if (overflow && recordKey(overflow)===key) overflow=undefined;
-    if (encoded.length>maxShelfChars*0.82) {
+    // The shelf escapes each timeline again. Test the exact persisted envelope
+    // before evicting anything, including a previously readable smaller branch.
+    if (t.entries.length>maxArchiveEntries || JSON.stringify(shelf.encode([encoded])).length>maxShelfChars) {
       overflow=t;
       notice="这一段记录较长，仅在本页保留，请下载这条时间线。";
       return;
     }
     const next=[...frozen.filter(x=>recordKey(x)!==key),t].slice(-maxBranches);
-    const strings=next.map(encodeTimeline);
+    const strings=next.map(x=>x===t?encoded:encodeTimeline(x));
     let serialized=JSON.stringify(shelf.encode(strings));
     while (serialized.length>maxShelfChars && next.length>1) {
       next.shift();strings.shift();
@@ -75,7 +77,7 @@ export function timelineBook(first:SimulationEngine, base:()=>LifeConfig, transp
   }
   function choices() {
     return [{key:current.id,origin:{...current},from:reader.from,through:engine.nowMs,live:true},
-      ...[...(overflow ? [overflow] : []),...frozen.slice().reverse()].map(t=>({key:recordKey(t),origin:{...t.origin},from:t.from,through:t.through,live:false}))];
+      ...[...(overflow ? [overflow] : []),...frozen.filter(t=>!overflow||recordKey(t)!==recordKey(overflow)).reverse()].map(t=>({key:recordKey(t),origin:{...t.origin},from:t.from,through:t.through,live:false}))];
   }
   return {
     publicRange:(from:number,to:number)=>reader.between(from,to,false),

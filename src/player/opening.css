@@ -63,3 +63,9 @@
   .town-opening-card h1 {text-indent:0;color:CanvasText;filter:none;aspect-ratio:auto}
   #town-start {border:1px solid ButtonText}
 }
+
+.town-build {
+  position:absolute; right:1.5rem; bottom:1rem;
+  color:#fffaf1; text-shadow:0 1px 4px #1a1d2e; font-size:13px;
+  font-variant-numeric:tabular-nums; pointer-events:none;
+}

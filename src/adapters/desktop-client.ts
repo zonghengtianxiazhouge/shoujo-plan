@@ -11,6 +11,7 @@ export interface DesktopBridge {
   modelProfiles():Promise<ModelProfiles>;
   rememberModel(lane:ModelLane,profile:ModelProfileInput):Promise<ModelProfile>;
   forgetModel(lane:ModelLane):Promise<void>;
+  bindModelControls?(quick?:()=>boolean):void;
   selectModelServices(services:Pick<DesktopModelRequest,"protocol"|"baseURL">[]):Promise<void>;
   modelRequest(request:DesktopModelRequest):Promise<{status:number;text:string}>;
   cancelModel(id:string):Promise<void>;

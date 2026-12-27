@@ -177,13 +177,12 @@ test("周末回望七天，普通未启用局沿用原日结；上周公开事�
   assert.deepEqual(log(other),[]);
 });
 
-test("同一批可用候选：程序挑选、跳过、恢复联网指令，已订事项不变",async t=>{
+test("同一批可用候选：程序挑选、显式联网，已订事项不变",async t=>{
   const {connectOfficial}=await import("../src/app/mio-connection.ts");
   const {policyKey}=await import("../src/app/model-policy.ts");
   const caseWithOptions=await morning("decline");
   const store=new Map<string,string>(),requests:string[]=[];
   const localStorage={getItem:(k:string)=>store.get(k)??null,setItem:(k:string,v:string)=>store.set(k,v)};
-  const prompt="只有重复线索、没有新选择时留白。";
   const fetch:typeof globalThis.fetch=async (_,init)=>{
     const b=JSON.parse(String(init?.body)),question=b.messages.at(-1).content;
     let content='{"ok":true}';
@@ -199,22 +198,19 @@ test("同一批可用候选：程序挑选、跳过、恢复联网指令，已�
     Object.defineProperty(globalThis,name,{configurable:true,value});
     t.after(()=>{if(old)Object.defineProperty(globalThis,name,old);else Reflect.deleteProperty(globalThis,name);});
   }
-  for(const run of ["local","skip","custom","reset","booked"]){
-    const enabled=run==="custom"||run==="reset";
-    const rules={daily:{enabled:false},initiative:{enabled:false},story:{enabled:false},
-      director:{enabled,fallback:run==="local"?"local":"skip",prompt:run==="custom"?prompt:""}};
-    localStorage.setItem(policyKey,JSON.stringify({version:1,rules}));
+  for(const run of ["local","online","booked"]){
+    const enabled=run==="online";
+    localStorage.setItem(policyKey,JSON.stringify({version:2,rules:{daily:{enabled:false},autonomy:{enabled:false}}}));
     const e=run==="booked"?await morning("accept"):read(caseWithOptions);
     requests.length=0;
     const session=bindMioSession(e,town);
-    await connectOfficial(session,"ordinary","test","",reason=>assert.fail(reason),{story:"director"},
+    await connectOfficial(session,"ordinary","test","",reason=>assert.fail(reason),enabled?{story:"director"}:{},
       {protocol:"chat",baseURL:"http://127.0.0.1:18019/v1"});
     await session.advance(MINUTE);session.close();
     const restored=read(e),choice=log(restored).at(-1)!.choice;
     assert.ok(choice);
-    assert.equal(!!choice.key,run==="local");
-    assert.equal(requests.length,enabled?1:0);
-    assert.equal(!!requests[0]?.includes(prompt),run==="custom");
+    if(run!=="booked")assert.equal(!!choice.key,run==="local");
+    assert.equal(requests.length,enabled?1:0,run);
     if(run==="booked")assert.ok(storyView(restored).active["pair-step-1"]?.slot);
   }
 });

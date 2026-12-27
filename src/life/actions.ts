@@ -305,8 +305,9 @@ export function finishDue(w: ActionWorld): string[] {
       triggers.push(`fail:${run.id}`);
       continue;
     }
+    // Activity occupies [start, end); arrival and a purchase still happen at the actual instant.
     const blocked = destination ? (elapsed >= run.duration && !open(w.config, w.env, destination, w.now, w.actor) ? "destination-closed" : null)
-      : localBlock(w, run.id, w.now, before ?? w.person.place, run.counterpart) ??
+      : localBlock(w, run.id, elapsed >= run.duration ? w.now - 1 : w.now, before ?? w.person.place, run.counterpart) ??
         (elapsed >= run.duration ? commerceBlock(w, def, w.now, [run]) : null);
     if (blocked) {
       if(run.route?.legs)lockedDoor(w,run,run.route.nodes.at(-2)!);

@@ -89,6 +89,7 @@ export function meetingBook(read:()=>ReturnType<typeof firstExchange>){
   return {link,dialog};
 }
 
+declare const __SHOUJO_BUILD__: string;
 export function townTitle(root:HTMLElement,explorable:boolean,prologue?:readonly string[],resume=false) {
   const title = element("h1", "", "少女计划");
   const intro = element("p", "", "在一座平凡的小镇里，");
@@ -101,6 +102,8 @@ export function townTitle(root:HTMLElement,explorable:boolean,prologue?:readonly
   card.setAttribute("aria-labelledby", title.id);
   card.append(title, intro, start);
   root.replaceChildren(card);
+  if(typeof __SHOUJO_BUILD__!=="undefined")
+    root.append(element("small","town-build","开发版 "+__SHOUJO_BUILD__+" · 进度 v2"));
   let walk:HTMLButtonElement|undefined;
   if(explorable){
     walk=element("button","town-walk-link","自由探索");

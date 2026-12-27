@@ -194,6 +194,7 @@ for (const [place, travelMinutes] of [["room", 0], ["shop", 14]] as const) {
     life.actors.lead!.weekly = [];
     life.actions.read!.auto = { base: 500, localOnly: true };
     if (place === "room") Object.assign(life.actions["book-browse"]!, { place, facility: "bed" });
+    else life.places.shop!.opens=[0,8*60+95+travelMinutes+28]; // close at the exact end of the visit
     const registry = createStoryRegistry(life);
     const engine = startStoryWorld(registry, { seed, startMs: Date.UTC(2026, 11, 12, 8) });
     const reading = (engine.attribute("life.person.lead") as Person).active.find((r) => r.id === "read")!;
@@ -220,7 +221,12 @@ for (const [place, travelMinutes] of [["room", 0], ["shop", 14]] as const) {
       .map((e) => e.payload as Fact).filter((f) => f.actor === "lead");
     assert.deepEqual(actions.filter((f) => f.serial === reading.serial).map((f) => f.phase), ["complete"]);
     assert.ok(actions.some((f) => f.origin === "reading-boundary" && f.phase === "start"));
-    engine.advanceVirtual(minutes(travelMinutes + 29));
+    engine.advanceVirtual(minutes(travelMinutes));
+    const slot=storyView(engine).active["reading-boundary"]!.slot!;
+    assert.equal(slot.stage,"actual");assert.equal(slot.start,engine.nowMs);
+    assert.equal(slot.end,slot.start+minutes(28));
+    assert.deepEqual(restoreStoryWorld(registry,life,engine.snapshot()).snapshot(),engine.snapshot());
+    engine.advanceVirtual(minutes(29));
     resumed.advanceVirtual(minutes(travelMinutes + 29) + 1);
     assert.equal(storyView(engine).archive["reading-boundary"]?.status, "completed");
     assert.deepEqual(resumed.snapshot(), engine.snapshot());

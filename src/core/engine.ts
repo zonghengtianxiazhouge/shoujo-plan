@@ -106,6 +106,11 @@ export class SimulationEngine {
   }
 
   snapshot(): EngineSnapshot {
+    return {...this.snapshotState(),journal:this.historyTail(this.#history.length)};
+  }
+
+  /** Owned current state. Consumers retaining an append-only journal can copy only its tail. */
+  snapshotState(): Omit<EngineSnapshot,"journal"> {
     return {
       clock: this.#clock.snapshot(),
       world: {
@@ -116,7 +121,6 @@ export class SimulationEngine {
         events: this.#queue.ordered().map((event) => ({ ...event, payload: json(event.payload) })),
         nextSequence: this.#nextSequence,
       },
-      journal: this.historyTail(this.#history.length),
     };
   }
 
@@ -201,7 +205,7 @@ export class SimulationEngine {
       const lastCommittedMs = this.#nowMs;
       this.#nowMs = event.atMs;
       try {
-        this.#invoke("event", event.id, event.payload, this.#registry.event(event.id).handle);
+        this.#invoke("event", event.id, event.payload, this.#registry.event(event.id).handle, true, event.sequence);
       } catch (error) {
         this.#nowMs = lastCommittedMs;
         this.#queue.push(event);
@@ -223,7 +227,8 @@ export class SimulationEngine {
     return { atMs: integer(atMs, "事件时间", this.#nowMs, MAX_TIME_MS), sequence, id, payload: json(payload) };
   }
 
-  #invoke(kind: "behavior" | "event", id: string, input: Json, run: (context: SimulationContext, data: Json) => void, commit = true): void {
+  #invoke(kind: "behavior" | "event", id: string, input: Json, run: (context: SimulationContext, data: Json) => void,
+    commit = true, eventSequence?: number): void {
     const payload = json(input);
     const atMs = this.#nowMs;
     const attributes = new Map<string, Json>();
@@ -237,6 +242,7 @@ export class SimulationEngine {
     const journalStart = this.#history.length;
     const result = run({
       nowMs: atMs,
+      ...(eventSequence===undefined?{}:{eventSequence}),
       get journalCursor() { return journalStart + notes.length; },
       getAttribute: read,
       setAttribute: (key, value) => { attributes.set(key, this.#validatedAttribute(key, value, read)); },

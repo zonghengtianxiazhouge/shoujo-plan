@@ -2,7 +2,9 @@
 // PowerShell bootstrap must be able to check space before installing anything.
 import {execFileSync} from "node:child_process";
 import {lstatSync,readdirSync,realpathSync} from "node:fs";
-import {lstat,mkdir,mkdtemp,realpath,rm,rmdir} from "node:fs/promises";
+import {randomUUID} from "node:crypto";
+import {hostname} from "node:os";
+import {lstat,mkdir,mkdtemp,readdir,realpath,rm,rmdir} from "node:fs/promises";
 import {dirname,join,relative,resolve,sep} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 
@@ -77,16 +79,39 @@ export async function directoryGuard(path){
   };
 }
 
-// Serialize big allocations across all checkouts. A crash leaves a visible
-// lock, never a reason to guess that someone else's files may be deleted.
+// Never infer ownership from age. An old unmarked lock, a different host,
+// a live/reused PID, or any unrelated files require manual inspection.
+async function clearDeadLock(lock) {
+  const check=await directoryGuard(lock);
+  const entries=await readdir(lock);
+  if(entries.length!==1)return false;
+  const owner=entries[0];
+  const match=/^v1-(\d+)-[a-f0-9-]{36}-(.+)$/.exec(owner);
+  if(!match||match[2]!==hostname()||Number(match[1])<1)return false;
+  try{process.kill(Number(match[1]),0);return false;}
+  catch(e){if(e.code!=="ESRCH")return false;}
+  // A second contender cannot remove the winner's unique owner directory.
+  const marker=join(lock,owner);
+  const same=await directoryGuard(marker);
+  await check();await same();await rmdir(marker);
+  await check();await rmdir(lock);
+  return true;
+}
+
 export async function largeJob(reserve,paths=workspaces()){
-  const lock=join(paths[0],"desktop",".space-lock");
-  await mkdir(lock).catch(e=>{
-    if(e.code==="EEXIST")throw Error("已有大型任务或遗留锁，请先核实："+lock);
-    throw e;
-  });
+  const desktop=join(paths[0],"desktop"),lock=join(desktop,".space-lock");
+  const parent=await directoryGuard(desktop);
+  try{await mkdir(lock);}
+  catch(e){
+    if(e.code!=="EEXIST")throw e;
+    if(!await clearDeadLock(lock))throw Error("已有大型任务或遗留锁，请先核实："+lock);
+    await parent();await mkdir(lock);
+  }
   const guard=await directoryGuard(lock);
-  const release=async()=>{await guard();await rmdir(lock);};
+  const marker=join(lock,"v1-"+process.pid+"-"+randomUUID()+"-"+hostname());
+  try{await mkdir(marker);}
+  catch(e){await guard();await rmdir(lock);throw e;}
+  const release=async()=>{await parent();await guard();await rmdir(marker);await guard();await rmdir(lock);};
   try{checkSpace(reserve,paths);}
   catch(e){await release();throw e;}
   return {[Symbol.asyncDispose]:release};

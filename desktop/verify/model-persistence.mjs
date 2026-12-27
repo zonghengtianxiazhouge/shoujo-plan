@@ -106,7 +106,20 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     await p.locator("#ordinary-model").fill(models.root);
     await p.locator("#ordinary-key").fill(keys.root);
     await p.locator("#ordinary-remember").check();
-    await expand(p,"mc-advanced");await expand(p,"task-express-group");
+    // The actual seven-switch form replaces the retired per-actor policy UI.
+    await expand(p,"mc-advanced");await expand(p,"task-daily-group");
+    const daily=p.locator("#task-daily-enabled");
+    assert.ok(await daily.isChecked());
+    await daily.uncheck();await p.locator("#mc-drop").click();
+    assert.ok(await daily.isChecked());
+    for(const enabled of [false,true]){
+      await daily.setChecked(enabled);
+      await p.locator("#mc-save").click();
+      assert.equal(await daily.isChecked(),enabled);
+      assert.match(await p.locator("#mc-status").textContent(),/已应用/);
+    }
+    assert.deepEqual(counters,{root:0,express:0,wish:0,changed:0,unexpected:0});
+    await expand(p,"task-express-group");
     await p.locator("#task-express-provider").selectOption("custom");
     await p.locator("#task-express-base").fill(base);
     await p.locator("#task-express-model").fill(models.express);

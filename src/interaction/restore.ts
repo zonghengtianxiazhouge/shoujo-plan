@@ -18,7 +18,7 @@ import { knownBy } from "../story/ledger.ts";
 import { STORY } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
 import { row } from "../story/schema.ts";
-import { BEGIN, CALENDAR, PREPARE, STATE, WAKE, WORK } from "./state.ts";
+import { BEGIN, CALENDAR, PREPARE, WAKE, WORK } from "./state.ts";
 import { prepareTarget } from "./semantic-recall.ts";
 import { matchesMessages, playerChoice } from "./conversation.ts";
 import { revisions,submitted } from "./delivery.ts";
@@ -29,7 +29,7 @@ import { reviewForDay, settleReview, type ReviewOutcome } from "./voice-review.t
 import { checkOwnTime } from "./voice-plans.ts";
 import { hands, throwNote } from "./voice-scenes.ts";
 import { evidence, validProfile } from "./context.ts";
-import { confideTopic, dependencyEvent, initialDependency, isListeningReply, legacyChatTopic, listeningSource, shareTopic, supportedAction } from "./relationship.ts";
+import { confideTopic, dependencyEvent, isListeningReply, legacyChatTopic, listeningSource, shareTopic, supportedAction } from "./relationship.ts";
 import { assertStoryFrames } from "./story-planner.ts";
 import { evaluateHeard, experimentalAppraisal, heardImpact } from "./appraisal.ts";
 import type { AppraisalSubject, HearingSource } from "./appraisal.ts";
@@ -51,17 +51,6 @@ import type { EvolutionDecision } from "./evolution-ledger.ts";
 import { reflectionChoice,reflectionJobId,reflectionNote,reflectionOptions } from "./reflection.ts";
 import { assertPlanExecution,planChoice,planDue,planOfferNote,planResultNote } from "../r3/local-plan.ts";
 import { protectedObservation } from "./private-dialogue.ts";
-
-// A v1 world contains no evidence of past reliance. Seed at import, retaining
-// original receipts, pending expressions, frozen profiles, journals and clocks.
-export function migrateInteractionSnapshot(snapshot: EngineSnapshot, life: LifeConfig, config: InteractionOptions): EngineSnapshot {
-  const old = snapshot.world.attributes[STATE];
-  if (!old || typeof old !== "object" || Array.isArray(old) || old.version !== 1) return snapshot;
-  if (Object.hasOwn(old,"dependency") || snapshot.journal.some(h => h.kind === "note" && h.id === dependencyEvent))
-    throw new Error("旧版交流存档含未登记的依赖值");
-  const state = { ...old, version: 2, dependency: initialDependency(life,config) };
-  return { ...snapshot, world: { ...snapshot.world, attributes: { ...snapshot.world.attributes, [STATE]: state } } };
-}
 
 export function assertInteractionRestore(snapshot: EngineSnapshot, s: InteractionState, life: LifeConfig, config: InteractionOptions) {
   const now = snapshot.world.nowMs;
@@ -194,6 +183,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     }
   }
   const required = new Set<string>();
+  check(s.version===2,"交流存档版本不受支持");
   identifier(s.timeline); time(s.since);
   row(json(s),"version timeline since memories turns pages jobs lastInitiated intents trust dependency dayProfiles dayDossiers closedAt storyBriefs storyFrames"+
     (config.rSeriesPlanning?" plans":""),"交流状态");

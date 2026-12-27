@@ -126,7 +126,8 @@ function browserRelay(url:URL) {
   if(!origin)return url;
   const local=new URL("/model/provider",origin);local.searchParams.set("target",url.href);return local;
 }
-async function request(url:URL,protocol:ModelProtocol,key:ModelCredential,body?:string,signal?:AbortSignal,transport:typeof fetch=fetch) {
+async function request(url:URL,protocol:ModelProtocol,key:ModelCredential,body?:string,signal?:AbortSignal,transport:typeof fetch=fetch,
+  record?:(u:TaskResult["usage"])=>void) {
   const headers=auth(protocol,typeof key==="string"?key:"");
   if(body!==undefined)headers["Content-Type"]="application/json";
   const deadline=AbortSignal.timeout(45_000), abort=signal?AbortSignal.any([signal,deadline]):deadline;
@@ -144,7 +145,10 @@ async function request(url:URL,protocol:ModelProtocol,key:ModelCredential,body?:
     throw new Error(abort.aborted?"模型请求已取消或超时":desktopDocument()?"无法连接桌面模型服务：请检查地址和网络":"无法连接服务：检查地址、网络和浏览器跨域权限");
   }
   if(!res.ok){
-    void res.body?.cancel().catch(()=>{});
+    if(record&&body!==undefined){
+      const error=await readBounded(res,256*1024).catch(()=>undefined);
+      record(reportedUsage(protocol,error?.usage));
+    }else void res.body?.cancel().catch(()=>{});
     if(res.status===403&&res.headers.get("X-Shoujo-Relay")==="not-configured")
       throw new Error("本机转发未允许此自定义地址；请配置 SHOUJO_MODEL_BASES 或直接打开 HTML");
     throw new Error(`服务 HTTP ${res.status}`);
@@ -269,7 +273,7 @@ export async function providerCompletion(config:ProviderConnection,model:string,
   const {url,body}=providerPayload(config,model,system,prompt,maxOutput,history,voicePrefix),p=config.protocol;
   const wire=JSON.stringify(body);
   diagnostic?.request(protocolLabels[p],wire,url.origin);
-  const data=await request(url,p,key,wire,signal,transport);
+  const data=await request(url,p,key,wire,signal,transport,record);
   const usage=reportedUsage(p,data?.usage);
   record?.(usage);
   let content:unknown;
@@ -311,9 +315,11 @@ export function reportedUsage(p:ModelProtocol,data:Record<string,unknown>|undefi
   const count=(v:unknown):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
   if(!count(input)||!count(output))return;
   if(p==="anthropic"){
-    const r=data.cache_read_input_tokens,w=data.cache_creation_input_tokens;
+    const r=data.cache_read_input_tokens??undefined,w=data.cache_creation_input_tokens??undefined;
     if(r!==undefined&&!count(r)||w!==undefined&&!count(w))return;
-    return {input:input+(r??0)+(w??0),output,...r!==undefined?{cacheRead:r}:{},...w!==undefined?{cacheWrite:w}:{}};
+    const total=input+(r??0)+(w??0);
+    if(!count(total))return;
+    return {input:total,output,...r!==undefined?{cacheRead:r}:{},...w!==undefined?{cacheWrite:w}:{}};
   }
   const cache=observedCache(data,input);
   return {input,output,...(cache.cacheRead??0)+(cache.cacheWrite??0)<=input?cache:{}};

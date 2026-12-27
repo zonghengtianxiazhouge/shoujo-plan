@@ -548,19 +548,12 @@ async function checkPreferences(page) {
   }));
   await page.locator("#page-observe:not([hidden]):not([inert]) #prose p").first().waitFor();
   const before = await sample();
-  const picture = await page.locator("#scene-facts").screenshot();
   await settings(page, "appearance");
   await choose("theme", "dark");
   await choose("text-size", "large");
   await choose("motion", "reduced");
-  await page.locator("#wallpaper-file").setInputFiles({ name: "my-background.png", mimeType: "image/png", buffer: picture });
-  await page.locator("html[data-wallpaper]").waitFor();
-  const source = "data:image/png;base64," + picture.toString("base64");
-  assert.ok((await page.locator("html").evaluate(el => el.style.getPropertyValue("--ui-wallpaper"))).includes(source));
-  await page.locator("#wallpaper-file").setInputFiles({ name: "bad.png", mimeType: "image/png", buffer: Buffer.from("not an image") });
-  await page.locator("#settings-note").filter({ hasText: "PNG" }).waitFor();
   const prefs = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), APPEARANCE_KEY);
-  assert.deepEqual(prefs, { version: 1, theme: "dark", textSize: "large", motion: "reduced", wallpaper: source });
+  assert.deepEqual(prefs, { version: 2, theme: "dark", textSize: "large", motion: "reduced" });
   await go(page,"observe");
   assert.equal(await page.locator("#page-observe,#scene-sheet,#folio-menu").evaluateAll(
     layers=>layers.flatMap(el=>el.getAnimations()).length),0,"reduced motion closes both layers immediately");
@@ -574,7 +567,7 @@ async function checkPreferences(page) {
   assert.equal(afterPrefs, initial, "reading preferences leave the paused game save byte-for-byte identical");
   const cache = await checkpoint(page);
   assert.deepEqual(readRuntimeCache(cache).snapshot, readManualSave(initial));
-  assert.ok(!cache.includes(source));
+  assert.ok(!cache.includes(JSON.stringify(prefs)));
 
   const rejected = /当前进度已保留|当前世界没有改变/;
   await loadFile(page, "{", rejected);
@@ -585,7 +578,7 @@ async function checkPreferences(page) {
   assert.equal(await manualSave(page), initial);
   await loadFile(page, initial);
   await page.reload();
-  await page.locator("html[data-theme=dark][data-motion=reduced][data-text-size=large][data-wallpaper]").waitFor();
+  await page.locator("html[data-theme=dark][data-motion=reduced][data-text-size=large]").waitFor();
   // A successful manual restore starts a new archive branch; the simulation is unchanged.
   assert.deepEqual(readManualSave(await manualSave(page)), readManualSave(initial));
   await settings(page, "appearance");
@@ -594,9 +587,6 @@ async function checkPreferences(page) {
   await page.locator("html[data-theme=dark]").waitFor();
   await page.emulateMedia({ colorScheme: "light" });
   await page.locator("html[data-theme=light]").waitFor();
-  await page.locator("#clear-wallpaper").click();
-  assert.equal(await page.locator("html").getAttribute("data-wallpaper"), null);
-  assert.equal(await page.locator("html").evaluate(el => el.style.getPropertyValue("--ui-wallpaper")), "none");
 }
 
 export async function verifyFrontend(browser) {
@@ -614,7 +604,7 @@ export async function verifyFrontend(browser) {
     await checkPreferences(page);
     assert.deepEqual(errors, []);
     assert.deepEqual(requests, []);
-    console.log("Formal frontend Chromium: 4 viewports, 6 formal routes, 5 settings tabs, keyboard/IME, draft and map viewport retention, running clock, transitions, local imagery, appearance/save isolation, invalid files.");
+    console.log("Formal frontend Chromium: 4 viewports, 6 formal routes, 5 settings tabs, keyboard/IME, draft and map viewport retention, running clock, transitions, appearance/save isolation, invalid files.");
   } finally {
     await context.close();
   }

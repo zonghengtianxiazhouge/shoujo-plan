@@ -26,11 +26,11 @@ export type Card={text:string;source_ids:string[];scene_tag:string|null;quote_id
 export type Friend={peer:PersonId;episode_slice:string;impression:string;source_ids:string[];attitude?:"positive"|"neutral"|"negative"};
 export type Review={diary:string;memory_cards:Card[];friend_updates:Friend[];
   mood_and_concerns:{drop_moods:string[];keep_concerns:Concern[]};growth_clues:{topic:string;text:string;source_ids:string[]}[]};
-export type Axes={voice:string;privacy:string;rapport:string;power:string};
-export type Update={dimension:keyof Axes|"guard";from:string;to:string;evidence_ids:string[];reason:string};
+export type Axes={voice:string;privacy:string;guard:string;power:string};
+export type Update={dimension:keyof Axes;from:string;to:string;evidence_ids:string[];reason:string};
 export type Revision={slot:"habits_and_interests"|"social_style"|"core_values";base_version:number;after:string;
   evidence_ids:string[];reason:string;revises?:string;influence?:{key:string;direction:"more"|"less"}};
-export type Entry={v:1|2|3;at:number;id:string;actor:PersonId;timeline:string}&(TurnNote|Heard|
+export type Entry={v:3;at:number;id:string;actor:PersonId;timeline:string}&(TurnNote|Heard|
   {kind:"review";day:number;value:Review}|{kind:"judge";through:string;observations?:number;dayGate?:true;changes:Update[]}|
   {kind:"growth";day:number;patch:Revision|null});
 export function log(r:Reader,through=r.nowMs){

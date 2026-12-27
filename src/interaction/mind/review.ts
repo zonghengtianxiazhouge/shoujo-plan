@@ -7,66 +7,9 @@ import { stages } from "../../content/town/mind-stages.ts";
 import { corePersona } from "../../content/town/mind-prompts.ts";
 import { check,list,words,concern,reminders,refs } from "./protocol.ts";
 import { moods,personal } from "./memory.ts";
-import { person,date,stamp,type Axes,type Friend,type Entry,type PersonId,type Review,type Source,type Update } from "./types.ts";
-
-// Versions 1 and 2 are replayed against their original transition contract.
-const dimensions={
-  "voice": {
-    "unaware": "还没有听过这道声音。",
-    "first_heard": "刚才听见一道找不到来源的声音，还没弄清怎么回事。",
-    "suspect_prank": "你怀疑这声音是谁搞的恶作剧，或者暗中装了什么东西。",
-    "suspect_hallucination": "四周没人、别人也听不见，你甚至有点怀疑是不是自己最近太累幻听了。",
-    "uncertain_real": "这道声音确实能跟你接上话，可你还是摸不清他到底从哪儿来。",
-    "accept_unseen": "你已经接受了对方看不见摸不着却确实在场，只是仍说不清他究竟是谁。"
-  },
-  "privacy": {
-    "untested": "",
-    "alarmed_watched": "他居然说得中你手头在干嘛，你心里发毛，总觉得自己在屋里被人盯着。",
-    "testing_limits": "你在暗自掂量他到底能看多细、什么时候在看、什么时候不在。",
-    "guarded_rules": "你已经跟他说过别乱看，他嘴上答应归答应，你心里还是留着一道门。",
-    "mostly_at_ease": "相处下来没一开始那么绷着了，但属于自己的私人空间还是不想随便摊开。"
-  },
-  "rapport": {
-    "stranger": "",
-    "wary_curious": "对这道来历不明的声音还防着一手，不过偶尔也有点好奇他会怎么接话。",
-    "banter_familiar": "已经习惯他时不时冒出来，聊得来时顺口吐槽拌两句嘴也挺自然。",
-    "quiet_reliance": "嘴上虽然还是嫌他莫名其妙，真遇上憋屈或拿不准的事，心里倒偶尔会想起他。",
-    "annoyed_distant": "这阵子觉得他有点烦或者没分寸，不大想搭理他。"
-  },
-  "power": {
-    "none": "",
-    "coincidence": "他预告的事偏偏应验了，你嘴上当巧合，心里多少犯了点嘀咕。",
-    "shaken_power": "接连发生解释不通的事，你很难再当成巧合，心里发怵。",
-    "wary_of_miracle": "你相信他真有超出常理的本事，反而更不敢在他面前随便许愿或乱抱怨。"
-  }
-};
-// The judge needs transition criteria rather than the character's first-hand phrasing.
-const criteria:Record<string,string>={
-  untested:"对方的观察范围还不清楚",stranger:"陌生",none:"尚无异常经历",
-  alarmed_watched:"对方说中私下动作或声称能窥见私人空间，她感到不安或明确喊停。不要求证实对方确实看得见。",
-  guarded_rules:"彼此已明确讨论并接受某项隐私界限",
-};
-const axes=Object.keys(dimensions) as (keyof Axes)[];
-function classicStage(entries:Entry[],known:boolean,legacy:boolean){
-  const current:Axes={voice:"unaware",privacy:"untested",rapport:"stranger",power:"none"};
-  for(const e of entries)if(e.kind==="judge")for(const c of e.changes)if(c.dimension!=="guard")current[c.dimension]=c.to;
-  if(!legacy&&current.voice==="unaware"&&(known||entries.some(e=>e.actor==="lead"&&e.kind==="turn"&&e.cue.scene==="voice"&&e.result)))
-    current.voice="first_heard";
-  return axes.map(key=>{
-    const table:Record<string,string>=dimensions[key],from=current[key],keys=Object.keys(table).filter(k=>legacy?k!=="first_heard":k!=="unaware");
-    const allowed=keys.filter((k,i)=>k!==from&&k!=="first_heard"&&(Math.abs(i-keys.indexOf(from))===1||
-      key==="voice"&&["suspect_prank","suspect_hallucination","uncertain_real"].includes(k)||
-      key==="rapport"&&(k==="annoyed_distant"||from==="annoyed_distant"&&k==="wary_curious")||
-      key==="privacy"&&k==="alarmed_watched"||key==="power"&&k==="shaken_power"));
-    return {key,from,description:table[from],candidates:allowed.map(id=>({id,criterion:criteria[id]??table[id]}))};
-  });
-}
+import { person,date,stamp,type Friend,type Entry,type PersonId,type Review,type Source,type Update } from "./types.ts";
 
 type Axis=keyof typeof stages;
-const migrated:Record<string,string>={
-  accept_unseen:"uncertain_real",mostly_at_ease:"respected_space",stranger:"closed_polite",wary_curious:"cracked_wary",
-  banter_familiar:"thawed_honest",quiet_reliance:"cracked_wary",annoyed_distant:"re_closed"
-};
 const guardRoutes:Record<string,string[]>={
   closed_polite:["cracked_wary","re_closed"],
   cracked_wary:["thawed_honest","over_reliant","re_closed"],
@@ -77,7 +20,7 @@ const guardRoutes:Record<string,string[]>={
 export function stage(entries:Entry[],known=false){
   const current:Record<Axis,string>={voice:"unaware",guard:"closed_polite",privacy:"untested",power:"none"};
   for(const e of entries)if(e.kind==="judge"&&e.actor==="lead")for(const c of e.changes)
-    current[c.dimension==="rapport"?"guard":c.dimension]=e.v===3?c.to:migrated[c.to]??c.to;
+    current[c.dimension]=c.to;
   if(current.voice==="unaware"&&(known||entries.some(e=>e.actor==="lead"&&e.kind==="turn"&&e.cue.scene==="voice"&&e.result)))
     current.voice="first_heard";
   return (Object.keys(stages) as Axis[]).map(key=>{
@@ -94,7 +37,7 @@ export function stage(entries:Entry[],known=false){
 }
 
 const timed=(s:Source)=>({...s,at:stamp(s.at)});
-export function judgment(entries:Entry[],sources:Source[],night=false,version:Entry["v"]=3,legacyJudge=false,since?:number){
+export function judgment(entries:Entry[],sources:Source[],night=false,since?:number){
   const prior=entries.slice().reverse().find(e=>e.kind==="judge");
   const events=sources.filter(s=>s.channel==="player_claim"||s.kind==="speech"&&s.id.endsWith("-out")||s.tag==="weather"||
     s.tag==="unexpected"||s.kind==="mind"&&entries.some(e=>e.id===s.id&&e.kind==="turn"&&e.cue.scene==="voice"));
@@ -105,7 +48,7 @@ export function judgment(entries:Entry[],sources:Source[],night=false,version:En
   if(!last)return;
   const exchange=recent.filter(s=>s.channel==="player_claim");
   // Look for the reply to this input, not just any earlier speech in the same minute.
-  const opening=version===3&&since===firstEvening;
+  const opening=since===firstEvening;
   const input=exchange.at(-1);
   const echo=opening?(heard.length===2||heard.length===3)&&input?.id.endsWith("-in")&&
     recent.some(s=>s.kind==="speech"&&s.id===input.id.slice(0,-3)+"-out"):
@@ -114,12 +57,12 @@ export function judgment(entries:Entry[],sources:Source[],night=false,version:En
     opening&&heard.length<=3&&exchange.some(s=>/看得[见到]|看着你|盯着你|偷看|摄像头/u.test(s.text));
   const abnormal=recent.some(s=>s.tag==="weather"||s.tag==="unexpected");
   if(!night&&!echo&&!boundary&&!abnormal&&exchange.length<6)return;
-  const view=version===3?stage(entries,true):classicStage(entries,true,version===1);
+  const view=stage(entries,true);
   // A long chat shouldn't erase the earlier event needed to interpret a
   // fresh reaction. Keep a bounded sample of real pairs and witnessed effects
   // alongside the recent exchanges. The judge is not a character lookup tool.
-  let evidence=events.slice(version===3?0:Math.max(0,start-4)).slice(-32);
-  if(version===3&&events.length>evidence.length){
+  let evidence=events.slice(-32);
+  if(events.length>evidence.length){
     const anchors=new Set(evidence),seenDays=new Set<string>();
     const replies=new Map(events.filter(s=>s.id.endsWith("-out")).map(s=>[s.id,s]));
     for(const s of heard.slice().reverse()){
@@ -136,9 +79,8 @@ export function judgment(entries:Entry[],sources:Source[],night=false,version:En
     evidence=events.filter(s=>anchors.has(s));
   }
   const days=new Set(heard.map(s=>date(s.at))).size;
-  if(version===3)for(const dim of view)dim.candidates=dim.candidates.filter(c=>{
-    // Only replay of an earlier v3 ruling can use the original same-day criteria.
-    if(c.id==="cracked_wary"||c.id==="respected_space")return legacyJudge?(c.id==="respected_space"||heard.length>=2):days>=2;
+  for(const dim of view)dim.candidates=dim.candidates.filter(c=>{
+    if(c.id==="cracked_wary"||c.id==="respected_space")return days>=2;
     if(c.id==="steady_presence"||c.id==="thawed_honest"||c.id==="over_reliant")return days>=2;
     if(c.id==="awed_unseen")return days>=2||events.some(s=>s.tag==="unexpected"||s.tag==="weather");
     if(c.id==="uncertain_real"||c.id==="re_closed")return heard.length>=2;
@@ -149,7 +91,7 @@ export function judgment(entries:Entry[],sources:Source[],night=false,version:En
   // reaction or an unrelated initiative is not a conversation, even on a new day.
   const fresh=new Set(recent.map(s=>s.id));
   const pairs:Record<string,string[][]>={};
-  if(version===3&&view.some(x=>x.key==="voice"&&x.from==="first_heard")){
+  if(view.some(x=>x.key==="voice"&&x.from==="first_heard")){
     const outputs=new Set(evidence.filter(s=>s.kind==="speech"&&s.id.endsWith("-out")).map(s=>s.id));
     for(const s of evidence){
       if(s.channel!=="player_claim"||!s.id.endsWith("-in"))continue;
@@ -157,8 +99,8 @@ export function judgment(entries:Entry[],sources:Source[],night=false,version:En
       if(outputs.has(reply))(pairs[date(s.at)]??=[]).push([s.id,reply]);
     }
   }
-  return {through:last.id,evidence,fresh,view,version,data:{
-    current_slices:view.map(({key,from,description})=>({dimension:key,id:from,description:version===3?description:criteria[from]??description})),
+  return {through:last.id,evidence,fresh,view,data:{
+    current_slices:view.map(({key,from,description})=>({dimension:key,id:from,description})),
     ...Object.keys(pairs).length>=2?{跨日来回:pairs}: {},
     candidate_transitions:Object.fromEntries(view.map(x=>[x.key,x.candidates])),recent_evidence:evidence.map(timed),
     new_evidence_ids:evidence.filter(s=>fresh.has(s.id)).map(s=>s.id)}};
@@ -169,10 +111,10 @@ export function settledJudgment(entry:Entry&{kind:"judge"},entries:Entry[],sourc
   const witnessed=sources.filter(s=>s.channel==="player_claim"||s.kind==="speech"&&s.id.endsWith("-out")||
     s.tag==="weather"||s.tag==="unexpected"||s.kind==="mind"&&entries.some(e=>e.id===s.id&&e.kind==="turn"&&e.cue.scene==="voice"));
   const end=witnessed.findIndex(s=>s.id===entry.through);
-  check(end>=0&&entry.actor==="lead"&&(entry.dayGate===undefined||entry.dayGate===true));
+  check(end>=0&&entry.actor==="lead"&&entry.dayGate===true);
   const visible=witnessed.slice(0,end+1),heard=visible.filter(s=>s.channel==="player_claim");
   check(heard.length>0&&Array.isArray(entry.changes)&&entry.changes.length<=4);
-  const axes=entry.v===3?stage(entries,true):classicStage(entries,true,entry.v===1);
+  const axes=stage(entries,true);
   const keys=new Set<string>();
   for(const change of entry.changes){
     const axis=axes.find(a=>a.key===change.dimension);
@@ -180,7 +122,7 @@ export function settledJudgment(entry:Entry&{kind:"judge"},entries:Entry[],sourc
     keys.add(axis.key);
     const ids=refs(change.evidence_ids,visible);
     check(words(change.reason,240)===change.reason&&visible.some(s=>s.kind!=="mind"&&ids.includes(s.id)));
-    if(entry.dayGate&&["cracked_wary","respected_space","thawed_honest","steady_presence","over_reliant"].includes(change.to))
+    if(["cracked_wary","respected_space","thawed_honest","steady_presence","over_reliant"].includes(change.to))
       check(new Set(heard.map(s=>date(s.at))).size>=2);
     if(axis.key==="power"&&change.to!=="none")
       check(visible.some(s=>ids.includes(s.id)&&(s.tag==="weather"||s.tag==="unexpected")));
@@ -195,17 +137,15 @@ export function judge(raw:Json,packet:NonNullable<ReturnType<typeof judgment>>):
     seen.add(dim.key);
     const evidence_ids=refs(c.evidence_ids,packet.evidence),ev=packet.evidence.filter(s=>evidence_ids.includes(s.id));
     check(ev.some(s=>s.kind!=="mind"));
-    if(dim.key==="voice"&&["accept_unseen","uncertain_real"].includes(String(c.to)))
+    if(dim.key==="voice"&&c.to==="uncertain_real")
       check(ev.some(s=>s.id.endsWith("-out"))&&ev.some(s=>s.channel==="player_claim"));
-    if(packet.version===3){
-      const personal=ev.some(s=>s.kind==="mind"||s.id.endsWith("-out"));
-      if(dim.key==="guard"){
-        check(personal&&ev.some(s=>s.channel==="player_claim")&&ev.some(s=>packet.fresh.has(s.id)&&
-          (s.kind==="mind"||s.kind==="speech")));
-        if(c.to==="thawed_honest")check(ev.some(s=>s.id.endsWith("-out")));
-      }
-      if(c.to==="awed_unseen"||c.to==="steady_presence")check(personal&&ev.some(s=>s.channel==="player_claim"||s.tag==="weather"||s.tag==="unexpected"));
+    const personal=ev.some(s=>s.kind==="mind"||s.id.endsWith("-out"));
+    if(dim.key==="guard"){
+      check(personal&&ev.some(s=>s.channel==="player_claim")&&ev.some(s=>packet.fresh.has(s.id)&&
+        (s.kind==="mind"||s.kind==="speech")));
+      if(c.to==="thawed_honest")check(ev.some(s=>s.id.endsWith("-out")));
     }
+    if(c.to==="awed_unseen"||c.to==="steady_presence")check(personal&&ev.some(s=>s.channel==="player_claim"||s.tag==="weather"||s.tag==="unexpected"));
     if(dim.key==="power"&&c.to!=="none"){
       const facts=ev.filter(s=>s.tag==="weather"||s.tag==="unexpected");
       check(facts.length);
@@ -225,11 +165,10 @@ export const impression=({day,peer,episode_slice,impression}:Friend&{day:number}
 });
 const routine=new Set(["idle","drink","cups","phone-time","wash","shower","sleep","rest","desk-rest","sort-notes","tidy",
   "laundry","school-kit","balcony-view","store-note","window-break","change-books","walk"]);
-export function nightly(actor:PersonId,day:number,entries:Entry[],sources:Source[],legacy=false,since?:number){
+export function nightly(actor:PersonId,day:number,entries:Entry[],sources:Source[],since?:number){
   const at=(day+1)*DAY_MS-1,p=personal(entries,actor,at,since);
   const today=sources.filter(s=>{
     if(Math.floor(s.at/DAY_MS)!==day||s.kind==="card"||s.kind==="diary")return false;
-    if(legacy)return !(s.kind==="activity"&&/开始|继续|步行|走路/.test(s.text));
     if(s.kind==="meal")return !/ · (开始|继续)/u.test(s.text);
     if(s.kind!=="activity")return true;
     if(routine.has(s.tag??"")||/ · (开始|继续|on-time)|暂时歇一会儿|喝水|烧水|翻一会儿手机|洗漱/u.test(s.text))return false;

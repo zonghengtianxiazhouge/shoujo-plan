@@ -140,8 +140,19 @@ function rejectSavedEcho(reply,savedKey) {
   const bad=()=>{throw Error('服务意外返回凭证');};
   const label=/\bbearer\s+|(?:\b(?:proxy[-_ ]?)?authorization|\b(?:x[-_ ]?)?api[-_ ]?key|\bcredential|密钥)["']?\s*[:=：]\s*["'`]?/gi;
   const named=/^(?:authorization|proxyauthorization|apikey|xapikey|credential)$/i;
-  const candidates=value=>[value,value.replace(/\\u([0-9a-f]{4})/gi,(_m,b)=>String.fromCharCode(parseInt(b,16)))
-    .replace(/%([0-7][0-9a-f])/gi,(_m,b)=>String.fromCharCode(parseInt(b,16)))];
+  function candidates(value){
+    const result=[value];
+    // Providers may encode an already escaped JSON string again. Bound the
+    // work per string, and never send an undecidable encoded chain onward.
+    for(let depth=0;depth<4;depth++){
+      const decoded=value.replace(/\\u([0-9a-f]{4})/gi,(_m,b)=>String.fromCharCode(parseInt(b,16)))
+        .replace(/%([0-7][0-9a-f])/gi,(_m,b)=>String.fromCharCode(parseInt(b,16)));
+      if(decoded===value)return result;
+      result.push(decoded);value=decoded;
+    }
+    if(/\\u[0-9a-f]{4}|%[0-7][0-9a-f]/i.test(value))bad();
+    return result;
+  }
   function contains(value,exact=false){
     return candidates(value).some(text=>{
       if(distinctive && spellings.some(key=>text.includes(key)) ||
@@ -159,6 +170,10 @@ function rejectSavedEcho(reply,savedKey) {
     const {value,auth}=nodes.pop();
     if(string(value)){if(contains(value,auth||value===reply))bad();}
     else if(value&&typeof value==='object'){
+      if(Array.isArray(value)){
+        const parts=value.map(p=>string(p)?p:p?.text??p?.refusal??p?.content??p?.id).filter(string);
+        if(parts.length>1&&contains(parts.join(''),true))bad();
+      }
       for(const [field,child] of Object.entries(value)){
         if(distinctive&&contains(field))bad();
         nodes.push({value:child, auth:auth||named.test(field.replace(/[^a-z]/gi,''))});
@@ -171,8 +186,14 @@ function rejectSavedEcho(reply,savedKey) {
   // Status, hidden reasoning and other structural strings aren't public text.
   const fragments=(blocks,type,field)=>Array.isArray(blocks)?
     blocks.flatMap(b=>b?.type===type&&string(b[field])?[b[field]]:[]):[];
-  const chat=reply?.choices?.[0]?.message;
-  const messages=[chat?.content,chat?.refusal];
+  const messages=[];
+  for(const choice of Array.isArray(reply?.choices)?reply.choices:[]){
+    const chat=choice?.message;
+    messages.push(chat?.content,chat?.refusal,choice?.text);
+    if(Array.isArray(chat?.content))for(const block of chat.content)messages.push(block?.text,block?.refusal);
+  }
+  for(const model of Array.isArray(reply?.data)?reply.data:[])messages.push(model?.id,model?.display_name);
+  messages.push(reply?.last_id,reply?.output_text);
   const responseBlocks=Array.isArray(reply?.output)?reply.output.flatMap(b=>
     b?.type==='message'&&b.role==='assistant'&&Array.isArray(b.content)?b.content:[]):[];
   for(const parts of [fragments(reply?.content,'text','text'),fragments(responseBlocks,'output_text','text'),
@@ -198,10 +219,35 @@ function rejectSavedEcho(reply,savedKey) {
 
 async function boundedReply(res, limit, savedKey) {
   if (!res.ok) {
-    void res.body?.cancel().catch(()=>{});
-    // Don't send a provider error document (or echoed credentials) back to the game.
-    return {status:res.status,text:''};
+    // Only integer counters may cross IPC. Never forward error text, provider
+    // names, request IDs or arbitrary nested fields from the rejected document.
+    const empty={status:res.status,text:''};
+    try {
+      const body=await readReply(res,limit);
+      const raw=JSON.parse(body)?.usage;
+      const usage={};
+      const count=n=>Number.isSafeInteger(n)&&n>=0;
+      for(const k of ['prompt_tokens','completion_tokens','input_tokens','output_tokens']){
+        if(count(raw?.[k]))usage[k]=raw[k];
+      }
+      for(const k of ['cache_read_input_tokens','cache_creation_input_tokens']){
+        if(raw?.[k]==null)continue;
+        if(!count(raw[k]))return empty;
+        usage[k]=raw[k];
+      }
+      if(!('prompt_tokens' in usage && 'completion_tokens' in usage) &&
+         !('input_tokens' in usage && 'output_tokens' in usage))return empty;
+      return {status:res.status,text:JSON.stringify({usage})};
+    } catch { return empty; }
   }
+  const text=await readReply(res,limit);
+  const reply=JSON.parse(text);
+  if(savedKey)rejectSavedEcho(reply,savedKey);
+  // Forward the checked value, never shadowed duplicate fields.
+  return {status:res.status,text:savedKey?JSON.stringify(reply):text};
+}
+
+async function readReply(res,limit) {
   const reader = res.body?.getReader();
   if (!reader) throw Error('服务没有返回数据');
   const parts = []; let n = 0;
@@ -213,13 +259,7 @@ async function boundedReply(res, limit, savedKey) {
       if (n > limit) { void reader.cancel().catch(()=>{}); throw Error('服务返回过大'); }
       parts.push(value);
     }
-    const text = new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(parts,n));
-    // Do not let a saved credential echoed by a provider cross into the renderer.
-    // Decode JSON escapes and nested JSON values before comparison. The closed
-    // renderer does not receive any raw HTTP headers or vendor error document.
-    const reply=JSON.parse(text);
-    if(savedKey)rejectSavedEcho(reply,savedKey);
-    return {status:res.status,text};
+    return new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(parts,n));
   } finally { reader.releaseLock(); }
 }
 

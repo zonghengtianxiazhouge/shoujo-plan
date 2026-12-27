@@ -12,6 +12,7 @@ export interface WorkflowRun {
   id?: number | string;
   run_attempt?: number | string | undefined;
 }
+export function checkedPullMerge(payload:unknown,env:Record<string,string|undefined>,read?:(...args:string[])=>string):MergeTree|null;
 export function normalMerge(parents: readonly string[], before: string, tree: string): MergeTree | null;
 export function acceptedRun(run: WorkflowRun, merge: MergeTree | null, repositoryId: number | string): boolean;
 export function matchesProof(proof: unknown, merge: MergeTree, run: WorkflowRun): boolean;

@@ -14,19 +14,6 @@ export function bindModelCenter(root:HTMLElement,locked:()=>boolean,changed?:()=
   let policy:Policy={version:2,rules:{}},review=false;
   try{
     policy=loadPolicy();
-    // Do not carry over hidden per-person routes or silently enable a disabled task.
-    // Only the switches are proposed. The user explicitly confirms before any probe.
-    if(localStorage.getItem(policyKey)===null){
-      const previous=JSON.parse(localStorage.getItem("shoujo.model.policy.v1")??"null")?.rules;
-      if(previous&&Object.keys(previous).length){
-        review=true;
-        for(const [name] of tasks){
-          const keys=name==="oracle"?["plan","verify"]:name==="autonomy"?["initiative","autonomy"]:[name];
-          if(Object.entries(previous).some(([k,v])=>(k==="all"||keys.includes(k.split(":")[0]!))&&
-            (v as {enabled?:boolean})?.enabled===false))policy.rules[name]={enabled:false};
-        }
-      }
-    }
   }catch{review=true;}
   function refresh(){
     if(counter)try{
@@ -40,7 +27,7 @@ export function bindModelCenter(root:HTMLElement,locked:()=>boolean,changed?:()=
       setText(el("task-"+name+"-state"),!box.checked?"已关闭":model||"默认");
     }
     pending.hidden=!review&&!tasks.some(([name])=>toggle(name).checked!==(policy.rules[name]?.enabled!==false));
-    setText(pending.querySelector("span")!,review?"请核对任务开关和连接。旧版分项规则不再使用。":"任务开关尚未应用。");
+    setText(pending.querySelector("span")!,review?"任务设置格式不支持，请核对开关后重新应用。":"任务开关尚未应用。");
     el("mc-drop").hidden=review;
     el<HTMLButtonElement>("mc-save").disabled=locked();
   }

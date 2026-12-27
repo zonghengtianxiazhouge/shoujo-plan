@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
+import {townDayEight} from "./fixtures/town-save-cases.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { officialTown } from "../src/app/town-session.ts";
 import { townDiary } from "../src/content/town/diary.ts";
@@ -149,9 +148,8 @@ test("at midnight, a partially completed offline batch resumes exactly once and 
   resume.close();
 });
 
-test("real legacy day-eight manual save: keep its old pages/jobs verbatim and write only the next day's entries",async()=>{
-  const old=gunzipSync(Buffer.from(readFileSync(new URL("./fixtures/p1-town-ed24c20-day8.save.gz.b64",import.meta.url),"utf8"),"base64")).toString();
-  const town=officialTown(),e=town.restore(readManualSave(old)), prior=interactionView(e);
+test("当前第八日存档保留原页和任务，只写下一天",async()=>{
+  const town=officialTown(),e=town.restore(readManualSave(await townDayEight(town))),prior=interactionView(e);
   assert.equal(Object.keys(prior.pages).length,32);
   const midnight=nextVirtualMidnight(e.nowMs);e.advanceVirtual(midnight-e.nowMs);
   const local=bindMioSession(e,town);await local.settleOfflineDay(midnight,new Set(),"program");

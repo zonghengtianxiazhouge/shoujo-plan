@@ -20,7 +20,9 @@ test('Windows packaging ships only the x64 folder ZIP',()=>{
     {from:'.stage/TownLight.exe',to:'TownLight.exe'},
   ]);
   assert.equal(config.asar,true);
-  assert.deepEqual(config.electronFuses,{runAsNode:false});
+  assert.deepEqual(config.electronFuses,{runAsNode:false,enableNodeOptionsEnvironmentVariable:false,
+    enableNodeCliInspectArguments:false,grantFileProtocolExtraPrivileges:false,
+    onlyLoadAppFromAsar:true,enableEmbeddedAsarIntegrityValidation:true});
 });
 
 test('locked builder validates the ZIP-only configuration and public filename',async()=>{

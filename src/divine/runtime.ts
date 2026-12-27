@@ -4,7 +4,7 @@ import type { Json } from "../core/json.ts";
 import type { AttributeReader, SimulationContext, SimulationRegistry } from "../core/registry.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import { location, matches } from "../life/places.ts";
-import { lifeActor, lifeEnvironment, storyLifeCommand, storyLifeEffects } from "../life/runtime.ts";
+import { freshActor, lifeActor, lifeEnvironment, storyLifeCommand, storyLifeEffects } from "../life/runtime.ts";
 import { weatherKinds } from "../life/types.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { addFact, observe } from "../story/ledger.ts";
@@ -126,7 +126,7 @@ function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState
     const actor = ref(d.actor, life.actors);
     const key = ref(d.key, life.inventoryCaps);
     const delta = integer(d.delta, "物品数量", -1_000_000, 1_000_000);
-    const p = lifeActor(ctx, actor);
+    const p = freshActor(ctx, actor);
     const held = p.active.reduce((n, run) => n + (run.reserved[key] ?? 0), 0);
     const next = (p.resources[key] ?? 0) + delta;
     if (!delta || next < held || next > life.inventoryCaps[key]!) throw new Error("资源超出可执行范围");

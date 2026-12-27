@@ -5,7 +5,7 @@ import { characterFrame,view } from "../src/adapters/mind-runner.ts";
 import { recallPool,rehearsal,evokes } from "../src/interaction/mind/recollection.ts";
 import { lookup } from "../src/interaction/mind/protocol.ts";
 import { ledger,personal } from "../src/interaction/mind/memory.ts";
-import { judgment,judge,stage } from "../src/interaction/mind/review.ts";
+import { judgment,judge } from "../src/interaction/mind/review.ts";
 import { COMMIT,NOTE,log,type Entry,type Source } from "../src/interaction/mind/types.ts";
 import type { Decision } from "../src/interaction/mind/runtime.ts";
 import type { TaskPort } from "../src/model/tasks.ts";
@@ -38,7 +38,7 @@ test("同日重复来话、仅澪跨日出声都不能卸防或放松隐私；�
   assert.deepEqual(judge({changes:[thaw]},later),[thaw]);
 });
 
-test("v3 首晚旧裁决可读，同样的首晚变更写进新版快照则拒绝恢复",async()=>{
+test("首晚越级变更拒绝恢复，删除跨日标记也不能绕过",async()=>{
   const e=town.start(undefined,"aoniwa"),s=bindMioSession(e,town);
   let ids:string[]=[];
   try{
@@ -59,8 +59,7 @@ test("v3 首晚旧裁决可读，同样的首晚变更写进新版快照则拒�
     decision.value={changes:[{...guard,evidence_ids:ids}]};
     assert.throws(()=>town.restore(save));
     delete note.dayGate;
-    const copy=town.restore(save);
-    assert.equal(stage(log(copy)).find(x=>x.key==="guard")?.from,"cracked_wary");
+    assert.throws(()=>town.restore(save));
   }finally{s.close();}
 });
 

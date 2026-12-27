@@ -56,7 +56,7 @@ test("个人检索禁止改角色和未来；回顾确有出处，旁听不等�
 test("情绪便签三条上限，2/6 小时和隔夜消退；现实烦恼退到背景",()=>{
   const atMs=at(7,10);
   const notes:Entry[]=(["high","high","medium","light"] as const).map((intensity,i)=>({
-    kind:"turn",v:1,id:String(i),at:atMs,timeline:"t",actor:"lead",place:"room",cue,
+    kind:"turn",v:3,id:String(i),at:atMs,timeline:"t",actor:"lead",place:"room",cue,
     result:turnResult({...ordinary,mood:{feeling:"别扭",about:"小事",delta:-1,intensity}},cue)}));
   const read=(ms:number)=>moods(notes,"lead",atMs+ms,[]);
   assert.equal(read(0).length,3);assert.ok(!read(2*HOUR).some(e=>e.intensity==="light"));
@@ -189,7 +189,7 @@ test("新边界可以收紧，同一笔赠予不能在后续节点重复推进�
     {id:"gift",at:atMs+60000,tag:"unexpected",channel:"lived",kind:"event",text:"多了60元"},
     {id:"stop-out",at:atMs+120000,channel:"lived",kind:"speech",text:"别看我家。"}
   ];
-  const prior:Entry={v:1,at:atMs+60000,actor:"lead",id:"j",timeline:"x",kind:"judge",through:"gift",
+  const prior:Entry={v:3,at:atMs+60000,actor:"lead",id:"j",timeline:"x",kind:"judge",through:"gift",
     changes:[{dimension:"power",from:"coincidence",to:"shaken_power",reason:"应验",evidence_ids:["call","gift"]}]};
   const packet=judgment([prior],data)!;
   const update=judge({changes:[
@@ -413,4 +413,30 @@ test("自定时间的当面邀约：同意后仍能爽约；另一人事前不�
     assert.ok(!facts.some(f=>f.tag==="pair-done"||f.tag==="appointment-started"));
     town.restore(back.snapshot());
   }finally{s.close();}
+});
+
+test("本机和在线日记归属同一个睡前日期，回看不会把次日补写提前",async()=>{
+  for(const mode of ["off","failed","online"]){
+    const e=town.start(19,"aoniwa-opening"),s=bindMioSession(e,town);
+    const midnight=(Math.floor(e.nowMs/DAY_MS)+1)*DAY_MS;
+    e.advanceVirtual(midnight-e.nowMs-60000);
+    let calls=0;
+    try{
+      s.ordinary({local:r=>mode==="off"&&r.data.mind==="review",async respond(){
+        calls++;if(mode==="failed")throw Error("模拟失败");return answer(page);
+      }});
+      await s.advance(60000);
+      assert.equal(calls,mode==="off"?0:1);
+      const copy=town.restore(readManualSave(writeManualSave(e.snapshot())));
+      const events=ledger(view(copy),life,"lead",log(copy));
+      const rows=events.filter(x=>x.kind==="diary");
+      assert.deepEqual(rows.map(x=>x.at),[midnight-1]);
+      const hits=(date:string)=>{
+        const result=lookup({tool:"recall_memory",query:date+" 睡前日记",days_back:3},events,midnight);
+        return result.status==="ok"?result.records.filter(x=>x.kind==="diary").length:0;
+      };
+      assert.equal(hits("2026-12-06"),1);assert.equal(hits("2026-12-07"),0);
+      assert.ok(!ledger(view(copy),life,"lead",log(copy),midnight-2).some(x=>x.kind==="diary"));
+    }finally{s.close();}
+  }
 });

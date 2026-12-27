@@ -9,7 +9,7 @@ import {publish,readSlots} from "./windows-slots.mjs";
 import {validateManifest} from "./host-assets.cjs";
 
 const require=createRequire(import.meta.url);
-const desktop=join(root,"desktop"),release=join(desktop,"release");
+const desktop=join(root,"desktop");
 export async function verify(candidate){
   const unpacked=join(candidate,"win-unpacked"),exe=join(unpacked,"少女计划.exe");
   const resources=join(unpacked,"resources"),assets=join(resources,"game-assets");
@@ -40,10 +40,12 @@ async function pack(){
   const paths=workspaces();
   await using lock=await largeJob(packageReserve,paths);
   const main=!relative(paths[0],root);
+  const development=main||process.env.SHOUJO_DEVELOPMENT_BUILD==="1";
+  const release=join(development?paths[0]:root,"desktop","release");
   if(!main){
     const allowed=["青庭-临时开发","青庭-Dot审核"].map(name=>join(dirname(paths[0]),name));
     if(!allowed.some(p=>!relative(p,root)))throw Error("请复用固定临时开发或 Dot 审核工作区");
-    if(paths.slice(1).some(p=>relative(p,root)&&existsSync(join(p,"desktop/release/win-unpacked"))))
+    if(!development&&paths.slice(1).some(p=>relative(p,root)&&existsSync(join(p,"desktop/release/win-unpacked"))))
       throw Error("对照包槽位已占用；请先核对原构建");
   }
   await readSlots(release,{preflight:true});
@@ -53,7 +55,7 @@ async function pack(){
   execFileSync(process.execPath,[require.resolve("electron-builder/cli.js"),"--config","builder.cjs",...args],options);
   const candidate=join(job.path,"candidate");
   await verify(candidate);
-  await publish(release,candidate,main);
+  await publish(release,candidate,development);
   console.log("已验证资源、ZIP 和独立标题窗口："+release);
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)

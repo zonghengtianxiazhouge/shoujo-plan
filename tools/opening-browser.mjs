@@ -7,6 +7,7 @@ import { chromium } from "playwright-core";
 import { officialTown } from "../src/app/town-session.ts";
 import { MINUTE } from "../src/life/types.ts";
 import { writeManualSave, writeRuntimeCache } from "../src/storage/schemas.ts";
+import { TOWN_RUNTIME_KEY } from "../src/player/runtime.ts";
 import { checkpoint, loadFile, manualSave, settings } from "./frontend-browser.mjs";
 
 const now = new Date("2026-12-20T06:00:00Z");
@@ -75,13 +76,13 @@ export async function verifyTownOpening(browser, {file3d, screenshots=false}={})
       await settings(page,"saves");
       const saved=await manualSave(page);
       assert.ok(saved.includes("asakura-town.v1"));
-      await page.waitForFunction(()=>{
+      await page.waitForFunction(key=>{
         const request=indexedDB.open("shoujo-town",1);
         return new Promise(resolve=>request.onsuccess=()=>{
-          const db=request.result, read=db.transaction("checkpoints").objectStore("checkpoints").get("shoujo.town.player.runtime.v1");
+          const db=request.result, read=db.transaction("checkpoints").objectStore("checkpoints").get(key);
           read.onsuccess=()=>{db.close();resolve(typeof read.result==="string");};
         });
-      });
+      },TOWN_RUNTIME_KEY);
       await page.reload();
       await place(page).waitFor({state:label==="3d"?"attached":"visible"});
       assert.equal(await welcome(page).count(),0,"有效进度不应该再出现开场");
