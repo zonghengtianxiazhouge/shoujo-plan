@@ -1,7 +1,7 @@
 import {lstat,mkdir,readFile,readdir,rename,rm,rmdir,unlink,writeFile} from "node:fs/promises";
 import {createReadStream} from "node:fs";
 import {createHash} from "node:crypto";
-import {directoryGuard} from "./storage.mjs";
+import {directoryGuard,temporary} from "./storage.mjs";
 import {join} from "node:path";
 import {isDeepStrictEqual} from "node:util";
 import {setTimeout as wait} from "node:timers/promises";
@@ -58,7 +58,8 @@ export async function readSlots(dir,{preflight=false}={}){
     return {};
   }
   const {slots:saved}=await readReceipt(join(dir,receipt));
-  if(!Object.hasOwn(saved,current)||!isDeepStrictEqual(Object.keys(saved).sort(),slots.sort()))
+  if(!Object.hasOwn(saved,current)||slots.filter(n=>zip.test(n)).length!==1||
+      !isDeepStrictEqual(Object.keys(saved).sort(),slots.sort()))
     throw Error("Slot list changed: "+dir);
   if(preflight)return;
   for(const name of slots){
@@ -74,19 +75,38 @@ async function readSlotsDuringPublish(dir,next){
   }
 }
 
-// Nothing from a previous run enters the auto-disposed build directory.
-// Retire only unchanged, receipted output, and only after the new pair lands.
-export async function publish(dir,candidate,keepPrevious,move=rename){
-  const hold=join(dir,retiring),unpacked=join(candidate,current);
+// The executable and its ZIP are one release. Old output lives only in
+// .retiring until both new slots and their receipt have been verified.
+export async function publish(dir,candidate,move=rename){
   const checkCandidate=await directoryGuard(candidate);
-  const checkSource=await directoryGuard(unpacked);
+  const checkSource=await directoryGuard(join(candidate,current));
   const archives=(await readdir(candidate)).filter(n=>zip.test(n));
   if(archives.length!==1)throw Error("Expected one Windows ZIP");
   const archive=archives[0];
   const next={[current]:await inventory(candidate,current),[archive]:await inventory(candidate,archive)};
   const old=await readSlots(dir);
+  await replace(dir,candidate,old,next,move,{checkCandidate,checkSource});
+}
+
+// A registered previous build can also be retired without rebuilding or
+// moving the active executable and ZIP. The caller owns the publication lock.
+export async function retirePrevious(dir,move=rename){
+  const old=await readSlots(dir);
+  if(!Object.hasOwn(old,previous))return false;
+  const {[previous]:_,...next}=old;
+  await using update=await temporary("slots-");
+  await replace(dir,update.path,old,next,move,{
+    checkCandidate:await directoryGuard(update.path),retired:[previous],install:[],
+  });
+  return true;
+}
+
+async function replace(dir,candidate,old,next,move,{
+  checkCandidate,checkSource,retired=Object.keys(old),install=Object.keys(next),
+}){
+  const hold=join(dir,retiring);
   const checkRelease=await directoryGuard(dir);
-  if(keepPrevious&&old[current])next[previous]=old[current];
+  await checkCandidate();
   await writeFile(join(candidate,receipt),JSON.stringify({format:2,slots:next}),{flag:"wx"});
   await mkdir(hold);
   const guard=await directoryGuard(hold);
@@ -96,42 +116,36 @@ export async function publish(dir,candidate,keepPrevious,move=rename){
     const occupied=await lstat(to).catch(e=>{if(e.code!=="ENOENT")throw e;});
     if(occupied)throw Error("Publication destination is occupied: "+to);
   }
-  async function shift(from,to){
+  async function shift(from,to,incoming){
     // Windows may report EPERM on the just-launched candidate even after
     // the title process exits. No retries for old slots, ZIP or receipts.
     const delays=[100,250,500,1000,2000];
     for(let attempt=0;;attempt++){
       await checkCandidate();await free(to);
-      if(from===unpacked)await checkSource();
+      if(incoming===current)await checkSource();
       try{await move(from,to);break;}
       catch(e){
-        if(from!==unpacked||e.code!=="EPERM"||attempt>=delays.length)throw e;
+        if(incoming!==current||e.code!=="EPERM"||attempt>=delays.length)throw e;
         console.warn("Candidate rename EPERM; waiting "+delays[attempt]+" ms before retry "+(attempt+1));
         await wait(delays[attempt]);
       }
     }
     undo.push(async()=>{
       // A replaced output must never be moved into the disposable candidate.
-      if(from===unpacked||from===join(candidate,archive)||from===join(candidate,receipt)){
+      if(incoming){
         await checkCandidate();
-        const name=from===unpacked?current:from===join(candidate,archive)?archive:receipt;
-        const valid=name===receipt?isDeepStrictEqual((await readReceipt(to)).slots,next):
-          isDeepStrictEqual(await inventory(dir,name),next[name]);
+        const valid=incoming===receipt?isDeepStrictEqual((await readReceipt(to)).slots,next):
+          isDeepStrictEqual(await inventory(dir,incoming),next[incoming]);
         if(!valid)throw Error("Changed output retained in place: "+to);
       }
       await free(from);await rename(to,from);
     });
   }
   try{
-    for(const name of Object.keys(old))if(name!==current)await shift(join(dir,name),join(hold,name));
-    if(old[current]){
-      await shift(join(dir,receipt),join(hold,receipt));
-      await shift(join(dir,current),join(keepPrevious?dir:hold,keepPrevious?previous:current));
-    }
-    for(const name of [current,archive,receipt])await shift(join(candidate,name),join(dir,name));
-    // Never retire a file that was changed or inserted during publication.
-    const retired=Object.keys(old).filter(n=>!keepPrevious||n!==current);
     const expected=old[current]?[...retired,receipt]:[];
+    for(const name of expected)await shift(join(dir,name),join(hold,name));
+    for(const name of [...install,receipt])await shift(join(candidate,name),join(dir,name),name);
+    // Never retire a file that was changed or inserted during publication.
     if(!isDeepStrictEqual((await readdir(hold)).sort(),expected.sort()))throw Error("Retirement contents changed");
     for(const name of retired)if(!isDeepStrictEqual(await inventory(hold,name),old[name]))
       throw Error("Retiring slot changed: "+name);
