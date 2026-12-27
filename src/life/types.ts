@@ -34,8 +34,7 @@ export type RoadSurvey = {
 };
 export type Network = RoadSurvey & {
   edition:string; interchange:string;
-  // Saves predating a revised survey keep their original travel times.
-  survey?:string; original?:RoadSurvey;
+  survey?:string;
 };
 export type Requirement = {
   place?: string; exact?: boolean; facility?: string; present?: string;

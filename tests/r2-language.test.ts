@@ -21,7 +21,7 @@ import { interactionMock } from "../src/model/interaction-mock.ts";
 const config={defaults:mockSettings};
 const create=(languageRules?:ExpressionMode)=>{
   const town=officialTown({appraisalRules:experimentalAppraisal, ...(languageRules?{languageRules}:{})});
-  const engine=town.start(20261206,true);
+  const engine=town.start(20261206,"aoniwa");
   engine.advanceVirtual(3_600_000);
   return {town,engine};
 };
@@ -48,7 +48,7 @@ function opening(mode:ExpressionMode|undefined, revision:1|2, withRecall=false) 
     town.options.memory.aliases.push([shareTopic,"页边"]);
     Object.assign(town.options.memory,{maxChance:1,cueFloor:1,strengthWeight:1,relevanceWeight:1});
   }
-  const startup=town.start(20261206,true);
+  const startup=town.start(20261206,"aoniwa");
   startup.advanceVirtual(86_400_000);
   const snapshot=startup.snapshot(), s=snapshot.world.attributes[STATE] as InteractionState;
   const p=snapshot.world.attributes["life.person.lead"] as {mood:{immediate:{ease:number}};attributes:{energy:number}};

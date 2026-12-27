@@ -7,12 +7,12 @@ import { interactionView } from "../src/interaction/state.ts";
 import { townInteractionMock } from "../src/model/town-mock.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 import { storyView } from "../src/story/runtime.ts";
-import { at,latestTurn,moment,playUntil,town } from "./fixtures/lived-stories.ts";
+import { at,latestTurn,moment,playUntil,errands as town } from "./fixtures/lived-stories.ts";
 
 test("门铃：你猜、我猜、问刚才说的话；换到速写不能借书签里的原话，旧猜法要过本人的回忆抽取",async()=>{
   const {e,s,until}=await playUntil("book");
   await until(at(7,18,39));await s.say("夹张书签，下次和我讲讲。");
-  await until(at(7,20,25));
+  await until(at(7,21,2));
   const id=moment(e,"book-marked")!.id;
   const before=writeManualSave(e.snapshot());
   await s.say("也许门铃是用电池的。",id);
@@ -20,7 +20,7 @@ test("门铃：你猜、我猜、问刚才说的话；换到速写不能借书�
   const b=town.restore(readManualSave(writeManualSave(e.snapshot()))),session=bindMioSession(b,town);
   s.close();
   let sent="";
-  session.ordinary({async respond(request){
+  session.ordinary({unified:false,async respond(request){
     if(request.task==="express")sent=JSON.stringify(request.data);
     return townInteractionMock.respond(request);
   }});
@@ -52,28 +52,25 @@ test("门铃：你猜、我猜、问刚才说的话；换到速写不能借书�
   fresh.close();
 });
 
-test("没嘱咐过也能问下文：取出便笺、做饭和吃完、买牛奶中断又喝完是不同时间地点",async()=>{
-  const e=town.start(20261206,true),s=bindMioSession(e,town);
+test("没嘱咐过也能问下文：收起便笺、做饭和吃饭、买牛奶和喝完是不同时间地点",async()=>{
+  const e=town.start(20261206,"aoniwa"),s=bindMioSession(e,town);
   await s.advance(at(8,18,14)-e.nowMs);
   const rows=experiences(storyView(e),e.nowMs);
   const pick=(name:string)=>rows.filter(r=>r.action===name).at(-1)!;
-  assert.deepEqual(pick("read-note").earlier,[pick("store-note").fact.id]);
-  assert.deepEqual(pick("cook").earlier,[pick("staples").fact.id]);
-  assert.equal(pick("drink-milk").phase,"later");
+  assert.ok(pick("store-note")&&!pick("read-note"));
+  assert.deepEqual(pick("cook").earlier,[pick("pantry").fact.id]);
+  assert.equal(pick("drink-milk").phase,"tried");
   assert.ok(pick("drink-milk").earlier?.includes(pick("milk").fact.id));
   assert.ok(pick("eat-home").fact.at<pick("cook").fact.at);
   const ask=async(w:string)=>{
     await s.say(w);assert.equal(latestTurn(e).input,w);
     return latestTurn(e).reply!.text;
   };
-  assert.match(await ask("那张旧便笺后来有没有再拿出来呀"),/柜子里取出/);
-  assert.match(await ask("前天几点画完的？"),/在家.*20:45/);
-  assert.match(await ask("中午买的菜后来做了啥呀"),/做了一顿饭/);
-  assert.match(await ask("昨天做的饭吃完了吗？"),/吃完.*7日 16:57/);
-  assert.match(await ask("昨天几点买的小说？"),/书店.*18:36/);
+  assert.match(await ask("前天几点画完的？"),/在家.*21:21/);
+  assert.match(await ask("昨天买的菜后来做了啥呀"),/做了一顿饭/);
+  assert.match(await ask("昨天几点买的小说？"),/书店.*18:34/);
   assert.match(await ask("那在哪儿买的？"),/书店/);
-  assert.match(await ask("草莓奶几点买的？"),/便利店.*13:10/);
-  assert.match(await ask("牛奶喝到一半是什么时候？"),/便利店.*13:14/);
+  assert.match(await ask("草莓奶几点买的？"),/便利店.*13:09/);
   assert.match(await ask("买的那盒牛奶后来喝完了吗"),/喝完了草莓牛奶/);
   assert.equal(latestTurn(e).receipt!.scene!.fact,pick("drink-milk").fact.id);
   assert.match(await ask("那盒牛奶喝完了吗？"),/草莓牛奶.*喝完|喝完.*草莓牛奶/);

@@ -13,7 +13,7 @@ import { startTown, loadFile, openPower, manualSave, go } from "./frontend-brows
 const issues=[], hits=[];
 const browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE,
   args:["--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
-const fixture=officialTown(), initial=fixture.start(undefined,true);
+const fixture=officialTown(), initial=fixture.start(undefined,"aoniwa");
 initial.advanceVirtual(5*DAY_MS+8*60*MINUTE);
 initial.setPaused(true);
 const old=fixture.start();

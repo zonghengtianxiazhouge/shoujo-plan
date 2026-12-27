@@ -121,6 +121,7 @@ test("同一份日结：两名同学与两组独处各唤起一次；沉默、�
         const d=h.payload as Entry|Decision;
         if(d.kind==="turn"&&d.cue.remind==="evening")d.cue.key=d.cue.key.split(":")[0]!;
       }
+      if(legacy){assert.throws(()=>town.restore(snapshot));continue;}
       const back=town.restore(snapshot),session=bindMioSession(back,town);
       frames.length=0;
       try{
@@ -132,7 +133,7 @@ test("同一份日结：两名同学与两组独处各唤起一次；沉默、�
         const done=town.restore(save(back)),turns=reminders(done);
         assert.deepEqual(turns.map(t=>t.cue.remind),["chinatsu","rina","evening","tomorrow"]);
         assert.equal(turns.at(-1)?.result?.say,"");
-        if(!legacy)assert.equal(new Set(turns.map(t=>t.cue.key)).size,4);
+        assert.equal(new Set(turns.map(t=>t.cue.key)).size,4);
         assert.deepEqual(personal(log(done),"lead",done.nowMs).concerns,[]);
         const again=bindMioSession(done,town);
         try{

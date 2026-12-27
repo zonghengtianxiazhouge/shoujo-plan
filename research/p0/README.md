@@ -37,4 +37,4 @@
 npm run replay:p0
 ```
 
-重放使用现有回复，逐路线比对调用记录与最终世界快照的 SHA-256，再核对清单中全部 25 组请求和原始输出的哈希。六条路线的最终快照均做了存档恢复比对。[重放脚本](../../tools/p0-replay.mjs)
+重放使用现有回复，逐路线比对调用记录与最终世界快照的 SHA-256，再核对清单中全部 25 组请求和原始输出的哈希。六条路线的最终快照均做了存档恢复比对。[重放脚本](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/8daab56020c0460640f3029ca3b9e83bd071d8f7/tools/p0-replay.mjs)

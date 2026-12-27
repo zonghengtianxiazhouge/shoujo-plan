@@ -16,7 +16,7 @@ for(const [name,seed,hour,minute,expected] of [
   ["03 差一点就响铃",2,11,9,"pe-rain"],
   ["04 跑到一半",20261206,11,15,"pe-next"],
 ]){
-  const e=town.start(seed,"school"),s=bindMioSession(e,town);
+  const e=town.start(seed,"aoniwa"),s=bindMioSession(e,town);
   try{
     // Fold the two earlier evenings into the program-only diary before
     // anyone connects, so the player starts with no old billable work.

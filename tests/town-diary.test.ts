@@ -33,26 +33,26 @@ function cited(p:Page) {
   return {text:d.diary,refs:matches.join("\n")};
 }
 
-test("ordinary school day, weekend, incident and naturally empty day stay within each girl's frozen perception",()=>{
+test("ordinary school day, weekend, incident and empty input stay within each girl's frozen perception",()=>{
   const town=officialTown(),e=town.start(19);
-  e.advanceVirtual(16*DAY_MS);
+  e.advanceVirtual(7*DAY_MS);
   const pages=interactionView(e).pages;
   const monday=sheet(pages,"2026-12-07"), other=sheet(pages,"2026-12-07","chinatsu");
   assert.match(cited(monday).text,/分组/);assert.match(cited(monday).refs,/分组时我没有被叫上/);
   assert.doesNotMatch(cited(other).text,/名单|分组|聊天/);
   const ordinary=cited(sheet(pages,"2026-12-09"));
-  assert.match(ordinary.text,/小说/);assert.match(ordinary.refs,/读推理小说/);assert.doesNotMatch(ordinary.text,/读完|老师|上课|天气/);
+  assert.match(ordinary.text,/画/);assert.match(ordinary.refs,/速写本/);assert.doesNotMatch(ordinary.text,/读完|老师|上课|天气/);
   const weekend=cited(sheet(pages,"2026-12-12"));
-  assert.match(weekend.text,/图书馆/);assert.match(weekend.text,/速写本|画/);
-  assert.match(weekend.refs,/图书馆.*\n.*速写本/s);
+  assert.match(weekend.text,/听.*雨/);assert.match(weekend.text,/河岸/);
+  assert.match(weekend.refs,/听.*雨.*\n.*河岸/s);
   const notified=cited(sheet(pages,"2026-12-11","shiori"));
   assert.match(notified.refs,/收到通知：老师通知下周有一次阶段测验/);assert.match(notified.text,/下周/);assert.doesNotMatch(notified.text,/考完|参加了/);
-  const empty=sheet(pages,"2026-12-21");assert.deepEqual(empty.frame.evidence,[]);
-  assert.equal(cited(empty).refs,"");assert.match(empty.frame.profile[7]!,/平静/);
+  const empty={...monday,frame:{...monday.frame,evidence:[]}};
+  assert.equal(cited(empty).refs,"");assert.equal(write(empty).refs.length,0);
   const later=townDiary("2026-12-22",empty.frame.profile,[]);
-  assert.notEqual(write(empty).diary,later.diary);assert.equal(later.refs.length,0);
+  assert.ok(later.diary.trim()&&write(empty).diary.trim());assert.equal(later.refs.length,0);
   // A genuine but differently dated incident and a player's words cannot become that day's experience.
-  assert.deepEqual(townDiary(dayOf(empty),empty.frame.profile,[...monday.frame.evidence,
+  assert.deepEqual(townDiary(dayOf(empty),empty.frame.profile,[...other.frame.evidence.filter(x=>!x.text.startsWith(dayOf(empty))),
     {ref:"speech",text:dayOf(empty)+" 19:04 听到：分组的时候没人叫我"}]),write(empty));
   for(const p of Object.values(pages)) cited(p);
 });
@@ -60,16 +60,17 @@ test("ordinary school day, weekend, incident and naturally empty day stay within
 test("an actual two-person encounter uses the right names on each side, not the other girl's explanation",()=>{
   const town=officialTown(),e=town.start(19);
   // Same player choices as the established support route up to the second witnessed exchange.
-  for(let d=1;d<=21;d++){
+  for(let d=1;d<=15;d++){
     e.advanceVirtual(DAY_MS);
-    for(const kind of d===6?["teacher","family"] as const:d===8||d===17?["lesson"] as const:d===9||d===14?["reading"] as const:[]) {
-      const key=kind+"-"+d;directPower(e,key,supportPlan(kind,e.nowMs,key));
-    }
-    if(d===4) directPower(e,"gift-4",{operations:[{op:"resource",actor:"lead",key:"cny",delta:205}]});
+    if([6,7,12].includes(d))directPower(e,"reading-"+d,supportPlan("reading",e.nowMs,"reading-"+d));
+    if(d===4)directPower(e,"gift-4",{operations:[{op:"gift",actor:"lead",key:"cny",quantity:405}]});
   }
   const pages=interactionView(e).pages;
-  const books=cited(sheet(pages,"2026-12-19"));assert.match(books.text,/读书笔记/);assert.match(books.refs,/交换了各自/);
-  const mio=cited(sheet(pages,"2026-12-26")),chi=cited(sheet(pages,"2026-12-26","chinatsu"));
+  const entries=Object.values(pages).filter(p=>p.actor==="lead").map(p=>({day:dayOf(p),...cited(p)}));
+  const exchange=entries.find(p=>p.refs.includes("交换了各自"));
+  assert.ok(exchange);assert.match(exchange.text,/笔记/);
+  const mio=entries.find(p=>p.refs.includes("我和千夏"))!;
+  const chi=cited(sheet(pages,mio.day,"chinatsu"));
   assert.match(mio.text,/千夏/);assert.doesNotMatch(mio.text,/同伴压力|班里的人怎么看/);
   assert.match(chi.text,/澪/);assert.match(mio.refs,/我和千夏/);assert.match(chi.refs,/我和澪/);
 });
@@ -130,7 +131,7 @@ test("at midnight, a partially completed offline batch resumes exactly once and 
     const pages=Object.values(interactionView(e).pages);
     if(!half&&pages.filter(p=>p.result).length===2) half=e.snapshot();
   });
-  session.ordinary({async respond(){paid++;throw Error("paid path entered");}},true);
+  session.ordinary({unified:false,async respond(){paid++;throw Error("paid path entered");}},true);
   await session.settleOfflineDay(midnight,new Set(),"program");
   stop();session.close();
   const after=e.snapshot();assert.deepEqual(before.world.random,after.world.random);

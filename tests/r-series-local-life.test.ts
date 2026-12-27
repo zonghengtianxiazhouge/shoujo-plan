@@ -51,7 +51,7 @@ test("不另唤醒；在原动作引擎同一次选择，四个本人确实开�
 test("只观测本人意愿时保留感知和提议，不把提议加入原动作竞争",()=>{
   const config={rSeriesLife:localLifeMechanisms,rSeriesAppraisal:true,rSeriesSocial:"rebooking"} as const;
   const active=officialTown(config), observer=officialTown({...config,rSeriesLifeIntentions:"observe"});
-  const normal=active.start(83,true), observed=observer.start(83,true);
+  const normal=active.start(83,"aoniwa"), observed=observer.start(83,"aoniwa");
   for(const e of [normal,observed])e.advanceVirtual(3*HOUR);
   const first=notes<Decision>(normal,"life.decision").find(n=>n.p.chosen.some(c=>c.source.startsWith("r3-intent:")))!;
   const comparison=notes<Decision>(observed,"life.decision").find(n=>n.p.actor===first.p.actor&&n.at===first.at)!;
@@ -114,5 +114,5 @@ test("暂停不推进思考；跨日存读后意愿、活动和原世界结算�
   assert.deepEqual(reopened.snapshot(),snapshot);
   for(const active of [e,reopened]) {active.setPaused(false);active.advanceVirtual(36*HOUR);}
   assert.deepEqual(reopened.snapshot(),e.snapshot());
-  assert.throws(()=>townFor().restore(e.snapshot()),/请选择正式小镇存档/u);
+  assert.throws(()=>townFor().restore(e.snapshot()),/请选择当前正式小镇存档/u);
 });

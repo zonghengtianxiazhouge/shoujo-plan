@@ -5,7 +5,7 @@ import { InteractionRunner } from "../src/adapters/interaction-runner.ts";
 import { DAY_MS } from "../src/core/clock.ts";
 import type { SimulationEngine } from "../src/core/engine.ts";
 import type { Json } from "../src/core/json.ts";
-import { directPower } from "../src/divine/runtime.ts";
+import { sendLifeInput } from "../src/life/runtime.ts";
 import { command } from "../src/interaction/runtime.ts";
 import { BEGIN, interactionView, STATE, WORK } from "../src/interaction/state.ts";
 import { packet } from "../src/interaction/work.ts";
@@ -87,7 +87,7 @@ test("the same graph takes different routes when a venue closes before the invit
     const result = submit(engine,groceries(cause)), count = storyView(engine).generated;
     command(engine,WORK,result);
     assert.equal(storyView(engine).generated,count);
-    const close = () => directPower(engine,"close-market",{operations:[{op:"environment",place:"supermarket",closed:true}]});
+    const close = () => sendLifeInput(engine,{type:"environment",place:"supermarket",closed:true});
     if (when === "before") close();
     engine.advanceVirtual(965*MINUTE);
     if (when === "after") {
@@ -109,7 +109,7 @@ test("the same graph takes different routes when a venue closes before the invit
 });
 
 test("registered encounters check presence, roll once and communicate each outcome only to the participant",() => {
-  for (const [seed,end] of [[1,"completed"],[8,"failed"]] as const) {
+  for (const [seed,end] of [[1,"completed"],[7,"failed"]] as const) {
     const {town,engine} = midnight(seed), id = "model-"+currentJob(engine).id;
     const step = {id:"a-private-name-from-the-model",kind:"encounter",use:"project-question",window:[820,940],
       next:{pass:"completed",fail:"failed"}};
@@ -135,7 +135,7 @@ test("registered encounters check presence, roll once and communicate each outco
   }
 
   const {engine} = midnight(8), id = "model-"+currentJob(engine).id;
-  submit(engine,graph([{id:"a",kind:"encounter",use:"project-question",window:[510,620],next:{pass:"completed",fail:"failed"}}]));
+  submit(engine,graph([{id:"a",kind:"encounter",use:"project-question",window:[60,180],next:{pass:"completed",fail:"failed"}}]));
   engine.advanceVirtual(625*MINUTE);
   assert.equal(storyView(engine).archive[id]!.status,"expired");
   assert.deepEqual(storyView(engine).archive[id]!.locks,{});

@@ -7,6 +7,7 @@ import {writeFile,readFile} from "node:fs/promises";
 import {join,relative,isAbsolute,sep} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {officialTown} from "../../src/app/town-session.ts";
+import {MODE,live} from "../../src/interaction/mind/types.ts";
 import {readManualSave,writeManualSave,readRuntimeCache,writeRuntimeCache} from "../../src/storage/schemas.ts";
 import {enterTestTown} from "../../tools/model-entry-fixture.mjs";
 import {hitClick,go,loadFile,recordAction,checkpoint,disconnectFixture,resumeTestTown} from "../../tools/frontend-browser.mjs";
@@ -14,13 +15,15 @@ import {observeWorld} from "../../src/observation/adapter.ts";
 import {shotFor} from "../../src/life3d/catalog.ts";
 import {frameMetrics,counterSummary,processCpu,rendererProblem} from "./metrics.mjs";
 import {sampleWindows,processInfo} from "./process.mjs";
-import {ownedDialog} from "./native-ui.mjs";
+import {activateGameLoad,ownedDialog} from "./native-ui.mjs";
 import os from "node:os";
 
 export const hash=x=>createHash("sha256").update(x).digest("hex");
 export function fixture(rate=1,minutes=865){
-  // Same formal world and seed as the existing life3d regression fixture, not a stand-alone viewer.
-  const e=officialTown().start(); e.advanceVirtual(minutes*60000);e.setRate("online",rate);e.setPaused(true);
+  // Current measured town, independent of the prologue acceptance path.
+  const e=officialTown().start(undefined,"aoniwa");
+  assert.equal(e.attribute("life.environment").survey,"aoniwa-riverside.v2");
+  e.advanceVirtual(minutes*60000);e.setRate("online",rate);e.setPaused(true);
   const data=writeManualSave(e.snapshot());return {data,sha256:hash(data),nowMs:e.nowMs,rate,seed:e.snapshot().world.random.seed};
 }
 export function tap(){
@@ -160,23 +163,20 @@ export async function expectNavigation(p,{records=false,power=false}={}){
     ...power?["power"]:[],"folio-saves","settings"]);
   assert.ok(await p.locator("#place-map").isEnabled());
 }
-export async function nativeFile(app,kind,path,click){
-  await ownedDialog(app,kind,path,click);
+export async function openNativeSave(app,source,tmp,activate){
+  const path=join(tmp,"load-"+randomUUID()+".json");await writeFile(path,source,{flag:"wx"});
+  await ownedDialog(app,"open",path,activate);
 }
-export async function restore(app,source,tmp){
+export async function restore(app,source,tmp,{reject=false}={}){
   const p=app.page;if(app.kind==="html"){await loadFile(p,source);return;}
   await recordAction(p,"load");
-  const path=join(tmp,"load-"+randomUUID()+".json");await writeFile(path,source,{flag:"wx"});
-  // Desktop HTML may keep its accessibility label/input. Click the visible label/button,
-  // not setInputFiles: the packaged adapter actually opens a native dialog.
-  const pick=p.locator('#load-file-native:visible,#desktop-load-file:visible,button#load-file:visible,label.settings-file:visible,button[data-desktop-import]:visible').first();
-  await nativeFile(app,"open",path,()=>pick.click());
-  await p.locator("#settings-note").filter({hasText:"读档成功"}).waitFor();
+  await openNativeSave(app,source,tmp,()=>activateGameLoad(p));
+  await p.locator("#settings-note").filter({hasText:reject?/未能读取文件.*当前进度已保留/:"读档成功"}).waitFor();
 }
 export async function exported(app,tmp){
   const p=app.page;await recordAction(p,"save");
   const path=join(tmp,"save-"+randomUUID()+".json");
-  await nativeFile(app,"save",path,()=>p.locator("#save-file").click());
+  await ownedDialog(app,"save",path,()=>p.locator("#save-file").click());
   for(let i=0;i<100;i++){try{const v=await readFile(path,"utf8");readManualSave(v);return v;}catch{await sleep(60);}}
   throw Error("Native export did not write a valid manual save");
 }
@@ -217,18 +217,32 @@ export function benchmarkCheckpoint(fx) {
   // Its offline clock cannot advance while paused. Using a fixed anchor instead
   // of the wall clock makes the seeded runtime file identical for both origins.
   const text=writeRuntimeCache({snapshot,checkpointWallMs:fx.nowMs,offline:{mode:"program"}});
-  return {text,snapshot,scene:{place:shot.place,action:moment.action?.id??null,
+  return {text,snapshot,fixtureSha256:fx.sha256,scene:{place:shot.place,action:moment.action?.id??null,
     rain:observation.weather==="rain",lead:observation.people[0].name,visible:!shot.private}};
 }
 
-export function runtimeFixtureProof(seeded,raw,fixtureSha256) {
+export async function titleCheckpoint(p) {
+  await p.locator("#town-start:enabled").filter({hasText:"继续"}).waitFor({timeout:60_000});
+  return checkpoint(p);
+}
+
+// A paused clock freezes the world, not the journal. The title connects once;
+// the fixture then explicitly disconnects in Settings before observation.
+export function afterFixtureResume(snapshot) {
+  const expected=officialTown().restore(snapshot);
+  assert.ok(expected.paused&&!live(expected),"Expected a paused, disconnected fixture");
+  expected.runBehavior(MODE,true);
+  expected.runBehavior(MODE,false);
+  return expected.snapshot();
+}
+
+export function runtimeFixtureProof(seeded,raw) {
   assert.ok(typeof raw==="string"&&raw!==seeded.text,"No game-authored runtime write after reload");
   const recovered=readRuntimeCache(raw);
   assert.ok(recovered.timeline,"Restored town did not write its own timeline checkpoint");
-  const snapshotSha256=hash(writeManualSave(recovered.snapshot));
-  assert.equal(snapshotSha256,fixtureSha256,"Resumed engine snapshot digest mismatch");
-  assert.deepEqual(recovered.snapshot.world.random,seeded.snapshot.world.random,"Resumed random state differs");
-  return {fixtureSha256:snapshotSha256,seededCheckpointSha256:hash(seeded.text),
+  assert.deepEqual(recovered.timeline,{id:recovered.timeline.id,parent:null,forkAt:null},"Seeded town unexpectedly forked");
+  assert.deepEqual(recovered.snapshot,afterFixtureResume(seeded.snapshot),"Resumed engine snapshot differs after connect/disconnect");
+  return {fixtureSha256:seeded.fixtureSha256,seededCheckpointSha256:hash(seeded.text),
     random:recovered.snapshot.world.random,atMs:recovered.snapshot.world.nowMs};
 }
 
@@ -248,9 +262,9 @@ export async function initializeBenchmarkFixture(app,opts,fx,tmp) {
     if(!u.searchParams.has("meter"))history.replaceState(null,"",u.href.split("#")[0]+"?meter");
   });
   await checkpoint(p,seed.text);
-  const stored=await checkpoint(p);
-  assert.equal(hash(stored??""),hash(seed.text),"Seeded runtime checkpoint read-back mismatch");
+  assert.equal(await checkpoint(p),seed.text,"Seeded runtime checkpoint read-back mismatch");
   await p.reload({waitUntil:"domcontentloaded"});
+  assert.equal(await titleCheckpoint(p),seed.text,"Title changed the seeded checkpoint before connecting");
   await resumeTestTown(p);
   assert.equal(await p.locator("#town-start").isVisible(),false,"Town did not restore the seeded runtime");
   await chooseQuality(p,opts.quality);
@@ -270,7 +284,7 @@ export async function initializeBenchmarkFixture(app,opts,fx,tmp) {
   const frame=await p.evaluate(()=>window.g0Bench.last);
   if(opts.only==="gpu")assert.equal(frame.sceneModel,"town","An older single-location model cannot certify the current town");
   const latest=await checkpoint(p);
-  return {frame,proof:runtimeFixtureProof(seed,latest,fx.sha256)};
+  return {frame,proof:runtimeFixtureProof(seed,latest)};
 }
 
 async function conditions(p,proof,rate){

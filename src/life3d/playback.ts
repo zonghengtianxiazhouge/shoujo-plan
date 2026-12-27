@@ -139,7 +139,7 @@ export class Playback {
           const stageMs=(1-start)*(run.due-run.started);
           this.initial=Math.max(played,mark.elapsed+(v.time-mark.at)*period/stageMs);
         }else{
-          // A legacy file has no viewing history. Use the same unscaled
+          // On first observation there is no viewing history. Use the same unscaled
           // stage boundary at every speed, including single-stage purchases.
           this.plan(shot,0);
           const seconds=(run.progress-start)*(run.due-run.started)/1000;

@@ -8,7 +8,6 @@
     "prepare:client": "node stage.mjs",
     "dev": "npm run prepare:client && electron .stage/app",
     "package:win": "node package-win.mjs --win zip --x64 --publish never",
-    "package:linux": "npm run prepare:client && electron-builder --config builder.cjs --linux dir --x64 --publish never",
     "test": "node --test test/*.test.*"
   },
   "devDependencies": {

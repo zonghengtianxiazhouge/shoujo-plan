@@ -47,10 +47,9 @@ export function supportPlan(key:Support,now:number,id:string):Json {
       earliest,latest:earliest+(entry.school?69:73)},
   ]}]};
 }
-export function exactTownIntent(text:string,contextual=true):Json|undefined {
+export function exactTownIntent(text:string):Json|undefined {
   const amount = /^给(?:少女|朝仓澪|澪)\s*([1-9]\d{0,5})\s*元(?:人民币)?[。！]?$/.exec(text.trim());
-  if (amount) return {operations:[contextual ? {op:"gift",actor:"lead",key:"cny",quantity:Number(amount[1])} :
-    {op:"resource",actor:"lead",key:"cny",delta:Number(amount[1])}]};
-  if (text.trim() === "让澪的公寓下雨") return {operations:[{op:contextual?"weather.override":"weather",place:"room",weather:"rain"}]};
+  if (amount) return {operations:[{op:"gift",actor:"lead",key:"cny",quantity:Number(amount[1])}]};
+  if (text.trim() === "让澪的公寓下雨") return {operations:[{op:"weather.override",place:"room",weather:"rain"}]};
   return undefined;
 }

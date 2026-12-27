@@ -5,7 +5,7 @@ import {writeManualSave} from "../../src/storage/schemas.ts";
 import {startTown,loadFile,openComposer,history} from "../frontend-browser.mjs";
 import {browserRun,out} from "./harness.mjs";
 
-const e=officialTown().start(undefined,true);
+const e=officialTown().start(undefined,"aoniwa");
 e.advanceVirtual(45*60000);
 e.setPaused(true);
 const save=writeManualSave(e.snapshot());

@@ -1,3 +1,4 @@
+import { sendLifeInput } from "../src/life/runtime.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { officialTown } from "../src/app/town-session.ts";
@@ -14,7 +15,7 @@ import type { SimulationEngine } from "../src/core/engine.ts";
 import type { TaskPort } from "../src/model/tasks.ts";
 
 const town=officialTown(),life=town.config.life;
-const fresh=()=>town.start(undefined,"school");
+const fresh=()=>town.start(16,"aoniwa");
 const clone=(e:SimulationEngine)=>town.restore(readManualSave(writeManualSave(e.snapshot())));
 const visible=(e:SimulationEngine)=>scenes(records(e),life,storyView(e),e.nowMs);
 const scope=(e:SimulationEngine,actor:string)=>personalScenes(records(e),life,storyView(e),e.nowMs,actor);
@@ -27,7 +28,7 @@ const connect=(e:SimulationEngine,port:TaskPort)=>{
 };
 async function invitation(plan=0){
   const e=fresh();
-  e.advanceVirtual(22*MINUTE);
+  e.advanceVirtual(1336*MINUTE);
   const r=connect(e,service((d,system)=>{
     assert.match(system,/你是藤原千夏/);
     assert.deepEqual(d.peers.map((x:{id:string})=>x.id),["rina"]);
@@ -85,9 +86,10 @@ test("学校新局：同一次接近中途存读，各自作答，不能替同�
 });
 
 test("跨天提醒只触发一次，身体或日程可以使已谈妥的计划落空",async()=>{
-  const e=await replyAt(await invitation(5),"accept");
+  const e=await replyAt(await invitation(2),"accept");
   assert.ok(records(e)[1]?.delivery?.booking);
-  e.advanceVirtual(Date.UTC(2026,11,7,12)-e.nowMs);
+  sendLifeInput(e,{type:"environment",place:"park",closed:true});
+  e.advanceVirtual(Date.UTC(2026,11,8,12,17)-e.nowMs);
   let times=0;
   const r=connect(e,service(d=>{
     if(d.remind==="昨天的决定")times++;
@@ -124,7 +126,7 @@ test("没听到不能改观。过时、无效、重复、跨人的人格依据�
 });
 
 test("断线或迟到不补写、不重发，也不会跑进另一份存档",async()=>{
-  const e=fresh();e.advanceVirtual(22*MINUTE);
+  const e=fresh();e.advanceVirtual(1336*MINUTE);
   let finish!:(v:{text:string})=>void,calls=0;
   const r=connect(e,{respond(){calls++;return new Promise(resolve=>{finish=resolve;});}});
   const waiting=r.drain(),other=clone(e);
@@ -134,7 +136,7 @@ test("断线或迟到不补写、不重发，也不会跑进另一份存档",asy
   assert.equal(calls,1);
   assert.equal(records(e)[0]?.thought,undefined);
   assert.deepEqual(records(e),records(other));
-  const failed=fresh();failed.advanceVirtual(22*MINUTE);
+  const failed=fresh();failed.advanceVirtual(1336*MINUTE);
   const runner=connect(failed,{async respond(){calls++;throw Error("offline");}});
   await runner.drain();await runner.drain();
   assert.equal(calls,2);assert.equal(runner.active,false);
@@ -142,7 +144,7 @@ test("断线或迟到不补写、不重发，也不会跑进另一份存档",asy
 });
 
 test("两个人都同意后，仍能当面改口；不用生成第二份内心或假装另一个人也变了",async()=>{
-  const e=await invitation(5);
+  const e=await invitation(2);
   e.advanceVirtual(MINUTE);
   const runner=connect(e,service(d=>{
     if(d.invitation)return {choice:"accept",peer:"chinatsu",mind:"想去",say:"好。"};
@@ -158,7 +160,7 @@ test("两个人都同意后，仍能当面改口；不用生成第二份内心�
 });
 
 test("一次回执逐项处理：合规思绪留下，越权行动、修订和无效提醒不生效",async()=>{
-  const e=fresh();e.advanceVirtual(22*MINUTE);
+  const e=fresh();e.advanceVirtual(1336*MINUTE);
   const r=connect(e,service((d,system)=>{
     if(!system.includes("你是藤原千夏"))return pass;
     assert.doesNotMatch(JSON.stringify(d.evidence),/原想拿聊天/);
@@ -190,7 +192,7 @@ test("本人阶段按得知时间撤下，另一位的当前正文不能跟着�
 });
 
 test("回答带来的新问题能留到第五句，愿意收尾便结束；隔一分钟读档不重答",async()=>{
-  let e=fresh();e.advanceVirtual(22*MINUTE);
+  let e=fresh();e.advanceVirtual(1336*MINUTE);
   const dialogue:string[]=[];
   const reply=service(d=>{
     assert.ok(d.minutes>=1);
@@ -217,7 +219,7 @@ test("回答带来的新问题能留到第五句，愿意收尾便结束；隔�
 
 test("只在原地重复问题不回环，两次分享或主动说完可以早于四句结束",async()=>{
   for(const [floor,count] of [["ask",3],["share",2],["end",2]] as const){
-    const e=fresh();e.advanceVirtual(22*MINUTE);
+    const e=fresh();e.advanceVirtual(1336*MINUTE);
     const r=connect(e,service(d=>({choice:"talk",mind:"不公开",say:"听见了吗？",peer:d.peers[0].id,floor})));
     for(let i=0;i<5;i++){await r.drain();e.advanceVirtual(MINUTE);}
     assert.equal(records(e).length,count);
@@ -225,18 +227,18 @@ test("只在原地重复问题不回环，两次分享或主动说完可以早�
 });
 
 test("看到了但没去接近，不会占用别人独处的机会",async()=>{
-  const e=fresh();e.advanceVirtual(22*MINUTE);
+  const e=fresh();e.advanceVirtual(1336*MINUTE);
   const r=connect(e,service(d=>d.peers.length?
     {mind:"决定还是自己去。",choice:"pass"}:pass));
   await r.drain();
-  e.advanceVirtual(18*MINUTE);await r.drain();
+  e.advanceVirtual(150*MINUTE);await r.drain();
   assert.equal(records(e)[0]?.thought?.choice,"pass");
   assert.ok(records(e).some(x=>x.actor==="rina"&&x.why==="quiet"));
   assert.deepEqual(scope(e,"rina"),[]);
 });
 
 test("同一次碰面前的几条心事按本人合并，放下后不再唤醒；隔四天重逢也能想起来",async()=>{
-  const e=fresh();e.advanceVirtual(22*MINUTE);
+  const e=fresh();e.advanceVirtual(1336*MINUTE);
   let n=0;
   const r=connect(e,service(d=>{
     const i=n++;
@@ -258,7 +260,7 @@ test("同一次碰面前的几条心事按本人合并，放下后不再唤醒�
 });
 
 test("走到旁边还没开口，另一人只看见接近，不会听见私下的念头",async()=>{
-  const e=fresh();e.advanceVirtual(22*MINUTE);
+  const e=fresh();e.advanceVirtual(1336*MINUTE);
   const r=connect(e,service(()=>({mind:"想问个问题",choice:"talk",peer:"rina",say:null})));
   await r.drain();
   assert.deepEqual(visible(e),[]);
@@ -292,7 +294,7 @@ test("一整天的几段原话可支撑同篇日记；跨人的编号、重复�
 });
 
 test("两条到期心事合在一次独处，不再重复；唯一实名可指向下一次见面",async()=>{
-  const e=fresh();e.advanceVirtual(22*MINUTE);
+  const e=fresh();e.advanceVirtual(1336*MINUTE);
   let i=0;
   const r=connect(e,service(()=>{
     if(i++===0)return {mind:"心里一件事",choice:"talk",peer:"rina",say:"走吧？",floor:"ask",concern:"先想的"};
@@ -303,7 +305,7 @@ test("两条到期心事合在一次独处，不再重复；唯一实名可指�
   await r.drain();e.advanceVirtual(MINUTE);await r.drain();r.stop();
   const later=clone(e);
   assert.equal(records(later)[1]!.thought!.remind,"chinatsu");
-  later.advanceVirtual(181*MINUTE);
+  later.advanceVirtual(Date.UTC(2026,11,7,20,30)-later.nowMs);
   const seen:string[]=[];
   const resume=connect(later,service((d,s)=>{
     if(s.includes("你是藤原千夏"))seen.push(d.remind,...d.also);

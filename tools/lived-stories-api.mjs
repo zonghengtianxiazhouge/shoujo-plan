@@ -103,7 +103,7 @@ const aftertalk=[
   ["your-guess","battery","那你猜呢？"],
   ["my-guess","guesses","诶 还记得我刚才猜的啥吗"],
   ["bookmark-word","guesses","读到谜底了再跟我说一声呗"],
-  ["not-yet","interrupted","门铃那事看到答案没啊","book-marked"],
+  ["not-yet","waiting","门铃那事看到答案没啊","book-marked"],
   ["clue-only","clue","门铃有新线索吗？","book-marked"],
   ["back-then","folded","你还记得我那时猜的是什么吗？"],
   ["unfold","folded","那翻过来吧！"],
@@ -158,7 +158,7 @@ const appointments=[
 ];
 async function fixture(which){
   if(which==="group"){
-    const e=town.start(20261206,true),s=bindMioSession(e,town);
+    const e=town.start(20261206,"aoniwa"),s=bindMioSession(e,town);
     try{
       await s.advance(at(7,18)-e.nowMs);
       assert.ok(moment(e,"campus-incident"));

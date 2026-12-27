@@ -10,19 +10,19 @@ import {playerRuntime} from "../src/player/runtime.ts";
 import {writeManualSave,readManualRecord,writeRuntimeCache,readRuntimeCache} from "../src/storage/schemas.ts";
 
 const town=officialTown(),life=town.config.life;
-const create=()=>town.start(undefined,"school");
+const create=()=>town.start(undefined,"aoniwa");
 const eyes=(e:ReturnType<typeof create>)=>schoolWatch(e,life,town.options.schoolPair!);
 
 test("四人和地点只换镜头，不改时间、随机或日程；隐私动作只给门外",()=>{
   const e=create();
-  e.advanceVirtual(89*MINUTE);
+  e.advanceVirtual(140*MINUTE);
   const before=e.snapshot(),w=eyes(e);
   for(const target of w.options){
     w.follow(target.id);
     const v=observeWorld(e,life,target.id);
     if(target.id.startsWith("@"))assert.equal(v.town?.location,target.id.slice(1));
     else assert.equal(v.town?.id,target.id);
-    if(target.id==="shiori"){
+    if(target.id==="lead"){
       assert.deepEqual(v.paragraphs,["浴室门关着。"]);
       assert.equal(v.people[0].activity,"浴室门关着");
     }
@@ -34,9 +34,9 @@ test("四人和地点只换镜头，不改时间、随机或日程；隐私动�
 });
 
 test("只收发声时在场的公开片段；私语、错过、旧档、切档都不能补齐见闻",async()=>{
-  const e=create();e.advanceVirtual(Date.UTC(2026,11,9,7,50)-e.nowMs);
+  const e=create();e.advanceVirtual(Date.UTC(2026,11,9,7,57)-e.nowMs);
   const room=eyes(e),away=eyes(e),hidden=eyes(e);
-  room.follow("@classroom");away.follow("shiori");
+  room.follow("@classroom");away.follow("@park");
   room.sample(true);away.sample(true);hidden.sample(false);
   const r=pairRunner(e,town.options);
   r.enable({async respond(){
@@ -71,12 +71,16 @@ test("只收发声时在场的公开片段；私语、错过、旧档、切档�
 });
 
 test("食材在做饭中到期，当场结束预留；跨日档可恢复，不重复失败",()=>{
-  const e=create();e.advanceVirtual(4*1440*MINUTE);
+  // Control the shelf life, not the outcome. A longer cooking step overlaps expiry.
+  const town=officialTown(),life=town.config.life;
+  life.economy!.items["raw-basic"]={...life.economy!.items["raw-basic"]!,shelfMinutes:60};
+  life.actions.cook={...life.actions.cook!,minutes:40};
+  const e=town.start();e.advanceVirtual(60*MINUTE);
   const failures=(engine:typeof e)=>engine.snapshot().journal.filter(h=>h.id==="life.action"&&
     (h.payload as Fact).phase==="fail"&&(h.payload as Fact).reason==="reserved-supply-unavailable");
   const before=failures(e);
   assert.ok(before.some(h=>(h.payload as Fact).action==="cook"&&h.atMs===e.nowMs));
   const resumed=town.restore(e.snapshot());
-  resumed.advanceVirtual(MINUTE);
+  resumed.advanceVirtual(6*60*MINUTE);
   assert.deepEqual(failures(resumed),before);
 });

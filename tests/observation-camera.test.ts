@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Vector3 } from "three";
-import { CameraBarriers } from "../src/life3d/camera-barriers.ts";
+import { PerspectiveCamera, Vector3 } from "three";
+import { travelCheck } from "../src/life3d/walk/travel-check.ts";
 import { ObservationCamera } from "../src/life3d/observation-camera.ts";
 import type { Locations } from "../src/life3d/catalog.ts";
 
@@ -80,11 +80,10 @@ test("L2 uses presentation time, does not discard fixed camera, and never overri
   assert.equal(rig.storyFocus,false);
 });
 test("manual indoor motion cannot cross a registered wall in either direction",()=>{
-  const m=new Mesh(new BoxGeometry(.2,3,3),new MeshBasicMaterial());m.name="Stucco";
-  const scene=new Group();scene.add(m);scene.updateMatrixWorld(true);
-  const barriers=new CameraBarriers();barriers.bind(scene,true);
+  let wall=true;
+  const canTravel=travelCheck((x,y,z,r)=>wall&&Math.abs(x)<.1+r&&y<3&&Math.abs(z)<1.5);
   const a=new Vector3(-1,1,0),b=new Vector3(1,1,0);
-  assert.equal(barriers.canTravel(a,b),false);assert.equal(barriers.canTravel(b,a),false);
-  assert.equal(barriers.canTravel(a,new Vector3(-1,1,1)),true);
-  barriers.bind(scene,false);assert.equal(barriers.canTravel(a,b),true);
+  assert.equal(canTravel(a,b),false);assert.equal(canTravel(b,a),false);
+  assert.equal(canTravel(a,new Vector3(-1,1,1)),true);
+  wall=false;assert.equal(canTravel(a,b),true);
 });

@@ -18,8 +18,15 @@ const exe=resolve(process.env.SHOUJO_VERIFY_EXE??"desktop/release/win-unpacked/�
 const town=officialTown(),original="喂，能听见我说话吗？",draft="那我再说一句。";
 const screenshots=process.argv.includes("--screenshots");
 const out="dist/first-week";
+const failures=[],requested=process.argv.find(arg=>arg.startsWith("--only="))?.slice(7).split(",");
+const selected=new Set(requested);
 if(screenshots)await mkdir(out,{recursive:true});
 async function run(name,exercise){
+  if(requested&&!selected.delete(name))return;
+  try{await scenario(name,exercise);}
+  catch(error){console.error(name,error);failures.push(error);}
+}
+async function scenario(name,exercise){
   const counts={probe:0,voice:0,judge:0,diary:0,activity:0},errors=[];
   const server=createServer(async(req,res)=>{
     try{
@@ -74,11 +81,16 @@ async function run(name,exercise){
   finally{console.log(name,counts);server.close();await app.close();}
 }
 
-async function failFirst({app,loc,click,shot,service,turns},writeDraft){
+async function failFirst({app,p,loc,click,shot,service,turns},writeDraft){
   await openGame(app,{meeting:true,connected:true,service,meter:false});
   await loc("canvas[data-life-ready]").first().waitFor({timeout:25000});
   await loc("#words").fill(original);await loc("#words").press("Enter");await click(".slip-send");
-  if(writeDraft)await loc("#words").fill(draft);
+  if(writeDraft){
+    // Closing the native dialog dispatches close asynchronously. Do not edit
+    // the confirmed text before the form has accepted that submission.
+    await p.waitForFunction(()=>document.querySelector("#words").value==="");
+    await loc("#words").fill(draft);
+  }
   await loc("#failed-line").waitFor();
   assert.equal(await loc(".original-line").textContent(),original);
   assert.ok(await loc("#player[data-first-meeting]").count());
@@ -195,7 +207,7 @@ await run("rules",async({p,loc,click,shot,counts,service,esc})=>{
   await click("#town-start");await loc("#page-heading").waitFor();
   assert.equal(await loc(".evening-page,#player[data-first-meeting]").count(),0);
   assert.equal(counts.probe,4);assert.equal(counts.voice,0);
-  // The old checkpoint has no first line at all. Resume without a second lock.
+  // This checkpoint has no first line at all. Resume without a second lock.
   await expectNavigation(p,{records:true});
   await click("#place-map");await loc("#player[data-page=town]").waitFor();
 });
@@ -271,8 +283,12 @@ await run("load",async({app,p,loc,click,esc,service})=>{
   assert.equal(await loc(".narrator-hint").textContent(),"");
   assert.equal(await loc("#player[data-first-meeting]").count(),0);
   await expectNavigation(p,{records:true});
-  // A pre-introduction manual save has no timeline origin or conversation.
-  await restore(app,writeManualSave(town.start().snapshot()),dir);await esc();
+  assert.deepEqual(await loc("#speed option").evaluateAll(options=>options.map(o=>o.value)),["1","6","12","24"]);
+  assert.equal(await loc("#advance-hour,#advance-day,#speed-value,#try-story-scene").count(),0);
+  // A valid envelope cannot smuggle an unmeasured road clock into the game.
+  const obsolete=town.start(undefined,"aoniwa").snapshot();
+  delete obsolete.world.attributes["life.environment"].survey;
+  await restore(app,writeManualSave(obsolete),dir,{reject:true});await esc();
   await loc("#wind-time").waitFor();
   await expectNavigation(p,{records:true});
   await click("[data-leaf=archive]");await loc("#player[data-page=archive]").waitFor();
@@ -335,3 +351,6 @@ await run("school",async({app,p,loc,click,shot,service,counts})=>{
   await loc("#entry-enrolled").waitFor();await click("#entry-back");
   assert.deepEqual(counts,before);
 });
+
+assert.equal(selected.size,0,"Unknown scenario: "+[...selected].join(", "));
+if(failures.length)throw new AggregateError(failures,"First-week verification failed");

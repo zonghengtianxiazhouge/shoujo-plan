@@ -19,20 +19,19 @@ test("正式周日晚到周一：画面只读；行程按每条边的真实耗�
     engine.advanceVirtual(start + minutes * MINUTE - engine.nowMs);
     return now();
   }
+  assert.deepEqual(at(200).concurrent.map(r=>r.id),["drink"]);
   assert.equal(at(300).action?.id,"sleep");
-  assert.equal(at(731).action?.id,"drink");
-  assert.deepEqual(now().concurrent.map(r=>r.id),["idle"]);
-  const departure = at(810);
+  const departure=at(815);
   assert.equal(departure.location,null);
   assert.deepEqual(departure.present,[]);
-  assert.deepEqual(departure.journey?.nodes,["room","street","school","classroom"]);
-  assert.equal(at(813).journey?.leg,1);
-  assert.equal(at(819).journey?.legProgress,.5);
+  assert.deepEqual(departure.journey?.nodes,["bakery","school","classroom"]);
+  assert.equal(departure.journey?.leg,0);
+  assert.ok(departure.journey!.legProgress>0&&departure.journey!.legProgress<1);
   const before = engine.snapshot();
   const loaded = town.restore(readManualSave(writeManualSave(before)));
   assert.deepEqual(observeWorld(loaded,life).town,now());
   assert.deepEqual(engine.snapshot(),before);
-  assert.equal(at(825).journey?.leg,2);
+  assert.equal(at(820).journey?.leg,1);
   const lesson = at(865);
   assert.equal(lesson.action?.id,"morning-class");
   assert.equal(lesson.location,"classroom");

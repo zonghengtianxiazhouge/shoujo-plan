@@ -146,7 +146,7 @@ async function fixture(kind){
 // names an expected row, or supplies the day before as an invented memory.
 async function occasionTrials(run){
   for(const [weather,seed] of [["wet",2],["dry",20261206]]){
-    const source=town.start(seed,"school");
+    const source=town.start(seed,"aoniwa");
     source.advanceVirtual(Date.UTC(2026,11,8,11,55)-source.nowMs);
     const fact=storyView(source).facts.find(f=>f.actors.includes("lead")&&["pe-ran","study-read"].includes(f.tag));
     assert.ok(fact);
@@ -184,7 +184,7 @@ async function occasionTrials(run){
 // Identical evening, similar vocabulary. A demand about her own time and
 // delegating work to her must not open the same envelope.
 async function ownTimeTrials(run){
-  const source=town.start(20261206,"school");
+  const source=town.start(20261206,"aoniwa");
   source.advanceVirtual(Date.UTC(2026,11,6,18,45)-source.nowMs);
   await say(source,"喂……有声音吗？","我叫晚风。","我刚收完桌上的纸，最底下有个铅笔印，特像只趴着的猫。");
   for(const [id,words,scope,push=false] of [

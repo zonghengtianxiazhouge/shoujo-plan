@@ -134,7 +134,7 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
   }
   const valid=(t:Ticket,signal:AbortSignal)=>!!port&&!signal.aborted&&!engine.ended&&
     engine.historySize===t.cursor&&engine.nowMs===t.at&&sameJson(json(t),json(ticket(view(engine),t.actor)));
-  async function request(t:Ticket,kind:string,system:string,data:unknown,signal:AbortSignal,sources?:Source[],owner?:string,recalled?:Set<string>){
+  async function request(t:Ticket,kind:string,system:string,data:unknown,signal:AbortSignal,sources?:Source[],owner?:string,recalled?:Set<string>,observe?:(entry:ReturnType<BeginModelTrace>)=>void){
     const reads:unknown[]=[];
     const task=kind==="judge"?"understand":kind==="review"||kind==="supplement"?"daily":"express";
     for(let n=0;n<3;n++){
@@ -147,7 +147,17 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
       const turn=owner??"talk-"+t.cursor;
       const diagnostic=kind==="voice"?trace?.({turn,job:"mind-"+turn,actor:t.actor,task:"express",attempt:n+1,
         input:(data as {incoming_messages:string[]}).incoming_messages.join("\n"),at:t.at}):undefined;
-      const result=await raceAbort(port!.respond({...r,...diagnostic?{diagnostic:diagnostic.wire}:{}}),abort);
+      observe?.(diagnostic);
+      diagnostic?.update({assembly:JSON.stringify({system,prompt})});
+      let listening=true;
+      const active=()=>listening&&!abort.aborted&&valid(t,signal);
+      const wire:typeof r.diagnostic=diagnostic&&{
+        request(...args){if(active())diagnostic.wire.request(...args);},
+        response(meta){if(active())diagnostic.wire.response(meta);},
+        failure(reason){if(active())diagnostic.wire.failure(reason);},
+      };
+      const result=await raceAbort(port!.respond({...r,...wire?{diagnostic:wire}:{}}),abort)
+        .finally(()=>{listening=false;});
       if(!valid(t,signal))return;
       const raw=modelJson(result.text);
       if(!sources||!raw||typeof raw!=="object"||Array.isArray(raw)||!("tool" in raw))return raw;
@@ -155,6 +165,8 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
       // A tool request cannot decide the meeting or echo a choice into a later prompt.
       if(kind==="voice")delete raw.next;
       const found=lookup(raw,sources,t.at);
+      diagnostic?.update({status:"done",decision:"翻查记录",result:found.status});
+      observe?.(undefined);
       if(found.status==="ok")for(const s of found.records.slice(0,2))recalled?.add(s.id);
       reads.push({query:raw,result:found.status==="ok"?{status:"ok",records:found.records.map(s=>({...s,at:rememberedTime(s,t.at)}))}:found});
     }
@@ -170,10 +182,10 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
     const opening=cue.actor==="lead"&&cue.scene==="voice"&&!meetingState(engine).completed;
     const system=opening?frame.system+"\n"+meetingPrompt:cue.planning?
       frame.system+"\n这是独自考虑安排，say 留空。照旧就让 do 为 null。不必为了变化而作选择。":frame.system;
+    let last:ReturnType<BeginModelTrace>;
     let value:Json=null,error="unavailable",intent:Json|undefined;
     try{
-      const raw=await request(t,cue.notice&&!cue.planning?"notice":cue.scene,system,frame.data,signal,frame.sources,cue.queued??cue.retry,recalled);
-      if(!valid(t,signal))return;
+      const raw=await request(t,cue.notice&&!cue.planning?"notice":cue.scene,system,frame.data,signal,frame.sources,cue.queued??cue.retry,recalled,entry=>{last=entry;});
       if(raw!==undefined){
         error="invalid";
         // Only the final opening response has this envelope. The ordinary
@@ -190,8 +202,13 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
       // A failed player line has its own receipt and recovery controls, not a town-wide alert.
       if(cue.scene!=="voice"&&valid(t,signal))problem=error==="invalid"?"人物回应格式不符，未执行。":"未收到人物回应。";
     }
-    if(!valid(t,signal))return;
+    if(!valid(t,signal)){last?.update({status:"cancelled",decision:"已中断"});return;}
     commit({...t,kind:"turn",cue,value,...value===null?{error}:recalled.size?{recalled:[...recalled]}:{}},signal);
+    if(last){
+      const spoken=stateOf(view(engine)).turns[cue.queued??cue.retry??"talk-"+t.cursor]?.reply;
+      last.update(value===null?{status:"failed",decision:error==="invalid"?"回应格式不符":"未收到有效回应",result:"未送达"}:
+        {status:"done",parsed:JSON.stringify(value),decision:spoken?"原样送达":"保持沉默",finalText:spoken?.text??""});
+    }
     if(opening&&value!==null)meetingReply(engine,cue.queued??cue.retry??"talk-"+t.cursor,intent);
     return value!==null;
   }
@@ -330,7 +347,7 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
     if(pointedAt&&!options.scenes?.canPoint(engine.attribute.bind(engine),"lead",pointedAt,engine.nowMs))
       throw Error("只能指向当时公开、本人也知道的那件事");
     // Immediate messages have no deferred job payload. Restore their original
-    // bubble boundaries from the first committed attempt, including older saves.
+    // bubble boundaries from the first committed attempt.
     let lines=retry?stateOf(view(engine)).jobs["u-"+retry]?.mindLines:undefined;
     if(retry&&!lines)for(const e of log(engine)){
       if(e.kind==="turn"&&e.owner===retry&&e.cue.scene==="voice"){lines=e.cue.incoming;break;}

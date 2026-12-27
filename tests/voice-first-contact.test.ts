@@ -14,7 +14,7 @@ import { MINUTE } from "../src/life/types.ts";
 import { fitRequest, flashSettings } from "../src/model/tasks.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { milkReport } from "./fixtures/aftertalk.ts";
-import { at } from "./fixtures/lived-stories.ts";
+import { at, errands } from "./fixtures/lived-stories.ts";
 import { evening, latest, voiceTown as town } from "./fixtures/voice-line.ts";
 import { night, reloaded, view, type TownEngine } from "./fixtures/voice-reviews.ts";
 
@@ -28,7 +28,7 @@ function request(e:TownEngine,id:string){
 async function receive(e:TownEngine,word:string,reply:string|null){
   const session=bindMioSession(e,town);
   try{
-    session.ordinary({async respond(r){
+    session.ordinary({unified:false,async respond(r){
       if(r.task==="understand")return {text:JSON.stringify({scope:"personal",items:[],about:null,idea:null})};
       assert.equal(r.task,"express");
       return {text:JSON.stringify(reply===null?{silence:true}:{say:reply,refs:[]})};
@@ -41,7 +41,7 @@ async function receive(e:TownEngine,word:string,reply:string|null){
 }
 
 test("普通学校局：玩家没说过话，日记与主动分享里都没有一位隐形听众",async()=>{
-  const e=town.start(20261206,"school");
+  const e=town.start(20261206,"aoniwa");
   await night(e);
   const diaries=Object.values(view(e).jobs).filter(j=>j.task==="daily");
   assert.equal(diaries.length,4);
@@ -58,12 +58,12 @@ test("普通学校局：玩家没说过话，日记与主动分享里都没有�
 });
 
 test("三天没有来话：她仍会自己圈题、买东西、写日记，不形成对玩家的表达任务",async()=>{
-  const e=town.start(20261206,"school"),session=bindMioSession(e,town);
+  const e=town.start(20261206,"aoniwa"),session=bindMioSession(e,town);
   try{
     for(const day of [7,8,9])await session.advance(at(day,18)-e.nowMs);
     const saved=reloaded(e),s=view(saved),story=storyView(saved);
     assert.ok(story.facts.some(f=>f.tag==="study-outline"));
-    assert.ok(experiences(story,saved.nowMs).some(r=>r.action==="milk"&&r.phase==="tried"));
+    assert.ok(experiences(story,saved.nowMs).some(r=>r.action==="pantry"&&r.phase==="tried"));
     assert.equal(Object.values(s.pages).filter(p=>p.result).length,12);
     assert.deepEqual(Object.keys(s.turns),[]);
     assert.ok(!Object.values(s.jobs).some(j=>j.task==="express"));
@@ -71,7 +71,9 @@ test("三天没有来话：她仍会自己圈题、买东西、写日记，不�
 });
 
 test("第一句就是请她下次报实付：读档后只有约好的第二张小票能让她开口",async()=>{
-  const e=town.start(20261206,"school"),session=bindMioSession(e,town);
+  const town=errands;
+  const reloaded=(v:TownEngine)=>town.restore(v.snapshot());
+  const e=town.start(20261206),session=bindMioSession(e,town);
   const milk=(v:TownEngine)=>experiences(storyView(v),v.nowMs).filter(r=>r.action==="milk");
   try{
     await session.advance(at(8,18,14)-e.nowMs);
@@ -87,7 +89,7 @@ test("第一句就是请她下次报实付：读档后只有约好的第二张�
     }
     const promise=milk(copy)[0]!.waiting;
     assert.ok(promise);
-    await resume.advance(at(12,17,10)-copy.nowMs);
+    await resume.advance(at(12,18,20)-copy.nowMs);
     const [first,next]=milk(copy),s=view(copy),out=latest(copy);
     assert.equal(next!.promised,promise);
     assert.equal(out.opening,next!.fact.id);
@@ -101,8 +103,8 @@ test("第一句就是请她下次报实付：读档后只有约好的第二张�
   }finally{resume.close();}
 });
 
-test("旧档里没人听过的分享和倾诉，不能靠读档或之后的初遇补出收件人",async()=>{
-  const e=town.start(20261206,true);
+test("从未送达的分享和倾诉，不能靠读档或之后的初遇补出收件人",async()=>{
+  const e=town.start(20261206,"aoniwa");
   await night(e);
   e.advanceVirtual(town.options.initiativeMinute*MINUTE);
   for(const topic of [shareTopic,confideTopic]){

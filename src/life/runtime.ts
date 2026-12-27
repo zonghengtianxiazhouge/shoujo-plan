@@ -633,7 +633,7 @@ export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, reso
       if (!object(v) || !Array.isArray(v.closed)) return false;
       const places = read ? resolve(read).places : base.places;
       return (v.circulation===undefined||!!config.network&&v.circulation===config.network.edition) &&
-        (v.survey===undefined||!!v.circulation&&v.survey===config.network?.survey) &&
+        v.survey===(v.circulation?config.network?.survey:undefined) &&
         v.closed.every((id) => typeof id === "string" && Object.hasOwn(places, id)) &&
         (v.weather === undefined || object(v.weather) && Object.entries(v.weather).every(([id, weather]) =>
           Object.hasOwn(places, id) && weatherKinds.some((kind) => kind === weather))) &&
@@ -653,8 +653,8 @@ export function createLifeRegistry(base: LifeConfig, observe?: ObserveLife, reso
       if (ctx.getAttribute(BOOT)) throw new Error("生命世界已初始化");
       if(edition!==null){
         const net=config.network;
-        if(!net||edition!==net.edition&&edition!==net.survey)throw Error("未知的步行版本");
-        ctx.setAttribute(ENV,{...envOf(ctx),circulation:net.edition,...(edition===net.survey?{survey:edition}:{})});
+        if(!net||edition!==(net.survey??net.edition))throw Error("未知的步行版本");
+        ctx.setAttribute(ENV,{...envOf(ctx),circulation:net.edition,...(net.survey?{survey:net.survey}:{})});
       }
       ctx.setAttribute(BOOT, true);
       for (const id of Object.keys(config.actors)) {

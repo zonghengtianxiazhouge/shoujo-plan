@@ -12,8 +12,8 @@ import type { SimulationEngine } from "../src/core/engine.ts";
 
 const town=officialTown(),life=town.config.life;
 const start=()=>{
-  const e=town.start(undefined,"school");
-  e.advanceVirtual(Date.UTC(2026,11,9,7,50)-e.nowMs);
+  const e=town.start(undefined,"aoniwa");
+  e.advanceVirtual(Date.UTC(2026,11,9,7,57)-e.nowMs);
   return e;
 };
 const load=(e:SimulationEngine)=>town.restore(readManualSave(writeManualSave(e.snapshot())));
@@ -30,7 +30,7 @@ function connect(e:SimulationEngine,respond:(id:string,d:ReturnType<typeof JSON.
   return r;
 }
 
-test("旁听者可以留下、忽略或退出；迟到者只得到到场后那句，收档不能扩大听众",async()=>{
+test("旁听者可以留下、忽略或退出；旁人不能自动获得原话，收档不能扩大听众",async()=>{
   for(const stance of ["listen","ignore","leave"]){
     const e=start(),actions:Record<string,Reply>={
       "step-0":say("chinatsu","有两本。","ask","only"),
@@ -38,18 +38,12 @@ test("旁听者可以留下、忽略或退出；迟到者只得到到场后那�
       "step-2":{choice:stance,take:{ref:"step-1",idea:"我猜她已经借过了",keep:true}},
       "step-3":say("chinatsu","先放在这里吧。"),
       "step-4":{...say("lead","只是挑了两本，还没借。"),relay:{kind:"correct",ref:"step-0"}},
-      "step-5":{choice:"listen"},
-      "step-6":say("chinatsu","好。","end")
+      "step-5":say("chinatsu","好。","end")
     };
     const speak=(id:string,d:ReturnType<typeof JSON.parse>,actor:string)=>{
       if(actor==="rina"){
         assert.equal(d.currentLine.ref,"step-1");
         assert.doesNotMatch(JSON.stringify(d),/有两本。|私人想法/);
-      }
-      if(actor==="shiori"){
-        assert.equal(d.currentLine.ref,"step-4");
-        assert.deepEqual(d.classmates.map((x:{id:string})=>x.id),["step-4"]);
-        assert.doesNotMatch(JSON.stringify(d),/先放在这里吧|私人想法|已经借过了|step-0/);
       }
       return actions[id]!;
     };
@@ -58,13 +52,8 @@ test("旁听者可以留下、忽略或退出；迟到者只得到到场后那�
     const after=load(e);
     after.advanceVirtual(MINUTE);await connect(after,speak).drain();
     const rows=records(load(after));
-    assert.equal(rows.length,7);
-    const arrived=after.snapshot().journal.find(h=>{
-      if(h.id!=="life.action")return false;
-      const f=h.payload as import("../src/life/types.ts").Fact;
-      return f.actor==="shiori"&&f.action==="walk"&&f.place==="classroom"&&f.phase==="complete"&&h.atMs>=rows[0]!.at;
-    });
-    assert.ok(arrived&&arrived.atMs>rows[3]!.delivery!.at&&arrived.atMs<=rows[4]!.delivery!.at);
+    assert.equal(rows.length,6);
+    assert.ok(!rows.some(row=>heardBy(row).includes("shiori")));
     assert.deepEqual(heardBy(rows[0]!),["chinatsu"]);
     assert.equal(heardBy(rows[4]!).includes("rina"),stance==="listen");
     assert.equal(state(after,"rina").some(x=>x.text.includes("还没借")),stance==="listen");
@@ -96,7 +85,7 @@ test("插话不是代答，转述只给新说法，不能借听到的邀请替�
       return {...say("chinatsu","你们说的是哪一本？"),take:{ref:"step-1",idea:"她可能在找书。",keep:false}};
     }
     if(id==="step-3")return {...say("rina","她还在挑。"),relay:{ref:"step-0",kind:"retell"}};
-    if(actor==="shiori"){
+    if(id==="step-4"){
       assert.equal(d.invitation,null);
       return {choice:"accept",peer:"chinatsu",say:"我替她答应。",take:{ref:"step-0",idea:"冒用",keep:false}};
     }

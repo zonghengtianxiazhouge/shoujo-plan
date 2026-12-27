@@ -11,8 +11,15 @@ export async function openTownCache(key:string) {
     request.onerror=request.onblocked=()=>reject(request.error??new Error("数据库被占用"));
   });
   const readCurrent = () => new Promise<unknown>((resolve,reject)=>{
-    const request=db.transaction("checkpoints").objectStore("checkpoints").get(key);
-    request.onsuccess=()=>resolve(request.result);
+    const store=db.transaction("checkpoints").objectStore("checkpoints");
+    const request=store.get(key);
+    request.onsuccess=()=>{
+      if(request.result!==undefined){resolve(request.result);return;}
+      // IndexedDB.get also returns undefined for a present, malformed row.
+      const presence=store.getKey(key);
+      presence.onsuccess=()=>presence.result===undefined?resolve(undefined):reject(Error("运行记录格式无效"));
+      presence.onerror=()=>reject(presence.error);
+    };
     request.onerror=()=>reject(request.error);
   });
   let initial = await readCurrent();
@@ -34,7 +41,8 @@ export async function openTownCache(key:string) {
       const current=store.get(key);
       current.onsuccess=()=>{
         if (current.result!==expected()) {conflict=true;tx.abort();return;}
-        store.put(text,key);
+        if(current.result===undefined)store.add(text,key);
+        else store.put(text,key);
       };
     }));
     queue=next.catch(()=>{ /* Let subsequent user actions make their own decision. */ });

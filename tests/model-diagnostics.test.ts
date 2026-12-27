@@ -87,13 +87,13 @@ test("三种协议记录确实交给传输的请求体与规范化前的输出�
   }
 });
 
-test("正式世界在同一轮体现原始回复、校验和最终送达；拒绝坏引用不会形成对白或写调试数据",async()=>{
+test("独立理解与表达在同一轮体现原始回复、校验和最终送达；拒绝坏引用不会形成对白或写调试数据",async()=>{
   const def=officialTown(), engine=def.start(), d=createModelDiagnostics(), session=bindMioSession(engine,def,undefined,d);
   const quote="我想和你分享一件事。";
   const invalidQuote="我今天有件事想告诉你。";
   let mode="ok";
   d.configure(true);
-  session.ordinary({respond(r){
+  session.ordinary({unified:false,respond(r){
     if(r.task==="understand")return interactionMock.respond(r);
     assert.equal(r.task,"express");
     const text=mode==="ok"?'{"say":"你好啊。","refs":[]}':'{"say":"无效引用。","refs":["不存在的引用"]}';
@@ -133,7 +133,7 @@ test("启用观测与默认关闭时，同一普通交流的出站文字和模�
     const def=officialTown(), engine=def.start(), trace=createModelDiagnostics(), session=bindMioSession(engine,def,undefined,trace);
     trace.configure(enabled);
     const requests:string[]=[];
-    session.ordinary({respond(r){
+    session.ordinary({unified:false,respond(r){
       requests.push(JSON.stringify([r.system,r.history,r.prompt]));
       if(r.task==="express"){
         const text='{"say":"我在听。","refs":[]}';
@@ -175,7 +175,7 @@ test("旧服务迟到时，调试记录不会借用新尝试的最终送达",asy
   const opened=new Promise<void>(done=>{open=done;});
   const gate=new Promise<void>(done=>{release=done;});
   const input="我还有一件事想告诉你。";
-  first.ordinary({async respond(r){
+  first.ordinary({unified:false,async respond(r){
     if(r.task==="understand")return interactionMock.respond(r);
     open();
     await gate;
@@ -183,7 +183,7 @@ test("旧服务迟到时，调试记录不会借用新尝试的最终送达",asy
     r.diagnostic?.response({text,finish:"stop"});
     return {text};
   }});
-  second.ordinary({respond(r){
+  second.ordinary({unified:false,respond(r){
     const text='{"say":"新尝试已经回答了。","refs":[]}';
     r.diagnostic?.response({text,finish:"stop"});
     return Promise.resolve({text});

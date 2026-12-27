@@ -103,9 +103,9 @@ test("教室同学反序加载与缓存重入时，暂停动作采样仍按各�
   company.dispose();
 });
 
-function trajectory(rate:number) {
+function trajectory(rate:number,seed?:number) {
   const game=officialTown();
-  let engine=game.start();
+  let engine=game.start(seed);
   engine.setRate("online",rate);
   const origin=engine.nowMs;
   return {
@@ -117,21 +117,21 @@ function trajectory(rate:number) {
     },
     purchases:()=>engine.historyBetween(origin,engine.nowMs,new Set(["life.resource"]))
       .map(e=>e.payload as {actor:string;source:string;resource:string;delta:number})
-      .filter(e=>e.actor==="lead"&&e.source==="purchase:staples"),
+      .filter(e=>e.actor==="lead"&&e.source==="purchase:pantry"),
   };
 }
 
 test("正式超市：柜台首帧、跨入口三秒及中途读档只定位本段，交易只结算一次",()=>{
   const game=trajectory(1),p=new Playback(clips,places),gap=new Playback(clips,places);
-  const entry=1096.25;
+  const due=1343.125, entry=due-58/60;
   const shelf=game.at(entry-2.5/60);
   gap.update(shelf);
   assert.equal(gap.advance(0).elapsed,shelf.town.action!.progress*period);
   p.update(game.at(entry-.5/60));
   assert.equal(p.current.anchor,"shelves");
   const counter=game.at(entry);
-  assert.equal(counter.town.action!.id,"staples");
-  assert.equal(counter.town.action!.progress,.45);
+  assert.equal(counter.town.action!.id,"pantry");
+  assert.equal(counter.town.action!.progress,1-58/480);
   assert.equal(p.update(counter),false);
   const first=p.advance(0);
   assert.deepEqual([first.shot.anchor,first.clip,first.elapsed],["counter","buy",0]);
@@ -139,32 +139,31 @@ test("正式超市：柜台首帧、跨入口三秒及中途读档只定位本�
   assert.deepEqual(p.advance(0),first);
   assert.equal(gap.update(game.at(entry+.5/60)),true);
   const late=gap.advance(0);
-  assert.equal(late.clip,"buy");assert.ok(Math.abs(late.elapsed-.5)<1e-8);
-  // At 1× the till lasts 165 s, longer than one deck. A just-finished
-  // payment must not reappear when that interval is mapped to 120 s.
+  assert.equal(late.clip,"buy");assert.ok(Math.abs(late.elapsed-period*.5/58)<1e-8);
+  // The surveyed counter reserves the final 58 seconds for payment.
   assert.notEqual(p.advance(5).clip,"buy");
   p.reset();p.update(game.at(entry+5/60,true));
   assert.notEqual(p.advance(0).clip,"buy");
-  p.reset();p.update(game.at((entry+1099)/2,true));
+  p.reset();p.update(game.at((entry+due)/2,true));
   const mid=p.advance(0);
   assert.ok(Math.abs(mid.elapsed-period/2)<1e-8);
   assert.match(mid.clip,/^buy__/);
   assert.match(p.advance(period/2+.1).clip,/^buy__/);
   assert.deepEqual(game.purchases(),[]);
-  p.update(game.at(1099,true));
+  p.update(game.at(due,true));
   assert.notEqual(p.current.anchor,"counter");
   const entries=game.purchases();
   assert.deepEqual(entries.map(e=>e.resource),["cny","raw-basic"]);
-  assert.ok(entries[0]!.delta<0);assert.equal(entries[1]!.delta,1);
+  assert.ok(entries[0]!.delta<0);assert.equal(entries[1]!.delta,3);
 });
 
-test("正式晚饭到睡觉：30× 连续起身躺下，三秒慢帧、读档和 120× 直达睡姿",()=>{
+test("正式起居室到睡觉：30× 连续起身躺下，三秒慢帧、读档和 120× 直达睡姿",()=>{
   const game=trajectory(30),p=new Playback(clips,places),gap=new Playback(clips,places);
-  const dinner=game.at(263.8);
-  assert.equal(dinner.town.action!.id,"eat-home");
+  const dinner=game.at(212.8);
+  assert.equal(dinner.town.action!.id,"idle");
   gap.update(dinner);p.update(dinner);
   for(let i=1;i<=6;i++){
-    const frame=game.at(263.8+i*.25);
+    const frame=game.at(212.8+i*.25);
     assert.equal(p.update(frame),false);
     if(i===6){
       assert.equal(frame.town.action!.id,"sleep");
@@ -176,36 +175,47 @@ test("正式晚饭到睡觉：30× 连续起身躺下，三秒慢帧、读档和
   assert.equal(p.advance(0).clip,"rise");
   assert.equal(p.advance(.5).clip,"lie_down");
   assert.equal(familyOf(p.advance(4).clip),"sleep");
-  p.reset();p.update(game.at(265.3,true));
+  p.reset();p.update(game.at(214.3,true));
   assert.deepEqual(p.advance(0),gap.advance(0));
   const fast=trajectory(120);
-  p.reset();p.update(fast.at(264));
-  assert.equal(p.update(fast.at(265)),false);
+  p.reset();p.update(fast.at(213));
+  assert.equal(p.update(fast.at(214)),false);
   assert.equal(familyOf(p.advance(0).clip),"sleep");
 });
 
-test("正式速写：坐下再拿笔，正常收尾保留纸上痕迹，放下铅笔起身后才切水池",()=>{
+test("正式速写：坐下再拿笔，正常收尾保留纸上痕迹，放下铅笔起身后才切换活动",()=>{
   const game=trajectory(30),p=new Playback(clips,places);
-  p.update(game.at(138.8));p.advance(.2);
-  p.update(game.at(139));
+  p.update(game.at(156.8));p.advance(.2);
+  p.update(game.at(157));
   assert.equal(p.advance(.1).clip,"arrive_sketch");
   assert.equal(familyOf(p.advance(4.5).clip),"draw");
-  for(let i=1;i<52;i++){
-    p.update(game.at(139+i*.5));p.advance(1);
+  let drawn=false;
+  for(let i=1;i<88;i++){
+    const frame=game.at(157+i*.5),town={...frame.town,concurrent:[]};
+    p.update({...frame,town,shot:shotFor(town)});
+    const pose=p.advance(1);
+    if(pose.ink?.length)drawn=true;
   }
-  const page=p.advance(0);assert.ok(page.ink?.length);
-  p.update(game.at(165));
+  const page=p.advance(0);assert.ok(drawn);
+  // Isolate the desk transition from the simultaneous drinking overlay.
+  // Use the next standing action. A sip on the same chair is not a departure.
+  const frame=game.at(201),standing=moment("tidy","room");
+  const town={...standing,action:{...standing.action!,started:frame.time,segmentStart:frame.time,due:frame.time+23*60_000}};
+  p.update({...frame,town,shot:shotFor(town)});
   const leave=p.advance(.3);
   assert.equal(leave.clip,"leave_sketch");
   assert.equal(leave.shot.anchor,"desk");
   assert.deepEqual(leave.ink,page.ink);
-  assert.equal(p.advance(4).shot.anchor,"sink");
+  assert.notEqual(p.advance(4).shot.anchor,"desk");
 });
 
 test("同一动作已播的位置随档携带；换速、暂停或打开新播放器都不会重付",()=>{
-  for(const [minute,id,serial] of [[1096.25,"staples",22],[1471,"buy-novel",37],[14090.7355667,"buy-lunch",314]] as const){
+  for(const [due,id] of [[806.4375,"loaf"],[1343.125,"pantry"]] as const){
     const game=officialTown(),e=game.start();
-    e.advanceVirtual(Math.round(minute*60000));
+    e.advanceVirtual(Math.round(due*60000)-58000);
+    const purchase=observeWorld(e,game.config.life).town!.action!;
+    assert.equal(purchase.id,id);
+    const serial=purchase.serial;
     const start=e.snapshot();
     for(const [before,after] of [[1,30],[1,120],[1,1],[30,30],[120,120]]){
       const run=game.restore(start), memory:PlaybackMemory={}, p=new Playback(clips,places);
@@ -216,13 +226,13 @@ test("同一动作已播的位置随档携带；换速、暂停或打开新播�
       run.setRate("online",before!);p.update(frame(memory));
       assert.deepEqual([p.advance(0).clip,frame(memory).town.action!.serial],["buy",serial]);
       // A 120× till may finish the whole action before the gesture ends.
-      const steps=before===1?50:5;
+      const steps=before===1?50:before===120?4:5;
       for(let i=0;i<steps;i++){
         run.advanceVirtual(100*before!);p.update(frame(memory));p.advance(.1);
       }
       const last=p.advance(0);
       if(before===1)assert.match(last.clip,/^buy__/);
-      run.setRate("online",after!);run.setPaused(id!=="staples");p.update(frame(memory));
+      run.setRate("online",after!);run.setPaused(id!=="pantry");p.update(frame(memory));
       const file=writeManualSave(run.snapshot(),undefined,memory.transfer);
       const saved=readManualRecord(file),cold=new Playback(clips,places);
       const cached=readRuntimeCache(writeRuntimeCache({checkpointWallMs:0,snapshot:saved.snapshot,...memory}));
@@ -231,7 +241,7 @@ test("同一动作已播的位置随档携带；换速、暂停或打开新播�
       assert.deepEqual(cold.advance(0),last,id+" "+before+"→"+after);
       if(before===1){
         cold.reset();cold.update(frame({}));
-        assert.match(cold.advance(0).clip,/^buy__/,"无播放书签的旧档也不从头付款");
+        assert.match(cold.advance(0).clip,/^buy__/,"未记录播放书签时也不从头付款");
       }
       const earlier=game.restore(start),v=observeWorld(earlier,game.config.life),town=v.town!;
       cold.reset();cold.update({...v,town,shot:shotFor(town),memory:{}});

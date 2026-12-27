@@ -106,7 +106,7 @@ test("换到具体事件问答，旧两轮缓冲和日记依据也不能重新�
   e=reloaded(e);afternoon(e);
   const s=bindMioSession(e,town);
   try{
-    s.ordinary({async respond(r){
+    s.ordinary({unified:false,async respond(r){
       return r.task==="understand"?{text:'{"items":[],"scope":"past"}'}:townInteractionMock.respond(r);
     }});
     await s.say("你昨天去了哪里？");
@@ -176,36 +176,36 @@ test("一周回望可以重写、合并或丢下旧事；保留根出处，当�
   assert.equal(view(reloaded(e)).turns[origin]!.input,dog);
 });
 
-test("不靠原词匹配：她回顾时想到的话，到了自己休息的空档才主动接起来",async()=>{
+test("不靠原词匹配：她回顾时想到的话，到了自己画画的空档才主动接起来",async()=>{
   let e=evening();
   const note="晚风说路口那盏灯亮了，不知道是什么颜色。";
   await say(e,"澪？","叫我晚风就好。","是我。","路口那盏灯终于亮了。");
   const from=latest(e).id;
   await night(e,p=>{
     assert.ok(p.activities.rest);
-    return {keep:[{text:note,from:[from],remind:"rest"}],impression:null};
+    return {keep:[{text:note,from:[from],remind:"sketch"}],impression:null};
   });
   e=reloaded(e);
-  e.advanceVirtual((12*60+29)*MINUTE);
+  for(let i=0;i<1440&&view(e).intents.lead?.topic!==voiceTopic;i++)e.advanceVirtual(MINUTE);
   const session=bindMioSession(e,town);
   try{await session.drain();}finally{session.close();}
   const t=latest(e);
   assert.equal(t.input,null);
-  assert.equal(t.encounter?.stage?.action,"rest");
+  assert.equal(t.encounter?.stage?.action,"sketch");
   assert.deepEqual(t.encounter?.occasion,{why:"revisit",from});
   const {body}=latestFrame(reloaded(e));
   assert.ok(body.privateThoughts.remembered.some((x:string)=>x.includes(note)));
 });
 
-test("昨天未送达且已经过期的普通分享，不挡今天休息时刚想起的事",async()=>{
+test("昨天未送达且已经过期的普通分享，不挡今天画画时刚想起的事",async()=>{
   const e=evening();
   await say(e,"澪？","叫我晚风就好。","是我。","路口那盏灯终于亮了。");
   const from=latest(e).id;
-  await night(e,()=>({keep:[{text:"不知道那盏灯是什么颜色。",from:[from],remind:"rest"}],impression:null}));
+  await night(e,()=>({keep:[{text:"不知道那盏灯是什么颜色。",from:[from],remind:"sketch"}],impression:null}));
   await night(e);
   const stale=view(e).intents.lead!;
   assert.equal(stale.topic,shareTopic);
-  e.advanceVirtual((12*60+40)*MINUTE);
+  for(let i=0;i<1440&&view(e).intents.lead?.topic!==voiceTopic;i++)e.advanceVirtual(MINUTE);
   const pending=view(e).intents.lead!;
   assert.ok(pending.at-stale.at>=town.options.replyWindowMin*MINUTE);
   assert.equal(pending.topic,voiceTopic);

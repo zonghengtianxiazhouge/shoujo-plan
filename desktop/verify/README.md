@@ -50,9 +50,9 @@ node desktop/verify/trace.mjs --exe "desktop/release/win-unpacked/resources/Town
 
 ## 翻页停顿
 
-在仓库根目录运行 `node tools/lived-stories.ts` 生成样本。用 `node desktop/verify/folio-performance.mjs --hd --out dist/folio-hd` 单独测 Windows 试玩包，`--exe` 可指定另一个完整目录中的 EXE；默认 1280 × 720，`--hd` 为 1920 × 1080。比较两版时同机、同尺寸、分开运行，使用不同输出目录，关闭录屏。
+样本由当前客户端共用的造档工具现场生成，不依赖历史档案。用 `node desktop/verify/folio-performance.mjs --hd --out dist/folio-hd` 单独测 Windows 试玩包，`--exe` 可指定另一个完整目录中的 EXE；默认 1280 × 720，`--hd` 为 1920 × 1080。比较两版时同机、同尺寸、分开运行，使用不同输出目录，关闭录屏。
 
-工具用新进程、独立临时档案，通过系统窗口读取 24 号「书签多了一行」，保持暂停和完整动画。从现场翻手账、日记、档案，回手账问澪；收起后再进日记，连续切到地图、权能、设置并返回。每次点击后留 565 毫秒。初次翻页指本进程第一次打开对应内页，不包括启动和读档，也不清除系统缓存。
+工具用新进程、独立临时档案，通过系统窗口读取推进了三天的虚构青庭档，保持暂停和完整动画。从现场翻手账、日记、档案，回手账问澪；收起后再进日记，连续切到地图、权能、设置并返回。每次点击后留 565 毫秒。初次翻页指本进程第一次打开对应内页，不包括启动和读档，也不清除系统缓存。
 
 `folio.json` 保留点击和采样时刻（毫秒）。`ui` 测相邻动画回调间隔，跨过点击的间隔计入本次。阅读页打开时场景停画，`webgl` 为 null；`count` 是点击后的实际渲染提交数，最多允许一帧在途。回到现场时 `resumeMs` 单列首次提交耗时，`webgl` 测恢复后连续提交的间隔，不把整段阅读时间算作卡顿。折叠输入框不触发停画，仍计算跨点击的提交间隔。暂停时的自动镜头本身会限帧；界面停顿看 `ui` 的最长间隔和大于 50 毫秒的次数。这些都不是显示器实测帧率，也不替代上面的长时运行测试。
 
@@ -88,7 +88,7 @@ node desktop/verify/distributions.mjs --release desktop/release --installed-chec
 
 ### 打开设置时场景还在载入
 
-在空闲的 Windows 桌面从仓库根目录运行 `node desktop/verify/settings-on-load.mjs "desktop/release/win-unpacked/少女计划.exe"`。用独立临时档和本机测试连接，在载入暂停场景时立即进入设置。人物就绪后继续停留 7.2 秒，检查没有在面板背后提交城镇帧；返回观察必须画出同一暂停时刻的场景，完整快照不变。这是单独的 WARP 回归检查，不替代下方重启验收。
+在空闲的 Windows 桌面从仓库根目录运行 `node desktop/verify/settings-on-load.mjs "desktop/release/win-unpacked/少女计划.exe"`。用独立临时档和本机测试连接，在载入暂停场景时立即进入设置。人物就绪后继续停留 7.2 秒，检查没有在面板背后提交城镇帧；返回观察必须画出同一暂停时刻的场景。完整快照只允许多出这次连接、断开的记录。这是单独的 WARP 回归检查，不替代下方重启验收。
 
 ### 独立复核实际重启
 
@@ -97,11 +97,19 @@ $exe = (Resolve-Path 'desktop/release/win-unpacked/少女计划.exe').Path
 node desktop/verify/windows.mjs --exe "$exe" --out desktop/verify-output/restart --only functional --functional-scope restart --mode smoke --graphics hardware
 ```
 
-仅在 GitHub 托管的临时 Windows runner 上可将 `hardware` 换成 `swiftshader`。该命令不会跑性能对照或 15 分钟耐久。它用新测试档启动正式 EXE，写入已核实的 1× 暂停世界；关闭真实游戏窗口后，以 Win32 进程句柄和 Node 退出码双重核实退出，重新启动并验证存档全量快照和时间线均未变。随后确认设置中没有离线倍率，在 1× 运行态再次正常关闭、等待、重开；核对标题页进度和实际运行时间，确认关窗期间不推进。只在两次关闭及两次恢复都成功后通过。查 `report.json` 的 `checks[name=restart-isolated-profile]` 及 `runs[].profileLabel`。
+仅在 GitHub 托管的临时 Windows runner 上可将 `hardware` 换成 `swiftshader`。该命令不会跑性能对照或 15 分钟耐久。它用新测试档启动正式 EXE，写入已核实的 1× 暂停世界；关闭真实游戏窗口后，以 Win32 进程句柄和 Node 退出码双重核实退出。重启到标题时完整引擎快照和时间线必须不变。每次点击继续后，用引擎重放一次模型连接和一次断开，再比对完整快照，不过滤日志。随后确认设置中没有离线倍率，在 1× 运行态再次正常关闭、等待、重开；核对标题页进度和实际运行时间，确认关窗期间不推进。只在两次关闭及两次恢复都成功后通过。查 `report.json` 的 `checks[name=restart-isolated-profile]` 及 `runs[].profileLabel`。
 
-`--functional-scope all`（默认）分别在新进程/独立临时档依次完成 `interaction`、`native-files`、`model`、`model-persistence`、`restart`、`endurance`、`assets`；单项失败不阻挡其他项。smoke 默认不做耐久，专跑耐久时须给 `--soak-seconds` 或选 full。功能验收用的重启档不再被 120× 的性能/耐久采样改变；请勿用旧 full 报告的串扰结果判定产品重启。
+`--functional-scope all`（默认）分别在新进程/独立临时档依次完成 `interaction`、`native-files`、`title-recovery`、`model`、`model-persistence`、`restart`、`endurance`、`assets`；单项失败不阻挡其他项。smoke 默认不做耐久，专跑耐久时须给 `--soak-seconds` 或选 full。功能验收用的重启档不再被 120× 的性能/耐久采样改变；请勿用旧 full 报告的串扰结果判定产品重启。
 
-模型连接和本机记忆可单独定向验收：
+### 标题拒载和恢复
+
+```powershell
+node desktop/verify/windows.mjs --exe "$exe" --out desktop/verify-output/title-recovery --only functional --functional-scope title-recovery --graphics software
+```
+
+此项也随 `--only cloud` 运行。在独立临时档记住回环服务后，分别注入非字符串、破损 JSON、读库异常和缺少当前校园规则的进度。检查标题显示后进度失效、离线恢复、原生文件框拒绝旧档都不探测模型、不开局、不覆盖原件。选到当前档后先让连接失败，再重试成功；核对实机时钟和导出档的分支来源、分支时刻，重开仍保留原件。见 `report.json` 的 `protected-title-recovery` 和 `protected-title.png`。首次记住服务的探测单独计数。
+
+### 模型连接和本机记忆
 
 ```powershell
 node desktop/verify/windows.mjs --exe "$exe" --out desktop/verify-output/model-persistence --only functional --functional-scope model-persistence --mode smoke --graphics hardware

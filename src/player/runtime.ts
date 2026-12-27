@@ -22,7 +22,7 @@ import { TownSaveError } from "../content/town/simulation.ts";
 import { encodeArchive, readArchive, townArchive, townDirectory, townWalks } from "./town-view.ts";
 import { inspectorPeople, inspectionSources, inspectTownPerson, inspectTownPersonDebug } from "./character-view.ts";
 import type { TimelineStore } from "./timeline-book.ts";
-import { timelineBook } from "./timeline-book.ts";
+import { forkOrigin,timelineBook } from "./timeline-book.ts";
 import { readPlayerArchive, visibleEntries } from "../storage/timeline.ts";
 import type { TimelineOrigin } from "../storage/timeline.ts";
 import type { HistoryArchive } from "../core/world.ts";
@@ -108,7 +108,7 @@ function previewWorld(wall:Date,formal:boolean,campusPreview:boolean,opening:boo
     ...(trial.independentReflection?{rSeriesReflection:true}:{}),...(trial.personalPlanning?{rSeriesPlanning:true}:{})} :
     rSeriesContext ? { rSeriesContext } : {}) : undefined;
   const definition = town ?? (campusPreview ? undefined : createDivineInteraction(mioWorldConfig()));
-  const world = town ? { ...town, life:town.config.life, start:()=>town.start(undefined,rSeriesContext?"school":opening?"aoniwa-opening":"aoniwa") } : definition ? { life:definition.config.life, registry:definition.registry, restore:definition.restore,
+  const world = town ? { ...town, life:town.config.life, start:()=>town.start(undefined,!rSeriesContext&&opening?"aoniwa-opening":"aoniwa") } : definition ? { life:definition.config.life, registry:definition.registry, restore:definition.restore,
     start:() => startInteractionWorld(definition.registry,{seed:19,startMs}) } : campusWorld(startMs);
   return {trial,review,recollection,rSeriesContext,town,definition,world};
 }
@@ -120,12 +120,18 @@ function desktopWorld(opening:boolean):ReturnType<typeof previewWorld> {
     world:{...town,life:town.config.life,start:()=>town.start(undefined,opening?"aoniwa-opening":"aoniwa")}};
 }
 
-export function playerRuntime(wall: Date, monotonic: () => number, store?: CheckpointStore, campusPreview = false,
-  edition:boolean|"opening"|{opening:boolean;connection:TownConnection} = false, archiveStore?: EndingStore, wallClock: () => number = Date.now, timelineStore?: TimelineStore,
+export function playerRuntime(wall: Date, monotonic: () => number, checkpointStore?: CheckpointStore, campusPreview = false,
+  edition:boolean|"opening"|{opening:boolean;connection:TownConnection;recovery?:string} = false, archiveStore?: EndingStore, wallClock: () => number = Date.now, timelineStore?: TimelineStore,
   recentDialogue?:RecentDialoguePreference, localIntentionFixture?:TaskPort|LocalIntentionFixture,
   localRecollection:boolean|"domains"|"revisions"=false) {
   const formal=!!edition;
   const entrance=typeof edition==="object"?edition:undefined;
+  const desktop=typeof __SHOUJO_DESKTOP__!=="undefined"&&__SHOUJO_DESKTOP__;
+  if((desktop||entrance)&&!entrance?.connection)
+    throw Error("请先在标题页验证模型连接。");
+  const recovery=entrance?.recovery;
+  // A manually recovered game never writes to the unreadable original, even when closing.
+  const store=recovery===undefined?checkpointStore:undefined;
   const opening=(edition==="opening"||!!entrance?.opening);
   const {trial,review,recollection,rSeriesContext,town,definition,world}=
     typeof __SHOUJO_DESKTOP__!=="undefined" && __SHOUJO_DESKTOP__ ? desktopWorld(opening) :
@@ -139,11 +145,11 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   }
   let watch:ReturnType<typeof bindWatch>;
   let cache: keyof typeof cacheNotices = store ? "ready" : "unavailable";
-  if (store) {
+  if (store||recovery!==undefined) {
     try {
-      const source = store.read();
+      const source = recovery!==undefined?recovery:store!.read();
       if (source !== null) {
-        const saved = readRuntimeCache(source,formal&&!rSeriesContext);
+        const saved = recovery!==undefined?readManualRecord(source,true):readRuntimeCache(source,formal&&!rSeriesContext);
         const loaded=world.restore(saved.snapshot);
         if(recollection&&saved.timeline&&loaded.attribute(recallBranchKey)!==null&&loaded.attribute(recallBranchKey)!==saved.timeline.id)
           throw new TownSaveError("主动回想档与运行缓存的活动分支不一致");
@@ -151,14 +157,16 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
         engine=loaded;
         if(saved.transfer)playbackMemory.transfer=saved.transfer;
         if(saved.arrival)playbackMemory.arrival=saved.arrival;
-        cachedTimeline = saved.timeline;
+        cachedTimeline = recovery!==undefined?forkOrigin(loaded.nowMs,saved.timeline):saved.timeline;
       }
     } catch (error) {
+      if(formal&&!rSeriesContext)throw error; // A rejected town is never a playable replacement world.
       cache = "protected";
       if (error instanceof TownSaveError || error instanceof LegacyTownSave) cacheReason=error.message;
     }
   }
   const restored = !!engine;
+  if(entrance&&opening===restored)throw Error("本机进度与标题页不符，请重新打开游戏。");
   let current = engine ?? world.start();
   let intentionWriting=false;
   let intentionWrite:Promise<void>|undefined;
@@ -278,7 +286,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
         ()=>bound===current&&!closed?presentation.hold("model"):()=>{});
   }
   let game = bindGame();
-  if(entrance&&game&&!current.ended){
+  if(entrance&&game&&cache!=="protected"&&!current.ended){
     game.enterTown(entrance.connection);
   }
   if (restored) {game?.recoverAbandonedGeneration();game?.deferPastJobs(current.nowMs);}

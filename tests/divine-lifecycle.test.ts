@@ -168,7 +168,7 @@ test("one encounter consumes the shared RNG once and its saved world replays the
   assert.equal(storyView(e).facts.filter((f) => f.tag === "probability-check").length, 1);
   assert.equal(storyView(e).archive["divine.recognition"]?.locks["n0-check"]?.attempts, 1);
 });
-test("dynamic ordinary NPC, schedule and manual P2 migration use the existing life configuration and codec", () => {
+test("dynamic ordinary NPC, schedule use the existing life configuration and codec", () => {
   const { e, c, reg } = setup();
   directPower(e, "new-content", op({ op: "person", id: "guest", label: "临时访客", place: "room" },
     { op: "activity", id: "listen", label: "听分享", place: "room", minutes: 2 },
@@ -177,12 +177,7 @@ test("dynamic ordinary NPC, schedule and manual P2 migration use the existing li
   assert.equal(ordinaryPlace(life, "guest", e.nowMs), "room");
   assert.equal(life.actors.lead?.weekly.at(-1)?.action, "listen");
   const old = startLifeWorld(createLifeRegistry(lifeLab), labStart);
-  const upgraded = restoreDivine(reg, c, old.snapshot());
-  assert.deepEqual(divineView(upgraded).receipts, {});
-  assert.deepEqual(storyView(upgraded).facts, []);
-  assert.deepEqual(storyView(upgraded).observations, []);
-  assert.deepEqual(upgraded.snapshot().journal.slice(0, old.historySize), old.snapshot().journal);
-  assert.equal((upgraded.attribute("life.person.lead") as Person).resources.coins, 25);
+  assert.throws(()=>restoreDivine(reg,c,old.snapshot()),/规则集/);
 });
 test("corrupt imported graph and unsupported save version are rejected without changing the current world", () => {
   const { e, c, reg } = setup(); directPower(e, "seed", workshopPlan());

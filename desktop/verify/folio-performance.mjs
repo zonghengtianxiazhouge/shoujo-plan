@@ -1,12 +1,12 @@
 // Measure the first real page turns, not steady-state FPS or a screen recording.
-// Run from the repository root after generating the lived-stories fixtures.
+// Use the current desktop world and a new isolated profile on each run.
 import assert from "node:assert/strict";
-import {mkdir,readFile,writeFile} from "node:fs/promises";
+import {mkdir,writeFile} from "node:fs/promises";
 import {temporary} from "../storage.mjs";
 import {join,resolve} from "node:path";
 import {parseArgs} from "node:util";
 import {beginFolio,endFolio} from "./folio-meter.mjs";
-import {openGame,restore} from "./game.mjs";
+import {fixture,openGame,restore} from "./game.mjs";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
 import {go} from "../../tools/frontend-browser.mjs";
 
@@ -14,7 +14,7 @@ const {values}=parseArgs({options:{exe:{type:"string"},out:{type:"string"},hd:{t
 const exe=resolve(values.exe??"desktop/release/win-unpacked/少女计划.exe");
 const out=resolve(values.out??"dist/folio-performance");
 const [width,height]=values.hd?[1920,1080]:[1280,720];
-const sample=await readFile("dist/lived-stories/24 书签多了一行.json","utf8");
+const {data:sample}=fixture(1,3*1440);
 await using job=await temporary();
 const tmp=job.path;
 const app=await launch("electron",{exe,width,height,graphics:"hardware"},join(tmp,"profile"));

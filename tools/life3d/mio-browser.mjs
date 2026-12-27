@@ -1,4 +1,4 @@
-// Run after build:3d. Exercise the actual GLTFLoader, wardrobe control and shared poses.
+// Run after inspect:scenes. Exercise the actual GLTFLoader, wardrobe control and shared poses.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { browserRun } from "./harness.mjs";

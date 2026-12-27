@@ -71,12 +71,7 @@ assert.deepEqual(interactionView(roundTrip.engine).pages, interactionView(r.engi
 roundTrip.close();
 
 const legacy = startInteractionWorld(createInteractionRegistry(interactionLife(), campusStories(), interactionOptions()), labStart);
-const old = legacy.snapshot(), migrated = openDivineSession(old, services);
-assert.deepEqual(interactionView(migrated.engine), interactionView(legacy));
-assert.deepEqual(migrated.engine.snapshot().journal, old.journal);
-assert.deepEqual(migrated.engine.snapshot().world.events, old.world.events);
-assert.deepEqual(migrated.engine.snapshot().world.random, old.world.random);
-assert.deepEqual(divineView(migrated.engine).receipts, {}); migrated.close();
+assert.throws(()=>openDivineSession(legacy.snapshot(), services), /规则集/);
 let mistakenCalls = 0;
 const hostile = openDivineSession(undefined, { ordinary: { async respond() {
   mistakenCalls++;
@@ -92,4 +87,4 @@ assert.equal(hostile.engine.attribute("life.person.lead").resources.coins, balan
 assert.equal(divineView(hostile.engine).extensionsEnabled, false);
 assert.deepEqual(divineView(hostile.engine).receipts, {});
 assert.equal(planning.length, plannerAtSave); hostile.close();
-console.log("P4/P5 joint: P4 understanding, expression at a generated place, two daily pages, witnessed P3 memory, private labels and planning isolation, P3 consent/refusal, byte-identical combined saves and no-history P4 migration passed. Paid calls=0.");
+console.log("P4/P5 joint: P4 understanding, expression at a generated place, two daily pages, witnessed P3 memory, private labels and planning isolation, P3 consent/refusal, byte-identical combined saves and rejection of other rulesets passed. Paid calls=0.");

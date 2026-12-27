@@ -180,7 +180,7 @@ function entities(e:ReturnType<typeof fresh>){
   return Object.values(interactionView(e).turns).filter(x=>x.actor==="lead").map(t=>t.input);
 }
 
-test("同刻的上一句应答不替还没回的第二句触发即时判断；旧时间线按原规则重放",()=>{
+test("同刻的上一句应答不替还没回的第二句触发即时判断；非序幕也要对应本句",()=>{
   const claim=(id:string):Source=>({id:id+"-in",at:firstEvening,kind:"speech",channel:"player_claim",text:"是我"});
   const reply=(id:string):Source=>({id:id+"-out",at:firstEvening,kind:"speech",channel:"lived",text:"谁？"});
   const pending=[claim("a"),reply("a"),claim("b")];
@@ -188,7 +188,7 @@ test("同刻的上一句应答不替还没回的第二句触发即时判断；�
   assert.ok(!ask(pending));
   assert.ok(!ask([...pending,reply("other")]));
   assert.ok(ask([...pending,reply("b")]));
-  assert.ok(judgment([],pending));
+  assert.ok(!judgment([],pending));
 });
 
 test("补句合发只算一轮，首轮愿听不放行；二轮愿听收束，读档纸条沿用独立判断",async()=>{

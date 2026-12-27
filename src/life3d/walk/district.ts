@@ -1,3 +1,4 @@
+import { travelCheck } from "./travel-check.ts";
 import {townQuality,defaultQuality,type Quality} from "../quality.ts";
 import {alongRail,shift} from './geography.ts';
 import {stageStreet,streetscape} from './grove.ts';
@@ -551,14 +552,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
      ||(!preview&&H<2.139&&traffic.cars.some(c=>Math.abs(c.x-X)<3.3&&Math.abs(c.z-Z)<3.3&&c.touches(X,Z,c,-.101)))
      ||(!preview&&H<4.31&&traffic.onTrain(X,Z));
  }
- function canTravel(from:T.Vector3,to:T.Vector3){
-  const n=Math.ceil(from.distanceTo(to)/.054);
-  for(let j=1;j<=n;j++){
-   const t=j/n;
-   if(obstructed(from.x*(1-t)+to.x*t,from.y*(1-t)+to.y*t,from.z*(1-t)+to.z*t,.041))return false;
-  }
-  return true;
- }
+ const canTravel=travelCheck(obstructed);
 
  // Every pass renders the same pose. Update visible roots once, not every
  // hidden pedestrian's skeleton again for the sun, glass and work lights.

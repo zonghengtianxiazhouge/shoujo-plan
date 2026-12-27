@@ -3,35 +3,41 @@ import {displayFields,savedModelCredential,type ModelFields,type ModelProfiles} 
 import {providerPresets,validateProviderEffort} from "../adapters/provider-api.ts";
 import {prepareTownConnection,type TownConnection} from "../app/mio-connection.ts";
 import {officialTown} from "../app/town-session.ts";
-import {lifeEnvironment} from "../life/runtime.ts";
-import {circulation} from "../content/town/map.ts";
 import {castIds} from "../content/town/cast.ts";
 import {firstEvening} from "../content/town/first-contact.ts";
-import {schoolPair} from "../content/town/school-pair.ts";
-import {townStart} from "../content/town/simulation.ts";
 import {enrollment} from "../interaction/school-days.ts";
-import {readRuntimeCache,writeManualSave} from "../storage/schemas.ts";
+import {readManualRecord,readRuntimeCache,writeManualSave} from "../storage/schemas.ts";
 import {modelCenterHTML,bindModelCenter} from "./model-center.ts";
 import {entryFields,bindConnectionFields,safeIssue} from "./model-fields.ts";
 import {townTitle} from "./opening.ts";
 import {downloadFile,element,setText} from "./reading-elements.ts";
 import {schoolWatch} from "./school-watch.ts";
 
-type EntryState={fresh:boolean;source:string|null};
-type Entry={connection:TownConnection;fields:ModelFields};
+type EntryState={fresh:boolean;source:string|null;manual?:false}|{fresh:false;source:string;manual:true};
+type Entry={connection:TownConnection;fields:ModelFields;opening:boolean;recovery?:string};
 type ReadProgress=()=>Promise<string|null>;
 
 // Read the same day and school edition as the game without starting a clock,
 // writing a checkpoint, or exposing the saved dialogue to a connection probe.
-export function entryScope({fresh,source}:EntryState) {
-  if(source!==null)try{
-    const {snapshot:{world,journal}}=readRuntimeCache(source,true);
-    const getAttribute=(id:string)=>world.attributes[id]??null;
-    const canEnablePairs=schoolPair.supports(getAttribute);
-    return {at:world.nowMs,actors:castIds,canEnablePairs,aoniwa:lifeEnvironment({getAttribute})?.circulation===circulation,
-      school:canEnablePairs&&journal.some(h=>h.atMs<=world.nowMs&&enrollment(h))};
-  }catch{ /* The runtime owns recovery of unreadable records. */ }
-  return {at:fresh?firstEvening:townStart.startMs,actors:castIds,canEnablePairs:true,school:false,aoniwa:true};
+export function entryScope(state:EntryState) {
+  const {fresh,source}=state;
+  if(fresh&&source===null)return {at:firstEvening,actors:castIds,canEnablePairs:true,school:false,aoniwa:true};
+  if(fresh||typeof source!=="string")throw Error("无法确认本机进度。");
+  const {snapshot,sight}=state.manual?readManualRecord(source,true):readRuntimeCache(source,true);
+  const town=officialTown(),loaded=town.restore(snapshot),policy=town.options.schoolPair!;
+  if(sight)schoolWatch(loaded,town.config.life,policy,sight);
+  const at=loaded.nowMs;
+  return {at,actors:castIds,canEnablePairs:true,aoniwa:true,
+    school:snapshot.journal.some(h=>h.atMs<=at&&enrollment(h))};
+}
+
+// A probe and the eventual game must refer to the exact same progress. A
+// manual file is already pinned in memory and never uses the damaged store.
+export async function confirmProgress(state:EntryState,refresh:()=>Promise<EntryState>) {
+  if(state.manual)return;
+  const next=await refresh().catch(()=>undefined);
+  if(!next||next.fresh!==state.fresh||next.source!==state.source)
+    throw Error("本机进度已变化或无法读取。请重新打开游戏核对。");
 }
 
 // A manual save at the checkpoint, not a resume: no live clock, catch-up,
@@ -64,7 +70,12 @@ function presetName(provider:NonNullable<ModelFields["root"]["provider"]>){
 }
 
 export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)|undefined,
-  prologue:readonly string[],fresh:boolean,refreshState:()=>Promise<EntryState>,readProgress:ReadProgress|undefined) {
+  prologue:readonly string[],refreshState:()=>Promise<EntryState>,readProgress:ReadProgress|undefined) {
+  const checked=(state:EntryState)=>({state,scope:entryScope(state)});
+  let progress:ReturnType<typeof checked>|undefined;
+  try{progress=checked(await refreshState());}catch{ /* Keep the title in recovery until a valid file is selected. */ }
+  const fresh=progress?.state.fresh??false;
+  const bridge=desktopBridge();
   const {card,start,walk}=townTitle(root,!!visit,prologue,!fresh);
   const backup=element("button","","备份本机进度"),backupStatus=element("output");
   backup.type="button";backup.id="town-backup";backupStatus.id="town-backup-status";
@@ -74,6 +85,27 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     links.append(backup);
     card.append(links,backupStatus);
   }
+  if(!progress){
+    // No connection controls, running world or ticking clock exist in recovery.
+    setText(backupStatus,"本机进度无法读取，原件已保留。请选择当前版手动存档。");
+    setText(start,"离线恢复");
+    if(walk&&visit)walk.onclick=()=>visit();
+    backup.onclick=async()=>setText(backupStatus,await backupTownProgress(readProgress));
+    progress=await new Promise<ReturnType<typeof checked>>(resolve=>{
+      start.onclick=async()=>{
+        if(start.disabled)return;
+        card.inert=start.disabled=true;
+        try{
+          const source=await bridge!.importJson();
+          if(source===null){setText(backupStatus,"已取消，原件已保留。");return;}
+          resolve(checked({fresh:false,source,manual:true}));
+        }catch{setText(backupStatus,"无法读取这份存档，原件已保留。请另选当前版手动存档。");}
+        finally{card.inert=start.disabled=false;}
+      };
+    });
+    setText(backupStatus,"已读取手动存档。连接后可继续，原件已保留，请手动存档。");
+  }
+  const {state,scope}=progress;
   const change=element("button","entry-change"),summary=element("div","entry-saved");
   change.type="button";change.id="entry-change";
   const routeLabel=element("span");
@@ -95,7 +127,6 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
   const button=(id:string)=>el<HTMLButtonElement>("ordinary-"+id);
   const submit=button("connect"),status=el("ordinary-status");
   const school=el<HTMLInputElement>("pair-online");
-  const bridge=desktopBridge();
   let canStart=false;
   let vault:ModelProfiles|undefined,ready:Entry|undefined,busy=false;
   bridge?.bindModelControls?.(()=>canStart&&!ready&&!busy);
@@ -188,11 +219,8 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     finally{lock(false);refresh();}
   };
   lock(true);
-  if(!fresh){
-    const current=entryScope(await refreshState());
-    el("entry-school").hidden=!current.canEnablePairs;
-    el("entry-enrolled").hidden=!current.school;
-  }
+  el("entry-school").hidden=!scope.canEnablePairs;
+  el("entry-enrolled").hidden=!scope.school;
   try{vault=await bridge?.modelProfiles();}catch{ /* Allow a manually typed connection. */ }
   if(vault?.profiles.ordinary)fields.applyModelProfile("ordinary",vault.profiles.ordinary);
   lock(false);refresh();
@@ -219,7 +247,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
           lock(true);note("正在验证模型服务…");
           if(sheet.hidden)setText(summary,"正在验证模型服务…");
           await selected;
-          const scope=entryScope(await refreshState());
+          await confirmProgress(state,refreshState);
           const connection=await prepareTownConnection(scope,model,key,provider,overrides,retain?async()=>{
             if(!bridge||!vault)return;
             try{
@@ -229,12 +257,14 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
               return savedModelCredential("ordinary",profile,"root");
             }catch{notSaved=true;}
           }:undefined,school.checked&&scope.canEnablePairs);
-          ready={connection,fields:displayFields(details)};
+          ready={connection,fields:displayFields(details),opening:fresh,...(state.manual?{recovery:state.source}:{})};
           fields.clearKeys("ordinary");input("remember").checked=false;
         }
         if(notSaved){
           note("已连接，但未能加密保存。可直接继续，本次无需重新验证。",true);
         }else{
+          lock(true);
+          await confirmProgress(state,refreshState);
           resolve(ready);
           return;
         }

@@ -69,7 +69,7 @@ test("本人回想有实际抽样而不改变主随机流；救回同一场景�
   const profile={...options,rSeriesLifeIntentions:"observe"} as const;
   const t=officialTown({...profile,rSeriesRecall:"active",rSeriesRecallRandom:"episode",rSeriesRecallBias:"ordinary-observe"});
   const quiet=officialTown({...profile,rSeriesRecall:"same_wake"});
-  const e=t.start(83,true),control=quiet.start(83,true);
+  const e=t.start(83,"aoniwa"),control=quiet.start(83,"aoniwa");
   for(const world of [e,control]){
     bindRecollectionBranch(world,scope(36));
     world.advanceVirtual(3*DAY_MS);
@@ -345,7 +345,7 @@ test("同一读书意愿的两个实际候选不同，回想改选的合法读�
     rSeriesMemoryRevisions:true,rSeriesRecallBias:"ordinary-apply",rSeriesRecallBudget:"afternoon_slot",rSeriesPractice:true,
     rSeriesEvolution:true,rSeriesPracticeShadow:true,rSeriesPracticeLimits:true,rSeriesPracticeFamilies:true,
     rSeriesPracticeSequences:true,rSeriesPracticeTrial:true,rSeriesPersonaGrowth:true});
-  const e=t.start(19,true), start=e.nowMs;
+  const e=t.start(19,"aoniwa"), start=e.nowMs;
   bindRecollectionBranch(e,scope(3700000019));
   e.advanceVirtual(6*DAY_MS-3*HOUR);
   for(const kind of ["teacher","family","friend"] as const){

@@ -112,7 +112,7 @@ const later=[
 export async function chapterJourney(play,route,mode,review){
   const school=["school","sunshine","shower","break","weather-pair","next-break"].includes(mode);
   const evening=mode==="own-time"||mode==="after-school";
-  let current=school||evening?town.start(mode==="shower"?2:20261206,"school").snapshot():await voiceFixture("first");
+  let current=school||evening?town.start(mode==="shower"?2:20261206,"aoniwa").snapshot():await voiceFixture("first");
   const step=async(id,text)=>{
     const {row,snapshot}=await play(current,[id,"chapters",text],route);
     assert.ok(row.steps.every(s=>s==="done"),"Undelivered turn: "+id);

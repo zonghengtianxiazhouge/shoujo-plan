@@ -1,3 +1,6 @@
+import {opening} from "./current-opening.ts";
+import {firstEvening} from "../src/content/town/first-contact.ts";
+import { sendLifeInput } from "../src/life/runtime.ts";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { officialTown } from "../src/app/town-session.ts";
@@ -6,7 +9,7 @@ import { DAY_MS } from "../src/core/clock.ts";
 import { directPower, outcome } from "../src/divine/runtime.ts";
 import { supportPlan } from "../src/content/town/interventions.ts";
 import type { Support } from "../src/content/town/interventions.ts";
-import { townEnding, townStart, townStats } from "../src/content/town/simulation.ts";
+import { townEnding, townStats } from "../src/content/town/simulation.ts";
 import { crisisIds } from "../src/content/town/stories.ts";
 import { MARKET, stockUnits } from "../src/life/economy.ts";
 import type { Person, Stock } from "../src/life/types.ts";
@@ -27,7 +30,9 @@ const modes = Object.keys(histories) as Scenario[];
 
 async function experiment(mode:Scenario,seed:number,replay=false,keepDistance=false) {
   const spec = histories[mode] as {gifts:Record<number,number>;plans:Record<number,Support[]>};
-  let e=def.start(seed), session=bindMioSession(e,def), peak=0;
+  let {engine:e}=await opening(def,seed);
+  let session=bindMioSession(e,def), peak=0;
+
   const recorded:string[]=[];
   const checkpoints=[];
   const duration=[0,0,0];
@@ -46,13 +51,13 @@ async function experiment(mode:Scenario,seed:number,replay=false,keepDistance=fa
           e.advanceVirtual(17*60*60*1000);
         }else e.advanceVirtual(DAY_MS);
         if(!e.ended){
-          if(keepDistance && day===2) directPower(e,"maintenance",{operations:[{op:"environment",place:"park",closed:true}]});
+          if(keepDistance && day===2) sendLifeInput(e,{type:"environment",place:"park",closed:true});
           if(spec.gifts[day]){
             const id="gift-"+day;
             if(day===4){
               const r=await session.submit(id,"给澪 "+spec.gifts[day]+" 元");
               assert.equal(r.status,"applied");
-            }else directPower(e,id,{operations:[{op:"resource",actor:"lead",key:"cny",delta:spec.gifts[day]!}]});
+            }else directPower(e,id,{operations:[{op:"gift",actor:"lead",key:"cny",quantity:spec.gifts[day]!}]});
             recorded.push(id);
           }
           for(const plan of spec.plans[day]??[]){
@@ -110,12 +115,12 @@ async function experiment(mode:Scenario,seed:number,replay=false,keepDistance=fa
         for(const [id,lots] of Object.entries(e.attribute(MARKET) as Stock)) assert.equal(store[id]??0,stockUnits(lots));
         const pages=Object.values(interaction.pages), ended=townEnding(e);
         assert.ok(pages.every(p=>p.frame.evidence.length<=8 && (p.day+1)*DAY_MS<=now));
-        assert.equal(pages.filter(x=>x.day>Math.floor(townStart.startMs/DAY_MS)).length%4,0);
+        assert.equal(pages.filter(x=>x.day>Math.floor(firstEvening/DAY_MS)).length%4,0);
         assert.ok(Object.values(interaction.jobs).filter(x=>["running","waiting","ready","failed"].includes(x.status)).length<=8);
         assert.ok(peak<100);
-        checkpoints.push({targetDays:day,actualDays:round((now-townStart.startMs)/DAY_MS), peak,pending:e.pendingEventCount,
+        checkpoints.push({targetDays:day,actualDays:round((now-firstEvening)/DAY_MS), peak,pending:e.pendingEventCount,
           actionEntries:state.journal.length,bytes:Buffer.byteLength(writeRuntimeCache({snapshot:state,checkpointWallMs:0})),
-          ending:ended?.kind??null, endingDay:ended?round((ended.at-townStart.startMs)/DAY_MS):null,
+          ending:ended?.kind??null, endingDay:ended?round((ended.at-firstEvening)/DAY_MS):null,
           paths:{teacher:town.teacherAt!==null,tutoring:town.tutorAt!==null,family:town.familyAt!==null,budgeting:town.budgetingAt!==null,
             friendTalks:town.friendTalks,noteExchanges:town.noteExchanges}, conflicts:town.incidents,strain:round(town.hardship),meals:town.meals,
           generated:story.generated,candidateRejections:state.journal.filter(f=>f.id==="story.draft-rejected").length, relationships:story.relationships,
@@ -159,7 +164,7 @@ if(process.argv.includes("--distance")){
   const standard=await experiment("full",19);
   const segmentation=await experiment("full",19,true);
   assert.deepEqual(segmentation.snap,standard.snap);
-  await writeFile("dist/p6-evidence/simulation.json",JSON.stringify({ ruleset:def.registry.id, seedInitialTime:townStart.startMs,
+  await writeFile("dist/p6-evidence/simulation.json",JSON.stringify({ ruleset:def.registry.id, seedInitialTime:firstEvening,
     model:"deterministic interaction/wish ports", histories, runs,
     replay:{ mode:"full",seed:19,restoreDay:17,splitHours:[7,17],equivalent:true} },null,2)+"\n");
 }

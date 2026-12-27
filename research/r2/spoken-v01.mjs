@@ -83,7 +83,7 @@ function putHistory(e,kind) {
 
 export function spokenFixture(town,scene,seed) {
   assert.equal(town.options.appraisalRules,experimentalAppraisal);
-  const e=town.start(seed,true);
+  const e=town.start(seed,"aoniwa");
   if(scene.history) putHistory(e,scene.history);
   e.advanceVirtual(townStart.startMs+scene.offsetMinutes*MINUTE-e.nowMs);
   const snapshot=e.snapshot(), p=snapshot.world.attributes["life.person.lead"], s=snapshot.world.attributes[STATE];

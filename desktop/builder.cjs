@@ -11,5 +11,4 @@ module.exports={appId:"org.shoujoplan.desktop",productName:"少女计划",electr
     onlyLoadAppFromAsar:true,enableEmbeddedAsarIntegrityValidation:true},
   // The zip target archives the complete win-unpacked app, not another NSIS program.
   win:{target:[{target:"zip",arch:["x64"]}],
-    artifactName:"Shoujo-Unpacked-${version}-${arch}.${ext}",icon:stage+"/icon.png",signExecutable:false},
-  linux:{target:"dir",executableName:"shoujo-plan",icon:".stage/icon.png",category:"Game"}};
+    artifactName:"Shoujo-Unpacked-${version}-${arch}.${ext}",icon:stage+"/icon.png",signExecutable:false}};

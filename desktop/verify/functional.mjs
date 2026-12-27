@@ -8,7 +8,7 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {hitClick,go,settings,checkpoint,resumeTestTown} from "../../tools/frontend-browser.mjs";
 import {entryServer} from "../../tools/model-entry-fixture.mjs";
 import {readManualSave,readRuntimeCache} from "../../src/storage/schemas.ts";
-import {fixture,restore,openGame,assertSceneOnly,requireScene,returnToScene,initializeBenchmarkFixture} from "./game.mjs";
+import {fixture,restore,openGame,assertSceneOnly,requireScene,returnToScene,initializeBenchmarkFixture,afterFixtureResume,titleCheckpoint} from "./game.mjs";
 import {exportedNative as exported} from "./manual-json-observation.mjs";
 import {windowTransitions} from "./native-ui.mjs";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
@@ -149,17 +149,22 @@ export async function verifyRestart(app,opts,profile,tmp){
   // chooser, or earlier failed test can change this checkpoint under our feet.
   const start=fixture(1);await initializeBenchmarkFixture(app,opts,start,tmp);
   await go(app.page,"observe");await waitPaused(app.page,start.nowMs);
-  const before=readRuntimeCache(await checkpoint(app.page)),expected=readManualSave(start.data);
-  assert.deepEqual(before.snapshot,expected);assert.ok(before.timeline?.id,"No pre-close game timeline");
+  const before=readRuntimeCache(await checkpoint(app.page));
+  assert.deepEqual(before.snapshot,afterFixtureResume(readManualSave(start.data)));
+  assert.ok(before.timeline?.id,"No pre-close game timeline");
   const close=requireCleanExit(await normalExit(app));
   await app.close();
   const next=await launch("electron",opts,profile);
   try{
+    const pausedTitle=readRuntimeCache(await titleCheckpoint(next.page));
+    assert.deepEqual(pausedTitle.snapshot,before.snapshot,"Relaunch changed the paused world before connecting");
+    assert.deepEqual(pausedTitle.timeline,before.timeline,"Relaunch changed the timeline before connecting");
     await resumeTestTown(next.page);
     assert.ok(!await next.page.locator("#town-start").isVisible(),"Startup lost saved runtime and showed first-visit screen");
     assert.equal(await next.page.locator("#clock-pause").getAttribute("aria-pressed"),"true");
-    const reopened=readRuntimeCache(await checkpoint(next.page));assert.deepEqual(reopened.snapshot,expected);
-    assert.equal(reopened.timeline?.id,before.timeline.id,"Relaunch lost its timeline");
+    const reopened=readRuntimeCache(await checkpoint(next.page));
+    assert.deepEqual(reopened.snapshot,afterFixtureResume(before.snapshot),"Paused resume did not record exactly one more connection cycle");
+    assert.deepEqual(reopened.timeline,before.timeline,"Relaunch lost its timeline");
     await requireScene(next.page);
     await settings(next.page,"general");
     assert.equal(await next.page.locator("#offline-rate").count(),0);
@@ -173,9 +178,8 @@ export async function verifyRestart(app,opts,profile,tmp){
     try{
       // No credential was saved in this fixture. The title is usable without
       // data-ready (that flag means "connect without opening the form").
-      await resumed.page.locator("#town-start:enabled").filter({hasText:"继续"}).waitFor();
-      const atTitle=readRuntimeCache(await checkpoint(resumed.page));
-      assert.equal(atTitle.timeline?.id,before.timeline.id);
+      const atTitle=readRuntimeCache(await titleCheckpoint(resumed.page));
+      assert.deepEqual(atTitle.timeline,before.timeline);
       assert.equal(atTitle.snapshot.clock.paused,false);
       assert.ok(atTitle.snapshot.world.nowMs>=preClose);
       const startWall=Date.now(),saved=atTitle.snapshot.world.nowMs;

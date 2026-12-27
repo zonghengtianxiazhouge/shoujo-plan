@@ -68,7 +68,7 @@ export async function startExistingTown(page) {
   // open a fresh player fixture and follow actual discovery.
   const entry=await playerFixture();
   await page.goto(entry+"?mode=campus");
-  await checkpoint(page,writeRuntimeCache({snapshot:officialTown().start().snapshot(),checkpointWallMs:await page.evaluate(()=>Date.now())}));
+  await checkpoint(page,writeRuntimeCache({snapshot:officialTown().start(undefined,"aoniwa").snapshot(),checkpointWallMs:await page.evaluate(()=>Date.now())}));
   await page.goto(entry);
   await startTown(page);
 }

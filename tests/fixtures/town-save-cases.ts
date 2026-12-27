@@ -34,7 +34,7 @@ export function townAfterGoodEnd(town:ReturnType<typeof officialTown>) {
       directPower(world,key,supportPlan(kind,world.nowMs,key));
     }
     if(day===4||day===29)
-      directPower(world,"gift-"+day,{operations:[{op:"resource",actor:"lead",key:"cny",delta:day===4?205:100}]});
+      directPower(world,"gift-"+day,{operations:[{op:"gift",actor:"lead",key:"cny",quantity:day===4?205:100}]});
   }
   assert.equal(townEnding(world)?.kind,"good");
   return world;

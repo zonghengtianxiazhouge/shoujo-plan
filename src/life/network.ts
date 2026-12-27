@@ -11,9 +11,8 @@ export const hasNetwork=(config:MapConfig,env:Environment)=>
 
 // This is an index of immutable survey data, never of a save, ACL or live weather.
 const surveys=new WeakMap<RoadSurvey,Streets>();
-function index(config:MapConfig,env:Environment){
-  const applied=config.network!;
-  const network=!env.survey&&applied.original?applied.original:applied;
+function index(config:MapConfig){
+  const network=config.network!;
   const cached=surveys.get(network);
   if(cached)return cached;
   const streets:Streets=new Map();
@@ -33,7 +32,7 @@ function index(config:MapConfig,env:Environment){
 
 export function journeyEdges(config:MapConfig,env:Environment):Street[]{
   if(!hasNetwork(config,env))return config.edges;
-  const known=index(config,env);
+  const known=index(config);
   // Registered additions keep their own links to the physical town.
   return [...[...known.values()].flatMap(row=>[...row.values()]),
     ...config.edges.filter(e=>!known.has(e.from)||!known.has(e.to))];
@@ -41,7 +40,7 @@ export function journeyEdges(config:MapConfig,env:Environment):Street[]{
 
 export function surveyedPath(config:MapConfig,env:Environment,from:string,to:string){
   if(!hasNetwork(config,env))return;
-  const network=config.network!,known=index(config,env);
+  const network=config.network!,known=index(config);
   const head=known.get(from);
   if(!head||!known.has(to))return;
   if(from===to)return [];
@@ -94,7 +93,7 @@ export function leaveBy(path:Street,rain:(place:string)=>boolean,arrival:number)
 export function validTravel(config:MapConfig,env:Environment,path:Route,start:number){
   if(!hasNetwork(config,env))return path.legs===undefined;
   if(!Array.isArray(path.legs)||path.legs.length!==path.nodes.length-1)return false;
-  const known=index(config,env);
+  const known=index(config);
   let minutes=0;
   for(const [i,leg] of path.legs.entries()){
     const a=path.nodes[i]!,b=path.nodes[i+1]!,edge=known.get(a)?.get(b);

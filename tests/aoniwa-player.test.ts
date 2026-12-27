@@ -3,8 +3,6 @@ import test from "node:test";
 import { officialTown } from "../src/app/town-session.ts";
 import { footways } from "../src/content/town/footways.ts";
 import { circulation,survey } from "../src/content/town/map.ts";
-import { startInteractionWorld } from "../src/interaction/runtime.ts";
-import { bootTown,townStart } from "../src/content/town/simulation.ts";
 import { itinerary } from "../src/life3d/walk/itinerary.ts";
 import { toPaper } from "../src/life3d/walk/geography.ts";
 import { chart } from "../src/player/atlas-data.ts";
@@ -39,7 +37,7 @@ test("校园铃声只读当天有效课表：课间、调课、停课和闭校",
   assert.equal(bell(570),false);
 });
 
-test("无缓存正式入口开在青庭町，载入旧档保留旧路，切回新档恢复实测时间",()=>{
+test("无缓存正式入口开在青庭町，拒载旧测绘不替换当前世界，重载后保留实测时间",()=>{
   const player=fresh();
   try{
     const source=player.save();
@@ -52,35 +50,29 @@ test("无缓存正式入口开在青庭町，载入旧档保留旧路，切回�
     assert.deepEqual(nearby.find(n=>n.to==="canteen"),{to:"canteen",metres:110.5,seconds:86,waiting:0});
     assert.equal(nearby.length,5);
     assert.equal(player.save(),source);
-    const old=town.start(undefined,"school");
-    old.advanceVirtual(815*MINUTE);
-    player.load(writeManualSave(old.snapshot()));
-    assert.equal(player.mioView().town?.surveyed,undefined);
-    assert.equal(player.walks("room"),undefined);
-    assert.equal(player.mioView().time,old.nowMs);
+    const old=readManualSave(source);
+    delete (old.world.attributes["life.environment"] as Environment).survey;
+    assert.throws(()=>player.load(writeManualSave(old)),/动线版本/);
+    assert.equal(player.save(),source);
     player.load(source);
     assert.deepEqual(player.walks("classroom"),nearby);
   }finally{player.close();}
 });
 
-test("旧实测档在上学途中存读，沿用原里程与到达时刻，不混入新路网",()=>{
-  const legacy=startInteractionWorld(town.registry,{...townStart,circulation});
-  bootTown(legacy,"aoniwa",2);
-  legacy.advanceVirtual(818*MINUTE);
-  const save=readManualSave(writeManualSave(legacy.snapshot()));
+test("上学途中存读保留现行路程和到达时刻，缺测绘版本拒载",()=>{
+  const original=town.start();
+  original.advanceVirtual(818*MINUTE);
+  const save=readManualSave(writeManualSave(original.snapshot()));
   const env=save.world.attributes["life.environment"] as Environment;
-  assert.equal(env.circulation,circulation);
-  assert.equal(env.survey,undefined);
+  assert.equal(env.survey,survey);
   const load=town.restore(save);
   const last=save.journal.slice().reverse().find(r=>r.id==="life.action"&&(r.payload as Fact).actor==="lead"&&(r.payload as Fact).phase==="start")!;
   const route=(last.payload as Fact).route!;
-  assert.deepEqual(route.nodes,["bakery","school","classroom"]);
-  assert.equal(route.legs![0]!.metres,127.6);
-  assert.ok(last.atMs<load.nowMs&&last.atMs+route.legs![0]!.minutes*MINUTE>load.nowMs);
-  legacy.advanceVirtual(17*MINUTE);
-  load.advanceVirtual(17*MINUTE);
-  assert.deepEqual(load.snapshot(),legacy.snapshot());
-  (env as {survey:string}).survey=survey;
+  assert.ok(route.legs!.some(leg=>(leg.metres??0)>0));
+  assert.ok(last.atMs<load.nowMs&&last.atMs+route.legs!.reduce((sum,l)=>sum+l.minutes,0)*MINUTE>load.nowMs);
+  original.advanceVirtual(17*MINUTE);load.advanceVirtual(17*MINUTE);
+  assert.deepEqual(load.snapshot(),original.snapshot());
+  delete env.survey;
   assert.throws(()=>town.restore(save),/动线版本/);
 });
 

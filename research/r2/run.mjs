@@ -81,7 +81,7 @@ async function live(req,id) {
 }
 
 function fixture(town,scene) {
-  const e=town.start(seed,true);
+  const e=town.start(seed,"aoniwa");
   e.advanceVirtual((scene.offsetMinutes??offsetMinutes)*minute);
   const snap=e.snapshot(), p=snap.world.attributes["life.person.lead"], s=snap.world.attributes[STATE];
   p.mood.immediate.ease=scene.emotion==="轻松"?82:21;

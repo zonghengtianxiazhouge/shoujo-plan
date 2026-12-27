@@ -10,7 +10,6 @@ import type { SimulationContext } from "../core/registry.ts";
 
 export const confideTopic = "有件心事，想问神明愿不愿意听";
 export const shareTopic = "想聊今天收到的消息";
-export const legacyChatTopic = "想和神明说几句话";
 export const dependencyEvent = "interaction.dependency";
 
 export function initialDependency(life: LifeConfig, config: InteractionOptions) {

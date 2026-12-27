@@ -39,7 +39,7 @@ test("按实际日期回看公开行动、对话、日记和神权，不把模�
     await session.advance(DAY_MS);
     await session.say("password: fictitious-example-only");
     await session.advance(2*DAY_MS);
-    directPower(e,"archive-gift",{operations:[{op:"resource",actor:"lead",key:"cny",delta:61}]});
+    directPower(e,"archive-gift",{operations:[{op:"gift",actor:"lead",key:"cny",quantity:61}]});
     const before=e.snapshot(), observed=reader.between(start,e.nowMs), all=reader.between(start,e.nowMs,true);
     const kinds=new Set(observed.map(r=>r.id));
     for(const k of ["life.action","life.conversation","life.diary","life.intervention"])assert.ok(kinds.has(k),k);
@@ -74,7 +74,7 @@ test("全知视角只展示已有事实；行动评分仍可在独立诊断查�
     assert.doesNotMatch(JSON.stringify(result),/行动选择|分组名单上的空位|愠于群小|积累|按生活条件结算|个不同的日子|得分|前因/);
     const decision=before.world.attributes["life.person."+id] as {decision:{candidates:unknown[]}};
     assert.equal(inspectTownPersonDebug(e,town.config.life,id)!.rows.length,1+decision.decision.candidates.length);
-    assert.match(JSON.stringify(group("人际关系")),/信任.*依赖/);
+    assert.doesNotMatch(JSON.stringify(group("人际关系")),/对你的信任|依赖值/);
     if(id==="rina") assert.match(JSON.stringify(group("人际关系")),/水野莉奈对澪 .*澪对水野莉奈/);
   }
   assert.deepEqual(e.snapshot(),before);
@@ -167,7 +167,7 @@ test("每天在实际 22:10 结算处才产生四人的数值摘录；跨日、�
   engine.advanceVirtual(1);
   const four=read(true);
   assert.equal(four.length,4);assert.ok(four.every(r=>r.atMs===review && r.visibility==="transparent"));
-  assert.match(JSON.stringify(four),/朝仓澪.*饱腹.*对你的信任/);assert.equal(read(false).length,0);
+  assert.match(JSON.stringify(four),/朝仓澪.*饱腹.*长期心境.*对他人的关系/);assert.equal(read(false).length,0);
   const restored=town.restore(engine.snapshot());restored.advanceVirtual(DAY_MS);
   const records=townChronicle(restored,life).between(start,restored.nowMs,true).filter(r=>r.id==="life.portrait");
   assert.equal(records.length,8);
@@ -194,7 +194,7 @@ test("导出继承的日期可早于本条分支；读取不同日期的公开�
 });
 
 
-test("神明信任采用实际交流结算、一轮只记一次且不向普通模式公开",async()=>{
+test("离线交流有回执，但旧信任数值不是青庭人物判断，普通和全知档案均不显示",async()=>{
   const town=officialTown(),e=town.start(19),session=bindMioSession(e,town);
   try {
     await session.say("晚安。你还好吗？");
@@ -206,7 +206,8 @@ test("神明信任采用实际交流结算、一轮只记一次且不向普通�
     const archive=townChronicle(e,town.config.life);
     const trust=(all:boolean)=>archive.between(start,e.nowMs,all).filter(row=>row.id==="life.change"&&String(row.payload).startsWith("澪对你的信任"));
     assert.deepEqual(trust(false),[]);
-    assert.deepEqual(trust(true),[{atMs:receipt.at,kind:"note",id:"life.change",visibility:"transparent",payload:"澪对你的信任+"+receipt.trustChange}]);
+    assert.deepEqual(trust(true),[]);
+    assert.ok(archive.between(start,e.nowMs,true).some(row=>row.id==="life.conversation"&&String(row.payload).includes(turn.input!)));
   }finally{session.close();}
 });
 

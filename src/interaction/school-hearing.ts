@@ -2,9 +2,8 @@ import type { Json } from "../core/json.ts";
 import type { Fact } from "../life/types.ts";
 import type { Entry,Reader,SchoolPolicy,Thought,Cue } from "./school-days.ts";
 
-export const circleEdition="school-circle.v1",firstPortrait="school-circle.v2",portraitEdition="school-circle.v2.1";
-export const isPortrait=(v:string)=>v===firstPortrait||v===portraitEdition;
-export const isCircle=(v:string)=>v===circleEdition||isPortrait(v);
+export const portraitEdition="school-circle.v2.1";
+export const isCircle=(v:string)=>v===portraitEdition;
 export const threadOf=(e:Cue)=>e.thread??e.id;
 export const heardBy=(e:Entry):string[]=>e.delivery?.status==="heard"&&e.thought?.say&&e.thought.peer?
   e.delivery.listeners??[e.thought.peer]:[];

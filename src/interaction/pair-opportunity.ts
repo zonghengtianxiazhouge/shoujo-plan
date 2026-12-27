@@ -5,7 +5,7 @@ import { minuteOfDay } from "../life/places.ts";
 import { lifeActor } from "../life/runtime.ts";
 import { MINUTE,type LifeConfig,type Person,type Fact } from "../life/types.ts";
 import { isCircle,portraitEdition,heardBy,threadOf,turnedAway } from "./school-hearing.ts";
-import { contact,concerns,dateOf,records,weekEdition,type Cue,type Entry,type SchoolPolicy } from "./school-days.ts";
+import { contact,concerns,dateOf,records,type Cue,type Entry,type SchoolPolicy } from "./school-days.ts";
 import type { SimulationContext } from "../core/registry.ts";
 import type { Reader } from "./school-days.ts";
 
@@ -48,7 +48,7 @@ function continuing(e:Entry,rows:Entry[]){
   return t.floor==="ask"||t.choice==="accept"||prev?.thought?.floor!=="share"&&t.floor==="share";
 }
 
-export function opportunity(r:View,life:LifeConfig,policy:SchoolPolicy,version:string=policy.replayEdition??portraitEdition):Cue|undefined{
+export function opportunity(r:View,life:LifeConfig,policy:SchoolPolicy):Cue|undefined{
   const at=r.nowMs,minute=minuteOfDay(at);
   if(minute<410||minute>=1290)return;
   const rows=records(r),today=rows.filter(e=>dateOf(e.at)===dateOf(at));
@@ -57,9 +57,7 @@ export function opportunity(r:View,life:LifeConfig,policy:SchoolPolicy,version:s
     const p=lifeActor(r,actor);
     if(!together(p,policy))return [];
     const own=today.filter(e=>e.actor===actor);
-    // Seeing someone doesn't use up *their* time. Only the first week's
-    // recording counted unseen passers-by as having taken a turn.
-    const previous=today.filter(e=>version===weekEdition?names(e).includes(actor):
+    const previous=today.filter(e=>
       e.actor===actor||contact(e.delivery)&&e.thought?.peer===actor||heardBy(e).includes(actor));
     return [{actor,p,...room(life,p,at),count:own.length,last:previous.at(-1)}];
   });
@@ -74,18 +72,18 @@ export function opportunity(r:View,life:LifeConfig,policy:SchoolPolicy,version:s
     }).sort((a,b)=>Number(seen.includes(b.thought!.remind!))-Number(seen.includes(a.thought!.remind!)));
   }
   const recall=(me:Free,seen:string[])=>due(me,seen)[0];
-  const notices=isCircle(version)&&policy.director?unanswered(r,rows):[];
+  const notices=policy.director?unanswered(r,rows):[];
   const notice=(me:Free)=>notices.find(n=>n.actor===me.actor)?.id;
-  const option=isCircle(version)&&policy.director?pending(r,today):undefined;
+  const option=policy.director?pending(r,today):undefined;
   const fits=(me:Free)=>option?.slot&&option.actor===me.actor&&me.minutes>1&&!me.tired&&
     me.count+1<dailyLimit&&minute>=510&&feasible(r,life,me.actor,option.slot);
   function cue(me:Free,seen:string[],parent?:Entry,side=false):Cue{
     const [remind,...rest]=due(me,seen);
-    const also=version!==weekEdition&&rest.length?{also:rest.map(e=>e.id)}:{};
+    const also=rest.length?{also:rest.map(e=>e.id)}:{};
     const request=!parent&&notice(me);
-    return {actor:me.actor,at,place:me.p.place,peers:seen,...(request?{notice:request}:!parent&&fits(me)?{opening:option!.id}:{}),...(parent&&isCircle(version)?{thread:threadOf(parent)}:{}),
+    return {actor:me.actor,at,place:me.p.place,peers:seen,...(request?{notice:request}:!parent&&fits(me)?{opening:option!.id}:{}),...(parent?{thread:threadOf(parent)}:{}),
       why:side?"listen":parent?"reply":remind?"remind":seen.length?"meet":"quiet",
-      reply:parent?.id??null,depth:parent?parent.depth+1:0,reminder:remind?.id??null,...also,id:"step-"+rows.length,version};
+      reply:parent?.id??null,depth:parent?parent.depth+1:0,reminder:remind?.id??null,...also,id:"step-"+rows.length,version:portraitEdition};
   }
   const busy=new Set<string>();
   for(const e of today){
@@ -100,7 +98,7 @@ export function opportunity(r:View,life:LifeConfig,policy:SchoolPolicy,version:s
     // The intended party gets the opening and any invitation first. A real
     // listener can take the floor after a reply, but only once per encounter.
     // Listening quietly does not swallow the question addressed to a peer.
-    const open=isCircle(version)&&isCircle(e.version)&&e.depth>0&&!children.length&&
+    const open=isCircle(e.version)&&e.depth>0&&!children.length&&
       e.thought?.scope==="near"&&e.thought.choice==="talk";
     const side=open&&available.find(x=>x!==me&&heardBy(e).includes(x.actor)&&ready(x)&&
       !today.some(c=>threadOf(c)===root&&c.actor===x.actor));
@@ -111,7 +109,7 @@ export function opportunity(r:View,life:LifeConfig,policy:SchoolPolicy,version:s
     }
     if(side)return cue(side,[other.actor,...available.filter(x=>x!==side&&x!==other).map(x=>x.actor)],e,true);
     if(me&&active){
-      const others=isCircle(version)&&e.thought?.scope==="near"&&e.thought.choice==="talk"?
+      const others=e.thought?.scope==="near"&&e.thought.choice==="talk"?
         available.filter(x=>x!==me&&x!==other&&heardBy(e).includes(x.actor)).map(x=>x.actor):[];
       return cue(me,[other.actor,...others],e);
     }

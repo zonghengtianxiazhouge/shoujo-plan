@@ -10,15 +10,14 @@ import { InteractionRunner } from "./interaction-runner.ts";
 import { bindInteractionKnowledge } from "./divine-interaction.ts";
 import { roleCatalog } from "../divine/catalog.ts";
 import { CATALOG } from "../divine/protocol.ts";
-import { createDivineRegistry, divineStoryOptions, installDivine, restoreDivine, visibleLife } from "../divine/runtime.ts";
+import { divineStoryOptions, installDivine, restoreDivine, visibleLife } from "../divine/runtime.ts";
 import type { DivineConfig } from "../divine/runtime.ts";
 import { WishService } from "../divine/wishes.ts";
 import type { WishModel } from "../divine/wishes.ts";
 import { recordClaims } from "../interaction/daily.ts";
 import { assertInteractionRestore } from "../interaction/restore.ts";
 import { command, createInteractionRegistry, startInteractionWorld } from "../interaction/runtime.ts";
-import { BEGIN, INIT, interactionView, stateOf, STATE, storeState } from "../interaction/state.ts";
-import { emptyState } from "../interaction/types.ts";
+import { BEGIN, interactionView, stateOf, storeState } from "../interaction/state.ts";
 import { interactionMock } from "../model/interaction-mock.ts";
 import { mockSettings } from "../model/tasks.ts";
 import type { TaskPort } from "../model/tasks.ts";
@@ -32,14 +31,12 @@ export function createTownInteraction(scenario:Scenario, powers:Omit<DivineConfi
 
 export function createDivineInteraction(campus?:Scenario) {
   const config=divineLab();
-  const previousDivine=config.life.id;
   const scenario=campus??{life:{...config.life,id:"interaction-lab.v1"},options:interactionOptions(),stories:campusStories()};
   config.life={...scenario.life,id:campus?"asakura-divine.v1":divineInteractionRules};
-  return bindScenario(scenario,config,campus?"campus":"lab",previousDivine);
+  return bindScenario(scenario,config,campus?"campus":"lab");
 }
 
-function bindScenario({life,options,stories}:Scenario,config:DivineConfig,edition:"town"|"campus"|"lab",previousDivine?:string) {
-  const previousCampus=life.id;
+function bindScenario({options,stories}:Scenario,config:DivineConfig,edition:"town"|"campus"|"lab") {
   Object.assign(options.claims, { "divine-weather": "神明改变了这里的天气", "divine-resource": "收到神明赠予的资源",
     "divine-environment": "神明改变了地点的开放情况", "divine-offer-accepted": "接受了神明创造的机会",
     "divine-offer-declined": "拒绝了邀约", "divine-activity-completed": "完成了约定的活动" });
@@ -66,19 +63,8 @@ function bindScenario({life,options,stories}:Scenario,config:DivineConfig,editio
   const registry = createInteractionRegistry(config.life, storyOptions, options);
   installDivine(registry, config);
   function restore(snap: EngineSnapshot): SimulationEngine {
-    const rules = snap.world.ruleset;
-    let restored;
-    if (rules === registry.id || (!options.appraisalRules && !options.languageRules && (rules === config.life.id || rules === previousCampus))) {
-      restored = restoreDivine(registry, config, snap, previousCampus);
-    } else {
-      if (edition!=="lab"||!previousDivine) throw new Error(edition==="town" ? "请选择正式小镇存档。校园试验档请从旧入口打开。" : "请选择朝仓澪的交流存档或同世界集成存档。");
-      const previous = { ...config, life: { ...config.life, id: previousDivine } };
-      const old = restoreDivine(createDivineRegistry(previous), previous, snap).snapshot();
-      const adapted = { ...old, world: { ...old.world, ruleset: registry.id,
-        attributes: { ...old.world.attributes, [STATE]: emptyState() } } };
-      restored = new SimulationEngine(registry, adapted);
-      restored.runBehavior(INIT, "line-" + old.world.random.seed + "-" + old.world.nowMs);
-    }
+    if(snap.world.ruleset!==registry.id)throw Error(edition==="town"?"请选择当前正式小镇存档。":"请选择同一规则集的存档。");
+    const restored=restoreDivine(registry,config,snap);
     assertInteractionRestore(restored.snapshot(), interactionView(restored), visibleLife(restored, config), options);
     return restored;
   }

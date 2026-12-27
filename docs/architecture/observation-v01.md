@@ -1,5 +1,7 @@
 # 双模式观察前端 V0.1
 
+> **历史记录** · 以下规则、包名和命令只对应当时版本。开发与验收请用[现行入口](../../README.md#设计与开发文档)。
+
 > 历史原型记录。现行入口以[项目首页](../../README.md)为准。旧 SVG 场景早已不接入任何构建，[原型实现](https://github.com/zonghengtianxiazhouge/shoujo-plan/tree/8df58a37feec57cff5ac0020c4aefb4c5a996980/src/player/scene)及截图只供历史回看。
 
 打开 `dist/index.html`，看到的是少女此刻所在的地方。选右上角「纯文本」，刚才的画面就变成一段手记。她还在做同一件事；输入框里没说出口的话也还在。

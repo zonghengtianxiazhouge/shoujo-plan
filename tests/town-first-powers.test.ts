@@ -12,7 +12,7 @@ import { MINUTE } from "../src/life/types.ts";
 import type { Environment, Person } from "../src/life/types.ts";
 
 test("新局四权独立；早期神谕直调不调用模型、不增加世界历史", async () => {
-  const d=officialTown(),e=d.start(undefined,true);
+  const d=officialTown(),e=d.start(undefined,"aoniwa");
   let calls=0;
   const service=new WishService(e,d.config,{port:{respond:async()=>{calls++;return {text:'{"kind":"impossible"}'};}}});
   const before=e.snapshot(), gift={operations:[{op:"gift",actor:"lead",key:"cny",quantity:20}]};
@@ -21,7 +21,7 @@ test("新局四权独立；早期神谕直调不调用模型、不增加世界�
   assert.deepEqual(await service.submit("w-early","请给澪一些钱"),{status:"impossible"});
   assert.equal(calls,0);
   assert.deepEqual(e.snapshot(),before);
-  const first=townPowerFallbacks(e.nowMs,true).get("discover-weather")!;
+  const first=townPowerFallbacks(e.nowMs).get("discover-weather")!;
   e.advanceVirtual(first-e.nowMs);
   assert.ok(divineView(e).powers.includes("weather"));
   assert.ok(!divineView(e).powers.includes("oracle"));
@@ -30,21 +30,21 @@ test("新局四权独立；早期神谕直调不调用模型、不增加世界�
 });
 
 test("真实情境与兜底在同一个时钟上，重复事件不多授予；读档后确定性重放",()=>{
-  const d=officialTown(),a=d.start(undefined,true);
+  const d=officialTown(),a=d.start(undefined,"aoniwa");
   a.advanceVirtual(52*60*MINUTE);
   const mid=a.snapshot(), b=d.restore(mid);
   a.advanceVirtual(5*DAY_MS); b.advanceVirtual(5*DAY_MS);
   assert.deepEqual(a.snapshot(),b.snapshot());
   const powers=divineView(a).powers;
   for(const power of ["weather","resource","passage","oracle"]) assert.ok(powers.includes(power),power);
-  for (const stage of townPowerFallbacks(townStart.startMs,true).keys()) {
+  for (const stage of townPowerFallbacks(townStart.startMs).keys()) {
     assert.equal(divineView(a).stages.filter(s=>s===stage).length,1,stage);
   }
   const firsts=a.snapshot().journal.filter(e=>e.id===TOWN_AWAKENING);
   assert.ok(firsts.length>=1,"正常游玩轨迹至少要产生一次早于兜底的真实觉醒");
   for (const e of firsts) {
     const stage=(e.payload as {stage:string}).stage;
-    assert.ok(e.atMs<=townPowerFallbacks(townStart.startMs,true).get(stage)!,stage);
+    assert.ok(e.atMs<=townPowerFallbacks(townStart.startMs).get(stage)!,stage);
   }
   const before=a.snapshot();
   const broken={...before,journal:before.journal.filter(e=>e.id!==TOWN_AWAKENING)};
@@ -52,7 +52,7 @@ test("真实情境与兜底在同一个时钟上，重复事件不多授予；�
 });
 
 test("赠予实际到账且不冒充接受，通行真实延长开放并在到期恢复",()=>{
-  const d=officialTown(),e=d.start(undefined,true);
+  const d=officialTown(),e=d.start(undefined,"aoniwa");
   e.advanceVirtual(5*DAY_MS+8*60*MINUTE); // 02:00，公园正常关闭。
   const p=()=>e.attribute("life.person.lead") as Person;
   const env=()=>e.attribute("life.environment") as Environment;
@@ -75,19 +75,15 @@ test("赠予实际到账且不冒充接受，通行真实延长开放并在到�
   assert.equal(open(life,env(),"park",e.nowMs,"lead"),false);
 });
 
-test("旧正式存档保留原授权和余下调度，不加新界面权能或改写历史",()=>{
-  const d=officialTown(),e=d.start();
-  e.advanceVirtual(10*60*MINUTE);
-  const before=e.snapshot(), restored=d.restore(before);
-  assert.deepEqual(restored.snapshot(),before);
-  assert.ok(divineView(restored).powers.includes("weather"));
-  assert.ok(!divineView(restored).powers.includes("oracle"));
-  assert.throws(()=>directPower(restored,"not-in-legacy",{operations:[{op:"passage",place:"park",closed:false,durationMinutes:60}]}),/不使用情境权能/);
+test("缺权能版本不可借当前封装恢复",()=>{
+  const d=officialTown(),s=d.start(19).snapshot();
+  Reflect.deleteProperty(s.world.attributes["town.life"] as object,"powerEdition");
+  assert.throws(()=>d.restore(s),/当前青庭规则/);
 });
 
 
-test("情境权能拒绝旧指令和间接写入，整批回滚；既有权能版仍可读",()=>{
-  const d=officialTown(),e=d.start(19,true);
+test("情境权能拒绝旧指令和间接写入，整批回滚；现行赠予可读回",()=>{
+  const d=officialTown(),e=d.start(19,"aoniwa");
   e.advanceVirtual(6*DAY_MS);
   const before=e.snapshot();
   const grant={op:"gift",actor:"lead",key:"cny",quantity:1};
@@ -100,13 +96,12 @@ test("情境权能拒绝旧指令和间接写入，整批回滚；既有权能�
   }
   assert.deepEqual(e.snapshot(),before);
   assert.deepEqual(exactTownIntent("让澪的公寓下雨"),{operations:[{op:"weather.override",place:"room",weather:"rain"}]});
-  const legacy=d.start(19);legacy.advanceVirtual(4*DAY_MS);
-  directPower(legacy,"existing",exactTownIntent("给澪 2 元",false)!);
-  assert.deepEqual(d.restore(legacy.snapshot()).snapshot(),legacy.snapshot());
+  directPower(e,"existing",exactTownIntent("给澪 2 元")!);
+  assert.deepEqual(d.restore(e.snapshot()).snapshot(),e.snapshot());
 });
 
 test("120× 下明确赠款以结算时余额为准，不把等待误报成世界冲突",async()=>{
-  const d=officialTown(),e=d.start(undefined,true);
+  const d=officialTown(),e=d.start(undefined,"aoniwa");
   e.advanceVirtual(5*DAY_MS+8*60*MINUTE);
   e.setRate("online",120);
   const lead=()=>e.attribute("life.person.lead") as Person;

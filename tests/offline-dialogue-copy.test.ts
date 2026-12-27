@@ -47,7 +47,7 @@ test("formal player and unrendered session have byte-identical saves through a r
   const { mioPlayer }=await import("../src/player/mio.ts");
   const { readManualSave,writeManualSave }=await import("../src/storage/schemas.ts");
   const { at,latestTurn,town }=await import("./fixtures/lived-stories.ts");
-  const original=town.start(20261206,true), setup=bindMioSession(original,town);
+  const original=town.start(19,"aoniwa"), setup=bindMioSession(original,town);
   await setup.advance(at(7,18)-original.nowMs);
   setup.close();
   const raw=original.snapshot(), reference=town.restore(raw), active=town.restore(raw);

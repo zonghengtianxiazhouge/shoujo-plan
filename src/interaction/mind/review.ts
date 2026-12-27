@@ -50,9 +50,8 @@ export function judgment(entries:Entry[],sources:Source[],night=false,since?:num
   // Look for the reply to this input, not just any earlier speech in the same minute.
   const opening=since===firstEvening;
   const input=exchange.at(-1);
-  const echo=opening?(heard.length===2||heard.length===3)&&input?.id.endsWith("-in")&&
-    recent.some(s=>s.kind==="speech"&&s.id===input.id.slice(0,-3)+"-out"):
-    heard.length===2&&exchange.length&&events.some(s=>s.id.endsWith("-out")&&s.at<=heard[1]!.at);
+  const echo=(heard.length===2||opening&&heard.length===3)&&input?.id.endsWith("-in")&&
+    recent.some(s=>s.kind==="speech"&&s.id===input.id.slice(0,-3)+"-out");
   const boundary=recent.some(s=>/(别再|不要再|闭嘴|不许|别看|隐私|够了|走开|别盯|监控|偷拍)/u.test(s.text))||
     opening&&heard.length<=3&&exchange.some(s=>/看得[见到]|看着你|盯着你|偷看|摄像头/u.test(s.text));
   const abnormal=recent.some(s=>s.tag==="weather"||s.tag==="unexpected");

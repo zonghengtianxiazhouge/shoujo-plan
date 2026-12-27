@@ -42,7 +42,7 @@ createServer(async(req,res)=>{
       const bytes=await readFile(new URL("../dist/"+file,import.meta.url));
       const mime=file.endsWith(".webp")?"image/webp":file.endsWith(".ogg")?"audio/ogg":file.endsWith(".glb")?"model/gltf-binary":file.endsWith(".json")?"application/json":file.endsWith(".js")?"text/javascript; charset=utf-8":file.endsWith(".css")?"text/css; charset=utf-8":"text/html; charset=utf-8";
       return end(200,bytes,{"Content-Type":mime,"Content-Length":bytes.length,"X-Content-Type-Options":"nosniff"});
-    }catch(error){return end(error.code==="ENOENT"?404:500,"3D 资源未就绪，请使用完整试玩包或运行 npm run build:3d。");}
+    }catch(error){return end(error.code==="ENOENT"?404:500,"检片资源未就绪，请运行 npm run inspect:scenes。");}
   }
   let target;
   if(req.method==="POST"&&request.pathname==="/model/chat/completions"&&!request.search)
@@ -89,9 +89,5 @@ createServer(async(req,res)=>{
     res.end(Buffer.concat(reply));
   }catch{end(502,"模型网络不可用或超时");}
 }).listen(port,"127.0.0.1",()=>{
-  console.log("少女计划 · 正式小镇："+origin+"/life.html");
-  if(process.argv.includes("--3d")){
-    console.log("动作检片室："+origin+"/studio.html");
-    if(process.platform==="win32")spawn("explorer.exe",[origin+"/life.html"]);
-  }
+  console.log("本机动作检片室："+origin+"/studio.html");
 });

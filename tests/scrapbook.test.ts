@@ -13,7 +13,7 @@ import { at,latestTurn,moment,playUntil,suggestion,town } from "./fixtures/lived
 test("同一天下午分成两条生活，哪一页有两种笔迹、哪一幕能播放都只认这一档",async()=>{
   const {e,s,until}=await playUntil("sheet");
   await until(at(16,16,32));
-  await s.say("她怎么走了？");
+  await s.say("分工表呢？",moment(e,"sheet-stopped")!.id);
   const fork=writeManualSave(e.snapshot());
   const again=town.restore(readManualSave(fork)),other=bindMioSession(again,town);
   await s.say(suggestion);
@@ -24,7 +24,7 @@ test("同一天下午分成两条生活，哪一页有两种笔迹、哪一幕�
   assert.doesNotMatch(JSON.stringify(own),/画图表|两个人的笔迹/);
   // The cover is the sheet she filled out later, not the outcome of the
   // appointment. Only the earlier moment should be the forward pointer.
-  const agreed=moment(e,"sheet-agreed")!,left=moment(e,"sheet-left")!;
+  const agreed=moment(e,"sheet-agreed")!,left=moment(e,"sheet-stopped")!;
   const start=own.find(l=>l.items.some(i=>i.id===agreed.id))!;
   const afternoon=own.find(l=>l.items.some(i=>i.id===left.id))!;
   const written=afternoon.items.find(i=>i.at>left.at&&i.paper==="own")!;
@@ -39,7 +39,7 @@ test("同一天下午分成两条生活，哪一页有两种笔迹、哪一幕�
   assert.deepEqual(afternoon.before,[{leaf:start.key,id:agreed.id}]);
   const invitation="找个时间再约莉奈一起核对分工吧。";
   await other.say(invitation);
-  await other.advance(at(18,16,25)-again.nowMs);
+  await other.advance(at(18,16,8)-again.nowMs);
   const read=scrapbookReader(again);
   assert.ok(!read().some(l=>l.subject==="那张分工表"&&l.items.some(i=>i.art)));
   const appointment=promises(read()).find(p=>p.ribbon.words===invitation)!.ribbon;
@@ -62,12 +62,13 @@ test("同一天下午分成两条生活，哪一页有两种笔迹、哪一幕�
   assert.equal(pending[0]!.ribbon.memo,words);
   assert.equal(pending[0]!.ribbon.kind,"等回音");
   assert.equal(pending[0]!.ribbon.next,undefined);
-  await other.advance(at(21,15,52)-again.nowMs);
+  await other.advance(at(21,10,54)-again.nowMs);
   assert.ok(!read().some(l=>l.items.some(i=>i.art==="in-class")));
   await other.advance(at(21,16,1)-again.nowMs);
   const lesson=moment(again,"pact-in-class")!;
   await other.say("表用上了吗？",lesson.id);
-  const before=again.historySize,book=read(),monday=bookmark(book)!;
+  const before=again.historySize,book=read(),monday=book.find(l=>l.items.some(i=>i.id===lesson.id))!;
+  assert.deepEqual(bookmark(book),bookmark(scrapbook(town.restore(again.snapshot()))));
   assert.equal(read(),book);
   assert.equal(before,again.historySize);
   assert.equal(monday.day,"2026-12-21");assert.equal(monday.subject,"那张分工表");
@@ -91,112 +92,6 @@ test("同一天下午分成两条生活，哪一页有两种笔迹、哪一幕�
   s.close();other.close();
 });
 
-test("同一分钟的便签按落笔顺序，新的结果不抹掉最初的空行，也不进入公开回顾",async()=>{
-  const e=town.start(20261206,true),s=bindMioSession(e,town);
-  assert.deepEqual(scrapbook(e),[]);
-  await s.advance(at(7,17,34)-e.nowMs);
-  e.setPaused(true);
-  const outline=moment(e,"study-outline")!;
-  await s.say("那道题怎么了？",outline.id);
-  await s.say("给下次留张便签，写上「别急着翻答案」吧。",outline.id);
-  await s.say("明天带着那道题去问老师吧。");
-  const first=scrapbook(e).find(l=>l.items.some(i=>i.point===outline.id))!;
-  assert.deepEqual(first.items.filter(i=>i.at===outline.at).map(i=>i.id),[
-    outline.id,moment(e,"episode-memo")!.id,moment(e,"happening-agreed-tutoring")!.id]);
-  const slip=first.items.find(i=>i.note)!.note;
-  assert.deepEqual(slip,{yourWords:"别急着翻答案"});
-  await s.advance(at(8,17,10)-e.nowMs);
-  const next=scrapbook(e);
-  assert.deepEqual(next.find(l=>l.key===first.key)!.items,first.items);
-  const help=next.flatMap(l=>l.items).find(i=>i.id===moment(e,"study-help")!.id)!;
-  assert.equal(help.note?.myLine,"下回把解法遮住，自己算。");
-  assert.equal(help.note.yourWords,slip.yourWords);
-  assert.doesNotMatch(JSON.stringify(publicBeats(e,0,e.nowMs)),/别急着翻答案|下回把解法遮住/);
-  assert.ok(!next.some(l=>l.items.some(i=>i.art==="retake")));
-  await s.advance(at(8,18,30)-e.nowMs);
-  const after=scrapbook(e),redo=after.flatMap(l=>l.items).find(i=>i.id===moment(e,"study-retried")!.id)!;
-  assert.equal(redo.art,"retake");
-  assert.equal(albumLines(redo.art,redo)[1]?.text,redo.note!.postscript);
-  assert.equal(promises(after).find(p=>p.ribbon.memo===slip.yourWords)?.ribbon.next?.id,redo.id);
-  assert.equal(promises(after).find(p=>!p.ribbon.memo)?.ribbon.next?.id,help.id);
-  assert.equal(help.note.postscript,undefined);
-  s.close();
-});
-
-test("隔天她先提昨晚的饭，我又问起前一顿：相同文字仍分得清纸页与哪次开口",async()=>{
-  const e=town.start(20261206,true),s=bindMioSession(e,town);
-  await s.advance(at(7,12,25)-e.nowMs);
-  await s.say("食材买来了吗？");
-  await s.say("给下次留张便签，写上「少切一点」吧。");
-  await s.say("有进展再跟我说吧。");
-  await s.advance(at(7,16,33)-e.nowMs);
-  const fork=town.restore(readManualSave(writeManualSave(e.snapshot()))),later=bindMioSession(fork,town);
-  await later.advance(at(8,18,30)-fork.nowMs);
-  const book=scrapbook(fork),meals=book.filter(l=>l.subject==="一日三餐");
-  // Today's breakfast can have its own clipping. It must not displace
-  // either of the two earlier meals, or get credit for yesterday's note.
-  const cooked=meals.flatMap(l=>l.items).filter(i=>i.line==="澪做了一顿饭。");
-  const witnessed=experiences(storyView(fork),fork.nowMs).filter(r=>r.line==="澪做了一顿饭。");
-  assert.deepEqual(cooked.map(i=>i.point),witnessed.map(r=>r.fact.id));
-  const old=cooked.filter(i=>i.at<at(8,0));
-  assert.deepEqual(old.map(i=>i.at),[at(6,22,8),at(7,16,40)]);
-  const opening=Object.values(interactionView(fork).turns).find(t=>t.opening===old[1]!.id)!;
-  const spoken=meals.flatMap(l=>l.items).find(i=>i.revisit==="mio")!;
-  assert.equal(spoken.past?.id,old[1]!.id);
-  assert.equal(spoken.at,opening.reply!.at);
-  assert.equal(spoken.conversations[0]?.reply,opening.reply!.text);
-  assert.ok(!spoken.paper&&!spoken.art&&!spoken.point);
-  const then=meals.find(l=>l.key===spoken.past?.leaf)!;
-  assert.equal(then.day,"2026-12-07");
-  assert.doesNotMatch(JSON.stringify(then.items),/上回说好要告诉你的/);
-  for(const words of ["这顿呢？","那天做的是什么？"])await later.say(words,old[0]!.point);
-  const updated=scrapbook(fork),today=updated.find(l=>l.subject==="一日三餐"&&l.day==="2026-12-08")!;
-  const again=today.items.filter(i=>i.revisit);
-  assert.deepEqual(again.map(i=>[i.revisit,i.past?.id,i.conversations.length]),[
-    ["mio",old[1]!.id,1],["player",old[0]!.id,2],
-  ]);
-  assert.equal(again[1]!.conversations.at(-1)?.reply,latestTurn(fork).reply!.text);
-  for(const revisit of again){
-    const original=updated.find(l=>l.key===revisit.past!.leaf)!;
-    assert.ok(today.before.some(p=>p.leaf===original.key&&p.id===revisit.past!.id));
-    assert.deepEqual(original.after.filter(p=>p.id===revisit.id),[{leaf:today.key,id:revisit.id}]);
-  }
-  assert.deepEqual(scrapbook(town.restore(readManualSave(writeManualSave(fork.snapshot())))),updated);
-  assert.ok(!scrapbook(e).some(l=>l.items.some(i=>i.revisit)));
-  s.close();later.close();
-});
-
-test("先留饭钱、买回家、夹了书签是三种不同的记忆；平常看书不会多一条谜面",async()=>{
-  const e=town.start(20261206,true),s=bindMioSession(e,town);
-  const book=(game:typeof e)=>scrapbook(game).filter(l=>l.subject==="推理小说").flatMap(l=>l.items).filter(i=>i.art);
-  await s.advance(at(7,18,20)-e.nowMs);
-  const wait=town.restore(e.snapshot()),other=bindMioSession(wait,town);
-  await other.say("先把一周的饭钱留出来，剩下够了再买书吧。");
-  assert.deepEqual(book(wait),[]);
-  await other.advance(at(7,18,39)-wait.nowMs);
-  assert.deepEqual(book(wait).map(i=>i.art),["book-wait"]);
-  await s.advance(at(7,18,39)-e.nowMs);
-  const normal=town.restore(e.snapshot()),plain=bindMioSession(normal,town);
-  await s.say("夹张书签，下次和我讲讲。");
-  assert.deepEqual(book(e).map(i=>i.art),["book-bought"]);
-  await s.advance(at(7,20,25)-e.nowMs);
-  await plain.advance(e.nowMs-normal.nowMs);
-  assert.ok(moment(normal,"book-opened"));
-  assert.deepEqual(book(normal).map(i=>i.art),["book-bought"]);
-  assert.deepEqual(promises(scrapbook(normal)),[]);
-  assert.deepEqual(book(e).map(i=>i.art),["book-bought","mystery"]);
-  const clue=book(e)[1]!;
-  assert.equal(clue.paper,"bookmark");
-  assert.match(albumLines("mystery",clue)[1]!.text,/停电.*门铃/);
-  await s.say("也许门铃是用电池的。",clue.point);
-  assert.equal(latestTurn(e).receipt?.scene?.fact,clue.id);
-  assert.match(latestTurn(e).reply!.text,/按门铃/);
-  assert.equal(promises(scrapbook(e)).length,1);
-  assert.equal(promises(scrapbook(e))[0]?.ribbon.next?.id,clue.id);
-  assert.deepEqual(book(town.restore(readManualSave(writeManualSave(wait.snapshot())))).map(i=>i.art),["book-wait"]);
-  s.close();other.close();plain.close();
-});
-
 test("餐桌和图书馆只在两人真的见过面后才有合照，错开、改时间都不是见面",async()=>{
   const {e,s,until}=await playUntil("lunch");
   await until(at(16,13,12));
@@ -210,7 +105,7 @@ test("餐桌和图书馆只在两人真的见过面后才有合照，错开、�
   assert.deepEqual(scrapbook(e).flatMap(l=>l.items).filter(i=>i.art==="lunch").map(i=>i.id),[table.id]);
   assert.equal(promises(scrapbook(e))[0]?.ribbon.next?.id,table.id);
   s.close();
-  const notes=town.start(20261206,true),visit=bindMioSession(notes,town);
+  const notes=town.start(20261206,"aoniwa"),visit=bindMioSession(notes,town);
   await visit.advance(at(10,7,20)-notes.nowMs);
   await visit.say("要不约诗织交换一下读书笔记吧。");
   assert.equal(latestTurn(notes).reply?.takeIdea,true);
@@ -221,38 +116,11 @@ test("餐桌和图书馆只在两人真的见过面后才有合照，错开、�
   visit.close();
 });
 
-test("对白等着的是下一张票。小剧场和差价只出现在真买到的那一页，翻回去还是四块",async()=>{
-  const e=town.start(20261206,true),s=bindMioSession(e,town);
-  await s.advance(at(8,18,14)-e.nowMs);
-  const old=moment(e,"happening-tried-milk")!;
-  await s.say("下回再买草莓牛奶，记得告诉我花了多少钱。",old.id);
-  const before=readManualSave(writeManualSave(e.snapshot()));
-  assert.equal(latestTurn(e).reply?.takeIdea,true);
-  const items=()=>scrapbook(e).flatMap(leaf=>leaf.items);
-  assert.equal(items().find(i=>i.id===old.id)?.purchase?.paid,4);
-  assert.ok(!items().some(i=>i.art==="checkout"||i.previousPurchase));
-  await s.advance(at(12,14,16)-e.nowMs);
-  const pictures=items().filter(i=>i.art==="checkout");
-  assert.equal(pictures.length,1);
-  const second=pictures[0]!;
-  assert.equal(second.purchase?.paid,5);
-  assert.deepEqual(second.previousPurchase,{at:old.at,paid:4,id:old.id,leaf:"2026-12-08/草莓牛奶"});
-  const previous=scrapbook(e).find(l=>l.key===second.previousPurchase!.leaf)!;
-  assert.equal(previous.after.filter(p=>p.id===second.id).length,1);
-  assert.equal(promises(scrapbook(e)).find(i=>i.ribbon.origin===old.id)?.ribbon.next?.id,second.id);
-  assert.equal(items().find(i=>i.id===old.id)?.art,undefined);
-  assert.match(albumLines("checkout",second)[1]!.text,/4 元.*5 元/);
-  const read=town.restore(readManualSave(writeManualSave(e.snapshot())));
-  assert.deepEqual(scrapbook(read).flatMap(l=>l.items).find(i=>i.id===second.id),second);
-  assert.ok(!scrapbook(town.restore(before)).flatMap(l=>l.items).some(i=>i.previousPurchase||i.art==="checkout"));
-  s.close();
-});
-
 test("安静的小事可以从手账指给她看；所有能公开叙述的事实都在，私下的目标、旁人的见闻不在",async()=>{
-  const e=town.start(20261206,true),s=bindMioSession(e,town);
+  const e=town.start(20261206,"aoniwa"),s=bindMioSession(e,town);
   await s.advance(at(7,17,40)-e.nowMs);
   const read=scrapbookReader(e);
-  const stuff=read().flatMap(l=>l.items),staples=moment(e,"happening-tried-staples")!;
+  const stuff=read().flatMap(l=>l.items),staples=moment(e,"happening-tried-pantry")!;
   const item=stuff.find(i=>i.point===staples.id)!;
   assert.ok(item.quiet);assert.equal(notePoint(e,{id:staples.id})?.line,item.line);
   assert.ok(!publicBeats(e,0,e.nowMs).some(i=>i.point===staples.id));

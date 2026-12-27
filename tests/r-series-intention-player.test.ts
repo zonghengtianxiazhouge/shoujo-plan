@@ -47,7 +47,7 @@ function fundedFixture(granted=true) {
 }
 
 function player(service:TaskPort,budget?:LocalIntentionBudget,naturalBoundary=false) {
-  const town=officialTown({...config,...naturalBoundary?{rSeriesNaturalBoundary:true}:{}}), seed=town.start(19,true);
+  const town=officialTown({...config,...naturalBoundary?{rSeriesNaturalBoundary:true}:{}}), seed=town.start(19,"aoniwa");
   seed.advanceVirtual(60*60_000);
   seed.setRate("offline",0);
   let wall=10_000, monotonic=0;

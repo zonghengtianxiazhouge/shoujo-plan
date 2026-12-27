@@ -7,7 +7,7 @@ import { command } from "../../src/interaction/runtime.ts";
 import { interactionView, WORK } from "../../src/interaction/state.ts";
 
 export function withProposal(nodes:Json[], music=false) {
-  const town=officialTown(),e=town.start(20261206,true);
+  const town=officialTown(),e=town.start(20261206,"aoniwa");
   const planner=town.options.storyPlanner!;
   if(music){
     // Extend the action catalogue only. No new episode, dialogue, assertion
