@@ -3,41 +3,50 @@ import type { SimulationContext } from "../../core/registry.ts";
 import { weekdayClasses,fieldPeriod } from "../../content/town/cast.ts";
 import { schoolPair } from "../../content/town/school-pair.ts";
 import { dayNumber,plansNear } from "../../life/calendar.ts";
-import { location,weekDay } from "../../life/places.ts";
-import { cancelStoryLife,chooseAttendance,lifeActor } from "../../life/runtime.ts";
+import { activityShortage } from "../../life/actions.ts";
+import { location } from "../../life/places.ts";
+import { chooseAttendance,lifeActor } from "../../life/runtime.ts";
 import { MINUTE,type LifeConfig } from "../../life/types.ts";
 import { putAside } from "../../story/personal-goals.ts";
-import { STORY,chooseVisit } from "../../story/runtime.ts";
+import { STORY } from "../../story/runtime.ts";
 import type { StoryState } from "../../story/types.ts";
-import { feasible } from "../school-director.ts";
+import { appointments } from "../appointments.ts";
+import { changeVisit } from "../pair-life.ts";
+import { stateOf } from "../state.ts";
 import type { Slot } from "../school-days.ts";
-import { stamp,type Cue,type PersonId,type View,type Proposal } from "./types.ts";
+import { log,stamp,type Cue,type Entry,type PersonId,type View,type Proposal } from "./types.ts";
 
 export type Candidate={candidateId:string;label:string;slot?:Slot;cancel?:string;offer?:Slot;
   choose?:(ctx:SimulationContext)=>boolean};
 const lessons=new Set([...weekdayClasses,fieldPeriod].map(x=>x.id));
 const ownActivities=[...schoolPair.activities,"read","sketch","listen-music","library-study","field-stroll","rooftop","sit-cafe","movie"];
-export const sharedActivities=["lunch-seat","browse-books","riverside","library-read","park-bench","street-walk","sit-cafe"];
-const homeActivities=new Set(["read","sketch","listen-music"]);
+const sharedActivities=["lunch-seat","browse-books","riverside","library-read","park-bench","street-walk","sit-cafe"];
+const homeActivities=new Set(["read","sketch","listen-music","make-budget"]);
 
 // A proposal can choose its own time, not an actor, effects, item, or outcome.
 // The action catalogue supplies the destination; private homes are never shared.
-export function itinerary(life:LifeConfig,cue:Cue){
-  const activity=cue.peer?sharedActivities:ownActivities;
-  return activity.map(id=>{
+export const isInvitation=(action:string|null)=>action==="send_invite"||!!action?.startsWith("send_invite_");
+export function itinerary(r:View,life:LifeConfig,cue:Cue,entries?:Entry[]){
+  const previous=cue.queued??cue.retry;
+  const sent=previous?stateOf(r).turns[previous]?.sent:cue.sent;
+  if(cue.notice||sent?.paper||cue.scene==="peer"&&(!cue.peer||(cue.depth??1)>=8))return [];
+  if(cue.peer&&(entries??log(r)).some(e=>e.id===cue.key&&e.kind==="heard"&&isInvitation(e.action)))return [];
+  const p=lifeActor(r,cue.actor);
+  if(!location(p))return [];
+  const activity=cue.peer?sharedActivities:cue.actor==="lead"?[...ownActivities,"make-budget"]:ownActivities;
+  return activity.flatMap(id=>{
     const a=life.actions[id]!,place=homeActivities.has(id)?life.actors[cue.actor]!.place:a.place!;
-    return {id,activity:a.label,place,where:life.places[place]!.label,minutes:a.minutes};
+    if(activityShortage(p,a,r.nowMs))return [];
+    return [{id,activity:a.label,place,where:life.places[place]!.label,minutes:a.minutes}];
   });
 }
-export function proposal(r:View,life:LifeConfig,cue:Cue,p:Proposal,id:string):Candidate|undefined{
-  if(cue.notice||cue.sent?.paper||cue.scene==="peer"&&(!cue.peer||(cue.depth??1)>=8)||
-      (p.with==="peer")!==!!cue.peer||!location(lifeActor(r,cue.actor)))return;
-  const item=itinerary(life,cue).find(a=>a.id===p.activity);
+export function proposal(r:View,life:LifeConfig,cue:Cue,p:Proposal,id:string,entries?:Entry[]):Candidate|undefined{
+  if((p.with==="peer")!==!!cue.peer)return;
+  const item=itinerary(r,life,cue,entries).find(a=>a.id===p.activity);
   const time=Date.parse(p.when.replace(" ","T")+":00Z");
   if(!item||!Number.isSafeInteger(time)||stamp(time)!==p.when||time<=r.nowMs+3*MINUTE||time>r.nowMs+7*DAY_MS)return;
-  if(life.places[item.place]?.category==="school"&&[0,6].includes(weekDay(dayNumber(time))))return;
   const slot={action:p.activity,place:item.place,time};
-  if(!feasible(r,life,cue.actor,slot,time)||cue.peer&&!feasible(r,life,cue.peer,slot,time))return;
+  if(appointments(r,life)(slot,cue.peer?[cue.actor,cue.peer]:[cue.actor]))return;
   return {candidateId:id,label:stamp(time)+" "+item.where+" · "+item.activity,...cue.peer?{offer:slot}:{slot}};
 }
 
@@ -67,11 +76,7 @@ export function ownChoices(r:View,life:LifeConfig,actor:PersonId):Candidate[]{
     }
     const back=s.absent?.includes(actor)??false;
     out.push({candidateId:(back?"rejoin_":"no_show_")+c.id,label:(back?"还是打算去：":"决定不去，别人还不知道：")+what,
-      choose(ctx){
-        if(!chooseVisit(ctx,c.id,actor,back))return false;
-        if(!back)cancelStoryLife(life,ctx,actor,c.id);
-        return true;
-      }});
+      choose:ctx=>changeVisit(ctx,life,c.id,actor,back)});
   }
   return out;
 }
@@ -88,7 +93,7 @@ export function planningCue(r:View,life:LifeConfig,actor:PersonId,used:(key:stri
   for(const c of Object.values((r.getAttribute(STORY) as StoryState).active)){
     const s=c.slot,key="leaving-"+actor+"-"+c.id;
     if(s&&c.status==="active"&&s.stage==="soft"&&s.actors.includes(actor)&&s.depart>r.nowMs&&
-      s.start-r.nowMs<=60*MINUTE&&c.origin+5*MINUTE<=r.nowMs&&!used(key))
+      s.start-r.nowMs<=60*MINUTE&&c.windowOrigin+5*MINUTE<=r.nowMs&&!used(key))
       return {actor,scene:"solo",key,planning:true,reason:"快到约好的时间了，想想接下来的安排。"};
   }
 }

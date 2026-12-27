@@ -1,20 +1,17 @@
 import type { SimulationEngine } from "../core/engine.ts";
-import type { LifeConfig, Person } from "../life/types.ts";
-import { project } from "../life/attributes.ts";
+import type { LifeConfig } from "../life/types.ts";
 import { interactionView } from "../interaction/state.ts";
 import { heardDialogue } from "../interaction/recent-dialogue.ts";
-import { stage } from "../interaction/mind/review.ts";
+import { currentAttitude } from "./attitude.ts";
+import { livePerson } from "./town-evidence.ts";
 import { progress } from "../interaction/mind/scene.ts";
-import { log } from "../interaction/mind/types.ts";
 import { storyView } from "../story/runtime.ts";
 import { firstEvening } from "../content/town/first-contact.ts";
 import { narrator, readings, attitudes } from "./narrator-copy.ts";
 
 // This projection has no command port. Nothing about opening a slip, editing a
 // draft or reading a hint is an event in any character's world.
-export function hasHeardPlayer(engine:SimulationEngine){
-  return Object.values(interactionView(engine).turns).some(t=>t.actor==="lead"&&heardDialogue(t,engine.nowMs));
-}
+export { hasHeardPlayer } from "./attitude.ts";
 
 // Opening decisions are intentionally ephemeral. Read only the first exchange:
 // later turns can share the same frozen minute after the visit has ended.
@@ -42,7 +39,7 @@ export function pressures(p:ReturnType<typeof progress>){
   return narrator.worries.filter((_,i)=>!resolved[i]).join("、")||narrator.clear;
 }
 
-export function attitude(slices:ReturnType<typeof stage>){
+export function attitude(slices:ReturnType<typeof currentAttitude>){
   return ["voice","guard","privacy","power"].flatMap(key=>{
     const id=slices.find(s=>s.key===key)?.from;
     return id&&Object.hasOwn(attitudes,id)?[attitudes[id]!]:[];
@@ -50,8 +47,7 @@ export function attitude(slices:ReturnType<typeof stage>){
 }
 
 export function narratorNote(engine:SimulationEngine,life:LifeConfig){
-  const person=engine.attribute("life.person.lead") as Person;
-  const {attributes}=project(life,person,engine.nowMs);
+  const {person,values:{attributes}}=livePerson(engine,life,"lead");
   const body=["energy","satiety","conditioning","money"] as const;
   const rows:{label:string;value:string;line:string}[]=body.map(key=>{
     const value=key==="money"?person.resources.cny!:attributes[key]!;
@@ -63,7 +59,7 @@ export function narratorNote(engine:SimulationEngine,life:LifeConfig){
   if(first===second)rows.push({label:ease!,value:Math.floor(a)+" · "+hope+" "+Math.floor(b),line:first});
   else rows.push({label:ease!,value:String(Math.floor(a)),line:first},{label:hope!,value:String(Math.floor(b)),line:second});
   return {rows,issues:pressures(progress(storyView(engine),engine.nowMs)),
-    attitude:attitude(stage(log(engine),hasHeardPlayer(engine)))};
+    attitude:attitude(currentAttitude(engine))};
 }
 
 export { endsConversation,meetingState } from "../adapters/first-meeting.ts";

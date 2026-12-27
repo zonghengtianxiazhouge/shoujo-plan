@@ -107,7 +107,7 @@ function ownedGraph(s: StoryState, c: Chain): boolean {
 }
 function planStamp(c: Chain, s: StoryState): Plan {
   const d = s.definitions[c.definition+"@"+c.version]!, n = d.nodes[c.node]!;
-  return {id:c.id,version:c.version,node:c.node,latest:c.latest,opens:c.origin+n.start*MINUTE,deadline:c.deadline,step:n.branches[0]!.tag};
+  return {id:c.id,version:c.version,node:c.node,latest:c.latest,opens:c.windowOrigin+n.start*MINUTE,deadline:c.deadline,step:n.branches[0]!.tag};
 }
 export function editablePlan(story: StoryState, id: string, now: number): Plan | null {
   const c = Object.hasOwn(story.active,id) ? story.active[id] : undefined;
@@ -136,11 +136,11 @@ export function assertStoryFrames(s: InteractionState, story: StoryState, _plann
       const c = story.active[p.id] ?? story.archive[p.id];
       const d = c && story.definitions[c.definition+"@"+p.version], n = d?.nodes[p.node];
       const f = p.latest === null ? null : story.facts[Number(p.latest.slice(2))];
-      // A later P3 freeze/resume may have shifted the live origin. Old frames keep their original windows.
+      // A later P3 freeze/resume may have shifted the live window. Old frames keep their original windows.
       const origin = n ? p.opens-n.start*MINUTE : NaN;
       const originalJob = s.jobs[p.id.slice("model-".length)];
       if (!c || !ownedGraph(story,c) || !d || !n || !originalJob || !Number.isSafeInteger(origin) ||
-          origin < originalJob.created || origin > c.origin || origin >= job.created || c.version < p.version ||
+          origin < originalJob.created || origin > c.windowOrigin || origin >= job.created || c.version < p.version ||
           p.opens <= job.created || p.deadline !== origin+d.deadline*MINUTE ||
           p.step !== n.branches[0]!.tag || p.latest !== null && (!f || f.id !== p.latest || f.chain !== p.id || f.at > job.created))
         throw new Error("失效或越权的日结计划引用");

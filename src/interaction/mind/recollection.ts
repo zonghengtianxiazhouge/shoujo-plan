@@ -7,6 +7,17 @@ const names:Record<PersonId,string>={lead:"澪",chinatsu:"千夏",rina:"莉奈",
 export const mentions=(text:string,who:PersonId)=>text.includes(names[who])||text.includes(townCards[who].name)||text.includes(who);
 export const rememberedTime=(s:Source,at:number)=>s.faded?(at-s.at>60*DAY_MS?"很久以前":"前些日子"):stamp(s.at);
 
+// The trigger and the actual frame refer to the same day/slot, not just
+// the same scene tag. Only an encounter observed by the caller supplies peer.
+export function memoryCard(e:Entry&{kind:"review"},index:number,peer?:PersonId):Source{
+  const c=e.value.memory_cards[index]!;
+  const friend=e.value.friend_updates.find(f=>f.peer===peer&&f.source_ids.some(key=>c.source_ids.includes(key)));
+  const gist=c.gist??friend?.impression;
+  return {id:e.id+"-"+index,at:e.at,kind:"card",channel:"personal",text:c.text,source_ids:c.source_ids,
+    ...peer?{peer}:{},...c.site?{site:c.site}:{},...gist?{gist}:{},...c.important?{salient:true}:{},
+    ...c.quote_id?{quote_id:c.quote_id}:{},...c.scene_tag?{tag:c.scene_tag}:{}};
+}
+
 // Only recalls that became part of a completed turn count. Asking the view
 // for another frame, retries, or replaying a day does not rehearse anything.
 export function rehearsal(entries:Entry[],actor:PersonId,at:number){
@@ -23,13 +34,15 @@ export function rehearsal(entries:Entry[],actor:PersonId,at:number){
 }
 
 function impression(s:Source,roots:Map<string,Source>){
+  const brief=s.gist??(s.quote_id?undefined:s.text);
   const quoted=s.source_ids?.some(id=>{
     const source=roots.get(id);
-    if(source?.kind!=="speech")return false;
-    const line=source.text.split("：").at(-1)!;
-    return line&&(s.gist??s.text).includes(line);
+    if(!brief||source?.kind!=="speech")return false;
+    // Only the ledger's speaker prefix is metadata. An internal colon is
+    // part of the original line; a single shared character is not a quote.
+    const line=source.channel==="player_claim"?source.text:source.text.slice(source.text.indexOf("：")+1);
+    return brief===line||[...line].length>1&&brief.includes(line);
   });
-  const brief=s.gist??(s.quote_id?undefined:s.text);
   if(brief&&!quoted&&!/[“”「」『』"\n]|\d{1,4}[年月日:：/-]/u.test(brief))
     return [...brief].slice(0,100).join("");
   return (s.peer?"和"+townCards[s.peer].name+"有关的":"那时的")+"一些事，细节已经有些模糊了。";
@@ -59,7 +72,9 @@ export function recallPool(sources:Source[],at:number,touched=new Map<string,{co
     // A stale verbatim line cannot return as a summary via a different tool.
     const text=s.kind==="speech"?(s.peer?"和"+townCards[s.peer].name+"说过话。":"记得有过这么一段交谈。"):
       impression(s,roots);
+    const voice=s.source_ids?.some(id=>roots.get(id)?.channel==="player_claim");
     result.push({id:s.id,at:s.at,kind:"card",channel:"personal",text,faded:true,
+      ...s.source_ids?{source_ids:s.source_ids}:{},...voice?{voice:true}:{},
       ...s.peer?{peer:s.peer}:{},...s.site?{site:s.site}:{},...s.tag?{tag:s.tag}:{},...s.salient?{salient:true}:{}});
   }
   return result;
@@ -76,7 +91,7 @@ export function evokes(sources:Source[],at:number,touched:ReturnType<typeof rehe
     if(s.id===context.trigger)return s;
     const prior=touched.get(s.id);
     if(prior&&at-prior.last<DAY_MS)continue;
-    const voice=context.voice&&s.source_ids?.some(id=>claims.has(id));
+    const voice=context.voice&&(s.voice||s.source_ids?.some(id=>claims.has(id)));
     const first=context.voice&&s.tag==="first-voice"&&at-s.at>=3*DAY_MS;
     const direct=context.peer&&(s.peer===context.peer||s.tag===context.peer);
     const nearby=s.peer&&context.nearby.includes(s.peer);
@@ -94,12 +109,13 @@ export function evokes(sources:Source[],at:number,touched:ReturnType<typeof rehe
 // encounter can prompt its owner to approach someone, never the other way
 // around. A scene tag alone can awaken a private thought, not a meeting.
 export function recollection(entries:Entry[],actor:PersonId,at:number,context:Context,allowSolo:boolean):Cue|undefined{
-  const reviews=entries.filter(e=>e.actor===actor&&e.kind==="review"&&e.value.memory_cards.length);
+  const reviews=entries.filter(e=>e.actor===actor&&e.kind==="review"&&e.at<=at&&e.value.memory_cards.length);
   if(!reviews.length||!context.nearby.length&&!allowSolo)return;
   const used=new Set<string>(),met=new Set<PersonId>(),today=Math.floor(at/DAY_MS);
   let thought=false;
   const heard=new Map<string,PersonId>();
   for(const e of entries){
+    if(e.at>at)continue;
     if(e.kind==="turn"&&e.actor===actor&&e.cue.memory){
       used.add(e.cue.memory);
       if(e.cue.scene==="solo"&&Math.floor(e.at/DAY_MS)===today)thought=true;
@@ -118,9 +134,8 @@ export function recollection(entries:Entry[],actor:PersonId,at:number,context:Co
       const id=e.id+"-"+i;
       if(used.has(id))continue;
       const peer=c.source_ids.map(x=>heard.get(x)).find(p=>p&&nearby.includes(p));
-      if(!peer&&(!solo||!c.scene_tag))continue;
-      options.push({id,at:e.at,kind:"card",channel:"personal",text:c.text,...peer?{peer}:{},
-        ...c.important?{salient:true}:{},...c.scene_tag?{tag:c.scene_tag}:{}});
+      if(!peer&&(!solo||!c.scene_tag&&!c.site))continue;
+      options.push(memoryCard(e,i,peer));
     }
   }
   if(!options.length)return;

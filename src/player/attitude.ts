@@ -2,8 +2,9 @@ import type { SimulationEngine } from "../core/engine.ts";
 import { circulation } from "../content/town/map.ts";
 import { lifeEnvironment } from "../life/runtime.ts";
 import { stage } from "../interaction/mind/review.ts";
-import { log, type Entry } from "../interaction/mind/types.ts";
-import { hasHeardPlayer } from "./narrator.ts";
+import { log } from "../interaction/mind/types.ts";
+import { interactionView } from "../interaction/state.ts";
+import { heardDialogue } from "../interaction/recent-dialogue.ts";
 
 // This is an edition check, not a connection check. Disconnecting or loading
 // a manual save must not switch the inspector back to the old trust meter.
@@ -23,23 +24,28 @@ const summary:Record<string,string>={
   wary_of_miracle:"相信你的能力，但不敢随便求助",leaning_on_miracle:"开始期盼你再出手"
 };
 
-// Use the narrator's stage projection.
+export function hasHeardPlayer(engine:SimulationEngine){
+  const at=engine.nowMs;
+  return Object.values(interactionView(engine).turns).some(t=>t.actor==="lead"&&heardDialogue(t,at));
+}
+
+// Both the inspector and the narrator translate the same four stage IDs.
 // Neither the model's raw reasoning nor its private evidence is a player label.
-export function attitudeRows(entries:Entry[],heard:boolean){
-  return stage(entries,heard).flatMap(({key,from})=>{
+export function currentAttitude(engine:SimulationEngine){
+  return stage(log(engine),hasHeardPlayer(engine)).map(({key,from})=>({key,from}));
+}
+export function attitudeRows(slices:ReturnType<typeof currentAttitude>){
+  return slices.flatMap(({key,from})=>{
     const value=summary[from];
     return value?[{label:labels[key],value}]:[];
   });
-}
-export function currentAttitude(engine:SimulationEngine){
-  return attitudeRows(log(engine),hasHeardPlayer(engine));
 }
 
 export function attitudeChanges(engine:SimulationEngine){
   return log(engine).flatMap(entry=>{
     if(entry.kind!=="judge"||entry.actor!=="lead"||!entry.changes.length)return [];
     const changed=new Set(entry.changes.map(c=>labels[c.dimension]));
-    return attitudeRows([entry],true).filter(r=>changed.has(r.label)).map(r=>({
+    return attitudeRows(stage([entry],true)).filter(r=>changed.has(r.label)).map(r=>({
       atMs:entry.at,text:"澪 · "+r.label+"："+r.value
     }));
   });

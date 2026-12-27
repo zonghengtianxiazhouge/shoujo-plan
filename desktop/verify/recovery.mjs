@@ -13,7 +13,7 @@ import {go,settings,checkpoint,hitClick} from "../../tools/frontend-browser.mjs"
 import {readManualSave,readRuntimeCache,writeManualSave,writeRuntimeCache} from "../../src/storage/schemas.ts";
 import {officialTown} from "../../src/app/town-session.ts";
 import {MODE,live} from "../../src/interaction/mind/types.ts";
-import {TOWN_RUNTIME_KEY} from "../../src/player/runtime.ts";
+import {TOWN_RUNTIME_KEY,TOWN_SAVE} from "../../src/storage/town-format.ts";
 
 const home="shoujo://game/index.html";
 const isGame=url=>url===home || url===home+"?meter";
@@ -61,7 +61,7 @@ async function assertManualFiles(root){
       if(e.isDirectory())await visit(child,name+"/");
       else if(e.isFile()&&/\.json$/i.test(e.name)&&(await stat(child)).size<=64*1024*1024){
         const text=await readFile(child,"utf8");
-        if(!text.includes("shoujo.town.save")&&!text.includes("shoujo.debug.save"))continue;
+        if(!text.includes(TOWN_SAVE.kind)&&!text.includes("shoujo.debug.save"))continue;
         try{readManualSave(text);saves.push([name,hash(text)]);}catch{/* not a valid manual save */}
       }
     }

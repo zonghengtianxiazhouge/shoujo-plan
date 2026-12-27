@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { officialTown } from "../src/app/town-session.ts";
 import { DAY_MS } from "../src/core/clock.ts";
-import { playerRuntime,TOWN_RUNTIME_KEY } from "../src/player/runtime.ts";
+import { playerRuntime,TOWN_ARCHIVE_KEY,TOWN_RUNTIME_KEY,TOWN_TIMELINES_KEY } from "../src/player/runtime.ts";
+import { RestoreJournal } from "../src/core/restore-journal.ts";
 import { SimulationEngine } from "../src/core/engine.ts";
 import { integer, record } from "../src/core/json.ts";
 import { createDebugRegistry, ENQUEUE_TEST, TEST_EVENT } from "../src/debug/rules.ts";
 import { MockModel } from "../src/model/mock.ts";
 import { VersionedCodec } from "../src/storage/codec.ts";
-import { checkpointEncoder, historyCodec, readManualSave, readRuntimeCache, worldCodec, writeManualSave, writeRuntimeCache } from "../src/storage/schemas.ts";
+import { checkpointEncoder, historyCodec, readManualRecord, readManualSave, readRuntimeCache, worldCodec, writeManualSave, writeRuntimeCache } from "../src/storage/schemas.ts";
 
 test("手动存档保留虚拟时刻、随机进度、时钟余数、同刻队列和历史，恢复后与连跑相同", () => {
   const registry = createDebugRegistry();
@@ -82,11 +83,18 @@ test("新小镇进度不覆盖旧槽，拒读旧档不换局；行动留证，�
   const t=officialTown(),engine=t.start(undefined,"aoniwa-opening");
   engine.advanceVirtual(DAY_MS);
   const snapshot=engine.snapshot(),saved=writeManualSave(snapshot);
-  assert.equal(JSON.parse(saved).kind,"shoujo.town.save");
-  assert.notEqual(TOWN_RUNTIME_KEY,"shoujo.town.player.runtime.v1");
+  const file=JSON.parse(saved);
+  assert.deepEqual([file.kind,file.version],["shoujo.town.save",2]);
+  assert.deepEqual([TOWN_RUNTIME_KEY,TOWN_ARCHIVE_KEY,TOWN_TIMELINES_KEY],[
+    "shoujo.town.player.runtime.v3","shoujo.town.life-archives.v3","shoujo.town.timelines.v3"
+  ]);
   assert.ok(snapshot.journal.some(h=>h.id==="life.action"));
   assert.ok(!snapshot.journal.some(h=>["life.decision","life.wake","life.decide"].includes(h.id)));
   const cache=writeRuntimeCache({snapshot,checkpointWallMs:0,offline:{mode:"model",targetMs:engine.nowMs+DAY_MS}});
+  const progress=JSON.parse(cache);
+  assert.deepEqual([progress.kind,progress.version],["shoujo.town.progress",2]);
+  assert.throws(()=>readRuntimeCache(JSON.stringify({...progress,version:1}),true),/旧版本/);
+  assert.throws(()=>readRuntimeCache(JSON.stringify({...progress,version:3}),true),/更新版本/);
   assert.ok(!cache.includes("offline"));
   assert.deepEqual(readRuntimeCache(cache,true).snapshot,snapshot);
   const back=t.restore(readManualSave(saved));
@@ -98,8 +106,9 @@ test("新小镇进度不覆盖旧槽，拒读旧档不换局；行动留证，�
     p.load(saved);
     const before=p.save();
     assert.throws(()=>p.load(JSON.stringify(old)),/测试存档/);
+    assert.throws(()=>p.load(JSON.stringify({...file,version:1})),/测试存档/);
+    assert.throws(()=>p.load(JSON.stringify({...file,version:3})),/更新版本/);
     assert.equal(p.save(),before);
-    assert.throws(()=>p.load(saved.replace('"version":1','"version":99')),/更新版本/);
   }finally{p.close();}
 });
 
@@ -125,6 +134,42 @@ test("小镇在唤醒已结算、同刻决策尚未执行时可存读；不补�
     replay.advanceVirtual(60_000);
     assert.deepEqual(replay.snapshot(),e.snapshot());
   }
+});
+
+test("恢复索引保持同刻顺序、时间窗和独立提交游标，不复用上次载入的视图",()=>{
+  const journal=["test.a","test.b","test.a","test.c","test.b","test.a"].map((id,i)=>
+    ({id,kind:"note" as const,atMs:[0,5,5,5,5,6][i]!,payload:i}));
+  const history=new RestoreJournal(journal),ids=new Set(["test.b","test.a"]);
+  assert.deepEqual([...history.entries(...ids)].map(([i])=>i),[0,1,2,4,5]);
+  for (let i=0;i<=journal.length;i++) {
+    const reader=history.reader(5,i);
+    assert.deepEqual(reader.historyBetween(5,5,ids),journal.slice(0,i).filter(row=>row.atMs===5&&ids.has(row.id)));
+  }
+  journal[2]!.id="test.c";
+  assert.deepEqual(new RestoreJournal(journal).reader(5).historyBetween(5,5,ids).map(h=>h.payload),[1,4]);
+  assert.throws(()=>new RestoreJournal(journal.reverse()),/次序/);
+});
+
+test("手动、完整本机与增量进度共用室内动线和观察位置校验，失败不污染下次写入",()=>{
+  const engine=officialTown().start(19),snapshot=engine.snapshot(),encode=checkpointEncoder();
+  const arrival={key:"room:indoor-pace-1",target:"bed",source:"desk",from:[1,0,-1] as [number,number,number],
+    yaw:0,exit:null,at:engine.nowMs,elapsed:200};
+  const meta={checkpointWallMs:50,arrival};
+  assert.deepEqual(readManualRecord(writeManualSave(snapshot,undefined,undefined,arrival)).arrival,arrival);
+  const valid=encode(engine,meta);
+  assert.equal(valid,writeRuntimeCache({...meta,snapshot}));
+  for (const invalid of [{...arrival,key:"room"},{...arrival,at:engine.nowMs+1},{...arrival,elapsed:-1}]) {
+    const broken={...meta,arrival:invalid};
+    assert.throws(()=>writeManualSave(snapshot,undefined,undefined,invalid),/室内移动/);
+    assert.throws(()=>writeRuntimeCache({...broken,snapshot}),/室内移动/);
+    assert.throws(()=>encode(engine,broken),/室内移动/);
+    const file=JSON.parse(valid);
+    file.data.arrival=invalid;
+    assert.throws(()=>readRuntimeCache(JSON.stringify(file),true),/室内移动/);
+  }
+  const sight={target:"lead",seen:[engine.historySize]};
+  assert.throws(()=>encode(engine,{...meta,sight}),/观察位置/);
+  assert.equal(encode(engine,meta),valid);
 });
 
 test("检查点只复制新增历史，切换引擎重置前缀；读回与完整快照完全一致",t=>{

@@ -1,7 +1,6 @@
 import type { SimulationEngine } from "../core/engine.ts";
 import { DAY_MS } from "../core/clock.ts";
 import type { HistoryEntry } from "../core/world.ts";
-import type { StoryState } from "../story/types.ts";
 import type { Thread,Paper } from "../content/town/moments.ts";
 import { experiences,planned,reference,type Arrangement } from "../content/town/experiences.ts";
 import { activityName } from "../content/town/event-language.ts";
@@ -10,36 +9,28 @@ import { interactionView } from "../interaction/state.ts";
 import { townStats } from "../content/town/simulation.ts";
 import { storyView } from "../story/runtime.ts";
 import type { Observation } from "../observation/types.ts";
-import { archiveFactTitle } from "./town-evidence.ts";
+import { archiveFactTitle,eventReceipts } from "./town-evidence.ts";
 
 const facts=new Set(["story.fact"]);
 export type Beat={at:number;tag:string;thread:Thread;line:string;archive:string;paper?:Paper;weight?:number;decision?:string;phase?:string;point?:string;answered?:true};
 type LiveLine={line:string;paper?:Paper|Slip|Arrangement;peer?:string;point?:string};
 type SceneBeat=Beat&{slip?:Slip|Arrangement};
-// Same receipt check for the live caption and the player's book. A quiet
-// afternoon can have a page without warranting an interruption on screen.
-export function* witnessed(story:StoryState,entries:HistoryEntry[],at:number,linked:boolean){
-  const index=new Map(experiences(story,at,linked).map(r=>[r.fact.id,r]));
-  for(const e of entries){
-    const p=e.payload;
-    if(e.id!=="story.fact"||e.kind!=="note"||!p||typeof p!=="object"||Array.isArray(p)||typeof p.id!=="string")continue;
-    const f=story.facts[Number(p.id.slice(2))];
-    if(!f||f.id!==p.id||f.at!==e.atMs||f.tag!==p.tag)continue;
-    const moment=index.get(f.id);
-    if(moment?.line)yield {moment,line:moment.line};
-  }
-}
-function decode(engine:SimulationEngine,entries:HistoryEntry[],privateView=false,fromMe?:(id:string)=>boolean):SceneBeat[]{
+function decode(engine:SimulationEngine,entries:HistoryEntry[],through:number,privateView=false,fromMe?:(id:string)=>boolean):SceneBeat[]{
   if(!entries.length)return [];
   const edition=townStats(engine).storyEdition;
   if(!edition)return [];
   const story=storyView(engine),result:SceneBeat[]=[];
-  for(const {moment,line} of witnessed(story,entries,engine.nowMs,edition===2)){
+  const receipt=eventReceipts(story,through,edition);
+  let state:ReturnType<typeof interactionView>|undefined;
+  for(const entry of entries){
+    const caption=receipt(entry)?.caption;
+    if(!caption)continue;
+    const {moment,line,quiet}=caption;
     // A small moment can matter to the player without becoming a public
     // highlight, or a reason for the character to speak out of turn.
-    if(moment.weight<(edition===2?2:1)&&!(moment.action&&fromMe?.(moment.fact.id)))continue;
+    if(quiet&&!(moment.action&&fromMe?.(moment.fact.id)))continue;
     const {fact:f,thread,paper,decision,phase,weight}=moment;
-    const slip=privateView?(moment.note?sharedNote(interactionView(engine),moment):planned(story,moment)):undefined;
+    const slip=privateView?(moment.note?sharedNote(state??=interactionView(engine),moment):planned(story,moment)):undefined;
     result.push({at:f.at,tag:f.tag,thread,line,archive:archiveFactTitle(f,line)!,...(slip?{slip}:{}),
       ...(moment.promised||moment.note?{answered:true as const}:{}),
       ...(edition===2?{point:f.id}:{}),
@@ -47,7 +38,10 @@ function decode(engine:SimulationEngine,entries:HistoryEntry[],privateView=false
   }
   return result;
 }
-export const publicBeats=(engine:SimulationEngine,from:number,to:number):Beat[]=>decode(engine,engine.historyBetween(from,to,facts));
+export function publicBeats(engine:SimulationEngine,from:number,to:number):Beat[]{
+  const through=Math.min(to,engine.nowMs);
+  return decode(engine,engine.historyBetween(from,through,facts),through);
+}
 
 // A pencil beside the conversation is just an input aid. It must not
 // disclose a private thought, turn a refusal into a note, or write a fact.
@@ -81,8 +75,8 @@ export function diaryPapers(engine:SimulationEngine,start:number):(Paper|Slip)[]
   if(!edition)return [];
   const end=Math.min(engine.nowMs,start+DAY_MS-1),story=storyView(engine);
   const keepsakes=new Map<string,{order:number;paper:Paper|Slip}>();
-  if(edition===2){
-    const state=interactionView(engine);
+  const state=edition===2?interactionView(engine):undefined;
+  if(state){
     for(const f of story.facts){
       if(f.at<start||f.at>end||f.tag!=="episode-memo")continue;
       const yourWords=noteWords(state,f);
@@ -92,10 +86,10 @@ export function diaryPapers(engine:SimulationEngine,start:number):(Paper|Slip)[]
   for(const r of experiences(story,end,edition===2)){
     if(r.fact.at<start)continue;
     if(r.paper)keepsakes.set(r.paper==="budget"?"budget":r.thread,{order:r.fact.order,paper:r.paper});
-    if(r.note){
+    if(r.note&&state){
       // A second note started during this conversation has its own blank
       // line above. Don't let it replace the one she just finished.
-      const slip=sharedNote(interactionView(engine),r,r.note);
+      const slip=sharedNote(state,r,r.note);
       if(slip)keepsakes.set(r.note.id,{order:r.fact.order,paper:slip});
     }
   }
@@ -135,7 +129,7 @@ export function liveMoments(engine:SimulationEngine) {
       const rows=engine.historyBetween(time,now,facts);
       if(visible){
         const recent=rows.slice(skips).filter(row=>now-row.atMs<=20*60000);
-        next=decode(engine,recent,true,fromMe).sort((a,b)=>(a.weight??1)-(b.weight??1)).at(-1);
+        next=decode(engine,recent,now,true,fromMe).sort((a,b)=>(a.weight??1)-(b.weight??1)).at(-1);
       }
       skips=rows.filter(row=>row.atMs===now).length;
       revision=engine.historySize;

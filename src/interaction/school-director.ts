@@ -1,12 +1,10 @@
+import type { RestoreJournal } from "../core/restore-journal.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { json,sameJson,type Json } from "../core/json.ts";
 import type { SimulationContext } from "../core/registry.ts";
 import type { EngineSnapshot } from "../core/world.ts";
-import { conditions,ordinaryPlace,weekDay,route } from "../life/places.ts";
-import { plansNear } from "../life/calendar.ts";
-import { lifeActor,lifeEnvironment } from "../life/runtime.ts";
-import { MINUTE,type LifeConfig,type Environment } from "../life/types.ts";
-import { STORY } from "../story/runtime.ts";
+import { ordinaryPlace,weekDay } from "../life/places.ts";
+import { MINUTE,type LifeConfig } from "../life/types.ts";
 import type { Daily,StoryState } from "../story/types.ts";
 import { schoolProposal } from "./proposal.ts";
 import { WORK } from "./state.ts";
@@ -25,7 +23,6 @@ type Result=Source & {day:number;topic:string;outcome:string;step:string|null;ac
 type Sheet={day:number;exchangeVersion:2;lines:{line:string;question:string;stage:string;last:string|null;changes:number}[];
   options:Option[];prior:Result[];week:null|{days:number;contacts:number;completed:number;missed:number}};
 export const CUT="school.review",PICK="school.direction";
-type View=Reader&Pick<SimulationContext,"getAttribute">;
 const midnight=(day:number)=>(day+1)*DAY_MS;
 function recordedSheet(r:Reader,day:number){
   const at=midnight(day);
@@ -71,12 +68,6 @@ export function logbook(r:Reader,story:StoryState){
     const frame=h.payload as Sheet;
     return {frame,choice:decision(r,frame.day),result:outcome(r,story,frame.day,rows,r.nowMs)};
   });
-}
-function permitted(life:LifeConfig,env:Environment,actor:string,slot:Slot){
-  const a=life.actions[slot.action];
-  if(!a)return false;
-  return [slot.time,slot.time+a.minutes*MINUTE-1].every(at=>
-    !conditions(life,env,slot.place,a,at,id=>ordinaryPlace(life,id,at)===slot.place,slot.action,actor));
 }
 // The field notes are rebuilt at restore using the same cut-off. No future
 // chain state, current balance, later opinion or omniscient narrative text.
@@ -174,27 +165,13 @@ export function pending(r:Reader,rows:Entry[]){
   if(!pick?.key||rows.some(x=>x.opening===pick.key))return;
   return sheet(r,day)?.options.find(x=>x.id===pick.key&&!x.hold&&x.slot);
 }
-export function feasible(r:View,life:LifeConfig,actor:string,slot:Slot,routeAt=r.nowMs){
-  const p=lifeActor(r,actor),env=lifeEnvironment(r),story=r.getAttribute(STORY) as StoryState;
-  const path=route(life,env,p.place,slot.place,routeAt,actor);
-  const free=Math.max(r.nowMs,...p.active.map(a=>a.segmentStart+a.duration-a.elapsed));
-  const end=slot.time+life.actions[slot.action]!.minutes*MINUTE;
-  if(!path||free+(path.travelMinutes+3)*MINUTE>slot.time||!permitted(life,env,actor,slot))return false;
-  const back=route(life,env,slot.place,life.actors[actor]!.place,end,actor);
-  const depart=slot.time-Math.max(path.travelMinutes,30)*MINUTE;
-  return !!back&&Object.keys(story.active).length<story.limits.active&&
-    !plansNear(life.actors[actor]!,p,slot.time).some(x=>x.start<end+back.travelMinutes*MINUTE&&x.end>depart)&&
-    !Object.values(story.active).some(c=>c.slot?.actors.includes(actor)&&!c.slot.absent?.includes(actor)&&
-      (c.slot.action===slot.action||c.slot.depart<end&&c.slot.end>depart));
-}
-export function checkDirection(snapshot:EngineSnapshot,policy:SchoolPolicy,story:StoryState,s:InteractionState,life:LifeConfig){
+export function checkDirection(snapshot:EngineSnapshot,policy:SchoolPolicy,story:StoryState,s:InteractionState,life:LifeConfig,history:RestoreJournal){
   const days=new Set<number>();
-  for(const [i,h] of snapshot.journal.entries()){
-    if(h.id!==CUT&&h.id!==PICK)continue;
-    const r:Reader={nowMs:h.atMs,historyBetween:(a,b,ids)=>snapshot.journal.slice(0,i)
-      .filter(x=>x.atMs>=a&&x.atMs<=b&&ids.has(x.id))};
+  const reports=new Map(story.reports.map(r=>[r.day,r]));
+  for(const [i,h] of history.entries(CUT,PICK)){
+    const r=history.reader(h.atMs,i);
     const day=dateOf(h.atMs)-1,key="s-"+day;
-    const report=story.reports.find(x=>x.day===day),frame=s.storyFrames?.[key];
+    const report=reports.get(day),frame=s.storyFrames?.[key];
     const fail=()=>{throw Error("学校日结的依据或选择不符");};
     if(!policy.director||!report||!frame||h.kind!=="note"||!enrolled(r,h.atMs-1))return fail();
     if(h.id===CUT){

@@ -3,11 +3,42 @@ import { townCards, castIds } from "../content/town/cast.ts";
 import { claims, opening } from "../content/town/stories.ts";
 import { townSocialRevisionWords } from "../content/town/autonomy.ts";
 import { places } from "../content/town/map.ts";
+import { experiences } from "../content/town/experiences.ts";
+import { factById } from "../content/town/event-flow.ts";
+import type { HistoryEntry } from "../core/world.ts";
+import type { SimulationEngine } from "../core/engine.ts";
+import type { LifeConfig,Person } from "../life/types.ts";
+import { project } from "../life/attributes.ts";
 import { socialTags } from "../r3/local-social.ts";
 import { localRevisionTags } from "../story/runtime.ts";
 import type { AppointmentRevision } from "../story/runtime.ts";
 import type { NarrativeFact, StoryState } from "../story/types.ts";
 import { archiveText } from "../storage/timeline.ts";
+
+// Continuous values change even without a new event. Never reuse them across
+// frames or substitute a live reading for a dated archive portrait.
+export function livePerson(engine:SimulationEngine,life:LifeConfig,actor:typeof castIds[number]){
+  const person=engine.attribute("life.person."+actor) as Person;
+  return {person,values:project(life,person,engine.nowMs)};
+}
+
+// A query belongs to one read and one cutoff. A private fact can have an
+// inspector title without having a caption. Only validated receipts can put
+// an experience in the book, live caption or ordinary archive.
+export function eventReceipts(story:StoryState,through:number,edition:1|2|undefined){
+  const linked=edition===2;
+  const index=new Map(edition?experiences(story,through,linked).map(r=>[r.fact.id,r] as const):[]);
+  return (entry:HistoryEntry)=>{
+    const p=entry.payload;
+    if(entry.id!=="story.fact"||entry.kind!=="note"||entry.atMs>through||
+      !p||typeof p!=="object"||Array.isArray(p)||typeof p.id!=="string")return;
+    const fact=factById(story,p.id);
+    if(!fact||fact.at!==entry.atMs||fact.tag!==p.tag)return;
+    const moment=index.get(fact.id);
+    const caption=moment?.line?{moment,line:moment.line,quiet:moment.weight<(linked?2:1)}:undefined;
+    return {fact,caption};
+  };
+}
 
 const named:Record<string,string>={
   "private-message-history":"一段私下的聊天","book-gift":"同学把一本小说送给了澪",
@@ -70,13 +101,24 @@ export function archiveFactTitle(f:NarrativeFact,title=factTitle(f)):string|unde
   const id=Object.hasOwn(notableHistory,f.tag) ? notableHistory[f.tag] : undefined;
   return id ? crisisPoems[id].title+" · "+title : title;
 }
-export function currentExperiences(story:StoryState,actor:string) {
-  return Object.values(crisisPoems).flatMap(p=>{
-    let latest:NarrativeFact|undefined;
-    for (let i=story.facts.length-1; i>=0; i--) {
-      const f=story.facts[i]!;
-      if (f.tag===p.resolved || (f.tag===p.history && f.actors.includes(actor))) {latest=f;break;}
+// All-knowing inspection only. A crisis ending is a world outcome; the
+// original experience, like the recent entries, must belong to this actor.
+const crises=Object.values(crisisPoems);
+const opened=new Map<string,typeof crises[number]>(crises.map(p=>[p.history,p] as const));
+const closed=new Map<string,typeof crises[number]>(crises.map(p=>[p.resolved,p] as const));
+export function inspectorHistory(story:StoryState,actor:string,through:number) {
+  const active=new Map<string,boolean>(),recent:{at:number;title:string}[]=[];
+  for(let i=story.facts.length-1;i>=0;i--){
+    const f=story.facts[i]!;
+    if(f.at>through)continue;
+    const own=f.actors.includes(actor),crisis=closed.get(f.tag)??(own?opened.get(f.tag):undefined);
+    if(crisis&&!active.has(crisis.history))active.set(crisis.history,f.tag===crisis.history);
+    if(own&&recent.length<8){
+      const title=factTitle(f);
+      if(title)recent.push({at:f.at,title});
     }
-    return latest?.tag===p.history ? [{label:p.name,value:p.experience}] : [];
-  });
+    if(recent.length===8&&active.size===crises.length)break;
+  }
+  const ongoing=crises.flatMap(p=>active.get(p.history)?[{label:p.name,value:p.experience}]:[]);
+  return {ongoing,recent};
 }

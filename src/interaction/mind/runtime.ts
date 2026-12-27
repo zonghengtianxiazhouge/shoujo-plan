@@ -1,3 +1,4 @@
+import type { RestoreJournal } from "../../core/restore-journal.ts";
 import { DAY_MS } from "../../core/clock.ts";
 import { json,sameJson,type Json } from "../../core/json.ts";
 import type { SimulationContext,SimulationRegistry } from "../../core/registry.ts";
@@ -28,8 +29,8 @@ import { check,turnResult,words } from "./protocol.ts";
 import { recallPool,rehearsal } from "./recollection.ts";
 import { settledRevision } from "./growth.ts";
 import { ledger,surroundings,personal } from "./memory.ts";
-import { asleep,available,candidates,occasion,isInvitation,canMeet,storySeat } from "./opportunities.ts";
-import { proposal } from "./agency.ts";
+import { asleep,available,candidates,occasion,storySeat } from "./opportunities.ts";
+import { isInvitation,proposal } from "./agency.ts";
 import { growth,judge,judgment,nightly,review,revision,settledJudgment } from "./review.ts";
 import { DIARY,registerDiary,verifyDiary } from "./diary.ts";
 
@@ -125,9 +126,7 @@ function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions
     if(!result)t.error=d.error??"unavailable";
     else{
       const {action,plan}=result.do;
-      const previous=cue.queued??cue.retry;
-      const writing=previous?stateOf(ctx).turns[previous]?.sent?.paper:cue.sent?.paper;
-      const selected=!action?undefined:plan?(!writing?proposal(ctx,life,cue,plan,action):undefined):
+      const selected=!action?undefined:plan?proposal(ctx,life,cue,plan,action,entries):
         candidates(ctx,life,cue,entries).find(c=>c.candidateId===action);
       // Dialogue may be a joke, a lie, or a quotation. It is never parsed as
       // consent. Only the participant's typed decision can settle an offer.
@@ -229,9 +228,7 @@ function deliver(ctx:SimulationContext,life:LifeConfig,id:Json){
     previous.actor===peer&&previous.peer===actor&&previous.listeners.includes(actor);
   const receipt:Delivery={at,status:"heard",booking:null,reason:null};
   if(acceptance&&first?.kind==="turn"&&first.offer&&isInvitation(previous.action)){
-    if(canMeet(ctx,life,actor,peer,first.offer))
-      bookActivity(ctx,life,{id:t.id,actor},{choice:"accept",peer,plan:first.offer,cancel:null},receipt);
-    else receipt.reason="unavailable";
+    bookActivity(ctx,life,{id:t.id,actor},{choice:"accept",peer,plan:first.offer,cancel:null},receipt);
   }
   record(ctx,{kind:"heard",v:t.v,id:"heard-"+ctx.journalCursor,at,actor,timeline,turn:t.id,root,peer,place,listeners:audience,
     ...receipt.booking?{booking:receipt.booking}:{},...receipt.reason?{blocked:receipt.reason}:{},
@@ -261,17 +258,17 @@ export function registerMind(reg:SimulationRegistry,life:LifeConfig,options:Inte
   reg.registerEvent({id:DELIVERY,handle(ctx,raw){deliver(ctx,life,raw);}});
 }
 
-export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig){
-  if(!snapshot.journal.some(h=>[COMMIT,NOTE,DELIVERY,MODE,DIARY].includes(h.id))&&
+export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig,history:RestoreJournal){
+  if(![COMMIT,NOTE,DELIVERY,MODE,DIARY].some(id=>history.has(id))&&
     !snapshot.world.events.some(e=>e.id===DELIVERY||String(e.payload).startsWith("pair-mind-")))return;
   const space=new Earshot(),entries:Entry[]=[];
   const s=snapshot.world.attributes[STATE] as InteractionState;
-  verifyDiary(snapshot,s);
+  verifyDiary(history,s);
   const turns=new Map<string,Entry>(),pending=new Set<string>();
   const departures=new Map<string,number>();
   let outstanding:Entry|undefined;
   const seen=new Set<string>();
-  for(const [index,h] of snapshot.journal.entries()){
+  for(const [index,h] of history.entries("life.action",NOTE,COMMIT,DELIVERY)){
     if(h.id==="life.action")space.observe(h.payload as Fact);
     if(h.id===NOTE){
       const e=h.payload as Entry;
@@ -346,8 +343,7 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig){
         }
       }else{
         // IDs are stable receipts. Their original numeric suffix is not a physical offset.
-        const r:View={nowMs:e.at,journalCursor:d.cursor,getAttribute:id=>snapshot.world.attributes[id]!,
-          historyBetween:(from,to,ids)=>snapshot.journal.slice(0,index).filter(x=>x.atMs>=from&&x.atMs<=to&&ids.has(x.id))};
+        const r:View={...history.reader(e.at,index),journalCursor:d.cursor,getAttribute:id=>snapshot.world.attributes[id]!};
         if(e.kind==="judge"&&d.kind==="judge"){
           const story=snapshot.world.attributes[STORY] as StoryState;
           const count=e.observations??story.observations.length;

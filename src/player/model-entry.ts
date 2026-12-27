@@ -14,22 +14,49 @@ import {downloadFile,element,setText} from "./reading-elements.ts";
 import {schoolWatch} from "./school-watch.ts";
 
 type EntryState={fresh:boolean;source:string|null;manual?:false}|{fresh:false;source:string;manual:true};
-type Entry={connection:TownConnection;fields:ModelFields;opening:boolean;recovery?:string};
+export type TownEntrance = {connection:TownConnection} & (
+  {opening:true} | {opening:false;resume:TownResume}
+);
+type Entry=TownEntrance & {fields:ModelFields};
 type ReadProgress=()=>Promise<string|null>;
 
-// Read the same day and school edition as the game without starting a clock,
-// writing a checkpoint, or exposing the saved dialogue to a connection probe.
-export function entryScope(state:EntryState) {
-  const {fresh,source}=state;
-  if(fresh&&source===null)return {at:firstEvening,actors:castIds,canEnablePairs:true,school:false,aoniwa:true};
-  if(fresh||typeof source!=="string")throw Error("无法确认本机进度。");
-  const {snapshot,sight}=state.manual?readManualRecord(source,true):readRuntimeCache(source,true);
-  const town=officialTown(),loaded=town.restore(snapshot),policy=town.options.schoolPair!;
-  if(sight)schoolWatch(loaded,town.config.life,policy,sight);
-  const at=loaded.nowMs;
-  return {at,actors:castIds,canEnablePairs:true,aoniwa:true,
-    school:snapshot.journal.some(h=>h.atMs<=at&&enrollment(h))};
+// No clock or connection is created during inspection. Keep the prepared world
+// separate from the small scope sent to the service-binding code.
+function inspectSave(source:string,manual:boolean) {
+  const {snapshot, sight, transfer, arrival, timeline} = manual ?
+    readManualRecord(source,true) : readRuntimeCache(source,true);
+  const town=officialTown(), engine=town.restore(snapshot);
+  const watch=schoolWatch(engine,town.config.life,town.options.schoolPair!,sight);
+  return {source,manual,town,engine,watch,transfer,arrival,timeline,
+    school:snapshot.journal.some(h=>h.atMs<=engine.nowMs&&enrollment(h))};
 }
+
+export class TownResume {
+  #pending:ReturnType<typeof inspectSave>|undefined;
+  readonly scope;
+  constructor(source:string,manual:boolean){
+    const saved=inspectSave(source,manual);
+    this.#pending=saved;
+    this.scope={at:saved.engine.nowMs,actors:castIds,canEnablePairs:true,aoniwa:true,school:saved.school};
+  }
+  take(store?:{read():string|null}){
+    const saved=this.#pending;
+    this.#pending=undefined;
+    if(!saved||!saved.manual&&store?.read()!==saved.source)
+      throw Error("本机进度与标题页不符，请重新打开游戏。");
+    return saved;
+  }
+}
+
+function checked(state:EntryState) {
+  if(state.fresh&&state.source===null)
+    return {state,scope:{at:firstEvening,actors:castIds,canEnablePairs:true,school:false,aoniwa:true}};
+  if(state.fresh||typeof state.source!=="string")throw Error("无法确认本机进度。");
+  const resume=new TownResume(state.source,!!state.manual);
+  return {state,scope:resume.scope,resume};
+}
+
+export function entryScope(state:EntryState) { return checked(state).scope; }
 
 // A probe and the eventual game must refer to the exact same progress. A
 // manual file is already pinned in memory and never uses the damaged store.
@@ -71,7 +98,6 @@ function presetName(provider:NonNullable<ModelFields["root"]["provider"]>){
 
 export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)|undefined,
   prologue:readonly string[],refreshState:()=>Promise<EntryState>,readProgress:ReadProgress|undefined) {
-  const checked=(state:EntryState)=>({state,scope:entryScope(state)});
   let progress:ReturnType<typeof checked>|undefined;
   try{progress=checked(await refreshState());}catch{ /* Keep the title in recovery until a valid file is selected. */ }
   const fresh=progress?.state.fresh??false;
@@ -106,6 +132,8 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     setText(backupStatus,"已读取手动存档。连接后可继续，原件已保留，请手动存档。");
   }
   const {state,scope}=progress;
+  let {resume}=progress;
+  progress=undefined;
   const change=element("button","entry-change"),summary=element("div","entry-saved");
   change.type="button";change.id="entry-change";
   const routeLabel=element("span");
@@ -129,6 +157,9 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
   const school=el<HTMLInputElement>("pair-online");
   let canStart=false;
   let vault:ModelProfiles|undefined,ready:Entry|undefined,busy=false;
+  // A cancelled/failed attempt owns no world or grant. A later attempt must
+  // inspect the exact original file again before it can probe.
+  function discard(){ready=undefined;resume=undefined;}
   bridge?.bindModelControls?.(()=>canStart&&!ready&&!busy);
   function lock(value:boolean){
     busy=value;
@@ -186,7 +217,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     fields.clearKeys("ordinary");
     if(vault?.profiles.ordinary)fields.applyModelProfile("ordinary",vault.profiles.ordinary);
     input("remember").checked=false;
-    if(school.checked){school.checked=false;ready=undefined;}
+    school.checked=false;discard();
     note("");card.hidden=false;sheet.hidden=true;
     refresh();start.focus({preventScroll:true});
   }
@@ -195,8 +226,8 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     lock(true);note("正在读取模型列表…");
     void query().then(message=>note(message)).finally(()=>{lock(false);refresh();});
   });
-  const center=bindModelCenter(sheet,()=>busy,()=>{ready=undefined;refresh();});
-  sheet.addEventListener("input",e=>{note("");ready=undefined;if(e.target===school)refresh();});
+  const center=bindModelCenter(sheet,()=>busy,()=>{if(ready)discard();refresh();});
+  sheet.addEventListener("input",e=>{note("");if(ready)discard();if(e.target===school)refresh();});
   sheet.addEventListener("change",e=>{
     if(e.target===el("ordinary-provider"))el("entry-endpoint").toggleAttribute("open",fields.choices("ordinary","provider").value==="custom");
   });
@@ -214,7 +245,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
       delete vault.profiles.ordinary;
       vault.unreadable=vault.unreadable.filter(lane=>lane!=="ordinary");
       fields.clearKeys("ordinary");input("remember").checked=false;
-      ready=undefined;note("已忘记本机设置和密钥。");
+      discard();note("已忘记本机设置和密钥。");
     }catch{note("未能忘记本机设置，请重试。",true);}
     finally{lock(false);refresh();}
   };
@@ -248,6 +279,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
           if(sheet.hidden)setText(summary,"正在验证模型服务…");
           await selected;
           await confirmProgress(state,refreshState);
+          if(!fresh&&!resume)resume=checked(state).resume;
           const connection=await prepareTownConnection(scope,model,key,provider,overrides,retain?async()=>{
             if(!bridge||!vault)return;
             try{
@@ -257,7 +289,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
               return savedModelCredential("ordinary",profile,"root");
             }catch{notSaved=true;}
           }:undefined,school.checked&&scope.canEnablePairs);
-          ready={connection,fields:displayFields(details),opening:fresh,...(state.manual?{recovery:state.source}:{})};
+          ready={connection,fields:displayFields(details),...(resume?{opening:false as const,resume}:{opening:true as const})};
           fields.clearKeys("ordinary");input("remember").checked=false;
         }
         if(notSaved){
@@ -269,6 +301,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
           return;
         }
       }catch(error){
+        discard();
         if(sheet.hidden)show();
         note(safeIssue(error,"连接失败，请检查地址、密钥和模型 ID。"),true);
       }
@@ -296,7 +329,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
       try{await visit();}
       finally{lock(false);walk.focus({preventScroll:true});}
     };
-    change.onclick=()=>{ready=undefined;show();};
+    change.onclick=()=>{discard();show();};
     submit.onclick=()=>void enter();
   });
 }

@@ -173,6 +173,7 @@ export class SimulationEngine {
   }
 
   catchUp(elapsedMs: number): OfflineAdvance {
+    if (this.ended) return { advancedMs: 0, capped: false };
     const next = new VirtualClock(this.#clock.snapshot());
     const result = next.catchUp(elapsedMs);
     const before = this.#nowMs;
@@ -183,6 +184,7 @@ export class SimulationEngine {
 
   // The session persists the returned budget as an absolute target before consuming it by day.
   reserveOffline(elapsedMs: number, allowanceMs?: number): OfflineAdvance {
+    if (this.ended) return { advancedMs: 0, capped: false };
     return this.#clock.catchUp(elapsedMs,allowanceMs);
   }
 

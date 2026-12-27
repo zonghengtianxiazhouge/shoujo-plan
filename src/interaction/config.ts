@@ -1,4 +1,4 @@
-import { validateCard, cardIdentity } from "./persona.ts";
+import { validateCard, cardIdentity, practiceTrait } from "./persona.ts";
 import { integer } from "../core/json.ts";
 import type { LifeConfig } from "../life/types.ts";
 import type { InteractionOptions } from "./types.ts";
@@ -86,7 +86,11 @@ export function validateOptions(life: LifeConfig, c: InteractionOptions) {
       new Set(items.map(x => x.key)).size === items.length;
     const actions = (ids: string[]) => ids.length > 0 && ids.every(id => Object.hasOwn(life.actions,id));
     if (!keys(rules.goals) || !keys(rules.practices) || rules.practices.some(r => !actions(r.actions) ||
-        r.interest && !card.tendencies.some(t => t.key === r.interest && t.group === "兴趣"))) throw Error("练习只能关联登记行动和本人兴趣");
+        r.interest !== undefined && !practiceTrait(card,r.interest))) throw Error("练习只能关联登记行动和本人兴趣或习惯");
+    const practiced = rules.practices.flatMap(r => r.actions);
+    const traits = rules.practices.flatMap(r => r.interest ? [r.interest] : []);
+    if (new Set(practiced).size !== practiced.length || new Set(traits).size !== traits.length)
+      throw Error("同一行动或倾向的练习应合并登记");
     for (const g of rules.goals) {
       integer(g.daysNeeded,"目标实践天数",1);
       integer(g.deadlineDays,"目标期限",g.daysNeeded,366);

@@ -9,7 +9,7 @@ import {officialTown} from "../src/app/town-session.ts";
 import {bindMioSession} from "../src/app/mio-session.ts";
 import {firstEvening,meetingPrompt} from "../src/content/town/first-contact.ts";
 import {readManualRecord,readRuntimeCache,writeManualSave,writeRuntimeCache} from "../src/storage/schemas.ts";
-import {backupTownProgress,confirmProgress,entryScope} from "../src/player/model-entry.ts";
+import {backupTownProgress,confirmProgress,entryScope,TownResume} from "../src/player/model-entry.ts";
 import {playerRuntime} from "../src/player/runtime.ts";
 
 const provider={protocol:"chat" as const,baseURL:"http://127.0.0.1:17055/v1"};
@@ -130,12 +130,16 @@ test("继续进度不回填离开的一晚、不追扣模型费，仍接入下�
   const snapshot=e.snapshot();
   let raw=writeRuntimeCache({checkpointWallMs:clock-7*3600000,snapshot,offline:{mode:"program"}});
   const store={read:()=>raw,write:(s:string)=>{raw=s;}};
-  const scope=entryScope({fresh:false,source:raw});
+  const resume=new TownResume(raw,false),scope=resume.scope;
   assert.equal(scope.at,e.nowMs);
   assert.equal(scope.school,false);
   const overrides={social:{model:"peer"}};
   const connection=await prepareTownConnection(scope,"entry",token,provider,overrides);
-  const world=playerRuntime(new Date(wall()),()=>0,store,false,{opening:false,connection},undefined,wall);
+  const parsed=t.mock.method(JSON,"parse");
+  const world=playerRuntime(new Date(wall()),()=>0,store,false,{opening:false,connection,resume},undefined,wall);
+  assert.equal(parsed.mock.calls.filter(call=>call.arguments[0]===raw).length,0);
+  parsed.mock.restore();
+  assert.throws(()=>resume.take(store),/与标题页不符/);
   try{
     assert.equal(world.busy,false);
     assert.equal(world.opening,false);
@@ -199,6 +203,19 @@ test("同学独立线路验证失败时不登记、不丢澪的连接；已关�
   }finally{s.close();}
 });
 
+test("新进度槽误放旧封装，即使内部是当前世界也不探测、不换局、不导出",async t=>{
+  const {sent}=setup(t),snapshot=officialTown().start().snapshot();
+  const previous=(file:string)=>JSON.stringify({...JSON.parse(file),version:1});
+  const source=previous(writeRuntimeCache({snapshot,checkpointWallMs:1}));
+  assert.throws(()=>entryScope({fresh:false,source}),/旧版本/);
+  assert.throws(()=>entryScope({fresh:false,manual:true,source:previous(writeManualSave(snapshot))}),/测试存档/);
+  let writes=0;
+  assert.throws(()=>playerRuntime(new Date(),()=>0,{read:()=>source,write(){writes++;}},false,true),/旧版本/);
+  assert.match(await backupTownProgress(async()=>source),/原件已保留/);
+  assert.equal(writes,0);
+  assert.equal(sent.length,0);
+});
+
 test("标题拒绝当前封装里的旧世界，备份不重写，探测前截止",async t=>{
   const {sent}=setup(t),town=officialTown();
   let writes=0;
@@ -220,6 +237,9 @@ test("读不到、格式不对、验证期间换档，都不能当成新局或�
   const {sent}=setup(t);
   const state={fresh:false,source:writeRuntimeCache({snapshot:officialTown().start().snapshot(),checkpointWallMs:1})} as const;
   const missing={fresh:true,source:null};
+  const resume=new TownResume(state.source,false);
+  assert.throws(()=>resume.take({read:()=>state.source+" "}),/与标题页不符/);
+  assert.throws(()=>resume.take({read:()=>state.source}),/与标题页不符/);
   assert.throws(()=>entryScope({fresh:false,source:null}));
   assert.throws(()=>entryScope({fresh:false,source:[state.source] as unknown as string}));
   assert.throws(()=>entryScope({...state,manual:true}));
@@ -240,7 +260,7 @@ test("离线选择当前档不走时；验证成功后从手动档分支，原�
   const origin={id:"life-"+"b".repeat(32),parent:null,forkAt:null};
   const recovery=writeManualSave(e.snapshot(),origin,undefined,undefined,{target:"chinatsu",seen:[]});
   const state={fresh:false,manual:true,source:recovery} as const;
-  const scope=entryScope(state);
+  const resume=new TownResume(recovery,true),scope=resume.scope;
   assert.equal(scope.at,e.nowMs);
   assert.equal(scope.school,true);
   assert.equal(sent.length,0);
@@ -249,7 +269,7 @@ test("离线选择当前档不走时；验证成功后从手动档分支，原�
   await assert.rejects(prepareTownConnection(scope,"failed",token,provider,{}),/401|密钥|授权/);
   const connection=await prepareTownConnection(scope,"entry",token,provider,{social:{model:"peer"}});
   await confirmProgress(state,async()=>{broken.read();return state;});
-  const player=playerRuntime(new Date(),()=>mono,broken,false,{opening:false,connection,recovery});
+  const player=playerRuntime(new Date(),()=>mono,broken,false,{opening:false,connection,resume});
   try{
     assert.equal(player.game?.models.ordinary,"entry");
     assert.equal(player.game?.schoolLife.enrolled,true);

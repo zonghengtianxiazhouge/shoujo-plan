@@ -7,7 +7,7 @@ import { chromium } from "playwright-core";
 import { readManualSave, readRuntimeCache, writeRuntimeCache } from "../src/storage/schemas.ts";
 import { officialTown } from "../src/app/town-session.ts";
 import { APPEARANCE_KEY } from "../src/player/appearance.ts";
-import { TOWN_RUNTIME_KEY } from "../src/player/runtime.ts";
+import { TOWN_RUNTIME_KEY } from "../src/storage/town-format.ts";
 
 const fixtureClock = new Date("2026-12-20T06:00:00Z");
 const output = "dist/frontend-evidence";
@@ -214,7 +214,7 @@ export async function openPower(page) {
   await page.locator("dialog#panel[open]").waitFor();
 }
 
-export function checkpoint(page, replacement) {
+export function checkpoint(page, replacement, key = TOWN_RUNTIME_KEY) {
   return page.evaluate(async ({ key, replacement }) => {
     const db = await new Promise((resolve, reject) => {
       const request = indexedDB.open("shoujo-town", 1);
@@ -238,7 +238,7 @@ export function checkpoint(page, replacement) {
     } finally {
       db.close();
     }
-  }, { key: TOWN_RUNTIME_KEY, replacement });
+  }, { key, replacement });
 }
 
 async function assertLayout(page, label) {

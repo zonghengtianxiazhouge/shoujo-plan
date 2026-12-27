@@ -12,6 +12,11 @@ export type CharacterCard = {
   opening: string[]; constitution: string[]; unresolved: string[]; tendencies: Tendency[]; goals: Goal[];
 };
 export const cardIdentity = (c: CharacterCard) => c.name + "，" + c.schoolYear;
+// Practice may reinforce a registered habit or interest, never turn a
+// motivation for picking an action (e.g. responsibility) into one.
+export function practiceTrait(card: CharacterCard, key: string | undefined) {
+  return key === undefined ? undefined : card.tendencies.find(t => t.key === key && (t.group === "兴趣" || t.group === "习惯"));
+}
 const levels = ["略有","较为","明显"] as const;
 const separator = "；";
 function exact(value: object, fields: string) {

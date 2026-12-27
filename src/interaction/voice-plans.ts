@@ -2,7 +2,7 @@ import { DAY_MS } from "../core/clock.ts";
 import { json } from "../core/json.ts";
 import type { SimulationContext } from "../core/registry.ts";
 import type { HistoryEntry } from "../core/world.ts";
-import { available } from "../life/actions.ts";
+import { activityShortage } from "../life/actions.ts";
 import { growthTuning } from "../life/goals.ts";
 import { conditions, inInterval, weatherAt } from "../life/places.ts";
 import { lifeEnvironment, type LifePlanning } from "../life/runtime.ts";
@@ -38,7 +38,7 @@ export function ownTime(life:LifeConfig,ctx:SimulationContext,book:VoiceBook,p:P
        auto.weather&&auto.weather!==weatherAt(life,env,p.place))return false;
     const last=p.recent?.[id];
     if(last!==undefined&&auto.cooldown&&until-last<auto.cooldown*MINUTE)return false;
-    return Object.entries(action.requires??{}).every(([item,n])=>available({person:p},item)>=n);
+    return !activityShortage(p,action,until);
   });
   if(options.length)return {v:1,place:p.place,serial:run.serial,start:run.segmentStart,action:run.id,until,options};
 }

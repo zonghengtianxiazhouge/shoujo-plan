@@ -1,4 +1,4 @@
-import type { RoomArrivalCursor } from "../storage/schemas.ts";
+import { indoorPaceTag, type RoomArrivalCursor } from "../storage/playback.ts";
 import type { Clips, Locations, Shot, Vec3 } from "./catalog.ts";
 import type { PivotCue } from "./pivot-feet.ts";
 import type { Frame } from "./playback.ts";
@@ -12,7 +12,6 @@ type Active={key:string; target:Shot; from:Vec3; yaw:number; source:string; exit
 function withShot(s:Shot,sequence:readonly string[],anchor=indoorAnchor):Shot {
   return {...s,anchor,sequence,reverse:false,leg:-1,private:false,layered:false};
 }
-const paceTag=":indoor-pace-1";
 function identity(v:Frame) {
   const a=v.town.action;
   return [v.town.id,a?.id??"",a?.serial??-1,a?.started??0,v.shot.anchor].join(":");
@@ -65,7 +64,7 @@ export class IndoorArrival {
     this.active=undefined;
     if(!prev){
       const saved=v.memory?.arrival;
-      if(saved&&saved.key===key+paceTag&&saved.target===v.shot.anchor&&saved.at<=v.time&&
+      if(saved&&saved.key===key+indoorPaceTag&&saved.target===v.shot.anchor&&saved.at<=v.time&&
         this.begin(v,saved.from,saved.yaw,saved.source,saved.exit,saved.elapsed))return true;
       if(v.memory)delete v.memory.arrival;
       return false; // An old save never reconstructs an unobserved private approach.
@@ -102,7 +101,7 @@ export class IndoorArrival {
     const pose:ArrivalPose={position:leaving?m.from:p.position,yaw:leaving?m.yaw:p.yaw,phase:leaving?"release":p.phase,
       target:m.target.anchor,metres:p.metres,length:m.plan.route.length,...(!leaving&&p.pivot?{pivot:p.pivot}:{})};
     if(v.memory){
-      const cursor:RoomArrivalCursor={key:m.key+paceTag,target:m.target.anchor,source:m.source,from:[...m.from],yaw:m.yaw,
+      const cursor:RoomArrivalCursor={key:m.key+indoorPaceTag,target:m.target.anchor,source:m.source,from:[...m.from],yaw:m.yaw,
         exit:m.exit,at:v.time,elapsed:m.elapsed};
       v.memory.arrival=cursor;
     }

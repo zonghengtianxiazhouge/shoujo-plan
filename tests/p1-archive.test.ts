@@ -8,8 +8,11 @@ import { interactionView } from "../src/interaction/state.ts";
 import { townStart } from "../src/content/town/simulation.ts";
 import { directPower } from "../src/divine/runtime.ts";
 import { inspectTownPerson, inspectTownPersonDebug } from "../src/player/character-view.ts";
+import { narratorNote } from "../src/player/narrator.ts";
+import { publicBeats } from "../src/player/town-moments.ts";
+import { scrapbookReader } from "../src/player/scrapbook.ts";
 import { playerRuntime } from "../src/player/runtime.ts";
-import { archiveFactTitle, crisisPoems } from "../src/player/town-evidence.ts";
+import { archiveFactTitle, crisisPoems,eventReceipts } from "../src/player/town-evidence.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { townChronicle } from "../src/player/town-chronicle.ts";
 import { timelineBook } from "../src/player/timeline-book.ts";
@@ -59,6 +62,51 @@ test("按实际日期回看公开行动、对话、日记和神权，不把模�
     assert.ok(firstDay.some(r=>r.id==="life.diary"));assert.ok(firstDay.every(r=>Math.floor(r.atMs/DAY_MS)===day));
     assert.deepEqual(e.snapshot(),before);
   } finally {session.close();}
+});
+
+test("手账、现场与普通档案核对同一条回执，日后读回不把未来内容借给昨天",()=>{
+  const town=officialTown(),e=town.start(19),reader=townChronicle(e,town.config.life),book=scrapbookReader(e);
+  const midnight=(day+1)*DAY_MS;
+  const through=midnight-60_000; // The midnight diary deliberately belongs to the last ms of its day.
+  e.advanceVirtual(through-e.nowMs);
+  const yesterday=publicBeats(e,start,e.nowMs),archive=reader.between(start,e.nowMs);
+  book();
+  e.advanceVirtual(2*DAY_MS);
+  const snapshot=e.snapshot(),items=book().flatMap(leaf=>leaf.items);
+  const beats=publicBeats(e,midnight,e.nowMs),rows=reader.between(midnight,e.nowMs);
+  const story=storyView(e);
+  const beat=beats.find(b=>b.point&&story.facts.some(f=>f.id===b.point&&f.actors.includes("lead")));
+  assert.ok(beat?.point);
+  assert.equal(items.find(i=>i.id===beat.point)?.line,beat.line);
+  assert.ok(rows.some(r=>r.id==="life.experience"&&r.atMs===beat.at&&r.payload===beat.archive));
+  const match=eventReceipts(story,e.nowMs,2);
+  const note=e.historyBetween(beat.at,beat.at,new Set(["story.fact"])).find(entry=>match(entry)?.fact.id===beat.point);
+  assert.ok(note);
+  assert.equal(match({...note,atMs:note.atMs-1}),undefined);
+  assert.equal(match({...note,payload:{id:beat.point,tag:"unrelated"}}),undefined);
+  assert.equal(eventReceipts(story,midnight-1,2)(note),undefined);
+  assert.deepEqual(publicBeats(e,start,through),yesterday);
+  const all=reader.between(start,through,true);
+  assert.deepEqual(visibleEntries(all,false),archive);
+  assert.deepEqual(reader.between(start,through),archive);
+  assert.deepEqual(e.snapshot(),snapshot);
+});
+
+test("同刻赠予后纸条与人物页显示同一余额；读回另一分支不借用该读数",()=>{
+  const town=officialTown(),e=town.start(19),life=town.config.life;
+  e.advanceVirtual(3*DAY_MS);
+  const copy=town.restore(e.snapshot());
+  const balance=(world:typeof e)=>{
+    const rows=inspectTownPerson(world,life,"lead")!.sections.find(s=>s.title==="物品")!.rows;
+    const value=Number(rows.find(r=>r.label==="现金（元）")!.value);
+    assert.equal(narratorNote(world,life).rows.find(r=>r.label==="兜里余钱")!.value,value+" 元");
+    return value;
+  };
+  const before=balance(e);
+  directPower(e,"same-instant",{operations:[{op:"gift",actor:"lead",key:"cny",quantity:61}]});
+  assert.equal(e.nowMs,copy.nowMs);
+  assert.equal(balance(e),before+61);
+  assert.equal(balance(copy),before);
 });
 
 test("全知视角只展示已有事实；行动评分仍可在独立诊断查看",()=>{

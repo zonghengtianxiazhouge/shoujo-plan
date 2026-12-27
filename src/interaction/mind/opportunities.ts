@@ -4,20 +4,20 @@ import { canInvite,lastOf,linkedStories,visitWindow } from "../../content/town/e
 import { experiences } from "../../content/town/experiences.ts";
 import { canWriteNote,quotedNote } from "../../content/town/notebook.ts";
 import { lifeActor } from "../../life/runtime.ts";
-import { location,weekDay } from "../../life/places.ts";
+import { location } from "../../life/places.ts";
 import { MINUTE,type LifeConfig } from "../../life/types.ts";
 import { STORY } from "../../story/runtime.ts";
 import type { StoryState } from "../../story/types.ts";
 import { records,type Slot } from "../school-days.ts";
 import { activitySlots } from "../pair-life.ts";
-import { feasible } from "../school-director.ts";
+import { appointments } from "../appointments.ts";
 import { unanswered,noticeFor } from "../school-consent.ts";
 import { schoolPair } from "../../content/town/school-pair.ts";
 import { KEEP_MEMO,stamp,MODE,NOTE } from "./types.ts";
 import { stateOf } from "../state.ts";
 import { heardDialogue } from "../recent-dialogue.ts";
 import { progress } from "./scene.ts";
-import { ownChoices,planningCue,type Candidate } from "./agency.ts";
+import { isInvitation,ownChoices,planningCue,type Candidate } from "./agency.ts";
 import { recollection } from "./recollection.ts";
 import { personal,surroundings } from "./memory.ts";
 import { person,type Entry,type Cue,type PersonId,type View } from "./types.ts";
@@ -64,12 +64,12 @@ export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean):
         return {actor:h.peer,peer:h.actor,scene:"peer",reason:"刚听到对方说话",key:h.id,root:h.root,depth:h.depth+1};
     }
   }
-  for(const n of unanswered(r,records(r))){
+  for(const n of unanswered(r,records(r),entries)){
     const key="offer-"+n.id+"-"+n.actor;
     if(!person(n.actor)||used(key)||!available(r,life,n.actor)||!social&&n.actor!=="lead")continue;
     const item=noticeFor(r,n.id,n.actor,life);
     if(item.with.length&&!social)continue;
-    return {actor:n.actor,key,scene:"solo",notice:n.id,...!item.with.length?{planning:true}:{},
+    return {actor:n.actor,key,scene:"solo",notice:n.id,...item.with.length?{joint:true as const}:{},
       reason:"在征询你的意愿："+item.when+" "+item.where+" "+item.activity+
         (item.with.length?"，另有"+item.with.join("、")+"受邀。":"。")+"还没定下来。"};
   }
@@ -139,20 +139,17 @@ export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean):
 const jointTimes:Record<string,number[]>={
   "lunch-seat":[765,770,775],"browse-books":[990,1020,1050],riverside:[990,1020,1050],"library-read":[990,1005],
 };
-export const isInvitation=(action:string|null)=>action==="send_invite"||!!action?.startsWith("send_invite_");
 export function canMeet(r:View,life:LifeConfig,a:PersonId,b:PersonId,s:Slot){
-  // The canteen can be shut during the conversation but open when they actually travel.
-  return s.time>r.nowMs+3*MINUTE&&[a,b].every(id=>feasible(r,life,id,s,s.time));
+  return !appointments(r,life)(s,[a,b]);
 }
-function sharedSlot(r:View,life:LifeConfig,a:PersonId,b:PersonId,action:string){
+function sharedSlot(r:View,life:LifeConfig,a:PersonId,b:PersonId,action:string,blocked:ReturnType<typeof appointments>){
   const place=life.actions[action]?.place;
   if(!place)return;
   const today=Math.floor(r.nowMs/DAY_MS);
   for(let day=today;day<=today+1;day++){
-    if(life.places[place]?.category==="school"&&[0,6].includes(weekDay(day)))continue;
     for(const minute of jointTimes[action]!){
       const slot={action,place,time:day*DAY_MS+minute*MINUTE};
-      if(canMeet(r,life,a,b,slot))return slot;
+      if(!blocked(slot,[a,b]))return slot;
     }
   }
 }
@@ -166,7 +163,7 @@ function describe(life:LifeConfig,s:Slot,now:number,explicit=false){
   const relative=days===0?"今天":"明天";
   const minute=s.time%DAY_MS/MINUTE;
   const period=minute>=1080?"傍晚":minute>=930?"放学后":minute>=690&&minute<=795?"午休":minute<720?"上午":"下午";
-  const when=explicit||days>1?stamp(s.time):relative+period;
+  const when=explicit||days<0||days>1?stamp(s.time):relative+period;
   return when+"在"+life.places[s.place]!.label+"，"+life.actions[s.action]!.label;
 }
 
@@ -210,10 +207,11 @@ export function candidates(r:View,life:LifeConfig,cue:Cue,entries:Entry[]):Candi
     }
     if((cue.depth??1)>=8)return result;
     const firstSeat=storySeat(r,actor,peer)&&initialLunch(r,life);
+    const blocked=appointments(r,life);
     if(firstSeat)result.push({candidateId:"send_invite",label:"当面问千夏，下个上学日午休要不要去食堂一起坐"});
     for(const action of Object.keys(jointTimes)){
       if(firstSeat&&action==="lunch-seat")continue;
-      const offer=sharedSlot(r,life,actor,peer,action);
+      const offer=sharedSlot(r,life,actor,peer,action,blocked);
       if(offer)result.push({candidateId:"send_invite_"+action,label:"邀请对方："+describe(life,offer,r.nowMs),offer});
     }
     return result;
@@ -223,8 +221,9 @@ export function candidates(r:View,life:LifeConfig,cue:Cue,entries:Entry[]):Candi
   if(location(p)){
     const related=cue.scene==="solo"||/放学.*(想|去|做|干|安排|打算)|去哪里|去哪儿|散步|逛书店|去图书馆|去公园|去河边|跑步/.test(input);
     if(related){
+      const blocked=appointments(r,life);
       const options=activitySlots(r,life,schoolPair,{actor,place:p.place})
-        .filter(slot=>feasible(r,life,actor,slot)).slice(0,4);
+        .filter(slot=>!blocked(slot,[actor])).slice(0,4);
       for(const [i,slot] of options.entries())result.push({candidateId:"plan_solo_"+i,
         label:stamp(slot.time)+" 自己去"+life.places[slot.place]!.label+"，"+life.actions[slot.action]!.label,slot});
     }

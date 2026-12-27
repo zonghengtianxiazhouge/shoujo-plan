@@ -113,7 +113,7 @@ export function attachStoryPanel(root: HTMLElement, life: LifeConfig, current: (
     write("node", c && node ? [
       `${name(c.definition)} · v${c.version} · ${statuses[c.status]}`,
       `节点 ${c.node} · ${({ objective: "客观结算", choice: "人物选择", encounter: "遭遇检定" })[node.kind]}`,
-      `有效窗口 ${time(c.origin + node.start * 60_000)} 至 ${time(c.origin + node.end * 60_000)}`,
+      `有效窗口 ${time(c.windowOrigin + node.start * 60_000)} 至 ${time(c.windowOrigin + node.end * 60_000)}`,
       ...(c.timer ? [`下次检查 ${time(c.timer.at)}`] : []),
       ...node.conditions.map((q) => `条件：${condition(q, life)}`),
       `分支：${node.branches.map((b) => `${b.on} → ${b.next}`).join("，")}`,

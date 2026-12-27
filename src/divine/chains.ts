@@ -58,7 +58,7 @@ export function reviseFutureWindow(raw: Json, life: LifeConfig, chain: Chain, ol
   const name = ref(d.node, old.nodes);
   const start = minute(d.start, 0, old.deadline - 1), end = minute(d.end, start + 1, old.deadline);
   if (chain.definition.startsWith("divine.") || old.traits.length || chain.visits[name] ||
-      chain.node === name && (chain.entered || chain.slot) || chain.origin + start * 60_000 < now)
+      chain.node === name && (chain.entered || chain.slot) || chain.windowOrigin + start * 60_000 < (chain.frozenAt ?? now))
     throw new Error("仅可调整合法、未运行的外部未来节点");
   for (const n of Object.values(old.nodes)) {
     if (n.offer) activityAllowed(n.offer.action, entries, rules, require, true);

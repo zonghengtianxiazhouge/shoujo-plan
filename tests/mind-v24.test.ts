@@ -15,6 +15,7 @@ import { storyView } from "../src/story/runtime.ts";
 import { townChronicle } from "../src/player/town-chronicle.ts";
 import { inspectTownPerson } from "../src/player/character-view.ts";
 import { playerRuntime } from "../src/player/runtime.ts";
+import { TownResume } from "../src/player/model-entry.ts";
 import { attitudes,eveningPages,narrator,readings } from "../src/player/narrator-copy.ts";
 import { endsConversation,firstExchange,hasHeardPlayer,meetingState,narratorNote,pressures,reading } from "../src/player/narrator.ts";
 import type { TaskRequest } from "../src/model/tasks.ts";
@@ -436,7 +437,7 @@ test("午夜取档后只结算未开始的本机日记，不重发整理请求�
   e.advanceVirtual((day+1)*86400000-e.nowMs);
   const raw=writeRuntimeCache({checkpointWallMs:0,snapshot:e.snapshot()});
   let calls=0;
-  const p=playerRuntime(new Date(),()=>0,{read:()=>raw,write(){}},false,{opening:false,
+  const p=playerRuntime(new Date(),()=>0,{read:()=>raw,write(){}},false,{opening:false,resume:new TownResume(raw,false),
     connection:{model:"offline",attach(s){s.ordinary({async respond(){calls++;throw Error("禁止重发");}});return undefined;}}});
   try{
     const snapshot=()=>interactionView(town.restore(readManualSave(p.save())));
@@ -457,7 +458,7 @@ test("长脉冲中途暂停或挂起，恢复首帧不吞掉几十分钟，也�
   const raw=writeRuntimeCache({checkpointWallMs:0,snapshot:e.snapshot()});
   for(const action of ["pause","suspend"]){
     let mono=0;
-    const p=playerRuntime(new Date(),()=>mono,{read:()=>raw,write(){}},false,{opening:false,
+    const p=playerRuntime(new Date(),()=>mono,{read:()=>raw,write(){}},false,{opening:false,resume:new TownResume(raw,false),
       connection:{model:"模拟",attach(s){s.ordinary({async respond(){return {text:'{"mind":"","say":""}'};}});s.enablePairs();return undefined;}}});
     try{
       await p.interact(g=>g.drain());mono+=3600000;p.tick(false);const at=p.observe().time;

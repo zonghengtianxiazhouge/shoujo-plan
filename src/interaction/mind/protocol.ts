@@ -125,13 +125,17 @@ function recall(query:string,sources:Source[],cutoff:number){
   return ranked.sort((a,b)=>b.score-a.score||b.s.at-a.s.at).slice(0,16).map(x=>x.s);
 }
 
-// The caller owns the immutable, already projected ledger. Neither tool can change its scope.
+// One-shot queries from the objective ledger must apply the same forgetting
+// as the live frame. A live turn instead reuses its exact rehearsed window.
 export function lookup(raw:Json,sources:Source[],cutoff:number){
+  return lookupWindow(raw,recallPool(sources,cutoff),cutoff);
+}
+
+export function lookupWindow(raw:Json,pool:Source[],cutoff:number){
   const none={status:"not_found"} as const;
   try{
     const t=row(raw,"tool query days_back kind date","翻书");
     let matches:Recalled[];
-    const pool=recallPool(sources,cutoff);
     if(t.tool==="query_own_record"){
       row(raw,"tool kind date","本人记录");
       check(typeof t.kind==="string"&&["activity","spending","speech","appointment","meal"].includes(t.kind));

@@ -301,10 +301,10 @@ test("三天真实行动支持一次周审；保留旧版、同期反例，拒�
     assert.equal(calls.filter(r=>r.data.mind==="review").length,7);
     assert.equal(calls.filter(r=>r.data.mind==="solo").length,0);
     const audit=JSON.parse(calls.find(r=>r.data.mind==="growth")!.prompt);
-    assert.ok(audit.counter_examples.some((x:Source)=>x.text.includes("没能")));
+    assert.ok(audit.other_context.some((x:Source)=>x.text.includes("没能")));
     const reviewed=entries.find(e=>e.kind==="growth")!;
     assert.equal(reviewed.kind,"growth");
-    assert.ok(audit.counter_examples.some((x:Source)=>x.id==="d-lead-"+reviewed.day),"提前触发的周审也有当天日记");
+    assert.ok(audit.other_context.some((x:Source)=>x.id==="d-lead-"+reviewed.day),"提前触发的周审也有当天日记");
     assert.equal(personal(entries,"lead",e.nowMs).version,2);
     const back=town.restore(e.snapshot());
     const after=characterFrame(view(back),life,cue).system;

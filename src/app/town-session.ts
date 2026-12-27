@@ -130,8 +130,12 @@ export function officialTown(trial:TownTrial = {}) {
       assertTownRestore(snapshot,life,study);
       if(trialSave)snapshot=trialSave.migrate(snapshot);
     }
-    const engine=def.restore(snapshot);
-    if(options.schoolPair){checkPairSave(snapshot,options.schoolPair,life);verifyMind(snapshot,life);}
+    const engine=def.restore(snapshot, history => {
+      if (options.schoolPair) {
+        checkPairSave(snapshot, options.schoolPair, life, history);
+        verifyMind(snapshot, life, history);
+      }
+    });
     trialSave?.verify(snapshot);
     const ending=townEnding(engine);
     const story=storyView(engine);

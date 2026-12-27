@@ -5,6 +5,7 @@ import { officialTown } from "../src/app/town-session.ts";
 import { experimentalAppraisal } from "../src/interaction/appraisal.ts";
 import { townStart, townStats } from "../src/content/town/simulation.ts";
 import { experiences } from "../src/content/town/experiences.ts";
+import { lifeView } from "../src/life/runtime.ts";
 import { interactionView } from "../src/interaction/state.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
@@ -38,10 +39,20 @@ test("从未注册过演出的提案：拿到的只是动作和人，约好、�
   const beats=publicBeats(e,at(7,16),e.nowMs).filter(b=>b.thread==="life:listen-music");
   assert.deepEqual(beats.map(b=>b.phase),["agreed","changed","missed"]);
   assert.equal(new Set(beats.map(b=>b.decision)).size,1);
+  assert.equal(experiences(storyView(e),e.nowMs).find(r=>r.action==="listen-music"&&r.phase==="missed")?.missing,"headphones");
   await s.say("听完歌了吗？");
   assert.match(latestTurn(e).reply!.text,/没能|没听/);
   assert.doesNotMatch(JSON.stringify([beats,latestTurn(e).reply]),/mono|totally-new|protected-action/);
   town.restore(e.snapshot());
+  s.close();
+});
+
+test("耳机始终在手边就能如约听完，不消耗耳机",async()=>{
+  const {town,e,s,until}=musicGraph("kept");
+  await until(at(7,18,36));
+  const music=experiences(storyView(e),e.nowMs).filter(r=>r.action==="listen-music");
+  assert.deepEqual(music.map(r=>r.phase),["agreed","done"]);
+  assert.equal(lifeView(e,town.config.life).people.find(p=>p.id==="lead")!.resources.headphones,1);
   s.close();
 });
 

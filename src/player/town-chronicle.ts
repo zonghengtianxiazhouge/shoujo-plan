@@ -10,8 +10,7 @@ import type { Json } from "../core/json.ts";
 import type { ArchiveEntry, HistoryArchive } from "../core/world.ts";
 import { COMMIT } from "../divine/protocol.ts";
 import { storyView } from "../story/runtime.ts";
-import { archiveFactTitle } from "./town-evidence.ts";
-import { experiences } from "../content/town/experiences.ts";
+import { archiveFactTitle,eventReceipts } from "./town-evidence.ts";
 import { interactionView } from "../interaction/state.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { townEnding, townRules, townStats } from "../content/town/simulation.ts";
@@ -129,7 +128,7 @@ export function townChronicle(engine: SimulationEngine, definition: LifeConfig|(
     const entries:ArchiveEntry[]=[];
     let story:ReturnType<typeof storyView>|undefined;
     const lived=townStats(engine).storyEdition;
-    let captions:Map<string,string|undefined>|undefined;
+    let receipt:ReturnType<typeof eventReceipts>|undefined;
     const published=new Set<string>();
     // At most one virtual day of lookback for single-day readers. Older missing daily
     // notes are left missing instead of inventing a baseline or scanning the full log.
@@ -153,12 +152,14 @@ export function townChronicle(engine: SimulationEngine, definition: LifeConfig|(
         entries.push(...datedPortraits(e.atMs,p,life,mind));
         if(previous && e.atMs-previous.at===DAY_MS) entries.push(...portraitRelationships(e.atMs,p,previous.data,life));
         previous={at:e.atMs,data:p};
-      } else if (e.id==="story.fact" && e.kind==="note" && typeof p.tag==="string" && typeof p.id==="string") {
-        story??=storyView(engine);
-        const f=story.facts[Number(p.id.slice(2))];
-        if(lived)captions??=new Map(experiences(story,end,lived===2).filter(r=>r.weight>=(lived===2?2:1)).map(r=>[r.fact.id,r.line]));
-        const label=f && (captions?.get(f.id) ?? (f.place && Object.hasOwn(milestones,p.tag)?milestones[p.tag]:undefined));
-        if (label && f?.id===p.id && f.at===e.atMs && f.tag===p.tag && f.actors.includes("lead")) {
+      } else if (e.id==="story.fact") {
+        receipt??=eventReceipts(story??=storyView(engine),end,lived);
+        const item=receipt(e);
+        if(!item?.fact.actors.includes("lead"))continue;
+        const {fact:f,caption}=item;
+        const label=caption&&!caption.quiet?caption.line:
+          f.place&&Object.hasOwn(milestones,f.tag)?milestones[f.tag]:undefined;
+        if (label) {
           add("life.experience",archiveFactTitle(f,label)!);
           published.add(f.id);
         }

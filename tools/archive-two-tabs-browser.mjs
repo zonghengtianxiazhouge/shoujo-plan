@@ -6,7 +6,7 @@ import { writeManualSave } from "../src/storage/schemas.ts";
 import { townAfterGoodEnd } from "../tests/fixtures/town-save-cases.ts";
 import { createFixture, go, loadFile } from "./frontend-browser.mjs";
 
-import { TOWN_ARCHIVE_KEY as key } from "../src/player/runtime.ts";
+import { TOWN_ARCHIVE_KEY as key } from "../src/storage/town-format.ts";
 const repo=officialTown(), bad=repo.start(19);
 bad.advanceVirtual(30*DAY_MS);
 const good=townAfterGoodEnd(repo);
