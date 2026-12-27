@@ -99,6 +99,20 @@ test("正式桌面将三种原始协议与旧版官方请求交给宿主；分�
   assert.equal((await officialCompletion("unit","test-only","system","words",80,undefined,new URL("https://unused.invalid/chat/completions"))).text,"fixture");
   assert.equal(calls.length,6);assert.equal(new Set(calls.map(r=>r.id)).size,6);
 });
+test("同一路线的完整地址和基础地址在选择、请求、验证去重时识别为同一服务",async t=>{
+  const requests:string[]=[];
+  const host=createModelHost({fetcher:async(url:string)=>{
+    requests.push(url);
+    return Response.json({choices:[{finish_reason:"stop",message:{content:'{"ok":true}'}}]});
+  }});
+  const base="https://fixture.invalid/custom/v1",root={baseURL:base+"///chat/completions/",protocol:"chat" as const};
+  host.select("connect",[root]);
+  fixture(t,{modelRequest:p=>host.run(p)});
+  const town=officialTown(),game=mioPlayer(town.start(undefined,"aoniwa"),town);
+  t.after(()=>game.close());
+  await game.connect("ordinary","unit","",undefined,root,{express:{provider:{...root,baseURL:base},model:"unit",key:""}});
+  assert.deepEqual(requests,[base+"/chat/completions"]);
+});
 test("神谕只在明确选择后沿用正式默认授权，逐次统计实际 Token，断开、换档和独立服务互不串线",async t=>{
   const seen:DesktopModelRequest[]=[];
   const root={protocol:"chat",baseURL:"http://127.0.0.1:18000/v1"} as const;

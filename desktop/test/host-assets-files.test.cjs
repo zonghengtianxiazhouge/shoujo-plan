@@ -3,7 +3,8 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
 const {createHash}=require('node:crypto');
 const {HOME,createAssetHandler,validateManifest,gameDocument,resourceName}=require('../host-assets.cjs');
-const {createFileHost,suggestedName,validateText}=require('../host-files.cjs');
+const {createFileHost,safeDestination,suggestedName,validateText}=require('../host-files.cjs');
+const {readBoundedFile}=require('../host-read.cjs');
 const temp=async t=>{const dir=await fs.mkdtemp(path.join(os.tmpdir(),'shoujo-host-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));return dir;};
 const digest=b=>createHash('sha256').update(b).digest('hex');
 test('large model stream preserves data, cross-block ranges and cancellation',async t=>{
@@ -56,6 +57,56 @@ test('verified assets stream full or ranged bytes; corruption is not served',asy
   assert.equal((await h(new Request(url,{headers:{Range:'bytes=100-200'}}))).status,416);
   await fs.writeFile(assetPath,'fixture-other');await fs.utimes(assetPath,123456,123456);
   assert.equal((await h(new Request(url))).status,422);
+});
+test('missing or invalid inventory is retried; one repaired manifest serves concurrent reads',async t=>{
+  const root=await temp(t),file=path.join(root,'manifest.json'),asset='scene.json';
+  const h=createAssetHandler(root,root),read=()=>h(new Request('shoujo://game/'+asset));
+  await fs.writeFile(path.join(root,asset),'{}');
+  assert.deepEqual((await Promise.all([read(),read()])).map(r=>r.status),[404,404]);
+  await fs.writeFile(file,'{}');
+  assert.equal((await read()).status,404);
+  await fs.writeFile(file,JSON.stringify({version:1,files:{[asset]:{size:2,kind:'config',sha256:digest('{}')}}}));
+  assert.deepEqual(await Promise.all([read(),read()].map(async r=>(await r).text())),['{}','{}']);
+});
+test('bounded reads drain short chunks and reject early EOF or growth',async t=>{
+  const data=Buffer.from('fixture'), released=[];
+  let mode='short';
+  t.mock.method(fs,'open',async()=>({
+    stat:async()=>({isFile:()=>true,size:data.length+(mode==='grown'?1:0)}),
+    read:async(buf,offset,length,pos)=>{
+      assert.equal(pos,offset);
+      const n=mode==='eof'?0:Math.min(2,length);
+      data.copy(buf,offset,pos,pos+n);
+      if(mode==='grow')mode='grown';
+      return {bytesRead:n};
+    },
+    close:async()=>released.push(mode),
+  }));
+  assert.deepEqual(await readBoundedFile('fixture',data.length),data);
+  mode='eof';await assert.rejects(readBoundedFile('fixture',data.length),/不完整/);
+  mode='grow';await assert.rejects(readBoundedFile('fixture',data.length),/已改变/);
+  assert.deepEqual(released,['short','eof','grown']);
+});
+test('manual file suggestions and destinations use the same local filename rules',()=>{
+  const root=path.resolve(os.tmpdir()),fallback='少女计划-手动导出.json';
+  for(const name of ['con .json','NUL.txt.json','PRN.JSON','aux.json','LPT1.json','bad:name.json']){
+    assert.equal(suggestedName(name),fallback);
+    assert.equal(safeDestination(path.join(root,name)),false);
+  }
+  for(const prefix of ['//','\\\\','\\/','/\\'])assert.equal(safeDestination(prefix+'server/share/save.json'),false);
+  assert.ok(safeDestination(path.join(root,'朝仓 澪.JSON')));
+  assert.equal(suggestedName('某日的笔记.json'),'某日的笔记.json');
+});
+test('a cancelled picker cannot export after the game resumes',async t=>{
+  const root=await temp(t),filePath=path.join(root,'chosen.json');
+  const native=Promise.withResolvers();
+  const host=createFileHost({showSaveDialog:()=>native.promise},()=>({isDestroyed:()=>false}));
+  const pending=host.exportJson({name:'day.json',text:'{}'});
+  host.cancelSelection();
+  assert.equal(await pending,false);
+  native.resolve({canceled:false,filePath});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(await fs.readdir(root),[]);
 });
 test('manual file operations use native-picked JSON only, handle cancel, preserve old file on refusal',async t=>{
   const root=await temp(t),selected=path.join(root,'picked.json');

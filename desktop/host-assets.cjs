@@ -81,7 +81,7 @@ function createAssetHandler(rendererRoot,assetRoot) {
         return new Response(request.method==='HEAD'?null:bytes,{headers:common(SHELL.get(name),bytes.length)});
       }
       // Missing/unusable assets never prevent the text shell from opening.
-      manifest ??= manifestOf(assetRoot);
+      manifest ??= manifestOf(assetRoot).catch(error=>{manifest=undefined;throw error;});
       const entry=(await manifest).get(name);
       if (!entry) return reply(404);
       const root=await fs.realpath(assetRoot);

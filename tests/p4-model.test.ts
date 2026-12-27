@@ -51,3 +51,26 @@ test("per-task model settings support plain JSON or JSON mode, exact official ID
     .respond(req), /被截断/);
   await assert.rejects(completionPort(() => undefined, async () => new Response(" ".repeat(160_000))).respond(req), /响应无效/);
 });
+
+test("任务端口与正式连接共用超时、读流释放和答复校验",async()=>{
+  const defaults={...mockSettings,provider:"compatible" as const,baseURL:"http://localhost:3001/v1//chat/completions/"};
+  const signal=new AbortController().signal;
+  const req={...requestFor({defaults},{task:"daily",data:{}}),signal};
+  for(const message of [{content:"  "},{content:"text",refusal:"declined"},{content:"text".repeat(35_000)}]){
+    const res=Response.json({choices:[{finish_reason:"stop",message}]});
+    await assert.rejects(completionPort(()=>undefined,async()=>res).respond(req),/响应无效/);
+    assert.equal(res.body?.locked,false);
+  }
+  let seen:RequestInit|undefined,endpoint="";
+  const port=completionPort(()=>undefined,async(url,init)=>{
+    seen=init;endpoint=String(url);
+    return new Promise<Response>((resolve,reject)=>{
+      const timer=setTimeout(()=>resolve(new Response("")),1500);
+      init?.signal?.addEventListener("abort",()=>{clearTimeout(timer);reject(Error());},{once:true});
+    });
+  });
+  await assert.rejects(port.respond({...req,settings:{...req.settings,timeoutMs:20}}),/超时/);
+  assert.equal(endpoint,"http://localhost:3001/v1/chat/completions");
+  assert.equal(seen?.signal?.aborted,true);
+  assert.equal(signal.aborted,false);
+});

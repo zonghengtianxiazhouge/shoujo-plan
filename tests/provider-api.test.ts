@@ -90,6 +90,35 @@ test("Anthropic model listing paginates without carrying credentials to another 
  assert.deepEqual(out,["a","b"]);
 });
 
+test("只接受完整文本；混合工具、拒答、非文字分块不进入对白，仍登记实际用量一次",async()=>{
+  const text={type:"output_text",text:"hello"},message={type:"message",role:"assistant",content:[text]};
+  const output=(...items:unknown[])=>({status:"completed",output:items});
+  const replies:Record<ProviderConnection["protocol"],object[]>={
+    responses:[output(message,{type:"function_call"}),output({type:"tool_call"},message),
+      output({...message,status:"incomplete"}),output({...message,content:[text,{...text,text:12}]})],
+    anthropic:[{stop_reason:"end_turn",content:[{type:"text",text:"hello"},{type:"text",text:42}]},
+      {stop_reason:"end_turn",content:[{type:"text",text:"hello"},{type:"tool_use"}]}],
+    chat:[{content:"hello",refusal:"declined"},{content:" "},{content:"hello",function_call:{}}]
+      .map(message=>({choices:[{finish_reason:"stop",message}]})),
+  };
+  for(const protocol of ["responses","chat","anthropic"] as const){
+    const usage=protocol==="chat"?{prompt_tokens:101,completion_tokens:12,prompt_tokens_details:{cached_tokens:45,cache_write_tokens:3}}:
+      {input_tokens:101,output_tokens:12};
+    for(const reply of replies[protocol]){
+      const seen:unknown[]=[];
+      await assert.rejects(providerCompletion({protocol,baseURL:"https://fixture.invalid"},"unit","","s","p",80,
+        undefined,async()=>json({...reply,usage}),[],undefined,false,n=>seen.push(n)),/完整文本|文本无效/);
+      assert.deepEqual(seen,[{input:101,output:12,...protocol==="chat"?{cacheRead:45,cacheWrite:3}:{}}]);
+    }
+  }
+});
+
+test("没有桌面宿主时先说明本机凭证限制，不误报网络错误或发送请求",async()=>{
+  const ref={lane:"ordinary",slot:"root",profile:"local-fixture"} as const;
+  await assert.rejects(discoverProviderModels(providerPresets.ollama,ref,undefined,
+    async()=>assert.fail("不得发出请求")),/只能在 Windows 桌面版/);
+});
+
 test("refuses credential URLs, non-local cleartext and unsupported effort before network",async()=>{
  let calls=0;
  const transport:typeof fetch=async()=>{calls++;return json({});};

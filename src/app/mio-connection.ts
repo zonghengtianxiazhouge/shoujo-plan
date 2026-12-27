@@ -3,7 +3,7 @@ import { meter } from "./model-meter.ts";
 import { pairReply } from "./model-pair.ts";
 import type { ModelProfileTask, ModelCredential, RememberVerifiedModel, SavedModelCredential } from "../adapters/model-profile.ts";
 import { playerRelayOrigin } from "../adapters/player-relay.ts";
-import { localCapacity, providerCapacity, providerCompletion, providerPayload, structuredHearing, structuredReview, validateProviderEffort, validateProviderKey } from "../adapters/provider-api.ts";
+import { localCapacity, providerBase, providerCapacity, providerCompletion, providerPayload, structuredHearing, structuredReview, validateProviderEffort, validateProviderKey } from "../adapters/provider-api.ts";
 import type { ModelEffort, ProviderConnection, VoiceWire } from "../adapters/provider-api.ts";
 import { officialCompletion, officialPayload, validateOfficialConnection } from "../adapters/chat-completion.ts";
 import { desktopDocument } from "../adapters/desktop-client.ts";
@@ -131,8 +131,8 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
     const credential=typeof target.key==="string"?target.key:{
       ...target.key,slot:target.slot&&taskConnections[target.slot]?.provider?target.slot:"root",
     };
-    const {protocol,baseURL,effort}=target.provider;
-    return JSON.stringify([protocol,baseURL,effort??"default",target.model,credential]);
+    const {protocol,effort}=target.provider;
+    return JSON.stringify([protocol,providerBase(target.provider),effort??"default",target.model,credential]);
   }
   function bindings(withSchool:boolean){
     const unique=new Map<string,Target>();

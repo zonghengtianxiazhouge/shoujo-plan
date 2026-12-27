@@ -1,35 +1,20 @@
-import { diagnosticFinish } from "./model-finish-status.ts";
-import { reportedUsage } from "./provider-api.ts";
-import { desktopBridge, desktopDocument, desktopModelResponse } from "./desktop-client.ts";
+import { completionEndpoint, sendCompletion } from "./provider-api.ts";
+import { desktopDocument } from "./desktop-client.ts";
 import { flashSettings, settingsFor } from "../model/tasks.ts";
 import type { ModelSettings, TaskPort, TaskRequest, TaskResult } from "../model/tasks.ts";
 import type { ModelWireTrace } from "../model/diagnostics.ts";
 import type { HistoryMessage } from "../model/history-messages.ts";
-
-async function boundedEnvelope(response: Response) {
-  const limit = 128 * 1024;
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error();
-  const decoder = new TextDecoder();
-  let length = 0, text = "";
-  for (;;) {
-    const chunk = await reader.read();
-    if (chunk.done) return JSON.parse(text + decoder.decode());
-    length += chunk.value.byteLength;
-    if (length > limit) { await reader.cancel(); throw new Error(); }
-    text += decoder.decode(chunk.value,{stream:true});
-  }
-}
 
 // Bind credentials to an origin outside the simulation. Never expose provider error bodies.
 export function completionPort(credential: (origin: string) => string | undefined, transport: typeof fetch = fetch): TaskPort {
   return { async respond(request: TaskRequest): Promise<TaskResult> {
     const s = settingsFor({ defaults: request.settings }, request.task);
     if (s.provider === "mock") throw new Error("需要离线适配器");
-    const url = new URL(s.baseURL.replace(/\/?$/, "/") + "chat/completions");
+    const url = completionEndpoint({baseURL:s.baseURL,protocol:"chat"});
     const key = credential(url.origin);
     if (!key && s.provider === "deepseek") throw new Error("缺少 DeepSeek 环境凭证");
-    return sendCompletion(s, url, key, request.system, request.prompt, request.signal, transport, request.history,request.diagnostic);
+    const body=chatBody(s,request.system,request.prompt,request.history??[]);
+    return sendCompletion("chat",url,key??"",body,request.signal,transport,request.diagnostic,undefined,{timeoutMs:s.timeoutMs});
   } };
 }
 
@@ -38,13 +23,14 @@ export function validateOfficialConnection(model:string,key:string){
   if (!key || /[^\x21-\x7e]/.test(key)) throw new Error("请输入有效的 API Key");
 }
 
-// The browser's official-only entry pins the URL here; the model ID is body data.
+// The direct DeepSeek task preset pins the URL; the model ID is body data.
 export function officialCompletion(model: string, key: string, system: string, prompt: string,
   maxOutput: number, signal?: AbortSignal, relay?: URL, history?:readonly HistoryMessage[], diagnostic?:ModelWireTrace,
   record?:(u:TaskResult["usage"])=>void): Promise<TaskResult> {
   validateOfficialConnection(model,key);
-  const settings = { ...flashSettings, model, maxOutput, timeoutMs: 45_000 };
-  return sendCompletion(settings, (!desktopDocument() && relay) || new URL("https://api.deepseek.com/chat/completions"), key, system, prompt, signal, fetch, history,diagnostic,record);
+  const url=(!desktopDocument()&&relay)||completionEndpoint({baseURL:flashSettings.baseURL,protocol:"chat"});
+  return sendCompletion("chat",url,key,officialPayload(model,system,prompt,maxOutput,history??[]).body,
+    signal,fetch,diagnostic,record,{timeoutMs:45_000});
 }
 
 const chatBody = (s:ModelSettings,system:string,prompt:string,history:readonly HistoryMessage[])=>({
@@ -57,37 +43,3 @@ const chatBody = (s:ModelSettings,system:string,prompt:string,history:readonly H
 export const officialPayload = (model:string,system:string,prompt:string,maxOutput:number,history:readonly HistoryMessage[])=>({
   body:chatBody({...flashSettings,model,maxOutput},system,prompt,history),outputTokens:maxOutput,
 });
-
-async function sendCompletion(s: ModelSettings, url: URL, key: string | undefined, system: string, prompt: string,
-  signal: AbortSignal | undefined, transport: typeof fetch,history:readonly HistoryMessage[]=[],diagnostic?:ModelWireTrace,
-  record?:(u:TaskResult["usage"])=>void): Promise<TaskResult> {
-  let response: Response;
-  try {
-    const body = JSON.stringify(chatBody(s,system,prompt,history));
-    diagnostic?.request("Chat Completions",body,url.origin);
-    const desktop=desktopBridge();
-    if (desktop) {
-      const deadline=AbortSignal.timeout(s.timeoutMs);
-      response=await desktopModelResponse(desktop,"chat",url,key??"",body,signal?AbortSignal.any([signal,deadline]):deadline);
-    } else {
-      response=await transport(url,{method:"POST",redirect:"error",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",
-        signal:signal??AbortSignal.timeout(s.timeoutMs),headers:{"Content-Type":"application/json",...(key?{Authorization:"Bearer "+key}:{})},body});
-    }
-  } catch { throw new Error("模型网络失败或超时"); }
-  if (!response.ok) {
-    if(record)record(reportedUsage("chat",(await boundedEnvelope(response).catch(()=>undefined))?.usage));
-    else void response.body?.cancel().catch(()=>{});
-    throw new Error(`模型 HTTP ${response.status}`);
-  }
-  try {
-    const result = await boundedEnvelope(response);
-    const usage=reportedUsage("chat",result?.usage);
-    record?.(usage);
-    const choice = result.choices?.[0];
-    if(diagnostic)diagnostic.response({finish:diagnosticFinish("chat",choice?.finish_reason),
-      ...(typeof choice?.message?.content==="string"?{text:choice.message.content}:{})});
-    if (choice?.finish_reason !== "stop" || typeof choice.message?.content !== "string" ||
-        choice.message.content.length > 16_384 || choice.message.tool_calls?.length) throw new Error();
-    return {text:choice.message.content,...usage?{usage}:{}};
-  } catch { throw new Error("模型响应无效或被截断"); }
-}

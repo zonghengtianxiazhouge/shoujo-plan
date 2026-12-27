@@ -155,6 +155,7 @@ test('selection is atomic, bounded and validated before opening the vault',async
   for (const bad of [{protocol:'file'},{baseURL:'http://provider.example/'},{apiKey:'extra'}])
     assert.throws(()=>host.select('connect',[route,{...route,...bad}]));
   assert.throws(()=>host.select('list',[route,route]));
+  assert.throws(()=>host.select('connect',[route,,route]));
   assert.throws(()=>host.select('connect',Array(9).fill(route)));
   const ordinary=createModelHost({fetcher:()=>assert.fail()});
   ordinary.select('connect',Array.from({length:8},(_,i)=>({...route,baseURL:route.baseURL+'/'+i})));
@@ -196,6 +197,9 @@ test('error replies only expose validated integer usage fields',async()=>{
   const host=createModelHost({fetcher:async()=>Response.json({error:'private',usage},{status:400})});
   host.select('connect',[route]);
   assert.deepEqual(await host.run(completion(chat)),{status:400,text:'{"usage":{"prompt_tokens":2,"completion_tokens":1}}'});
+  usage.prompt_tokens_details={cached_tokens:1,cache_write_tokens:1,other:'private'};
+  assert.deepEqual(JSON.parse((await host.run(completion(chat))).text),
+    {usage:{prompt_tokens:2,completion_tokens:1,prompt_tokens_details:{cached_tokens:1,cache_write_tokens:1}}});
   usage.prompt_tokens=-1;
   assert.deepEqual(await host.run(completion(chat)),{status:400,text:''});
 });
