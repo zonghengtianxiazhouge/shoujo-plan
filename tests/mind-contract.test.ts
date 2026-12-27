@@ -205,6 +205,75 @@ test("新边界可以收紧，同一笔赠予不能在后续节点重复推进�
   assert.equal(judge({changes:[{...change,evidence_ids:["rain","gift","39-out"]}]},p)[0]?.to,change.to);
 });
 
+test("未启用或失败的裁判不消耗证据，下次仍可判断；明确不变才推进游标",async()=>{
+  const e=town.start(undefined,"aoniwa"),s=bindMioSession(e,town);
+  e.advanceVirtual(at(9,13,5)-e.nowMs);
+  const judgments=()=>log(e).filter(x=>x.kind==="judge");
+  let status="disabled",calls=0;
+  try {
+    s.ordinary({local:r=>status==="disabled"&&r.data.mind==="judge",async respond(r){
+      if(r.data.mind!=="judge")return answer(ordinary);
+      calls++;
+      if(status==="failed")throw Error("fixture");
+      return answer({changes:[]});
+    }});
+    await s.say("别再看了。");
+    assert.equal(calls,0);assert.equal(judgments().length,0);
+    status="failed";
+    await s.say("别盯着。");
+    assert.equal(calls,1);assert.equal(judgments().length,0);
+    status="enabled";
+    await s.say("先停一下。");
+    assert.equal(calls,2);assert.equal(judgments().length,1);
+    town.restore(e.snapshot());
+  }finally{s.close();}
+});
+
+test("关闭和失败不冒充同学已经回应；重连当刻仍在场的本人能接话",async()=>{
+  const e=town.start(undefined,"aoniwa"),s=bindMioSession(e,town);
+  e.advanceVirtual(at(7,7,53)-e.nowMs);
+  const turns=()=>log(e).filter(x=>x.kind==="turn");
+  try{
+    let calls=0;
+    for(const status of ["disabled","failure","enabled"]){
+      s.ordinary({local:()=>status==="disabled",async respond(){
+        calls++;
+        if(status==="failure")throw Error("fixture");
+        return answer({...ordinary,say:""});
+      }});
+      s.enablePairs();await s.drain();
+      if(status!=="enabled")assert.equal(turns().at(-1)?.result,null);
+    }
+    assert.equal(calls,2);
+    assert.equal(turns().length,3);
+    assert.equal(new Set(turns().map(t=>t.cue.key)).size,1);
+    assert.equal(turns().at(-1)?.result?.say,"");
+    town.restore(e.snapshot());
+  }finally{s.close();}
+});
+
+test("周审失败不写不变回执，次日可用新证据再审",async()=>{
+  const e=town.start(undefined,"aoniwa"),s=bindMioSession(e,town);
+  let attempts=0;
+  try{
+    s.ordinary({async respond(r){
+      if(r.data.mind==="review")return answer(page);
+      if(r.data.mind==="growth"){
+        if(!attempts++)throw Error("fixture");
+        return answer({unchanged:true});
+      }
+      return answer(ordinary);
+    }});
+    for(let i=7;i<=14;i++){
+      e.advanceVirtual(at(i,0)-e.nowMs);
+      await s.settleOfflineDay(e.nowMs);
+      assert.equal(log(e).filter(e=>e.kind==="growth").length,i===14?1:0);
+    }
+    assert.equal(attempts,2);
+    town.restore(e.snapshot());
+  }finally{s.close();}
+});
+
 test("三天真实行动支持一次周审；保留旧版、同期反例，拒绝抢写和伪造年龄",async()=>{
   const e=town.start(undefined,"aoniwa"),s=bindMioSession(e,town),calls:TaskRequest[]=[];
   const changed="你这几天又常常抽空画速写，哪怕只是随手画几笔。";
@@ -233,6 +302,9 @@ test("三天真实行动支持一次周审；保留旧版、同期反例，拒�
     assert.equal(calls.filter(r=>r.data.mind==="solo").length,0);
     const audit=JSON.parse(calls.find(r=>r.data.mind==="growth")!.prompt);
     assert.ok(audit.counter_examples.some((x:Source)=>x.text.includes("没能")));
+    const reviewed=entries.find(e=>e.kind==="growth")!;
+    assert.equal(reviewed.kind,"growth");
+    assert.ok(audit.counter_examples.some((x:Source)=>x.id==="d-lead-"+reviewed.day),"提前触发的周审也有当天日记");
     assert.equal(personal(entries,"lead",e.nowMs).version,2);
     const back=town.restore(e.snapshot());
     const after=characterFrame(view(back),life,cue).system;

@@ -229,6 +229,15 @@ export const crisisInputGuards: Pick<StoryOptions,"externalDefinition"|"external
   },
 };
 
+// V2 exposes the route the character experienced. Its aggregate marker is private world bookkeeping.
+export function recoveryOutcome(tag:string) {
+  switch(tag){
+    case "class-pact-held":case "class-roster-held":case "class-peer-held":return "campus-safe";
+    case "budget-week-planned":case "budget-week-family":case "budget-week-reserve":return "budget-steady";
+    case "study-independent":case "study-tutor-return":return "studies-steady";
+  }
+}
+
 export const crisisClaims: Record<string,string> = {
   "campus-repeated":"我已经好几次站在传完的分组名单旁边，没找着自己的名字。",
   "work-split-mio":"放学后在教室里，我把自己负责的几行写了出来。莉奈也填了她的那一栏。",

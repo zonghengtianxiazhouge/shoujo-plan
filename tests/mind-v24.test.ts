@@ -201,6 +201,7 @@ test("补句合发只算一轮，首轮愿听不放行；二轮愿听收束，�
     }});
     const lines=scripts["H2-clean-B"];
     const first=s.say(lines[0]!);
+    assert.equal(s.appendLine("邮箱 example@example.com"),false);
     assert.ok(s.appendLine(lines[1]!));
     await first;
     assert.equal(entities(e).length,1);

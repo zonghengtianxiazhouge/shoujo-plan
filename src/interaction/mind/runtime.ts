@@ -223,7 +223,7 @@ function deliver(ctx:SimulationContext,life:LifeConfig,id:Json){
   const first=previous?.kind==="heard"?entries.find(e=>e.id===previous.turn):undefined;
   const action=missed||t.ignored?null:result.do.action;
   const stop=missed||!result.say||result.do.beat==="leave"||depth>=8||
-    result.do.beat==="drop"&&first?.kind==="turn"&&first.result?.do.beat==="drop"||
+    !isInvitation(action)&&result.do.beat==="drop"&&first?.kind==="turn"&&first.result?.do.beat==="drop"||
     action==="accept_invite"||action==="decline_invite";
   const acceptance=action==="accept_invite"&&previous?.kind==="heard"&&
     previous.actor===peer&&previous.peer===actor&&previous.listeners.includes(actor);
