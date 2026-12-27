@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {lightTable,PortraitLight,headlamps} from "../src/life3d/walk/lamps.ts";
-import {shopLights} from "../src/life3d/walk/shop-light.ts";
+import {interiorLights} from "../src/life3d/walk/interior-light.ts";
 import {homeLighting} from "../src/life3d/walk/house-light.ts";
 import {local,shift} from "../src/life3d/walk/geography.ts";
 import type {Plan} from "../src/life3d/walk/path.ts";
@@ -55,7 +55,7 @@ test("货架区实景：两种店宽各有十二根灯带，灯格中心地面�
   for(const id of ["supermarket","convenience"]){
     const block=plan.blocks.find(b=>b[0]===id)!;
     const [,x,z,w,,angle]=block;
-    const {rooms,spans}=shopLights([block],plan.lamps);
+    const {rooms,spans}=interiorLights(plan.lamps,{blocks:[block]});
     assert.equal(spans.size,12);
     assert.ok(rooms[0]!.cool>0&&rooms[0]!.warm===0);
     const [px,pz]=shift([x,z,angle],.319*w/2,0);
@@ -69,7 +69,7 @@ test("货架区实景：两种店宽各有十二根灯带，灯格中心地面�
     }
     assert.ok(covered>=4);
   }
-  const {rooms}=shopLights(plan.blocks,plan.lamps);
+  const {rooms}=interiorLights(plan.lamps,{blocks:plan.blocks.filter(b=>b[0]!=="houseBaker")});
   assert.equal(rooms.length,7); // 不把影院、住宅、学校和车站当作卖场。
   assert.ok(rooms.some(r=>r.warm>0&&r.cool===0));
   assert.ok(rooms.some(r=>r.warm>0&&r.cool>0));
@@ -81,17 +81,54 @@ test("灯带端部跨进相邻格，随建筑旋转；熄灯后不从橱窗、�
     [.2,2.08,.2,2.357,.581,1,0],[.2,1.9,.2,4,.46,2,0],[.2,3.2,.2,8,2.68,3,0],
     [.2,2.963,10,4.191,.914,1,0],[.2,2.963,.2,4.191,0,1,0],
   ];
-  assert.equal(shopLights(blocks,other).rooms.length,0);
-  const table=lightTable([[.2,2.963,.2,4.191,.914,1,0]],blocks);
+  assert.equal(interiorLights(other,{blocks}).rooms.length,0);
+  const table=lightTable([[.2,2.963,.2,4.191,.914,1,0]],{blocks});
   // 6–9 m: 区块最近端离灯心 5.8 m，离发光段端点只有 3.784 m。
   const data=table.image.data as Float32Array;
   const key=4*(352+(219+2)*512),i=data[key]!*4;
   assert.deepEqual([...data.slice(key+1,key+4)],[1,-1,1]);
-  assert.ok(Math.abs(data[i-6]!)<1e-6);
-  assert.deepEqual([...data.slice(i-5,i-1)],[-1,9,7,0]);
-  assert.ok(data[i-1]!>0);
+  assert.ok(Math.abs(data[i-10]!)<1e-6);
+  assert.deepEqual([...data.slice(i-9,i-5)],[-1,9,7,0]);
+  assert.ok(data[i-5]!>0);
+  assert.equal(data[i-2],0); // 有顶灯，但不能从屋顶透进天光。
   assert.ok(Math.abs(data[i+7]!-2.016)<1e-5);
   assert.ok(Math.abs(data[i+3]!-data[i+7]!-4.191)<1e-5);
+  table.dispose();
+});
+
+test("面包房灯带只覆盖三组橱窗货架，柜台和长椅的投影灯不跟着拉长",()=>{
+  const blocks=plan.blocks.filter(b=>b[0]==="houseBaker");
+  const {rooms,spans}=interiorLights(plan.lamps,{blocks});
+  assert.equal(rooms.length,1);
+  const room=rooms[0]!;
+  assert.equal(spans.size,1);
+  const [strip,half]=[...spans][0]!;
+  assert.equal(strip[6],0);
+  assert.ok(half>2&&room.warm>0&&room.cool===0);
+  const shelves=plan.items.filter(i=>i[0]==="breadShelf");
+  assert.equal(shelves.length,3);
+  for(const [,x,y,z] of shelves){
+    const [u,v]=local([room.x,room.z,blocks[0]![5]],x,z);
+    assert.ok(Math.abs(u)+.65<half&&Math.abs(v)<room.halfDepth);
+    assert.ok(y>room.base&&y+1.36<room.top);
+  }
+  assert.equal(interiorLights(plan.lamps.filter(l=>l!==strip),{blocks}).rooms.length,0);
+});
+
+test("四座温室按实测棚顶范围接收天光；无电灯的格子也须能取到透光数据",()=>{
+  const {rooms,spans}=interiorLights([],plan);
+  assert.equal(rooms.length,4);assert.equal(spans.size,0);
+  const table=lightTable([],plan);
+  const data=table.image.data as Float32Array;
+  for(const room of rooms){
+    assert.ok(room.sky>0&&room.warm===0&&room.cool===0);
+    assert.ok(room.base<=0&&room.top>2.9);
+    const k=4*(352+Math.floor(room.x/3)+(219+Math.floor(room.z/3))*512);
+    assert.equal(data[k+1],0);assert.equal(data[k+2],-1);
+    const group=Array.from({length:data[k+3]!},(_,i)=>4*(data[k]!-3*(i+1)));
+    assert.ok(group.some(j=>data[j]===Math.fround(room.x)&&data[j+1]===Math.fround(room.z)&&
+      data[j+10]===Math.fround(room.sky)));
+  }
   table.dispose();
 });
 
@@ -100,7 +137,7 @@ test("按灯座配对外墙灯，不依赖灯序，同格的独立路灯保持�
     [3.146,1.786,2.1,3.785,1.688,3,0],[3.146,2,2.1,3.785,1.688,3,0],
     [3.146,1.786,2.1,3.785,1.688,0,.2],
   ];
-  const table=lightTable(lamps,[],[["gardenLight",2.7,1.7,2.1,Math.PI/2]]);
+  const table=lightTable(lamps,{items:[["gardenLight",2.7,1.7,2.1,Math.PI/2]]});
   const data=table.image.data as Float32Array;
   for(const column of [0,1]){
     const i=data[4*(352+column+219*512)]!*4;

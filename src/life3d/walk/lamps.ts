@@ -1,7 +1,7 @@
 import {DataTexture,FloatType,RGBAFormat,Vector2,Vector4,type Texture} from 'three';
 import {poolShader} from './pool.ts';
 import {headlights} from './motoring.ts';
-import {shopLights,type ShopLight} from './shop-light.ts';
+import {interiorLights,type InteriorLight,type LightLayout} from './interior-light.ts';
 import {houseSwitch,dimmers} from './house-light.ts';
 import type {Plan} from './path.ts';
 
@@ -14,14 +14,14 @@ const side=3, width=512,west=352,north=219;
 // addressed one-metre grid so a fragment needs just one header lookup.
 const schoolWest=16,schoolEast=96,schoolNorth=-98.1,schoolSouth=-83.9;
 const firstRow=Math.floor(schoolNorth),lastRow=Math.ceil(schoolSouth);
-export function lightTable(records:Plan['lamps'],blocks:Plan['blocks']=[],items:Plan['items']=[]){
+export function lightTable(records:Plan['lamps'],layout:LightLayout={}){
  let pos=width*(width+lastRow-firstRow);
  // Direct indexing avoids hashing every lamp overlap. Visit only the
  // occupied keys when writing the table, in their original order.
  const cells=new Array<Plan['lamps']|undefined>(pos);
  const keys:number[]=[];
- const {spans,rooms}=shopLights(blocks,records);
- const interiors=new Map<number,ShopLight[]>();
+ const {spans,rooms}=interiorLights(records,layout);
+ const interiors=new Map<number,InteriorLight[]>();
  function visit(x:number,z:number,r:number,add:(key:number)=>void){
   for(let i=Math.floor((x-r)/side);i<=Math.floor((x+r)/side);i++)
    for(let j=Math.floor((z-r)/side);j<=Math.floor((z+r)/side);j++){
@@ -41,7 +41,7 @@ export function lightTable(records:Plan['lamps'],blocks:Plan['blocks']=[],items:
  // Join a wall sconce to its actual socket (joinery.py), independent of
  // record order or disabled lights. The mounting plate is in its own pool.
  const outward=new Map<Plan['lamps'][number],[number,number]>();
- for(const item of items){
+ for(const item of layout.items??[]){
   if(item[0]!=="gardenLight")continue;
   const [,x,y,z,a]=item,nx=Math.sin(a),nz=Math.cos(a);
   const near=cells[Math.floor(x/side)+west+(Math.floor(z/side)+north)*width];
@@ -76,7 +76,7 @@ export function lightTable(records:Plan['lamps'],blocks:Plan['blocks']=[],items:
  let needed=pos;
  for(const key of keys){
   const list=cells[key]!;
-  needed+=(list.length+(interiors.get(key)?.length??0))*2;
+  needed+=list.length*2+(interiors.get(key)?.length??0)*3;
   const x=(key%width-west)*side,z=(Math.floor(key/width)-north)*side;
   if(key<width*width&&(x+side<schoolWest||x>schoolEast||z+side<schoolNorth||z>schoolSouth))continue;
   const pair:[Plan['lamps'],Plan['lamps']]=[[],[]];
@@ -113,8 +113,9 @@ export function lightTable(records:Plan['lamps'],blocks:Plan['blocks']=[],items:
   // before the lamp list. A tile may straddle two shops or a shop and street.
   const rooms=interiors.get(k);
   if(rooms)for(const r of rooms){
-   data.set([r.x,r.z,r.cos,-r.sin,r.halfWidth,r.halfDepth,r.warm,r.cool],4*pos);
-   pos+=2;
+   data.set([r.x,r.z,r.cos,-r.sin,r.halfWidth,r.halfDepth,r.warm,r.cool,
+    r.base,r.top,r.sky,r.feather],4*pos);
+   pos+=3;
   }
   data[4*k]=pos;data[4*k+1]=list.length;
   const pair=floors.get(k);
@@ -148,19 +149,27 @@ export const lighting=`
   vec2 axis=vec2(0.),bounce=vec2(0.);
   if(tile.z<0&&tile.w>0){
    for(int j=1;j<=tile.w;j++){
-    vec4 room=lightAt(cell.x-2*j);
-    vec4 box=lightAt(cell.x-2*j+1);
+    vec4 room=lightAt(cell.x-3*j);
+    vec4 box=lightAt(cell.x-3*j+1);
     vec2 q=p.xz-room.xy;
     vec2 edge=box.xy-abs(vec2(dot(q,room.zw),dot(q,vec2(-room.w,room.z))));
-    float inside=smoothstep(.005,.19,min(edge.x,edge.y))*
-      smoothstep(.01,.11,p.y)*(1.-smoothstep(3.24,3.45,p.y));
+    if(min(edge.x,edge.y)<=0.)continue;
+    vec4 limits=lightAt(cell.x-3*j+2);
+    float inside=smoothstep(.005,limits.w,min(edge.x,edge.y))*
+      smoothstep(0.,.1,p.y-limits.x)*smoothstep(0.,.21,limits.y-p.y);
     if(inside>0.){
-     axis=room.zw*inside;
-     bounce=box.zw*inside;
+     if(limits.z>0.){
+      float sky=limits.z*inside*(1.-dim)*(1.-.46*rainAmount);
+      extra+=vec3(1.,1.062,.988)*sky*(.74+.26*N.y);
+      fill=.68*sky;
+     }else{
+      axis=room.zw*inside;
+      bounce=box.zw*inside;
+      fill=clamp(2.45*(bounce.x+bounce.y),0.,1.);
+     }
      break;
     }
    }
-   fill=clamp(2.45*(bounce.x+bounce.y),0.,1.);
   }
   float level=floor((p.y+.08)/3.6);
   if(school&&tile.z>=0&&(level==0.||level==1.)){
@@ -209,7 +218,7 @@ export const lighting=`
     // Shorter fixtures have less emitting area than the full four-metre run.
     k*=mix(1.,min(1.,.5*info.w),down);
     falloff=mix(falloff,.93,down);
-    color=mix(color,vec3(.962,1.,1.046),down);
+    if(hue>.5)color=mix(color,vec3(.962,1.,1.046),down);
    }
    float s=ds/(source.w*source.w);
    float luminance=k*(1.-s)*(1.-s)/(1.+s*falloff);
@@ -224,7 +233,7 @@ export const lighting=`
    }
    extra+=color*luminance*facing;
   }
-  if(fill>0.){
+  if(bounce.x+bounce.y>0.){
    vec3 reflected=bounce.x*vec3(1.159,.902,.691)+bounce.y*vec3(.987,1.,1.022);
    float shoulder=1.-.62*smoothstep(.31,1.48,max(extra.r,max(extra.g,extra.b)));
    extra+=reflected*(.91+.29*dim)*shoulder*(1.-.44*smoothstep(1.62,3.18,p.y));

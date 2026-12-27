@@ -44,7 +44,7 @@ export class Daylight {
  constructor(plan:Plan,shared?:DataTexture){
   this.plan=plan;
   this.ownsLamps=!shared;
-  this.lamps=shared??lightTable(plan.lamps,plan.blocks,plan.items);
+  this.lamps=shared??lightTable(plan.lamps,plan);
   this.uniforms.lightRecords.value=this.lamps;
   const hub=plan.items.find(item=>item[0]==='millWheel');
   if(hub)this.uniforms.millAxis.value.set(hub[1],hub[3],Math.cos(hub[4]),-Math.sin(hub[4]));
@@ -99,7 +99,7 @@ export class Daylight {
  useLights(records?:Plan["lamps"]){
   const table=this.uniforms.lightRecords;
   if(table.value!==this.lamps)table.value?.dispose();
-  table.value=records?lightTable(records,this.plan.blocks,this.plan.items):this.lamps;
+  table.value=records?lightTable(records,this.plan):this.lamps;
  }
  dispose(){
   this.useLights();
