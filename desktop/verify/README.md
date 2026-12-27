@@ -88,7 +88,7 @@ node desktop/verify/distributions.mjs --release desktop/release --installed-chec
 
 ### 打开设置时场景还在载入
 
-在空闲的 Windows 桌面从仓库根目录运行 `node desktop/verify/settings-on-load.mjs "desktop/release/win-unpacked/少女计划.exe"`。用独立临时档和本机测试连接，在载入暂停场景时立即进入设置。人物就绪后继续停留 7.2 秒，检查没有在面板背后提交城镇帧；返回观察必须画出同一暂停时刻的场景，完整快照不变。这是单独的 WARP 回归检查，不替代下方重启验收。
+在空闲的 Windows 桌面从仓库根目录运行 `node desktop/verify/settings-on-load.mjs "desktop/release/win-unpacked/少女计划.exe"`。用独立临时档和本机测试连接，在载入暂停场景时立即进入设置。人物就绪后继续停留 7.2 秒，检查没有在面板背后提交城镇帧；返回观察必须画出同一暂停时刻的场景。完整快照只允许多出这次连接、断开的记录。这是单独的 WARP 回归检查，不替代下方重启验收。
 
 ### 独立复核实际重启
 
@@ -97,7 +97,7 @@ $exe = (Resolve-Path 'desktop/release/win-unpacked/少女计划.exe').Path
 node desktop/verify/windows.mjs --exe "$exe" --out desktop/verify-output/restart --only functional --functional-scope restart --mode smoke --graphics hardware
 ```
 
-仅在 GitHub 托管的临时 Windows runner 上可将 `hardware` 换成 `swiftshader`。该命令不会跑性能对照或 15 分钟耐久。它用新测试档启动正式 EXE，写入已核实的 1× 暂停世界；关闭真实游戏窗口后，以 Win32 进程句柄和 Node 退出码双重核实退出，重新启动并验证存档全量快照和时间线均未变。随后确认设置中没有离线倍率，在 1× 运行态再次正常关闭、等待、重开；核对标题页进度和实际运行时间，确认关窗期间不推进。只在两次关闭及两次恢复都成功后通过。查 `report.json` 的 `checks[name=restart-isolated-profile]` 及 `runs[].profileLabel`。
+仅在 GitHub 托管的临时 Windows runner 上可将 `hardware` 换成 `swiftshader`。该命令不会跑性能对照或 15 分钟耐久。它用新测试档启动正式 EXE，写入已核实的 1× 暂停世界；关闭真实游戏窗口后，以 Win32 进程句柄和 Node 退出码双重核实退出。重启到标题时完整引擎快照和时间线必须不变。每次点击继续后，用引擎重放一次模型连接和一次断开，再比对完整快照，不过滤日志。随后确认设置中没有离线倍率，在 1× 运行态再次正常关闭、等待、重开；核对标题页进度和实际运行时间，确认关窗期间不推进。只在两次关闭及两次恢复都成功后通过。查 `report.json` 的 `checks[name=restart-isolated-profile]` 及 `runs[].profileLabel`。
 
 `--functional-scope all`（默认）分别在新进程/独立临时档依次完成 `interaction`、`native-files`、`title-recovery`、`model`、`model-persistence`、`restart`、`endurance`、`assets`；单项失败不阻挡其他项。smoke 默认不做耐久，专跑耐久时须给 `--soak-seconds` 或选 full。功能验收用的重启档不再被 120× 的性能/耐久采样改变；请勿用旧 full 报告的串扰结果判定产品重启。
 

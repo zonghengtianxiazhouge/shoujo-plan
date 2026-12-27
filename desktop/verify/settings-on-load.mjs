@@ -7,7 +7,7 @@ import {join,resolve} from "node:path";
 import {readRuntimeCache} from "../../src/storage/schemas.ts";
 import {checkpoint,settings} from "../../tools/frontend-browser.mjs";
 import {enterTestTown} from "../../tools/model-entry-fixture.mjs";
-import {fixture,benchmarkCheckpoint,requireBenchmarkProfile,requireScene} from "./game.mjs";
+import {fixture,benchmarkCheckpoint,requireBenchmarkProfile,requireScene,afterFixtureResume,titleCheckpoint} from "./game.mjs";
 import {launch} from "./process.mjs";
 
 assert.equal(process.argv.length,3,"Pass the packaged Windows EXE");
@@ -28,6 +28,7 @@ try{
     }),true);
   });
   await p.reload({waitUntil:"domcontentloaded"});
+  assert.equal(await titleCheckpoint(p),seed.text,"Title changed the checkpoint before connecting");
   await enterTestTown(p);
   await settings(p,"models");
   await p.locator("#ordinary-off").click();
@@ -40,7 +41,7 @@ try{
   const first=await p.evaluate(()=>window.framesSeen[0]);
   assert.ok(first&&!first.covered&&first.paused&&first.triangles>0);
   assert.equal(first.time,seed.snapshot.world.nowMs);
-  assert.deepEqual(readRuntimeCache(await checkpoint(p)).snapshot,seed.snapshot);
+  assert.deepEqual(readRuntimeCache(await checkpoint(p)).snapshot,afterFixtureResume(seed.snapshot));
   assert.deepEqual(errors,[]);
   console.log("No covered draw. Same paused world after return.",first);
 }finally{await app.close();}

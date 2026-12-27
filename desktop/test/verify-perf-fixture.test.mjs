@@ -2,8 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {join,resolve} from "node:path";
 import {officialTown} from "../../src/app/town-session.ts";
-import {readManualSave,readRuntimeCache,writeManualSave,writeRuntimeCache} from "../../src/storage/schemas.ts";
-import {fixture,hash,benchmarkCheckpoint,runtimeFixtureProof,requireBenchmarkProfile} from "../verify/game.mjs";
+import {bindMioSession} from "../../src/app/mio-session.ts";
+import {readManualSave,readRuntimeCache,writeRuntimeCache} from "../../src/storage/schemas.ts";
+import {fixture,hash,benchmarkCheckpoint,runtimeFixtureProof,requireBenchmarkProfile,afterFixtureResume} from "../verify/game.mjs";
 
 test("the two rate fixtures preserve an identical official town at the same virtual time",()=>{
   const one=fixture(1),fast=fixture(120);
@@ -20,20 +21,31 @@ test("the two rate fixtures preserve an identical official town at the same virt
   assert.throws(()=>readManualSave(a.text),/手动存档|shoujo\.debug\.save/);
 });
 
-test("restored checkpoint proof requires a game-shaped write and checks full world identity",()=>{
-  const fx=fixture(120),seeded=benchmarkCheckpoint(fx);
-  const resumed=officialTown().restore(readRuntimeCache(seeded.text).snapshot).snapshot();
-  const liveText=writeRuntimeCache({checkpointWallMs:fx.nowMs+1000,snapshot:resumed,
-    timeline:{id:"life-"+"1".repeat(32),forkAt:null,parent:null},offline:{mode:"program"}});
-  assert.throws(()=>runtimeFixtureProof(seeded,seeded.text,fx.sha256),/No game-authored/);
-  assert.throws(()=>runtimeFixtureProof(seeded,writeRuntimeCache({snapshot:resumed,checkpointWallMs:100}),fx.sha256),/timeline/);
-  const proof=runtimeFixtureProof(seeded,liveText,fx.sha256);
-  assert.equal(proof.fixtureSha256,hash(writeManualSave(resumed)));
-  assert.deepEqual(proof.random,resumed.world.random);assert.equal(proof.atMs,fx.nowMs);
-  const copy=readRuntimeCache(liveText);
-  const tampered=writeRuntimeCache({...copy,snapshot:{...copy.snapshot,
-    world:{...copy.snapshot.world,random:{...copy.snapshot.world.random,state:(copy.snapshot.world.random.state^1)>>>0}}}});
-  assert.throws(()=>runtimeFixtureProof(seeded,tampered,fx.sha256),/snapshot digest mismatch/);
+for(const [rate,minutes] of [[1,359.75],[1,865],[120,865]])test("paused "+minutes+" min / "+rate+"×: one connection cycle per resume, no other change",()=>{
+  const fx=fixture(rate,minutes),seed=benchmarkCheckpoint(fx),town=officialTown();
+  const engine=town.restore(readRuntimeCache(seed.text).snapshot),session=bindMioSession(engine,town);
+  const port={async respond(){throw Error("No model requests in a paused fixture");}};
+  const timeline={id:"life-"+"1".repeat(32),forkAt:null,parent:null};
+  const save=(snapshot=engine.snapshot())=>writeRuntimeCache({checkpointWallMs:fx.nowMs+1000,snapshot,timeline});
+  const reject=()=>assert.throws(()=>runtimeFixtureProof(seed,save()),/snapshot differs/);
+  assert.deepEqual(engine.snapshot(),seed.snapshot);
+  assert.throws(()=>runtimeFixtureProof(seed,seed.text),/No game-authored/);
+  reject(); // A new timeline with no connection is not a valid resume.
+  session.ordinary(port);reject();
+  session.ordinary(undefined);
+  const once=engine.snapshot(),proof=runtimeFixtureProof(seed,save());
+  assert.equal(proof.fixtureSha256,fx.sha256);
+  assert.deepEqual(proof.random,once.world.random);assert.equal(proof.atMs,fx.nowMs);
+  assert.throws(()=>runtimeFixtureProof(seed,writeRuntimeCache({snapshot:once,checkpointWallMs:100})),/timeline/);
+  const random=once.world.random;
+  const changed={...once,world:{...once.world,random:{...random,state:(random.state^1)>>>0}}};
+  assert.throws(()=>runtimeFixtureProof(seed,save(changed)),/snapshot differs/);
+  engine.setPaused(false);reject();engine.setPaused(true);
+  session.ordinary(port);session.ordinary(undefined);
+  reject(); // Two cycles only belong to the second resume.
+  assert.deepEqual(engine.snapshot(),afterFixtureResume(once));
+  assert.deepEqual(seed.snapshot,readManualSave(fx.data));
+  session.close();
 });
 
 test("fixture preparation requires the launched, nested temporary profile and formal origin",()=>{

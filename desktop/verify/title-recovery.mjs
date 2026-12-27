@@ -73,7 +73,7 @@ export async function verifyTitleRecovery(app,tmp,mark){
     }
     await mark("current-manual-file-still-requires-verification");
     await openNativeSave(app,manual,tmp,()=>start.click());
-    await note.filter({hasText:"已读取手动存档"}).waitFor();
+    await note.filter({hasText:/已读取手动存档.*请手动存档/}).waitFor();
     await p.locator("#town-start[data-ready]:enabled").filter({hasText:"继续"}).waitFor();
     await blocked(old);
     const offlineProbes=service.counts.probes-setupProbes;
@@ -94,6 +94,8 @@ export async function verifyTitleRecovery(app,tmp,mark){
     assert.ok(first>=at&&first-at<=performance.now()-retry+100,"Time advanced before the successful retry");
     await p.waitForFunction(t=>Date.parse(document.querySelector("#time").dateTime)>t,first);
     const result=readManualRecord(await exportedNative(app,tmp),true);
+    await p.locator("#cache-status").filter({hasText:"手动保存到文件"}).waitFor();
+    await p.screenshot({path:join(app.options.out,"recovery-export.png")});
     assert.equal(result.timeline?.parent,parent);
     assert.equal(result.timeline.forkAt,at);
     assert.ok(result.snapshot.world.nowMs>first);

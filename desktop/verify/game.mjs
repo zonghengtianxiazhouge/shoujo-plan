@@ -7,6 +7,7 @@ import {writeFile,readFile} from "node:fs/promises";
 import {join,relative,isAbsolute,sep} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {officialTown} from "../../src/app/town-session.ts";
+import {MODE,live} from "../../src/interaction/mind/types.ts";
 import {readManualSave,writeManualSave,readRuntimeCache,writeRuntimeCache} from "../../src/storage/schemas.ts";
 import {enterTestTown} from "../../tools/model-entry-fixture.mjs";
 import {hitClick,go,loadFile,recordAction,checkpoint,disconnectFixture,resumeTestTown} from "../../tools/frontend-browser.mjs";
@@ -216,18 +217,32 @@ export function benchmarkCheckpoint(fx) {
   // Its offline clock cannot advance while paused. Using a fixed anchor instead
   // of the wall clock makes the seeded runtime file identical for both origins.
   const text=writeRuntimeCache({snapshot,checkpointWallMs:fx.nowMs,offline:{mode:"program"}});
-  return {text,snapshot,scene:{place:shot.place,action:moment.action?.id??null,
+  return {text,snapshot,fixtureSha256:fx.sha256,scene:{place:shot.place,action:moment.action?.id??null,
     rain:observation.weather==="rain",lead:observation.people[0].name,visible:!shot.private}};
 }
 
-export function runtimeFixtureProof(seeded,raw,fixtureSha256) {
+export async function titleCheckpoint(p) {
+  await p.locator("#town-start:enabled").filter({hasText:"继续"}).waitFor({timeout:60_000});
+  return checkpoint(p);
+}
+
+// A paused clock freezes the world, not the journal. The title connects once;
+// the fixture then explicitly disconnects in Settings before observation.
+export function afterFixtureResume(snapshot) {
+  const expected=officialTown().restore(snapshot);
+  assert.ok(expected.paused&&!live(expected),"Expected a paused, disconnected fixture");
+  expected.runBehavior(MODE,true);
+  expected.runBehavior(MODE,false);
+  return expected.snapshot();
+}
+
+export function runtimeFixtureProof(seeded,raw) {
   assert.ok(typeof raw==="string"&&raw!==seeded.text,"No game-authored runtime write after reload");
   const recovered=readRuntimeCache(raw);
   assert.ok(recovered.timeline,"Restored town did not write its own timeline checkpoint");
-  const snapshotSha256=hash(writeManualSave(recovered.snapshot));
-  assert.equal(snapshotSha256,fixtureSha256,"Resumed engine snapshot digest mismatch");
-  assert.deepEqual(recovered.snapshot.world.random,seeded.snapshot.world.random,"Resumed random state differs");
-  return {fixtureSha256:snapshotSha256,seededCheckpointSha256:hash(seeded.text),
+  assert.deepEqual(recovered.timeline,{id:recovered.timeline.id,parent:null,forkAt:null},"Seeded town unexpectedly forked");
+  assert.deepEqual(recovered.snapshot,afterFixtureResume(seeded.snapshot),"Resumed engine snapshot differs after connect/disconnect");
+  return {fixtureSha256:seeded.fixtureSha256,seededCheckpointSha256:hash(seeded.text),
     random:recovered.snapshot.world.random,atMs:recovered.snapshot.world.nowMs};
 }
 
@@ -247,9 +262,9 @@ export async function initializeBenchmarkFixture(app,opts,fx,tmp) {
     if(!u.searchParams.has("meter"))history.replaceState(null,"",u.href.split("#")[0]+"?meter");
   });
   await checkpoint(p,seed.text);
-  const stored=await checkpoint(p);
-  assert.equal(hash(stored??""),hash(seed.text),"Seeded runtime checkpoint read-back mismatch");
+  assert.equal(await checkpoint(p),seed.text,"Seeded runtime checkpoint read-back mismatch");
   await p.reload({waitUntil:"domcontentloaded"});
+  assert.equal(await titleCheckpoint(p),seed.text,"Title changed the seeded checkpoint before connecting");
   await resumeTestTown(p);
   assert.equal(await p.locator("#town-start").isVisible(),false,"Town did not restore the seeded runtime");
   await chooseQuality(p,opts.quality);
@@ -269,7 +284,7 @@ export async function initializeBenchmarkFixture(app,opts,fx,tmp) {
   const frame=await p.evaluate(()=>window.g0Bench.last);
   if(opts.only==="gpu")assert.equal(frame.sceneModel,"town","An older single-location model cannot certify the current town");
   const latest=await checkpoint(p);
-  return {frame,proof:runtimeFixtureProof(seed,latest,fx.sha256)};
+  return {frame,proof:runtimeFixtureProof(seed,latest)};
 }
 
 async function conditions(p,proof,rate){
