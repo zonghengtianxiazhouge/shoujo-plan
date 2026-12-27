@@ -1,5 +1,4 @@
 import { DAY_MS } from "../core/clock.ts";
-import type { Json } from "../core/json.ts";
 import type { Candidate, Chain, Daily, NarrativeFact, Observation, ObservationRule, StoryState } from "./types.ts";
 
 export function addFact(state: StoryState, at: number, entry: Omit<NarrativeFact, "id" | "at" | "order">): NarrativeFact {
@@ -130,5 +129,3 @@ export function sift(state: StoryState, day: number, actors: string[], live: Cha
     characters: characterPicks(state, day, actors, characterLimit),
     world: picks(worldEntries, from, until, state.limits.dailyPicks), hooks: live.map((c) => c.latest).filter((id): id is string => id !== null), generated: [] };
 }
-
-export function factData(value: Json): Json { return value; }

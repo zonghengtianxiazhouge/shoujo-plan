@@ -10,7 +10,7 @@ import { airMaps } from "./relight-open-air-maps.ts";
  * Open air, 3e59728. Field/school and park/leisure each share physical meshes.
  * The relighter owns only designated static material slots, no scene objects.
  * Sky, camera, existing shadows, moving surfaces, navigation, character and the
- * high-quality River reflector remain under the stock renderer's control.
+ * water reflections remain under the stock renderer's control.
  */
 const layers = [
   {file:"field.glb",   define:"AIR_FIELD", id:"south-and-track", bounds:[-64,-.17,-94,66,15.9,116]},

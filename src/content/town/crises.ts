@@ -212,12 +212,6 @@ export const authoredCrises: NonNullable<StoryOptions["initial"]> = crisisIds.ma
       ] : id==="friendship-crisis" ? [{actor:"chinatsu",key:"sincere",delta:2,on:"completed",experience:"friend-heard-chi"}] : [])],
     nodes:Object.fromEntries(Object.entries(stages[id]).map(([key,s])=>[key,s.node]))}};
 });
-export function crisisStageTitle(id:string,node:string): string|undefined {
-  if (!Object.hasOwn(stages,id)) return undefined;
-  if (node==="situation") return "事态仍在发展";
-  if (node==="still-open") return "仍在等一次能改变处境的机会";
-  return stages[id as CrisisId][node]?.title;
-}
 export const crisisFactTitles: Readonly<Record<string,string>> = titles;
 
 // The raw P3 debug input is distinct from the ordinary model compiler. Neither may write authored evidence.

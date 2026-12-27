@@ -1,5 +1,4 @@
 /** G1 presentation data. No simulation or UI dependencies. */
-export type SceneMode = "live" | "replay" | "preview";
 export type NonEmpty<T> = readonly [T, ...T[]];
 export type Sha256 = string;
 export type Renderer = "live2d" | "gltf" | "portrait";
