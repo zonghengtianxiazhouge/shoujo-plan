@@ -80,7 +80,8 @@ test("同班、邻班和用餐学生共用真实通道；课桌、餐桌和候�
   }
   const all=Array.from({length:60},(_,i)=>i);
   const people=(at:number)=>all.map(i=>sample(i,1,at,false,false)).filter(p=>p!==undefined);
-  assert.equal(people(610).filter(p=>p.kind==="pupil").length,60);
+  const morning=people(610);
+  assert.equal(morning.filter(p=>p.kind==="pupil").length,60);
   assert.ok(people(724).some(p=>p.kind==="hall"));
   const lunch=people(733);
   assert.equal(lunch.filter(p=>p.kind==="diner").length,15);
@@ -88,6 +89,17 @@ test("同班、邻班和用餐学生共用真实通道；课桌、餐桌和候�
   assert.equal(people(810).filter(p=>p.kind==="pupil").length,60);
   assert.equal(people(990).length,0);
   assert.equal(sample(0,6,730,false,false),undefined);
+  // Seated samples can outlive a seek. Lunch preserves identity, not
+  // necessarily the classroom coordinates or the model at the table.
+  for(const p of lunch){
+    const desk=morning[p.id]!;
+    assert.equal(p.look,desk.look);
+    assert.equal(sample(p.id,1,610,false,false),desk);
+    if(p.seat<0)continue;
+    assert.ok(Object.isFrozen(p)&&Object.isFrozen(p.point));
+    assert.deepEqual(p.point,plan.schoolSeats[p.seat]!.slice(1,4));
+    assert.equal(sample(p.id,1,733,false,false),p);
+  }
 
   const old:Locations=JSON.parse(readFileSync(new URL("../assets/life3d/places.json",import.meta.url),"utf8")).places;
   const locations=survey(plan,old);

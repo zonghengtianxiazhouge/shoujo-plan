@@ -11,11 +11,11 @@ const noonEnd=last.start,classesEnd=noonEnd+last.window;
 const gymEnd=fieldPeriod.start+fieldPeriod.window;
 const doors=[48,58.717,69.267];
 type Seat=Plan['schoolSeats'][number];
-type Call=ReturnType<typeof lunchWave>[number];
-export type Pupil={
+type Call=ReturnType<typeof lunchWave>[number]&{diner:Pupil};
+export type Pupil=Readonly<{
  id:number;look:string;kind:'hall'|'tray'|'diner'|'packed'|'pupil';
- point:Point;yaw:number;moving:boolean;seat:number;
-};
+ point:Readonly<Point>;yaw:number;moving:boolean;seat:number;
+}>;
 const clamp=(x:number)=>Math.max(0,Math.min(1,x));
 
 function line(plan:Plan,points:Point[],speed=1){
@@ -91,7 +91,8 @@ function along(id:number,look:string,road:Trail,t:number,reverse:boolean,tray=fa
 }
 function seated(id:number,look:string,marks:Seat[],seat:number,kind:Pupil["kind"]):Pupil{
  const [,x,y,z,yaw]=marks[seat]!;
- return {id,look,kind,point:[x,y,z],yaw,moving:false,seat};
+ const point:Point=[x,y,z];
+ return Object.freeze({id,look,kind,point:Object.freeze(point),yaw,moving:false,seat});
 }
 
 // Each ambient actor owns one chair. Select the same face for the dining
@@ -104,6 +105,12 @@ export function schoolRoutes(plan:Plan){
  }));
  const gymLunch=line(plan,[...lanes['canteen>field']!].reverse().map(([x,y,z])=>[x,y,z]));
  const desks=marks.slice(0,60).map((seat,i)=>deskPath(plan,Math.floor(i/20),seat));
+ // The seat assignment and coordinates are fixed. Share only immutable
+ // snapshots: trips still sample the actual time, including after a seek.
+ const roster=desks.map((_,i)=>{
+  const look=marks[i]![0].slice(5);
+  return {pupil:seated(i,look,marks,i,'pupil'),packed:seated(i,look,marks,i,'packed')};
+ });
  const diner=marks.slice(60).map(seat=>({take:tablePath(plan,seat,true),leave:tablePath(plan,seat,false)}));
  const eachDay=new Map<number,Map<number,Call>>();
  function bookings(day:number){
@@ -111,9 +118,11 @@ export function schoolRoutes(plan:Plan){
    const map=new Map<number,Call>();
    for(const call of lunchWave(day)){
     const ids=Array.from({length:20},(_,i)=>call.room*20+i).filter(k=>!map.has(k));
-    const same=ids.filter(k=>marks[k]![0].slice(5)===marks[call.seat+60]![0].slice(5));
+    const seat=call.seat+60,look=marks[seat]![0].slice(5);
+    const same=ids.filter(k=>roster[k]!.pupil.look===look);
     const free=same.length?same:ids;
-    map.set(free[(day+call.seat)%free.length]!,call);
+    const i=free[(day+call.seat)%free.length]!;
+    map.set(i,{...call,diner:seated(i,roster[i]!.pupil.look,marks,seat,'diner')});
    }
    eachDay.set(day,map);
   }
@@ -121,7 +130,7 @@ export function schoolRoutes(plan:Plan){
  }
  function sample(i:number,day:number,minute:number,rain:boolean,observedStudy:boolean){
   if(!first.days.includes(day)||minute<first.start-32||minute>classesEnd+26)return;
-  const room=Math.floor(i/20),seat=marks[i]!,look=seat[0].slice(5);
+  const room=Math.floor(i/20),seat=roster[i]!,look=seat.pupil.look;
   const path=corridors[room]!,desk=desks[i]!,entry=path.school,call=bookings(day).get(i);
   const time=(base:number)=>(minute-base)*60;
   const arrived=first.start-1.31-((i*41+day*9)%61)*.358;
@@ -138,13 +147,12 @@ export function schoolRoutes(plan:Plan){
    if(t<desk.duration+entry.duration)return along(i,look,entry,t-desk.duration,false);
    return;
   }
-  const school=()=>seated(i,look,marks,i,'pupil');
   const sport=room===0&&fieldPeriod.days.includes(day);
   const bell=sport?gymEnd:lunchBell;
   const outdoors=sport&&!rain&&!observedStudy;
   if(outdoors){
    const dismissal=fieldPeriod.start-9.4+(i*47+day*4)%19*.367;
-   if(minute<dismissal)return school();
+   if(minute<dismissal)return seat.pupil;
    if(minute<bell){
     const t=time(dismissal);
     if(t<desk.duration)return along(i,look,desk,t,false);
@@ -152,7 +160,7 @@ export function schoolRoutes(plan:Plan){
     return;
    }
   }
-  if(minute<bell||minute>=noonEnd)return school();
+  if(minute<bell||minute>=noonEnd)return seat.pupil;
   if(call){
    const roomToLine=outdoors?gymLunch:path.canteen;
    const toQueue=-time(call.ready);
@@ -160,7 +168,7 @@ export function schoolRoutes(plan:Plan){
     if(toQueue<=roomToLine.duration)return along(i,look,roomToLine,roomToLine.duration-toQueue,false);
     if(outdoors)return;
     if(toQueue<roomToLine.duration+desk.duration)return along(i,look,desk,desk.duration+roomToLine.duration-toQueue,false);
-    return school();
+    return seat.pupil;
    }
    if(minute<call.served){
     const left=-time(call.served),d=queueDepth(left);
@@ -170,7 +178,7 @@ export function schoolRoutes(plan:Plan){
    }
    const food=diner[call.seat]!;
    if(time(call.served)<food.take.duration)return along(i,look,food.take,time(call.served),false,true);
-   if(minute<call.leave)return seated(i,look,marks,60+call.seat,'diner');
+   if(minute<call.leave)return call.diner;
    const t=time(call.leave);
    if(t<food.leave.duration)return along(i,look,food.leave,t,true);
    const back=t-food.leave.duration;
@@ -184,7 +192,7 @@ export function schoolRoutes(plan:Plan){
     if(t<path.field.duration+desk.duration)return along(i,look,desk,t-path.field.duration,true);
    }
    const start=bell+3.58+((i*7+day*11)%19)*.67;
-   if(minute>=start&&minute<start+17+(i*5+day)%14)return seated(i,look,marks,i,'packed');
+   if(minute>=start&&minute<start+17+(i*5+day)%14)return seat.packed;
   }
   // Some stay at their desk, some step out and come back well before class.
   const leave=call?call.leave+6.6+(i%4):bell+44.5+(i*13+day*7)%17;
@@ -197,7 +205,7 @@ export function schoolRoutes(plan:Plan){
    if(t<desk.duration+out.duration)return along(i,look,out,t-desk.duration,!outbound);
    return;
   }
-  return school();
+  return seat.pupil;
  }
  return {sample,desks,diner,corridors};
 }

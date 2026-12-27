@@ -126,3 +126,17 @@ test("校门和居民街的拐弯车不能把人压在斑马线上，读档到�
     }
   }
 });
+
+test("路口等距时按原车序让行，重用转弯探点不改写先前位置",()=>{
+  const road=new Traffic({...plan,junctions:[[0,0]],tracks:[],railStops:[],
+    traffic:[["south",0,-15,0,1],["north",0,15,Math.PI,1]],
+    loops:[[[[0,-15,30,0]],0],[[[0,15,30,Math.PI]],0]]});
+  const [south,north]=road.cars;
+  const start=south!.at(0),probe=south!.at(4.5),expected=north!.at(8);
+  assert.equal(north!.at(8,probe),probe);
+  road.update(.04,60,60);
+  assert.equal(road.junctions[0]!.owner,north);
+  assert.equal(start.z,-15);
+  assert.ok(south!.z>start.z);
+  assert.deepEqual(probe,expected);
+});

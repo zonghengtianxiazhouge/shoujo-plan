@@ -187,12 +187,13 @@ export function classmates(scene:T.Scene,nav:TownPath,shapes:Map<string,T.Buffer
  }
  const pupils=marks.slice(0,60).map((mark,i)=>{
   const look=mark[0].slice(5);
+  const names={pupil:mark[0],packed:'packed'+look,diner:'diner'+look,hall:'hall'+look,tray:'tray'+look};
   const seat=poseStudent(shapes.get(mark[0])!,material,mark,i+1);
-  const walk=dressWalker(shapes.get('hall'+look)!,material,.925+(i*7%9)*.0091,i*.137);
+  const walk=dressWalker(shapes.get(names.hall)!,material,.925+(i*7%9)*.0091,i*.137);
   walk.mesh.layers.enable(2);
   walk.mesh.visible=seat.mesh.visible=false;
   scene.add(seat.mesh,walk.mesh);
-  return {seat,walk};
+  return {seat,walk,names};
  });
  bindSeats(pupils.map(p=>p.seat));
  // Write only the posed silhouettes, before lighting the desks and pupils
@@ -240,22 +241,22 @@ export function classmates(scene:T.Scene,nav:TownPath,shapes:Map<string,T.Buffer
    others:readonly T.Object3D[],cut:boolean){
   const [x,y,z]=point,minute=hour*60;
   const around=x> -15&&x<166&&z> -155&&z< -1;
+  const pe=period==='class'&&minute>=fieldPeriod.start&&minute<fieldPeriod.start+fieldPeriod.window;
   people.length=passers.length=0;people.push(point);
   for(const o of others)if(o.visible)people.push(o.position.toArray());
   for(let i=0;i<pupils.length;i++){
-   const {seat,walk}=pupils[i]!;
+   const {seat,walk,names}=pupils[i]!;
    const last=walk.mesh.visible;
    walk.mesh.visible=seat.mesh.visible=false;
    if(!around)continue;
-   const pe=period==='class'&&minute>=fieldPeriod.start&&minute<fieldPeriod.start+fieldPeriod.window;
    const state=sample(i,day,minute,rain,pe);
    if(!state)continue;
-   const [u,v,w]=state.point;
+   const u=state.point[0],v=state.point[1],w=state.point[2];
    if(Math.abs(y-v)>3.35)continue;
    const distance=(x-u)**2+(z-w)**2;
+   const name=names[state.kind];
    if(state.seat>=0){
     if(distance>23**2||distance<.28&&Math.abs(y-v)<1.4)continue;
-    const name=state.kind+state.look;
     const mesh=seat.mesh;
     mesh.geometry=shapes.get(name)!;mesh.name=name;mesh.visible=true;
     if(seat.depth)seat.depth.geometry=mesh.geometry;
@@ -270,7 +271,6 @@ export function classmates(scene:T.Scene,nav:TownPath,shapes:Map<string,T.Buffer
    if(distance>38**2)continue;
    const p=place(state);
    if(!p)continue;
-   const name=state.kind+state.look;
    const mesh=walk.mesh,hard=cut||!last||mesh.name!==name;
    const step=hard?0:Math.min(3.28*dt,Math.hypot(mesh.position.x-p[0],mesh.position.z-p[2]));
    mesh.geometry=shapes.get(name)!;mesh.name=name;mesh.visible=true;
