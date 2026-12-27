@@ -82,22 +82,11 @@ export async function observeTown(render:WebGLRenderer,locations:Locations,actor
  const traffic=new Traffic(plan),nav=new TownPath(plan);
  const district=await buildDistrict(render,plan,nav,traffic,undefined,{city,actor,pass}).finally(clear);
  const step=district.footContact(actor);
- let unlit=false;
  function draw(camera:PerspectiveCamera,dt:number,cut:boolean,place:string,bedding:Bedding,time:number,rain:boolean,focus:number,studying:boolean,scheduled:boolean,priority?:readonly Point[],firstDesk=false){
-  // Switch only the electric fixtures inside this flat. Keep the window and the street at dusk.
-  if(firstDesk!==unlit){
-   unlit=firstDesk;
-   const records=firstDesk?plan.lamps.filter(([x,y,z,,,tone])=>{
-    if(tone!==0)return true;
-    const [u,,v]=inApartment(plan,[x,y,z]);
-    return Math.abs(u)>2.76||Math.abs(v)>3.07;
-   }):plan.lamps;
-   district.useLights(firstDesk?records:undefined);
-  }
   const p:Point=actor.position.toArray();
   if(scheduled)traffic.observe(time,p[0],p[2],priority);
   else traffic.update(dt,p[0],p[2]);
-  district.bed(place,bedding);
+  district.bed(place,bedding,firstDesk);
   const hour=time%86400000/36e5;
   const day=weekDay(Math.floor(time/86400000));
   const period=bell(day,hour,rain,place==='classroom'?studying:undefined);

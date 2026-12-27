@@ -165,7 +165,11 @@ const coats=`
  }else if(equipment&&kind==28){
   outgoingLight+=D*vec3(.371,.338,.261)*(.481+.514*dusk);
  }else if(equipment&&(kind==5||kind==14)){
-  outgoingLight+=D*(kind==5?.65+.622*dusk:.59+.218*dusk);
+  float emit=kind==5?.65+.622*dusk:.59+.218*dusk;
+  // At the first meeting the monitor is still on. At bedtime even the
+  // luminous materials follow the switch, not just their pools of light.
+  if(quietBounds.x>0.&&(kind==5||quietBounds.w>0.))emit*=sqrt(homePower(site));
+  outgoingLight+=D*emit;
  }else if(paving&&(kind==7||kind==8||kind==33)){
   float grit=grain(p*29.)-.5;
   float low=grain(p*.419)-.5;

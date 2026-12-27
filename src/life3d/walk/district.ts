@@ -33,6 +33,7 @@ import {solidPanels,watchFixed} from "./sight.ts";
 import {installShadowCover} from "./shadow-cover.ts";
 import {StreetSun} from "./street-sun.ts";
 import {LightCadence} from "./light-cadence.ts";
+import {homeLighting} from "./house-light.ts";
 import {beginCastViews,endCastViews} from "../cast-views.ts";
 import {crossingArms,slidingDoors} from "./sliding.ts";
 import {linkSurvey,linkCasterLayouts,resolvePrograms} from "./opening-programs.ts";
@@ -457,7 +458,9 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
    door.position.x=panel.x+panel.amount*dx;door.position.z=panel.z+panel.amount*dz;
   }
  }
- function bed(place:string,pose:Bedding){
+ const switchLights=homeLighting(plan,day.uniforms);
+ function bed(place:string,pose:Bedding,firstDesk=false){
+  if(switchLights(place,pose.sleep,firstDesk))cadence.reset();
   for(const [name,apply] of bedStates)apply(name===place?pose:undefined);
  }
  function update(point:Point,dt:number,cut:boolean,hour=15.21,rain=false,others:readonly T.Object3D[]=[],period:SchoolTime="empty",weekday=0,scheduled=false){

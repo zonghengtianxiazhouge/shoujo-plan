@@ -2,6 +2,7 @@ import {DataTexture,FloatType,RGBAFormat,Vector2,Vector4,type Texture} from 'thr
 import {poolShader} from './pool.ts';
 import {headlights} from './motoring.ts';
 import {shopLights,type ShopLight} from './shop-light.ts';
+import {houseSwitch,dimmers} from './house-light.ts';
 import type {Plan} from './path.ts';
 
 // A compact spatial index, not an image. A street lamp illuminating the
@@ -13,7 +14,7 @@ const side=3, width=512,west=352,north=219;
 // addressed one-metre grid so a fragment needs just one header lookup.
 const schoolWest=16,schoolEast=96,schoolNorth=-98.1,schoolSouth=-83.9;
 const firstRow=Math.floor(schoolNorth),lastRow=Math.ceil(schoolSouth);
-export function lightTable(records:Plan['lamps'],blocks:Plan['blocks']=[]){
+export function lightTable(records:Plan['lamps'],blocks:Plan['blocks']=[],items:Plan['items']=[]){
  let pos=width*(width+lastRow-firstRow);
  // Direct indexing avoids hashing every lamp overlap. Visit only the
  // occupied keys when writing the table, in their original order.
@@ -36,6 +37,17 @@ export function lightTable(records:Plan['lamps'],blocks:Plan['blocks']=[]){
  for(const light of records){
   // Include the end caps in the broad phase, not just the midpoint.
   visit(light[0],light[2],light[3]+(spans.get(light)??0),k=>cells[k]!.push(light));
+ }
+ // Join a wall sconce to its actual socket (joinery.py), independent of
+ // record order or disabled lights. The mounting plate is in its own pool.
+ const outward=new Map<Plan['lamps'][number],[number,number]>();
+ for(const item of items){
+  if(item[0]!=="gardenLight")continue;
+  const [,x,y,z,a]=item,nx=Math.sin(a),nz=Math.cos(a);
+  const near=cells[Math.floor(x/side)+west+(Math.floor(z/side)+north)*width];
+  const lamp=near?.find(l=>l[5]===3&&!l[6]&&Math.abs(l[1]-y-.086)<.001&&
+   Math.abs(l[0]-x-.446*nx)<.001&&Math.abs(l[2]-z-.446*nz)<.001);
+  if(lamp)outward.set(lamp,[nx,nz]);
  }
  for(const room of rooms){
   visit(room.x,room.z,Math.hypot(room.halfWidth,room.halfDepth),k=>{
@@ -90,6 +102,8 @@ export function lightTable(records:Plan['lamps'],blocks:Plan['blocks']=[]){
    for(let i=0;i<a.length;i++)data[4*pos+i]=a[i]!;
    const half=spans.get(a);
    if(half){data[4*pos+3]=a[3]+half;data[4*pos+7]=half;}
+   const normal=outward.get(a);
+   if(normal){data[4*pos+5]=4;data.set(normal,4*pos+6);}
    pos+=2;
   }
  }
@@ -116,6 +130,7 @@ export function lightTable(records:Plan['lamps'],blocks:Plan['blocks']=[]){
 export const lighting=`
  ${headlights}
  ${poolShader}
+ ${dimmers}
  uniform highp sampler2D lightRecords;
  vec4 lightAt(int i){
   return texelFetch(lightRecords,ivec2(i%${width},i/${width}),0);
@@ -162,11 +177,25 @@ export const lighting=`
    if(school&&level!=floor((source.y+.08)/3.6))continue;
    vec4 info=lightAt(cell.x+2*i+1);
    float hue=info.y;
-   // 0: tungsten, 1: fluorescent, 2: daylight through a window, 3: street.
+   // 0: tungsten, 1: fluorescent, 2: window, 3: street, 4: wall sconce.
    float k=info.x;
-   if(hue>2.5)k*=smoothstep(.09,.77,dim)+rainAmount*.13;
+   if(hue>2.5){
+    k*=smoothstep(.09,.77,dim)+rainAmount*.13;
+    if(hue>3.5){
+     // Wash the outside plaster, not the room behind the mounting plate.
+     float behind=dot(l.xz-.08*N.xz,info.zw);
+     k*=1.-.92*smoothstep(.52,.81,behind);
+     info.zw=vec2(0.);
+    }
+   }
    else if(hue>1.5)k*=(1.-.937*dim)*(1.-.22*rainAmount);
-   else k*=1.+dim*(hue>.5?.484:.83);
+   else {
+    if(hue<.5){
+     k*=homePower(source.xyz);
+     if(k<=0.)continue;
+    }
+    k*=1.+dim*(hue>.5?.484:.83);
+   }
    vec3 color=(hue<.5||hue>2.5)?vec3(1.23,.847,.529):vec3(.842,.98,1.179);
    float falloff=3.796;
    if(info.w>0.){
@@ -207,7 +236,7 @@ export const lighting=`
 // Shared uniform handles survive a switch back to legacy cameras. Their
 // materials are not rebuilt when a second district is opened.
 export function headlamps(){
- return {workSource:{value:new Vector4(0,0,0,0)},workDepth:{value:null as Texture|null},
+ return {...houseSwitch(),workSource:{value:new Vector4(0,0,0,0)},workDepth:{value:null as Texture|null},
   drivers:{value:Array.from({length:13},()=>new Vector4())},oncoming:{value:0}};
 }
 export class PortraitLight{
@@ -218,6 +247,8 @@ export class PortraitLight{
   if(scene){
    this.beams.drivers.value=scene.drivers.value;
    this.beams.workSource.value=scene.workSource.value;
+   this.beams.quietFlat.value=scene.quietFlat.value;
+   this.beams.quietBounds.value=scene.quietBounds.value;
   }
   this.beams.workDepth.value=scene?.workDepth.value??null;
   this.beams.oncoming.value=scene?.oncoming.value??0;
