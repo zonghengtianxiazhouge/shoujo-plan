@@ -3,7 +3,25 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import type {Plan} from '../src/life3d/walk/path.ts';
 import {nearCover} from '../src/life3d/walk/occlusion.ts';
-import {staticLots} from '../src/life3d/walk/static-lots.ts';
+import {distanceGates,staticLots} from '../src/life3d/walk/static-lots.ts';
+
+test('距离门槛在每一步生效，包括刚好压线、反向、斜移和跳转',()=>{
+ const rows=Array.from({length:127},(_,i)=>({
+  mesh:{visible:i%2===1},x:(i%9-4)*19,z:Math.floor(i/9)*9,max:[36,44,109,138][i%4]!,
+ }));
+ rows.push({mesh:{visible:false},x:36,z:0,max:36});
+ const move=distanceGates(rows);
+ function check(x:number,z:number){
+  const expected=rows.map(b=>(b.x-x)**2+(b.z-z)**2<b.max*b.max);
+  const dirty=rows.some((b,i)=>expected[i]!==b.mesh.visible);
+  assert.equal(move(x,z),dirty);
+  assert.equal(move(x,z),false);
+  assert.deepEqual(rows.map(b=>b.mesh.visible),expected);
+ }
+ check(0,0);check(.00001,0);check(0,0);check(-.00001,0);
+ for(let i=0;i<600;i++)check(Math.sin(i*.004)*35,i*.131);
+ check(12,-119);check(-106,38);check(0,0);
+});
 
 const render={isWebGLRenderer:true} as unknown as T.WebGLRenderer;
 function camera(x:number,radius:number){

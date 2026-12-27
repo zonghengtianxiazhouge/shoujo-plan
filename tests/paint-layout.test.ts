@@ -67,3 +67,52 @@ test("不接管带贴图、裁切、位移、定制深度材质；单独释放�
  layouts.dispose();
  assert.equal(releases,1);
 });
+
+function tile(...finishes:number[]){
+ const g=new T.BufferGeometry();
+ const flat=finishes.flatMap(x=>[x,x,x]);
+ g.setAttribute("position",new T.Float32BufferAttribute(new Float32Array(3*flat.length),3));
+ g.setAttribute("_surface",new T.Float32BufferAttribute(flat,1));
+ g.setIndex(flat.map((_,i)=>i));
+ return g;
+}
+
+test("按实际三角面的涂层选程序；保持墙、路面、车的绘制顺序和灯光",()=>{
+ const {walls,layouts,scene}=district();
+ const street=tile(0,8,27),road=tile(0,7,8,11,16,30,31,48);
+ const room=new T.Mesh(tile(0,1,2,6,8,24,35,36,37,50.442),walls);
+ const pavement=new T.Mesh(road,walls),track=new T.Mesh(tile(7,33,52),walls);
+ const lots=new T.InstancedMesh(street,walls,2);
+ const car=new T.Mesh(tile(0,2,11,18.31,22,26,27,28),new T.MeshLambertMaterial());
+ car.material.customProgramCacheKey=()=>"motor";
+ scene.add(room,lots,pavement,track,car);
+ layouts.install(scene,[walls],{shared:[street],changing:new Set([tile(0,11,12)])});
+ assert.equal(room.material,walls);
+ assert.deepEqual(walls.defines,{COAT_TOWN:1});
+ assert.deepEqual(layouts.street.defines,walls.defines);
+ assert.deepEqual(lots.material.defines,walls.defines);
+ assert.deepEqual(pavement.material.defines,{COAT_LAND:1});
+ assert.equal(track.material,pavement.material);
+ assert.equal(track.material.userData.townCoat,walls.id);
+ assert.equal(track.material.onBeforeCompile,walls.onBeforeCompile);
+ assert.deepEqual(car.material.defines,{COAT_VEHICLE:1});
+ layouts.dispose();
+});
+
+test("新涂层、跨标签三角面、借用街景或换床单未能证明时保留完整程序",()=>{
+ const mixed=tile(0);
+ mixed.getAttribute("_surface").setX(2,24);
+ for(const [wall,shared,spare] of [[tile(99),tile(0),tile(0)],[mixed,tile(0),tile(0)],
+  [tile(0),tile(16),tile(0)],[tile(0),tile(0),tile(7)],[tile(8,7,9),tile(0),tile(0)]] as const){
+  const {walls,layouts,scene}=district();
+  scene.add(new T.Mesh(wall,walls));
+  const car=new T.MeshLambertMaterial();
+  car.customProgramCacheKey=()=>"commuters";
+  scene.add(new T.Mesh(tile(0,34),car),new T.Mesh(tile(0,8),car));
+  layouts.install(scene,[walls],{shared:[shared],changing:new Set([spare])});
+  assert.equal(walls.defines?.COAT_TOWN,undefined);
+  assert.equal(layouts.street.defines?.COAT_TOWN,undefined);
+  assert.equal(car.defines?.COAT_VEHICLE,undefined);
+  layouts.dispose();
+ }
+});

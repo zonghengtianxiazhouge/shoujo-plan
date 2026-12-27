@@ -35,6 +35,27 @@ test("a tree certificate follows its placement through compaction and never clip
  assert.ok(!trees.castShadow&&!trees.receiveShadow);
 });
 
+test("a reused view checks the fringe on either edge and measures cumulative camera motion",()=>{
+ const rows:Plan["items"]=[2.65,-2.55,3.2,0].map(x=>["hillTree",x,0,-6,0]);
+ const g=new T.BoxGeometry(),m=new T.MeshBasicMaterial(),mask=new Uint8Array(rows.length);
+ const slots=new Map(rows.map((row,i)=>[row,i]));
+ const trees=backdrop("hillTree",g,m,[rows],{slots,readFrustum:()=>mask});
+ const pan=new T.OrthographicCamera(-2,2,2,-2,.1,20),view=new T.Frustum();
+ const scene=new T.Scene(),group=new T.Group(),renderer={} as T.WebGLRenderer;
+ const clip=new T.Matrix4();
+ // The same Frustum and same mask objects can change between draws.
+ for(const x of [0,0,.1,-.1,.2,.35,.55,.72,.9,1.1,-8,-8,0,0]){
+  pan.position.x=x;pan.updateMatrixWorld();
+  view.setFromProjectionMatrix(clip.multiplyMatrices(pan.projectionMatrix,pan.matrixWorldInverse));
+  mask[3]=Number(x===.2);
+  const wanted=rows.filter(([,u],i)=>!mask[i]&&Math.abs(u-x)<2.6).map(([,u])=>Math.fround(u));
+  assert.equal(trees.intersectsFrustum(view),!!wanted.length);
+  if(!wanted.length)continue;
+  assert.deepEqual(Array.from({length:trees.count},(_,i)=>trees.instanceMatrix.array[i*16+12]),wanted);
+  trees.onAfterRender(renderer,scene,pan,g,m,group);
+ }
+});
+
 test("cloud masks apply only to the certified eye and never to an unmodelled reflection scale",()=>{
  const record:Plan["items"][number]=["cloud2",0,0,-22,Math.PI/2];
  const slots=new Map([[record,0]]),hidden=new Uint8Array([1]);

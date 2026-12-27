@@ -5,7 +5,7 @@ import {
   InstancedMesh,Matrix4,Mesh,MeshLambertMaterial,NumberKeyframeTrack,Scene,SkinnedMesh,Vector3,
   type WebGLRenderer,
 } from "three";
-import {streetscape} from "../src/life3d/walk/grove.ts";
+import {stageStreet,streetscape} from "../src/life3d/walk/grove.ts";
 import type {Plan} from "../src/life3d/walk/path.ts";
 import {nearCover} from "../src/life3d/walk/occlusion.ts";
 import {cutPattern} from "../src/life3d/wardrobe.ts";
@@ -63,6 +63,18 @@ test("遮挡只给固定实体复用原三角形和实例变换，离开近处�
   for(const special of [moving,bed,make(37),make(4),make(3,true),make(100)]){
     cover.add(special);assert.equal(special.children.length,0);
   }
+});
+
+test("分批组装街景时镜头不会提前看到半套网格",async()=>{
+  const scene=new Scene(),material=new MeshLambertMaterial();
+  const plan={items:[["tree",0,0,-8,0]]} as Plan;
+  const shapes=new Map(["tree","mid_tree","distantTree"].map(id=>[id,new BoxGeometry()]));
+  let steps=0;
+  const town=await stageStreet(async()=>{steps++;assert.equal(scene.children.length,0);},scene,plan,shapes,material,material);
+  assert.ok(steps>=4);
+  town.update(0,0);
+  assert.ok(scene.getObjectByName("avenue") instanceof BatchedMesh);
+  assert.ok(scene.getObjectByName("treeLine") instanceof BatchedMesh);
 });
 
 test("街景按各镜头和阴影独立筛选；切换细节后使用新几何的包围球",()=>{

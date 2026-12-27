@@ -2,6 +2,7 @@ import {BatchedMesh,InstancedMesh,Mesh,MeshBasicMaterial,MeshDepthMaterial,MeshL
  type Material,type Scene,type WebGLRenderer} from "three";
 import type {RenderItem} from "three/src/renderers/webgl/WebGLRenderLists.js";
 import {facadeDepth} from "./occlusion.ts";
+import {specializeCoats,type FinishSources} from "./finish-bands.ts";
 
 // A material's last active program depends on the vertex layout. Alternating
 // ordinary and batched objects on the same handle makes Three rebuild its
@@ -40,16 +41,19 @@ export function paintLayouts(render:WebGLRenderer,walls:MeshLambertMaterial){
    material=base.clone();
    material.onBeforeCompile=base.onBeforeCompile;
    material.customProgramCacheKey=base.customProgramCacheKey;
-   material.userData.townCoat=base.id;
+   if(base.defines)material.defines={...base.defines};
+   material.userData.townCoat=base.userData.townCoat??base.id;
    pool.set(kind,material);
   }
   return material;
  }
  const street=handle(walls,"batch");
- facadeDepth(street);
+ const facade=facadeDepth(street);
  let attached=false;
- function install(scene:Scene,coats:Iterable<Material>){
+ function install(scene:Scene,coats:Iterable<Material>,sources?:FinishSources){
   const shared=new Set(coats);
+  const terrain=sources&&specializeCoats(scene,walls,street,sources);
+  if(terrain)shared.add(terrain);
   scene.traverse(mesh=>{
    if(!(mesh instanceof Mesh)||Array.isArray(mesh.material))return;
    const m=mesh.material,kind=layout(mesh);
@@ -71,5 +75,5 @@ export function paintLayouts(render:WebGLRenderer,walls:MeshLambertMaterial){
   // The district releases all handles installed on its own meshes.
   if(!attached)street.dispose();
  }
- return {street,install,dispose};
+ return {street,facade,install,dispose};
 }

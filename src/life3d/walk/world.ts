@@ -17,29 +17,86 @@ import {Waymarks} from './waymarks.ts';
 import {trail} from './trail.ts';
 import {Rest,seats} from './bench.ts';
 
-import {buildDistrict,type TownAssets} from './district.ts';
+import {buildDistrict,townPass,type TownAssets} from './district.ts';
+import {idleBuild} from "../idle-build.ts";
 import {townBuffers} from './contact.ts';
+import {startScene,type OpeningSurface} from '../opening-surface.ts';
 const clamp=T.MathUtils.clamp;
+// Build the placements, not a second running world. No draws, shader
+// compiles, controller, live weather or time advance until actual entry.
+export function prepareVisit(render:T.WebGLRenderer,town:TownAssets&{plan:Plan}){
+ const {city,nav,plan}=town;
+ const walker=new Walker(plan,nav);
+ const pending=idleBuild(async next=>{
+  const pass=townPass(render,plan,town.resources);
+  try{
+   return await buildDistrict(render,plan,nav,walker.traffic,undefined,{city,pass,next},town);
+  }catch(error){
+   // Even a partial build owns a webglcontextlost listener.
+   pass.dispose(retained(city.scene));
+   throw error;
+  }
+ });
+ return {...pending,walker};
+}
+
 export interface WalkAssets extends TownAssets {
+ visit?:ReturnType<typeof prepareVisit>;
  plan:Plan;
  renderer:T.WebGLRenderer;
  actor:Pick<Awaited<ReturnType<typeof loadMio>>,"scene"|"animations">;
  clips:Awaited<ReturnType<typeof loadCatalog>>["clips"];
 }
+// A direct visit uses the same idle program links and parallel asset reads
+// as observation, but never starts the simulation or constructs a LifeStage.
+export async function enterWalk(canvas:HTMLCanvasElement,signal:AbortSignal,opening?:OpeningSurface){
+ const {surface:{renderer},actor,warm}=startScene(canvas,opening);
+ let player:Awaited<typeof actor>|undefined;
+ let town:Awaited<ReturnType<typeof warm.take>>|undefined;
+ // A second visit can start as soon as the modal closes. Don't let the
+ // abandoned title's plan start linking, or parse two sets of models.
+ signal.addEventListener("abort",warm.dispose,{once:true});
+ try{
+  player=await actor;
+  signal.throwIfAborted();
+  town=await warm.take();
+  signal.throwIfAborted();
+ }catch(error){
+  if(player)release(player[1].scene);
+  if(town){
+   town.clear?.();town.pass?.dispose();release(town.city.scene);
+  }else warm.dispose();
+  renderer.dispose();renderer.forceContextLoss();
+  throw error;
+ }finally{signal.removeEventListener("abort",warm.dispose);}
+ const [{clips},model]=player;
+ return assemble(renderer,town.plan,model,clips,signal,undefined,town).finally(town.clear);
+}
+
+// Retain the explicit plan route for inspection tools and borrowed visits.
 export async function loadWorld(canvas:HTMLCanvasElement,plan:Plan,signal?:AbortSignal,shared?:WalkAssets){
  const [actor,{clips}]=shared?[shared.actor,shared] as const:await Promise.all([loadMio(),loadCatalog()]);
- const owner=shared&&retained(actor.scene);
  signal?.throwIfAborted();
- const mio=new Mio(actor,clips),walker=new Walker(plan,shared?.nav),{nav,traffic}=walker;
  const render=shared?.renderer??new T.WebGLRenderer(townBuffers(canvas));
+ return assemble(render,plan,actor,clips,signal,shared);
+}
+
+async function assemble(render:T.WebGLRenderer,plan:Plan,actor:WalkAssets["actor"],clips:WalkAssets["clips"],
+ signal?:AbortSignal,shared?:WalkAssets,town?:Parameters<typeof buildDistrict>[5]){
+ const owner=shared&&retained(actor.scene);
+ const mio=new Mio(actor,clips),walker=shared?.visit?.walker??new Walker(plan,shared?.nav),{nav,traffic}=walker;
  render.shadowMap.enabled=true;render.shadowMap.type=T.PCFShadowMap;
 
  function releaseActor(){mio.dispose();release(mio.root,owner);mio.root.removeFromParent();}
  function releaseRenderer(){if(!shared){render.dispose();render.forceContextLoss();}}
- const district=await buildDistrict(render,plan,nav,traffic,signal,undefined,shared).catch(error=>{
+ const district=await (shared?.visit?.take()??buildDistrict(render,plan,nav,traffic,signal,town,shared)).catch(error=>{
   releaseActor();releaseRenderer();
   throw error;
  });
+ if(signal?.aborted){
+  releaseActor();district.dispose();releaseRenderer();
+  throw signal.reason;
+ }
  const {scene,surface}=district;
  const frames=new FrameQueue(render.getContext() as WebGL2RenderingContext);
  const signs=new Waymarks(nav),drawTrail=trail(scene,surface),seatAt=seats(nav);
@@ -236,7 +293,7 @@ export async function loadWorld(canvas:HTMLCanvasElement,plan:Plan,signal?:Abort
  return {
   quality(next:Quality){grade=next;district.quality(next);resize()},
   weather(h:number,wet:boolean,day=1){hour=h;rain=wet;weekday=day;},
-  frame,resize,go,depart,reset,traffic,sit,available:()=>frames.available(),
+  plan,frame,resize,go,depart,reset,traffic,sit,available:()=>frames.available(),
   hud(visible:boolean){showTrail=visible},
   rotate(dx:number,dy:number){walker.look(dx*.0043);tilt=clamp(tilt+dy*.0032,-.69,1.127)},
   scale(n:number){zoom=clamp(zoom+n,.841,5.81)},

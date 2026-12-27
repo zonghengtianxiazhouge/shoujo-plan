@@ -16,7 +16,8 @@ export function unpackGameAsset(packed:HTMLElement):Response{
   for(let i=0;i<bytes.length;i++)bytes[i]=raw.charCodeAt(i);
   return new Response(bytes);
 }
-export async function fetchGameAsset(key:string):Promise<Response>{
+export async function fetchGameAsset(key:string,signal?:AbortSignal):Promise<Response>{
+  signal?.throwIfAborted();
   const url=gameAssetURL(key);
   if(location.protocol==="file:"){
     const id=key.startsWith("life3d/")?"life3d:"+key.slice(7):"content:"+key;
@@ -24,7 +25,7 @@ export async function fetchGameAsset(key:string):Promise<Response>{
     if(!packed)throw Error("直开试玩包缺少资源："+key);
     return unpackGameAsset(packed);
   }
-  const result=await fetch(url);
+  const result=await fetch(url,signal?{signal}:undefined);
   if(!result.ok)throw Error(`缺少资源 ${key}（${result.status}）`);
   return result;
 }

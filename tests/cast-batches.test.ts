@@ -54,6 +54,7 @@ test("同一贴图的连续衣片保持蒙皮、三角顺序、人物接触光�
     const {rig,data}=after;
     compactCast(data);
     assert.deepEqual(rig.children.map(o=>o.name),["spine","Face_Eyes","Hair","Head","Head_NeckInset","Shoes","Top"]);
+    assert.ok(after.meshes[0]!.geometry.index instanceof T.Uint16BufferAttribute);
     assert.deepEqual(after.sample(),before.sample());
     for(const root of [before.rig,after.rig]){
       root.getObjectByName("Top")!.visible=false;
@@ -73,6 +74,18 @@ test("同一贴图的连续衣片保持蒙皮、三角顺序、人物接触光�
     assert.deepEqual(profiles,[[.9,-1],[0,-1],[.9,1],[.52,-1],[0,-1],[0,-1]]);
   }
   lights.release();
+});
+
+test("衣片偏移越过 16 位保留索引时不截断后续三角形",()=>{
+  const {meshes,data}=subject(["Top","Top_Trim"]);
+  const first=meshes[0]!,g=first.geometry;
+  for(const [name,a] of Object.entries(g.attributes)){
+    const Type=a.array instanceof Uint8Array?Uint8Array:Float32Array;
+    g.setAttribute(name,new T.BufferAttribute(new Type(65535*a.itemSize),a.itemSize));
+  }
+  compactCast(data);
+  assert.ok(first.geometry.index!.array instanceof Uint32Array);
+  assert.deepEqual([...first.geometry.index!.array],[2,0,1,65537,65535,65536]);
 });
 
 test("缺少切线的手单独保留；不越过其他绘制、身份不明的模型或非骨骼轨道",()=>{

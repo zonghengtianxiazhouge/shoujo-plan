@@ -1,7 +1,7 @@
 import {
-  AttachedBindMode,Bone,BufferAttribute,DoubleSide,FloatType,MeshStandardMaterial,Object3D,SkinnedMesh,type BufferGeometry,
+  AttachedBindMode,Bone,BufferAttribute,BufferGeometry,DoubleSide,FloatType,MeshStandardMaterial,Object3D,SkinnedMesh,Uint16BufferAttribute,
 } from "three";
-import {mergeGeometries} from "three/addons/utils/BufferGeometryUtils.js";
+import {mergeAttributes,mergeGeometries} from "three/addons/utils/BufferGeometryUtils.js";
 import type {GLTF} from "three/addons/loaders/GLTFLoader.js";
 import wardrobe from "./cast-wardrobe.json" with {type:"json"};
 
@@ -49,6 +49,35 @@ function compatible(a:Part,b:Part){
     m.map===n.map&&m.emissiveMap===n.emissiveMap&&m.color.equals(n.color)&&m.emissive.equals(n.emissive);
 }
 
+// These runs are indexed with a single vertex layout. Write straight to
+// the final index buffer, not a growing JS number[] and then a second copy.
+function stitch(pieces:Part[]){
+  const shapes=pieces.map(part=>part.geometry);
+  const vertices=shapes.reduce((n,g)=>n+g.attributes.position!.count,0);
+  // WebGL reserves 65535 for primitive restart. Leave larger runs and
+  // nonstandard index encodings to Three's normal index-width selection.
+  if(vertices>65535||shapes.some(g=>g.index!.normalized||g.index!.itemSize!==1))return mergeGeometries(shapes);
+  const indexBuffer=new Uint16BufferAttribute(shapes.reduce((n,g)=>n+g.index!.count,0),1);
+  const indices=indexBuffer.array;
+  let next=0,offset=0;
+  for(const g of shapes){
+    const index=g.index!,rows=g.attributes.position!.count;
+    for(let j=0;j<index.count;j++){
+      const row=index.getX(j);
+      if(!Number.isInteger(row)||row<0||row>=rows)return mergeGeometries(shapes);
+      indices[next++]=offset+row;
+    }
+    offset+=rows;
+  }
+  const result=new BufferGeometry().setIndex(indexBuffer);
+  for(const name of Object.keys(shapes[0]!.attributes)){
+    const merged=mergeAttributes(shapes.map(g=>g.attributes[name] as BufferAttribute));
+    if(!merged)return;
+    result.setAttribute(name,merged);
+  }
+  return result;
+}
+
 // Run once on a fresh companion, before CastActor records wardrobe slots,
 // LightRig paints in traversal order and castBounds builds joint envelopes.
 export function compactCast({scene,animations}:GLTF){
@@ -79,7 +108,7 @@ export function compactCast({scene,animations}:GLTF){
       pieces.push(part);
     }
     if(pieces.length===1)continue;
-    const geometry=mergeGeometries(pieces.map(p=>p.geometry));
+    const geometry=stitch(pieces);
     if(!geometry)continue;
     first.geometry=geometry;
     for(const part of pieces.slice(1))part.removeFromParent();

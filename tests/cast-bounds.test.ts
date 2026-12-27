@@ -6,6 +6,7 @@ import {
   Skeleton,SkinnedMesh,Uint8BufferAttribute,Vector3,
 } from "three";
 import {castBounds} from "../src/life3d/cast-bounds.ts";
+import {LightRig} from "../src/life3d/lighting.ts";
 import {beginCastViews,endCastViews,prepareCastViews} from "../src/life3d/cast-views.ts";
 import {installShadowCover} from "../src/life3d/walk/shadow-cover.ts";
 import {solidPanels} from "../src/life3d/walk/sight.ts";
@@ -75,6 +76,56 @@ test("带表情、额外位移、自定深度或非归一化权重的网格保�
     castBounds(root);
     assert.equal(mesh.frustumCulled,false);
   }
+});
+
+test("澪的衣片保留桌边抬袖和坐垫回弹，镜头切换不复用剔除结果",()=>{
+  const {root,mesh}=subject(),g=mesh.geometry;
+  // All vertices are below the desktop before the garment shader runs.
+  g.setAttribute("_mio_panel",new Float32BufferAttribute([2,1,4],1));
+  g.getAttribute("position").setY(2,.2);
+  const rig=new LightRig(new Scene());
+  rig.paint(root,true,false);
+  assert.equal(mesh.frustumCulled,true);
+  for(const angle of [-1.3,0,.87]){
+    root.rotation.z=angle;
+    root.scale.set(.7,1.35,1.18);
+    root.updateMatrixWorld();
+    const sleeve=mesh.getVertexPosition(0,new Vector3()).setY(.73825).applyMatrix4(mesh.matrixWorld);
+    const seam=mesh.getVertexPosition(1,new Vector3()).add(new Vector3(0,.064,0)).applyMatrix4(mesh.matrixWorld);
+    beginCastViews();
+    try{
+      assert.equal(mesh.intersectsFrustum(lens(new Vector3(30,12,-7))),false);
+      assert.ok(mesh.intersectsFrustum(lens(sleeve)));
+      assert.ok(mesh.intersectsFrustum(lens(seam)));
+    }finally{endCastViews();}
+  }
+  rig.release();
+});
+
+test("复用衣片的探索角色按自己的关节、逆绑定和顶点版本建立范围",()=>{
+  const rig=new LightRig(new Scene()),first=subject();
+  const g=first.mesh.geometry;
+  g.setAttribute("_mio_panel",new Float32BufferAttribute([0,1,4],1));
+  rig.paint(first.root,true,false);
+  const visit=subject();
+  visit.mesh.geometry=g;
+  visit.mesh.skeleton.boneInverses[1]!.premultiply(new Matrix4().makeTranslation(17,0,0));
+  visit.hand.position.y+=.8;
+  visit.root.updateMatrixWorld();
+  rig.paint(visit.root,true,false);
+  const hand=visit.mesh.getVertexPosition(2,new Vector3()).applyMatrix4(visit.mesh.matrixWorld);
+  assert.ok(visit.mesh.intersectsFrustum(lens(hand)));
+  assert.equal(first.mesh.intersectsFrustum(lens(hand)),false);
+
+  const next=subject(),pos=g.getAttribute("position");
+  pos.setX(2,-12);pos.needsUpdate=true;
+  next.mesh.geometry=g;
+  rig.paint(next.root,true,false);
+  const changed=next.mesh.getVertexPosition(2,new Vector3()).applyMatrix4(next.mesh.matrixWorld);
+  assert.ok(next.mesh.intersectsFrustum(lens(changed)));
+  // Already attached copies must not reject using the previous version.
+  assert.ok(first.mesh.intersectsFrustum(lens(changed)));
+  rig.release();
 });
 
 test("只有日光能略过屋顶下的投影；同一姿态的普通视图及下一帧伸出的手不受影响",()=>{

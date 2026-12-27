@@ -1,4 +1,6 @@
-import {Vector4} from 'three';
+import {Box3,BufferAttribute,Mesh,MeshLambertMaterial,Vector4,type BufferGeometry,type Frustum,type FrustumArray} from 'three';
+import {behindWall} from './sight-cones.ts';
+import {windowCover} from './window-cover.ts';
 import type {Vehicle} from './traffic.ts';
 
 // Lamp and wheel tags in motor.py and rollingStock.py. One material per car,
@@ -13,6 +15,57 @@ export function driveControls(car:Vehicle){
   const pulse=Math.sin(8.12*clock)>.0;
   value.set(car.distance,1,brake>0?1:0,pulse&&Math.abs(turn)>.04?Math.sign(turn):0);
  }};
+}
+
+// Only the rigid motor finishes plus the wheel rotation below. Never
+// infer a car's sweep from the name, the collision width or an old pose.
+const rigidMotor=new Set([0,2,11,19,20,21,22,26,27]);
+function survey(g:BufferGeometry){
+ const p=g.getAttribute("position"),tags=g.getAttribute("_surface");
+ if(!(p instanceof BufferAttribute)||!(tags instanceof BufferAttribute)||p.itemSize!==3||tags.itemSize!==1||
+  !(p.array instanceof Float32Array)||!(tags.array instanceof Float32Array)||tags.count!==p.count||
+  Object.keys(g.morphAttributes).length)return;
+ const bounds=new Box3().setFromBufferAttribute(p);
+ for(let i=0;i<tags.count;i++){
+  const finish=tags.array[i]!;
+  if(rigidMotor.has(finish))continue;
+  if(!(finish>18.22&&finish<18.39))return;
+  // Strictly inside the shader's rotation band. Bound the full circle
+  // about this vertex's own pivot, including the opposite axle.
+  const y=p.array[3*i+1]!,z=p.array[3*i+2]!;
+  const py=finish-18-.011,pz=Math.sign(z)*1.112,r=Math.sqrt((y-py)**2+(z-pz)**2);
+  bounds.min.y=Math.min(bounds.min.y,py-r);bounds.max.y=Math.max(bounds.max.y,py+r);
+  bounds.min.z=Math.min(bounds.min.z,pz-r);bounds.max.z=Math.max(bounds.max.z,pz+r);
+ }
+ bounds.expandByScalar(.1);
+ const vertices=p.version,finishes=tags.version;
+ return {bounds,current:()=>p===g.attributes.position&&tags===g.attributes._surface&&
+  p.version===vertices&&tags.version===finishes&&!g.morphAttributes.position};
+}
+const sweeps=new WeakMap<BufferGeometry,NonNullable<ReturnType<typeof survey>>>();
+type MovingSight={moving(view:Frustum|FrustumArray):Float64Array|undefined};
+
+// Test this frame's transform. The eye and the window must each supply
+// their own proof. Traffic, headlights and shadow passes are unchanged.
+export function watchVehicle(model:Mesh,sight?:MovingSight){
+ const {geometry,material}=model;
+ if(!sight||model.constructor!==Mesh||!(material instanceof MeshLambertMaterial)||material.customProgramCacheKey()!=="motor")return;
+ let sweep=sweeps.get(geometry);
+ if(!sweep?.current()){
+  sweep=survey(geometry);
+  if(!sweep)return;
+  sweeps.set(geometry,sweep);
+ }
+ const {bounds,current}=sweep,box=new Box3(),prior=model.intersectsFrustum;
+ const shader=material.onBeforeCompile,version=material.version;
+ model.intersectsFrustum=view=>{
+  if(!prior.call(model,view))return false;
+  const walls=sight.moving(view),glass=windowCover(view);
+  if((!walls?.length&&!glass)||model.geometry!==geometry||model.material!==material||
+   material.onBeforeCompile!==shader||material.version!==version||material.displacementMap||!current())return true;
+  box.copy(bounds).applyMatrix4(model.matrixWorld);
+  return !(walls&&behindWall(walls,box))&&!glass?.hides(box);
+ };
 }
 
 export const rotateWheel=`

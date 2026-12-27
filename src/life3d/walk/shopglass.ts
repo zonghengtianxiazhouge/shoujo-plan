@@ -93,6 +93,9 @@ export function frontWindows(plan:Plan,shapes:Map<string,T.BufferGeometry>,day:D
     if(rigid)stationary.push(box);
    }
    for(const box of sliders)if(sampled(box))samples.push(box);
+   // No pane can look up this plane. In particular, an opaque wall
+   // can cover the winning pane. Do not cache a skipped view as drawn.
+   if(!samples.length){last=undefined;return;}
    // Reflector sets up its projected texture and oblique clip plane just
    // before this hook. Narrow only this pass, not a nested shadow or mirror.
    const before=scene.onBeforeRender,saved=new T.Matrix4();

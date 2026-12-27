@@ -9,6 +9,11 @@ export function windFrame(root:HTMLElement,showTime:()=>void) {
   const frame=root.querySelector<HTMLElement>("#wind-frame")!;
   const find=(id:string)=>frame.querySelector<HTMLElement>("#"+id)!;
   const clock=find("time"),date=find("wind-day"),week=find("wind-week"),sky=find("wind-sky");
+  // The weather SVG also travels alone in the walk viewer. In this shell
+  // keep its document-wide rules still: moving a stylesheet into and out
+  // of a native dialog invalidates styles across the whole player.
+  const skyRules=sky.querySelector("style");
+  if(skyRules)root.append(skyRules);
   const timeButton=find("wind-time"),place=find("wind-place");
   const nav=find("wind-nav");
   const links=[...nav.querySelectorAll("button")];

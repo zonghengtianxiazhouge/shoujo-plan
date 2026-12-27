@@ -1,13 +1,20 @@
 import {normals,type Surface} from "./town-normals.ts";
-import {hiddenFrom,type SightMap,type SightTask} from "./sight-cones.ts";
+import {sceneSight,type SightMap,type SightTask} from "./sight-cones.ts";
+import {indexRig} from "../rig-layout.ts";
 
 let map:SightMap|undefined;
-self.onmessage=({data}:MessageEvent<Surface[]|SightMap|SightTask>)=>{
+self.onmessage=({data}:MessageEvent<Surface[]|SightMap|SightTask|{rig:ArrayBuffer;bytes:number}>)=>{
   if(!Array.isArray(data)){
+    if("rig" in data){
+      const index=indexRig(data.rig,data.bytes);
+      self.postMessage(index,{transfer:index?[index.channels.buffer,index.spans.buffer]:[]});
+      return;
+    }
     if('blocks' in data){map=data;return;}
     if(map){
-      const hidden=hiddenFrom(map,data.eye);
-      self.postMessage({eye:data.eye,hidden},{transfer:[hidden.buffer]});
+      const {eye,moving=false}=data;
+      const {hidden,walls}=sceneSight(map,eye,moving);
+      self.postMessage(moving?{eye,hidden,walls}:{eye,hidden},{transfer:[hidden.buffer]});
     }
     return;
   }

@@ -1,5 +1,8 @@
 import {townQuality,type Quality} from "../quality.ts";
-import {DepthTexture,HalfFloatType,RGFormat,ShaderMaterial,Vector2,WebGLRenderTarget,type Scene,type PerspectiveCamera,type WebGLRenderer} from "three";
+import {
+ BufferGeometry,DepthTexture,Float32BufferAttribute,HalfFloatType,Mesh,OrthographicCamera,RGFormat,
+ ShaderMaterial,Vector2,WebGLRenderTarget,type Scene,type PerspectiveCamera,type WebGLRenderer,
+} from "three";
 import {FullScreenQuad} from "three/addons/postprocessing/Pass.js";
 
 export const floatTarget="EXT_color_buffer_float";
@@ -117,6 +120,7 @@ const merge=`
  }
 `;
 export class Contact {
+ splitSubmission=false;
  private scene=new WebGLRenderTarget(1,1,{type:HalfFloatType,samples:4,depthTexture:new DepthTexture(1,1)});
  private local=new WebGLRenderTarget(1,1,{format:RGFormat,type:HalfFloatType,depthBuffer:false});
  private density=1;
@@ -130,6 +134,24 @@ export class Contact {
  }
  private ao=this.pass(occlusion);
  private blend=this.pass(merge);
+ // Link the actual postprocess materials while town geometry is loading.
+ // Three keys on the presence of a position attribute and on the target's
+ // output transform. Match FullScreenQuad's layout without drawing a frame.
+ link(render:WebGLRenderer){
+  const previous=render.getRenderTarget();
+  const camera=new OrthographicCamera(),layout=new BufferGeometry();
+  layout.setAttribute("position",new Float32BufferAttribute([],3));
+  layout.setAttribute("uv",new Float32BufferAttribute([],2));
+  try{
+   render.setRenderTarget(this.local);
+   render.compile(new Mesh(layout,this.ao.material),camera);
+   render.setRenderTarget(null);
+   render.compile(new Mesh(layout,this.blend.material),camera);
+  }finally{
+   render.setRenderTarget(previous);
+   layout.dispose();
+  }
+ }
  prepare<Result>(render:WebGLRenderer,compile:()=>Result){
   // Match the linear offscreen pass; compiling for the display would
   // produce a different program. Restore the state before yielding.
@@ -156,6 +178,10 @@ export class Contact {
   this.uniforms.delta.value.set(1/width,1/height);
   this.uniforms.projection.value.set(cam.aspect*t,t);
   render.setRenderTarget(this.scene);render.render(root,cam);
+  // Let the GPU start the scene and MSAA resolve while JS prepares
+  // the full-screen passes. This does not wait or retire the frame:
+  // its single completion fence still follows the final colour pass.
+  if(this.splitSubmission)render.getContext().flush();
   this.local.setSize(Math.ceil(width*this.density),Math.ceil(height*this.density));
   this.uniforms.maskDelta.value.set(1/this.local.width,1/this.local.height);
   render.setRenderTarget(this.local);this.ao.render(render);
