@@ -11,7 +11,7 @@ import type { ArchiveEntry } from "../src/core/world.ts";
 
 test("两种玩家档案都不呈现逐条行动；现金干预在普通阅读与旧档重开时不泄露金额，对话仍逐字保留",()=>{
   const t=officialTown(),engine=t.start(19);engine.advanceVirtual(4*DAY_MS);
-  directPower(engine,"record-gift",{operations:[{op:"resource",actor:"lead",key:"cny",delta:91}]});
+  directPower(engine,"record-gift",{operations:[{op:"gift",actor:"lead",key:"cny",quantity:91}]});
   const w=playerRuntime(new Date(engine.nowMs),()=>0,undefined,false,true);
   try {
     w.load(writeManualSave(engine.snapshot()));const before=w.save(),book=w.timelines!,id=book.choices()[0]!.key;

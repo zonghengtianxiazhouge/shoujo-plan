@@ -6,11 +6,10 @@ import {connectOfficial} from "../src/app/mio-connection.ts";
 import {totals} from "../src/app/model-meter.ts";
 import {parsePolicy,policyKey,type Policy} from "../src/app/model-policy.ts";
 import {townInteractionMock} from "../src/model/town-mock.ts";
-import {interactionView,WORK} from "../src/interaction/state.ts";
+import {interactionView} from "../src/interaction/state.ts";
 import {DIARY} from "../src/interaction/mind/diary.ts";
 import {mioPlayer} from "../src/player/mio.ts";
 import {nextVirtualMidnight} from "../src/core/clock.ts";
-import {command} from "../src/interaction/runtime.ts";
 import {readManualSave,writeManualSave} from "../src/storage/schemas.ts";
 import {MINUTE} from "../src/life/types.ts";
 
@@ -45,7 +44,7 @@ function fixture(t:TestContext,night?:(prompt:string)=>string){
   return {systems,models,localStorage,async start(p:Policy,{meetFirst=false}={}){
     systems.length=0;
     localStorage.setItem(policyKey,JSON.stringify(parsePolicy(JSON.stringify(p))));
-    const e=town.start(undefined,"school"),s=bindMioSession(e,town),start=e.nowMs;
+    const e=town.start(undefined,"aoniwa"),s=bindMioSession(e,town),start=e.nowMs;
     if(meetFirst){
       // The two fallback policies differ only once there is someone to address.
       await s.advance(3*60*MINUTE);
@@ -166,5 +165,12 @@ test("日记关闭保留本机日结，读回不补发",async t=>{
   const pages=Object.values(state.pages);
   assert.equal(pages.length,4);
   assert.ok(pages.every(p=>p.result?.diary&&p.result.mode==="mock"));
-  assert.throws(()=>command(e,WORK,{op:"omit-contact",actor:"lead",timeline:state.timeline}));
+  const requests=f.systems.length;
+  const copy=town.restore(readManualSave(writeManualSave(e.snapshot()))),back=bindMioSession(copy,town);
+  try{
+    back.ordinary({async respond(){assert.fail("不能补发已结算的日记");}});
+    await back.drain();
+    assert.equal(f.systems.length,requests);
+    assert.deepEqual(interactionView(copy).pages,state.pages);
+  }finally{back.close();}
 });

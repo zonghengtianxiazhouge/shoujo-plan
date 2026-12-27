@@ -323,7 +323,7 @@ async function extendedTown(page, engine) {
 }
 
 async function sceneShortcut(page) {
-  const school = officialTown().start(undefined, "school");
+  const school = officialTown().start(undefined,"aoniwa");
   school.setPaused(true);
   await loadFile(page, writeManualSave(school.snapshot()));
   await go(page, "observe");

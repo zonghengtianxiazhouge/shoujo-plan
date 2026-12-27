@@ -9,7 +9,7 @@ import { weatherKinds } from "../life/types.ts";
 import type { LifeConfig } from "../life/types.ts";
 import { addFact, observe } from "../story/ledger.ts";
 import { actorDep } from "../story/queries.ts";
-import { applyStoryInput, createStoryRegistry, restoreStoryWorld, signal, STORY, storyView, upgradeP2 } from "../story/runtime.ts";
+import { applyStoryInput, createStoryRegistry, restoreStoryWorld, signal, STORY, storyView } from "../story/runtime.ts";
 import type { StoryOptions } from "../story/runtime.ts";
 import { row } from "../story/schema.ts";
 import type { Definition, StoryState } from "../story/types.ts";
@@ -278,19 +278,8 @@ export function outcome(engine: SimulationEngine, request: string): "unknown" | 
   return r.chains.every((key) => story.archive[key]?.status === "completed") ? "fulfilled" : "pending";
 }
 
-export function restoreDivine(registry: SimulationRegistry, config: DivineConfig, snapshot: EngineSnapshot,
-  oldStoryRuleset = "story-lab.v1"): SimulationEngine {
-  if (snapshot.world.ruleset === "life-lab.v1") {
-    const legacy = createStoryRegistry({ ...config.life, id: oldStoryRuleset });
-    return restoreDivine(registry, config, upgradeP2(snapshot, legacy).snapshot(), oldStoryRuleset);
-  }
-  let data = snapshot;
-  if (snapshot.world.ruleset === oldStoryRuleset && oldStoryRuleset !== registry.id) {
-    if (Object.hasOwn(snapshot.world.attributes, STATE) || Object.hasOwn(snapshot.world.attributes, CATALOG))
-      throw new Error("旧规则集含未知神权记录");
-    data = { ...snapshot, world: { ...snapshot.world, ruleset: registry.id, attributes: { ...snapshot.world.attributes,
-      [STATE]: initialState(config.policy), [CATALOG]: [] } } };
-  }
+export function restoreDivine(registry: SimulationRegistry, config: DivineConfig, data: EngineSnapshot): SimulationEngine {
+  if(data.world.ruleset!==registry.id)throw Error("规则集不匹配，未载入存档。");
   const entries = data.world.attributes[CATALOG];
   if (!Array.isArray(entries)) throw new Error("缺少版本化动态目录");
   const life = catalogLife(config.life, entries);

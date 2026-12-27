@@ -6,11 +6,11 @@ import {storyView} from "../src/story/runtime.ts";
 import {pairRunner} from "../src/adapters/pair-runner.ts";
 import {selfAt,records,note,type Entry,type Reader,type Edit} from "../src/interaction/school-days.ts";
 import {revisions,acceptEdit} from "../src/interaction/school-portrait.ts";
-import {portraitEdition,firstPortrait} from "../src/interaction/school-hearing.ts";
+import {portraitEdition} from "../src/interaction/school-hearing.ts";
 import {MINUTE} from "../src/life/types.ts";
 
 const town=officialTown(),policy=town.options.schoolPair!,life=town.config.life;
-const first=town.start(undefined,"school"),since=first.nowMs,story=storyView(first);
+const first=town.start(undefined,"aoniwa"),since=first.nowMs,story=storyView(first);
 const date=(day:number)=>since+day*DAY_MS;
 const profile=(rows:Entry[],at:number,actor="lead")=>selfAt(policy,rows,story,actor,at,since,[]);
 function heard(n:number,day:number,listeners=["lead"]):Entry{
@@ -64,15 +64,13 @@ test("有条件的判断只属于听见的人。换了看法、撤下和重新�
   assert.equal(apply(rows,6,{...original,version:3,refs:["step-7"]})?.version,4);
 });
 
-test("一句问候和紧接着的邀请同属一次会面：能改局部期待，不能算成两天。保留已拒旧裁定",()=>{
+test("一句问候和紧接着的邀请同属一次会面：能改局部期待，不能算成两天",()=>{
   const rows=[heard(0,0),heard(1,0),heard(2,0)];
   rows[1]!.thread="step-0";rows[2]!.thread="step-0";
   const multi={...original,after:"你记得莉奈开口就叫你澪，想等她得空再问草稿的事。",refs:["step-0","step-1","step-2"]};
   assert.deepEqual(apply(rows,0,multi)?.refs,multi.refs);
   assert.equal(apply(rows,0,{...multi,slot:"interest",after:"你想学着用炭笔画风景。"}),null);
   assert.equal(apply(rows,0,{...multi,refs:["step-1","step-1"]}),null);
-  for(const r of rows)r.version=firstPortrait;
-  assert.equal(apply(rows,0,multi),null);
 });
 
 test("新兴趣、个人目标与价值并非预设结论；同一来源跨周转述仍只算一次",()=>{
@@ -92,7 +90,7 @@ test("新兴趣、个人目标与价值并非预设结论；同一来源跨周�
 });
 
 test("同一开口前分档：无效修订不吞独白、台词；旧序号无权改新版。篡改正文无法读回",async()=>{
-  const e=town.start(undefined,"school");e.advanceVirtual(22*MINUTE);
+  const e=town.start(7,"aoniwa");e.advanceVirtual(1100*MINUTE);
   const runner=pairRunner(e,town.options);
   runner.enable({async respond(){return {text:JSON.stringify({mind:"有点渴。",choice:"talk",peer:"rina",say:"喝水吗？"})};}});
   await runner.drain();runner.stop();e.advanceVirtual(MINUTE);

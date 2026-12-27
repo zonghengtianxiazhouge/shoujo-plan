@@ -145,14 +145,4 @@ export function restoreInteractionWorld(reg: SimulationRegistry, life: LifeConfi
   assertInteractionRestore(snap, interactionView(engine), life, config);
   return engine;
 }
-export function upgradeStoryWorld(reg: SimulationRegistry, life: LifeConfig, config: InteractionOptions, snap: EngineSnapshot) {
-  if (snap.world.ruleset !== "story-lab.v1" || Object.hasOwn(snap.world.attributes,STATE)) throw new Error("只接受 P3 故事存档");
-  const adapted = { ...snap, world: { ...snap.world, ruleset: reg.id,
-    attributes: { ...snap.world.attributes, [STATE]: emptyState() } } };
-  const engine = restoreStoryWorld(reg, life, adapted);
-  engine.runBehavior(INIT, `line-${snap.world.random.seed}-${snap.world.nowMs}`);
-  engine.advanceVirtual(0);
-  assertInteractionRestore(engine.snapshot(), interactionView(engine), life, config);
-  return engine;
-}
 export function command(engine: SimulationEngine, id: string, raw: Json) { engine.runBehavior(id,raw); engine.advanceVirtual(0); }

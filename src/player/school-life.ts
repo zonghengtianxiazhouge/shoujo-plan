@@ -62,9 +62,7 @@ export function bindSchoolLife(root:HTMLElement,world:PlayerRuntime,change:(on:b
       talk==="outside"?"本次已开 · 当前不在交谈时段":"本次已开 · 允许自主交谈":
       (enrolled?"本局曾开启 · ":"")+(box.checked?"连接后开启":"本次未开");
     setText(el("school-state"),status);
-    setText(el("school-limit"),game.aoniwa?
-      "每场交谈双方合计最多 8 轮。":
-      "旧版学校存档沿用原规则。曾开启的存档重连后仍会按设置写同学日记。单独配置候选故事后，学校日结可能使用亲历和公开对话。");
+    setText(el("school-limit"),"每场交谈双方合计最多 8 轮。");
     if(details.open&&time!==undefined&&Math.floor(time/60_000)!==shownMinute)showCounts(time);
   }
   return {refresh,selected:()=>!box.disabled&&box.checked};

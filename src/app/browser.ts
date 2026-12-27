@@ -16,9 +16,9 @@ import { initialVirtualTime, OnlineSession, resumeCached } from "./session.ts";
 import { attachLifePanel } from "./life-panel.ts";
 import { attachStoryPanel } from "./story-panel.ts";
 import { interactionLife, interactionOptions } from "../content/interaction-lab.ts";
-import { createInteractionRegistry, startInteractionWorld, restoreInteractionWorld, upgradeStoryWorld } from "../interaction/runtime.ts";
+import { createInteractionRegistry, startInteractionWorld, restoreInteractionWorld } from "../interaction/runtime.ts";
 import { attachInteractionPanel } from "./interaction-panel.ts";
-import { createStoryRegistry, restoreStoryWorld, startStoryWorld, upgradeP2 } from "../story/runtime.ts";
+import { createStoryRegistry, restoreStoryWorld, startStoryWorld } from "../story/runtime.ts";
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const monotonicNow = () => Math.floor(performance.now());
@@ -234,20 +234,12 @@ function restore(snapshot: EngineSnapshot): SimulationEngine {
 }
 onManualImport(byId<HTMLInputElement>("import"), (snapshot) => {
   const ruleset = snapshot.world.ruleset;
-  const upgrading = storyMode && !interactionMode && ruleset === lifeLab.id;
-  const fromStory = !formal && interactionMode && ruleset === "story-lab.v1";
-  if (ruleset !== registry.id && !upgrading && !fromStory) {
-    if (ruleset === "debug.v1") throw new Error("这是 P0/P1 旧档，请打开下方的旧调试台导入。");
-    if (ruleset === lifeLab.id) throw new Error("这是 P2 生活存档，请返回 P2 调试台导入。");
-    if (ruleset === "story-lab.v1") throw new Error("这是 P3 故事存档，请打开 P3 调试台导入。");
-  }
-  const engine = fromStory ? upgradeStoryWorld(registry, life, options, snapshot) :
-    upgrading ? upgradeP2(snapshot, registry) : restore(snapshot);
+  if(ruleset!==registry.id) throw Error("存档规则集不匹配。");
+  const engine = restore(snapshot);
   installSession(engine);
   checkpoint();
   if (store && !cacheBlocked) cacheStatus("自动缓存已更新为导入的存档。");
-  setStatus(fromStory ? "已导入 P3 故事存档，从当前日期开始整理日记。" :
-    upgrading ? "已从这一刻开启 P3，旧生活历史已保留。" : "已导入手动存档。");
+  setStatus("已导入手动存档。");
 }, (error) => setStatus(`导入失败：${explain(error)}`));
 byId("rebuild-cache").addEventListener("click", () => withWorld(() => {
   cacheBlocked = false;

@@ -13,7 +13,7 @@ export const voiceTown=officialTown();
 export const sightQuestion="你现在信我能看见你了吗？";
 export const latest=(engine:ReturnType<typeof voiceTown.start>)=>Object.values(interactionView(engine).turns).at(-1)!;
 export function evening(){
-  const engine=voiceTown.start(undefined,true);
+  const engine=voiceTown.start(8,"aoniwa");
   engine.advanceVirtual(45*MINUTE);
   return engine;
 }
@@ -22,7 +22,7 @@ export async function beforeIdle(){
   const engine=evening(),session=bindMioSession(engine,voiceTown);
   try{
     await session.say("我能看见你。");
-    engine.advanceVirtual(132*MINUTE-4000);
+    engine.advanceVirtual(162*MINUTE-4000);
     return engine;
   }finally{session.close();}
 }

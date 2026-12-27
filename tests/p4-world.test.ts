@@ -5,7 +5,7 @@ import { json } from "../src/core/json.ts";
 import { interactionLife, interactionOptions } from "../src/content/interaction-lab.ts";
 import { campusStories } from "../src/content/story-lab.ts";
 import { InteractionRunner } from "../src/adapters/interaction-runner.ts";
-import { createInteractionRegistry, startInteractionWorld, restoreInteractionWorld, upgradeStoryWorld, command } from "../src/interaction/runtime.ts";
+import { createInteractionRegistry, startInteractionWorld, restoreInteractionWorld, command } from "../src/interaction/runtime.ts";
 import { interactionView as view, BEGIN, WORK } from "../src/interaction/state.ts";
 import { interactionMock } from "../src/model/interaction-mock.ts";
 import { mockSettings } from "../src/model/tasks.ts";
@@ -161,7 +161,7 @@ test("concurrent actor calls, timeout, delayed payload, session switch and persi
   assert.ok(view(clone).turns.one!.reply); res.close();
 });
 
-test("calendar freezes per-day evidence, ungenerated pages survive offline, mock results immutable; old saves import observed claims only", async()=>{
+test("calendar freezes per-day evidence, ungenerated pages survive offline, mock results immutable; reject P3 saves without injecting claims", async()=>{
   const l=lab(70); l.begin("earlier","辛苦啦。");
   let service=l.runner(); await service.run(); service.close();
   l.engine.advanceVirtual(DAY_MS);
@@ -180,8 +180,5 @@ test("calendar freezes per-day evidence, ungenerated pages survive offline, mock
   const written=json(s.pages[first]!.result); await service.run(); assert.deepEqual(view(l.engine).pages[first]!.result,written);
   const p3=startStoryWorld(createStoryRegistry(campusLife(),campusStories()),start);
   p3.advanceVirtual(DAY_MS*2);
-  const imported=upgradeStoryWorld(l.registry,l.life,l.options,p3.snapshot());
-  assert.equal(Object.keys(view(imported).pages).length,0);
-  assert.equal(Object.keys(view(imported).turns).length,0);
-  assert.ok(view(imported).memories.lead!.every(m=>m.source==="claim")); service.close();
+  assert.throws(()=>restoreInteractionWorld(l.registry,l.life,l.options,p3.snapshot())); service.close();
 });

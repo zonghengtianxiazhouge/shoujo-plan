@@ -53,7 +53,7 @@ export function officialTown(trial:TownTrial = {}) {
   const languageTrial=variant?.languageTrial;
   if(!options.rSeriesContext&&!languageTrial)options.voiceBook=townVoiceBook;
   if(options.voiceBook&&(!variant||variant.allowPair))options.schoolPair={...schoolPair,life};
-  const storyEdition=options.rSeriesContext?undefined:languageTrial?1:2;
+  const study=variant ? {storyEdition:options.rSeriesContext?undefined:languageTrial?1 as const:2 as const} : undefined;
   options.personas = Object.fromEntries(castIds.map(id => [id,{identity:cardIdentity(townCards[id]),interests:"",habits:"",values:""}]));
   options.claims = {...claims,...readingWords,...(options.scenes?eventWords:{}),...schoolWords,...options.claims};
   options.memory.aliases.push(["千夏","旧朋友","疏远"],["伙食","生活费","周转"],["莉奈","聊天记录","传言","流言","截取"],["诗织","阅读笔记","借书"]);
@@ -88,7 +88,7 @@ export function officialTown(trial:TownTrial = {}) {
     externalDefinition(d) { guardPersonalDefinition(d); crisisInputGuards.externalDefinition?.(d); },
     externalInput(raw) { guardPersonalInput(raw); crisisInputGuards.externalInput?.(raw); },
     limits:{active:22,maxMinutes:366*1440,importantPerDay:6}}},{
-    policy:townPolicy(),scheduledStages:["environment","resources","opportunities","final",...contextualGrant.stages],
+    policy:townPolicy(),scheduledStages:["final",...contextualGrant.stages],
     contextualGrant,
     guardStoryEdit(id,change) {
       crisisInputGuards.externalInput?.({id});
@@ -105,16 +105,17 @@ export function officialTown(trial:TownTrial = {}) {
     },
   });
   observed=(ctx,s,first)=>def.bridge.observed(ctx,life,s,first);
-  installTown(def.registry,life,observed);
+  installTown(def.registry,life,observed,study);
   if(options.schoolPair){registerPair(def.registry,life,options);registerMind(def.registry,life,options);}
   const trialSave=variant?.install(def.registry);
-  return { ...def, start(seed=townStart.seed, mode:boolean|"school"|"aoniwa"|"aoniwa-opening"=false) {
-    const modern=mode==="aoniwa-opening"?"aoniwa":mode;
-    const physical=modern==="aoniwa"&&storyEdition===2;
-    const engine = startInteractionWorld(def.registry,{...townStart,seed,...(physical?{circulation,survey}:{}),
-      ...mode==="aoniwa-opening"?{startMs:firstEvening}:{}});
-    bootTown(engine,modern,storyEdition);
-    if(mode==="aoniwa-opening")beginMeeting(engine);
+  return { ...def, start(seed=townStart.seed, mode:"aoniwa"|"aoniwa-opening"="aoniwa") {
+    if(mode!=="aoniwa"&&mode!=="aoniwa-opening")throw new TownSaveError("不支持此开局规则。");
+    const opening=mode==="aoniwa-opening";
+    if(study&&opening)throw Error("独立研究不使用青庭序幕。");
+    const engine=startInteractionWorld(def.registry,{...townStart,seed,...(study?{}:{circulation,survey}),
+      ...(opening?{startMs:firstEvening}:{})});
+    bootTown(engine,!!study);
+    if(opening)beginMeeting(engine);
     return engine;
   }, restore(snapshot:EngineSnapshot) {
     if (snapshot.world.ruleset.endsWith(".r-series-appraisal.v1"))
@@ -126,7 +127,7 @@ export function officialTown(trial:TownTrial = {}) {
         throw new TownSaveError("长对话试验使用独立存档。已有的正式小镇存档请从正式入口打开。");
     }
     if (snapshot.world.ruleset===def.registry.id) {
-      assertTownRestore(snapshot,life);
+      assertTownRestore(snapshot,life,study);
       if(trialSave)snapshot=trialSave.migrate(snapshot);
     }
     const engine=def.restore(snapshot);

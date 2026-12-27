@@ -10,7 +10,7 @@ import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import { at, latestTurn, moment, town } from "./fixtures/lived-stories.ts";
 
 test("自己想多做几顿，能说原因；下一天真开了火才添第二行。同一种打算重新开始，不能接到上一次上",async()=>{
-  const start=town.start(20261206,true),before=bindMioSession(start,town);
+  const start=town.start(20261206,"aoniwa"),before=bindMioSession(start,town);
   await before.advance(at(9,17,40)-start.nowMs);
   await before.say("你最近有什么打算？");
   const first=latestTurn(start);
@@ -29,8 +29,8 @@ test("自己想多做几顿，能说原因；下一天真开了火才添第二�
   assert.equal(step?.thread,rows.find(r=>r.fact.id===first.receipt!.scene!.fact)?.thread);
   await s.say("后来呢？");assert.match(latestTurn(e).reply!.text,/还差一天/);
   await s.say("那张便签你补了什么？");assert.match(latestTurn(e).reply!.text,/有空再开火/);
-  assert.deepEqual(diaryPapers(e,at(10,0)),[{yourWords,myLine:"不用连着做。有空再开火。"}]);
-  assert.deepEqual(diaryPapers(e,at(9,0)),[{yourWords}]);
+  assert.deepEqual(diaryPapers(e,at(9,0)),[{yourWords,myLine:"不用连着做。有空再开火。"}]);
+  assert.deepEqual(diaryPapers(e,at(10,0)),[]);
   await s.advance(at(11,12,35)-e.nowMs);
   await s.say("你的小目标，做到了吗？");
   assert.match(latestTurn(e).reply!.text,/有三天是我自己/);
@@ -39,18 +39,18 @@ test("自己想多做几顿，能说原因；下一天真开了火才添第二�
   town.restore(e.snapshot());
   await s.advance(at(15,8)-e.nowMs);
   const later=storyView(e),goals=personalScenes(later,e.nowMs);
-  assert.ok(goals.some(r=>r.goal!.key==="book-notes"));
+  assert.ok(goals.some(r=>r.goal!.key==="sketch-pages"));
   const fresh=goals.find(r=>r.goal!.key==="home-meals"&&r.thread!==step!.thread);
   assert.ok(fresh);assert.equal(develops(step!,fresh,later),false);
   s.close();
 });
 
 test("模型能指到她自己说的小打算，不能借题读别人的目标、未来步骤或内部复盘",async()=>{
-  const e=town.start(20261206,true),s=bindMioSession(e,town);
+  const e=town.start(20261206,"aoniwa"),s=bindMioSession(e,town);
   await s.advance(at(9,17,40)-e.nowMs);
   const words="最近有什么想坚持做的事？";
   let offered="",view="";
-  s.ordinary({async respond(r){
+  s.ordinary({unified:false,async respond(r){
     if(r.task==="understand"){
       const topics=r.data.topics as Record<string,string>;
       offered=JSON.stringify(topics);
@@ -69,7 +69,7 @@ test("模型能指到她自己说的小打算，不能借题读别人的目标�
   const other=story.facts.find(f=>f.kind==="personal"&&f.actors[0]!=="lead"&&f.chain?.startsWith("intention-"))!;
   assert.equal(townScenes.topicKey(story,"lead",other.id,e.nowMs),undefined);
   const chosen=latestTurn(e).receipt!.scene!.fact;
-  assert.equal(townScenes.topicKey(story,"lead",chosen,at(9,0)),undefined);
+  assert.equal(townScenes.topicKey(story,"lead",chosen,story.facts.find(f=>f.id===chosen)!.at-1),undefined);
   assert.equal(townScenes.topicKey(story,"rina",chosen,e.nowMs),undefined);
   town.restore(e.snapshot());
   s.close();

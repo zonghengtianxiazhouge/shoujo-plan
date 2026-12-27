@@ -9,7 +9,7 @@ import { MINUTE } from "../src/life/types.ts";
 
 const town=officialTown(),life=town.config.life;
 const [, ,span="12",version="aoniwa",...seeds]=process.argv;
-if(!["aoniwa","school"].includes(version)||!Number.isInteger(+span)||+span<1)throw Error("日数与版本：12 aoniwa 或 12 school，可附多个种子");
+if(version!=="aoniwa"||!Number.isInteger(+span)||+span<1)throw Error("日数与版本：12 aoniwa，可附多个种子");
 for(const seed of seeds.length?seeds.map(Number):[20261206]){
   const e=town.start(seed,version);
   const start=dayNumber(e.nowMs);

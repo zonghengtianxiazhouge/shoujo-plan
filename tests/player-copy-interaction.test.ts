@@ -25,7 +25,7 @@ test("在原交流回合重试模型步骤，不提交第二次输入或处理�
   const def=officialTown(), engine=def.start(), session=bindMioSession(engine,def), ui=mioPlayer(engine,def);
   let calls:string[]=[];
   try {
-    session.ordinary({async respond(request){calls.push(request.task);return {text:"invalid"};}});
+    session.ordinary({unified:false,async respond(request){calls.push(request.task);return {text:"invalid"};}});
     await session.say("你今天怎么样？");
     const first=Object.values(interactionView(engine).turns)[0]!;
     assert.equal(first.input,"你今天怎么样？");

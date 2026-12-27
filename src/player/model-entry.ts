@@ -3,11 +3,8 @@ import {displayFields,savedModelCredential,type ModelFields,type ModelProfiles} 
 import {providerPresets,validateProviderEffort} from "../adapters/provider-api.ts";
 import {prepareTownConnection,type TownConnection} from "../app/mio-connection.ts";
 import {officialTown} from "../app/town-session.ts";
-import {lifeEnvironment} from "../life/runtime.ts";
-import {circulation} from "../content/town/map.ts";
 import {castIds} from "../content/town/cast.ts";
 import {firstEvening} from "../content/town/first-contact.ts";
-import {schoolPair} from "../content/town/school-pair.ts";
 import {townStart} from "../content/town/simulation.ts";
 import {enrollment} from "../interaction/school-days.ts";
 import {readRuntimeCache,writeManualSave} from "../storage/schemas.ts";
@@ -24,13 +21,14 @@ type ReadProgress=()=>Promise<string|null>;
 // Read the same day and school edition as the game without starting a clock,
 // writing a checkpoint, or exposing the saved dialogue to a connection probe.
 export function entryScope({fresh,source}:EntryState) {
-  if(source!==null)try{
-    const {snapshot:{world,journal}}=readRuntimeCache(source,true);
-    const getAttribute=(id:string)=>world.attributes[id]??null;
-    const canEnablePairs=schoolPair.supports(getAttribute);
-    return {at:world.nowMs,actors:castIds,canEnablePairs,aoniwa:lifeEnvironment({getAttribute})?.circulation===circulation,
-      school:canEnablePairs&&journal.some(h=>h.atMs<=world.nowMs&&enrollment(h))};
-  }catch{ /* The runtime owns recovery of unreadable records. */ }
+  if(source!==null){
+    const {snapshot,sight}=readRuntimeCache(source,true);
+    const town=officialTown(),loaded=town.restore(snapshot),policy=town.options.schoolPair!;
+    if(sight)schoolWatch(loaded,town.config.life,policy,sight);
+    const at=loaded.nowMs;
+    return {at,actors:castIds,canEnablePairs:true,aoniwa:true,
+      school:snapshot.journal.some(h=>h.atMs<=at&&enrollment(h))};
+  }
   return {at:fresh?firstEvening:townStart.startMs,actors:castIds,canEnablePairs:true,school:false,aoniwa:true};
 }
 
@@ -189,9 +187,20 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
   };
   lock(true);
   if(!fresh){
-    const current=entryScope(await refreshState());
-    el("entry-school").hidden=!current.canEnablePairs;
-    el("entry-enrolled").hidden=!current.school;
+    try{
+      const current=entryScope(await refreshState());
+      el("entry-school").hidden=!current.canEnablePairs;
+      el("entry-enrolled").hidden=!current.school;
+    }catch{
+      // Give access to the existing protected, offline recovery path only.
+      lock(false);
+      setText(backupStatus,"本机进度无法按当前规则读取，原件已保留。可离线打开设置，读取当前版手动存档。");
+      setText(start,"离线恢复");
+      change.hidden=true;
+      if(walk&&visit)walk.onclick=()=>visit();
+      backup.onclick=async()=>setText(backupStatus,await backupTownProgress(readProgress));
+      return new Promise<undefined>(resolve=>{start.onclick=()=>resolve(undefined);});
+    }
   }
   try{vault=await bridge?.modelProfiles();}catch{ /* Allow a manually typed connection. */ }
   if(vault?.profiles.ordinary)fields.applyModelProfile("ordinary",vault.profiles.ordinary);

@@ -27,26 +27,18 @@ const expressions: Record<string,readonly [string,string,string]> = {
   "日常轻松感":["近来经常紧绷","近来偶有放松的时候","近来通常比较放松"],
   "长期轻松感":["这些日子心事比较重，不容易安心","长期的压力起伏不大","这段日子的压力较轻"],
 };
-const legacyTrust = "愿意和神明谈心，也能说不同意";
 const trustLine = (line: string) => line.split("；")[0]!;
-function currentTrust(line: string) { return line === legacyTrust ? expressions["对神明的信任"]![2] : line; }
-
-// Frozen v1 profiles have only trust in slot 8. They still use the state they
-// actually froze, including when a pending expression is delivered after import.
 export function sameProfileAtDelivery(current: string[], frozen: string[]) {
-  return current.length === frozen.length && current.slice(0,-1).every((value,i) =>
-    i === 8 && !frozen[i]!.includes("；") ? trustLine(value) === currentTrust(frozen[i]!) : value === frozen[i]);
+  return current.length === frozen.length && current.slice(0,-1).every((value,i) => value===frozen[i]);
 }
-// The adapter reads only this turn's frozen actor view. Old 19-slot saves keep
-// their original vocabulary and validation. No new perception or recall occurs.
 export function dialogueProfile(card: CharacterCard, frozen: string[]) {
-  const familiarAtEase = currentTrust(trustLine(frozen[8]!)) === expressions["对神明的信任"]![2] &&
+  const familiarAtEase = trustLine(frozen[8]!) === expressions["对神明的信任"]![2] &&
     frozen[7] === expressions["心情轻松度"]![2] && frozen[5] !== expressions["体力"]![0];
   return [frozen[0]!, ...speechLines(card, frozen.slice(1,5), familiarAtEase), ...frozen.slice(5)];
 }
 export function frozenAffect(frozen:readonly string[]) {
   const mood = expressions["心情轻松度"]!.indexOf(frozen[7]!);
-  const trust = expressions["对神明的信任"]!.indexOf(currentTrust(trustLine(frozen[8]!)));
+  const trust = expressions["对神明的信任"]!.indexOf(trustLine(frozen[8]!));
   return {emotion:(["低落","平静","轻松"] as const)[mood] ?? "平静",
     relation:(["戒备","试探","熟悉"] as const)[trust] ?? "试探",tired:frozen[5]===expressions["体力"]![0]};
 }
@@ -77,8 +69,8 @@ export function validProfile(life: LifeConfig, config: InteractionOptions, who: 
   } else if (!(lines.length===14 && [p.identity,p.interests,p.habits,p.values].every((v,i)=>v===lines[i]) &&
     traitLines.length===traits.length && traits.every((k,i)=>desc.some(d=>traitLines[i]===(traitNames[k]??k)+d)))) return false;
   const [trust, seeking, ...rest] = lines[8]!.split("；");
-  const relationship = validState("对神明的信任",currentTrust(trust!)) && !rest.length &&
-    (seeking === undefined || config.dependency.descriptions.some(label => label === seeking));
+  const relationship = validState("对神明的信任",trust!) && !rest.length &&
+    config.dependency.descriptions.some(label => label === seeking);
   return ["体力","舒适感","心情轻松度"].every((k,i)=>validState(k,lines[i+5])) && relationship &&
     (lines[9] === "正在路上" || Object.values(life.places).some(p=>p.label === lines[9])) &&
     (lines[10] === "暂时空闲" || lines[10]!.split("、").every(v=>actionLabels.includes(v))) &&

@@ -4,14 +4,14 @@ import type { LifeStart } from "../life/runtime.ts";
 import { identifier, json, sameJson } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
 import type { SimulationContext, SimulationRegistry } from "../core/registry.ts";
-import type { EngineSnapshot, WorldState } from "../core/world.ts";
+import type { EngineSnapshot } from "../core/world.ts";
 import { dayNumber } from "../life/calendar.ts";
 import { goalDefinition } from "../life/goals.ts";
 import { location } from "../life/places.ts";
 import { createLifeRegistry, startLifeWorld } from "../life/runtime.ts";
 import type { LifeAlternatives, LifeChange, LifePlanning, ResolveLife } from "../life/runtime.ts";
 import { MINUTE } from "../life/types.ts";
-import type { Fact, LifeConfig, Person } from "../life/types.ts";
+import type { Fact, LifeConfig } from "../life/types.ts";
 import { evaluate, nodeEnd, resolveRoll,type ChoiceGate } from "./graph.ts";
 import { addFact, observe, sift, tell } from "./ledger.ts";
 import { actorDep, chooseSlot, dependencies } from "./queries.ts";
@@ -645,24 +645,7 @@ export function storyView(engine: SimulationEngine): StoryState { return from<St
 export function restoreStoryWorld(registry: SimulationRegistry, life: LifeConfig, snapshot: EngineSnapshot): SimulationEngine {
   const engine = new SimulationEngine(registry, snapshot);
   const state = storyView(engine);
-  const reports = assertStoryRestore(snapshot, state, life);
+  assertStoryRestore(snapshot, state, life);
   if (!sameJson(engine.attribute(WATCH), watchOf(state))) throw new Error("剧情存档无效：依赖索引不匹配");
-  if (!reports) return engine;
-  return new SimulationEngine(registry, { ...snapshot,
-    world: { ...snapshot.world, attributes: { ...snapshot.world.attributes, [STORY]: { ...state, reports } } } });
-}
-
-export function upgradeP2(snapshot: EngineSnapshot, registry: SimulationRegistry): SimulationEngine {
-  if (snapshot.world.ruleset !== "life-lab.v1") throw new Error("只可从 P2 生活存档升级");
-  const world: WorldState = { ...snapshot.world, ruleset: registry.id, attributes: { ...snapshot.world.attributes,
-    [STORY]: registry.attribute(STORY).initial, [WATCH]: registry.attribute(WATCH).initial } };
-  for (const key of registry.attributeIds()) if (key.startsWith("life.person.")) {
-    const old = world.attributes[key] as Person;
-    const current = registry.attribute(key).initial as Person;
-    if (!old) throw new Error(`旧存档缺少角色：${key}`);
-    world.attributes[key] = { ...old, resources: { ...current.resources, ...old.resources } };
-  }
-  const engine = new SimulationEngine(registry, { ...snapshot, world });
-  engine.runBehavior(INIT, false);
   return engine;
 }

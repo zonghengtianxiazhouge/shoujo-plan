@@ -271,8 +271,12 @@ await run("load",async({app,p,loc,click,esc,service})=>{
   assert.equal(await loc(".narrator-hint").textContent(),"");
   assert.equal(await loc("#player[data-first-meeting]").count(),0);
   await expectNavigation(p,{records:true});
-  // A pre-introduction manual save has no timeline origin or conversation.
-  await restore(app,writeManualSave(town.start().snapshot()),dir);await esc();
+  assert.deepEqual(await loc("#speed option").evaluateAll(options=>options.map(o=>o.value)),["1","6","12","24"]);
+  assert.equal(await loc("#advance-hour,#advance-day,#speed-value,#try-story-scene").count(),0);
+  // A valid envelope cannot smuggle an unmeasured road clock into the game.
+  const obsolete=town.start(undefined,"aoniwa").snapshot();
+  delete obsolete.world.attributes["life.environment"].survey;
+  await restore(app,writeManualSave(obsolete),dir,{reject:true});await esc();
   await loc("#wind-time").waitFor();
   await expectNavigation(p,{records:true});
   await click("[data-leaf=archive]");await loc("#player[data-page=archive]").waitFor();

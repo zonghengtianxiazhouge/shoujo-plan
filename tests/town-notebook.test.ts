@@ -8,12 +8,12 @@ import { interactionView } from "../src/interaction/state.ts";
 import { diaryPapers, publicBeats, replySlip } from "../src/player/town-moments.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
-import { at,latestTurn,moment,town } from "./fixtures/lived-stories.ts";
+import { at,latestTurn,moment,errands as town } from "./fixtures/lived-stories.ts";
 import { musicGraph } from "./fixtures/linked-stories.ts";
 
 test("画圈的那一刻就暂停商量：按本人记下来的先后写同一分钟，不把便签贴在小说的答案旁边",async()=>{
-  const e=town.start(20261206,true),s=bindMioSession(e,town);
-  await s.advance(at(7,17,34)-e.nowMs);
+  const e=town.start(20261206,"aoniwa"),s=bindMioSession(e,town);
+  await s.advance(at(7,19,14)+45_000-e.nowMs);
   const outline=moment(e,"study-outline")!;
   assert.equal(outline.at,e.nowMs);
   e.setPaused(true);
@@ -26,7 +26,7 @@ test("画圈的那一刻就暂停商量：按本人记下来的先后写同一�
   const {diary,refs}=page.result!;
   assert.match(diary,/那道题.*老师[\s\S]*圈/);assert.doesNotMatch(diary,/推理小说|别急着翻答案/);
   const both=refs.map(id=>page.frame.evidence.find(e=>e.ref===id)!);
-  assert.equal(both.length,2);assert.ok(both.every(x=>x.text.startsWith("2026-12-07 17:34 ")));
+  assert.equal(both.length,2);assert.ok(both.every(x=>x.text.startsWith("2026-12-07 19:14 ")));
   const write=(a:string,b:string)=>townDiary("2026-12-07",page.frame.profile,[
     {...both[1]!,ref:b},{...both[0]!,ref:a}]);
   assert.deepEqual(write("m-9","m-10").refs,["m-9","m-10"]);
@@ -37,9 +37,9 @@ test("画圈的那一刻就暂停商量：按本人记下来的先后写同一�
 });
 
 test("你先写，澪答疑之后再写，自己算过才有第三笔。翻回旧日记，仍然只看得到当时的那一行",async()=>{
-  const e=town.start(20261206,true),s=bindMioSession(e,town);
+  const e=town.start(20261206,"aoniwa"),s=bindMioSession(e,town);
   const yourWords="别急着翻答案",myLine="下回把解法遮住，自己算。";
-  await s.advance(at(7,17,40)-e.nowMs);
+  await s.advance(at(7,19,20)-e.nowMs);
   await s.say("那道题怎么了？");
   await s.say("给下次留张便签，写上「"+yourWords+"」吧。");
   const receipt=latestTurn(e);
@@ -48,7 +48,7 @@ test("你先写，澪答疑之后再写，自己算过才有第三笔。翻回�
   const alone=town.restore(e.snapshot()),justWrite=bindMioSession(alone,town);
   await s.say("明天带着那道题去问老师吧。");
   const live=town.restore(readManualSave(writeManualSave(e.snapshot()))),resume=bindMioSession(live,town);
-  await resume.advance(at(8,16,58)-live.nowMs);
+  await resume.advance(at(8,16,40)-live.nowMs);
   assert.deepEqual(diaryPapers(live,at(8,0)),[]);
   await resume.advance(at(8,17,10)-live.nowMs);
   const lesson=moment(live,"study-help")!;
@@ -107,7 +107,7 @@ test("排练、转述、不同意和不完整的句子不产生便签",async()=>
     "我在练习怎么说","她说在便签上写「答应」","便签上写「记得”","在便签上写「 」","留张便签「"+"哪".repeat(25)+"」"])
     assert.equal(quotedNote(text),undefined);
   assert.equal(quotedNote("留张纸条，写上“等我”吧。"),"等我");
-  const e=town.start(20261206,true),s=bindMioSession(e,town);
+  const e=town.start(20261206,"aoniwa"),s=bindMioSession(e,town);
   await s.advance(at(7,17,40)-e.nowMs);
   await s.say("那道题怎么了？");
   await s.say("你必须在便签上写「这道题再做一遍」");
@@ -119,7 +119,7 @@ test("排练、转述、不同意和不完整的句子不产生便签",async()=>
 });
 
 test("晨读和家务不挤掉下午被落单和后来买到书。同一次速写不从两个来源写两遍",async()=>{
-  const e=town.start(20261206,true),s=bindMioSession(e,town);
+  const e=town.start(20261206,"aoniwa"),s=bindMioSession(e,town);
   await s.advance(at(8,3)-e.nowMs);
   const [sun,mon]=Object.values(interactionView(e).pages).filter(p=>p.actor==="lead");
   assert.equal(sun!.result!.refs.length,1);

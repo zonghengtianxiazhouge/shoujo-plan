@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { divineLab, labStart, studyPower, workshopPlan } from "../src/content/divine-lab.ts";
-import { startStoryWorld, storyView, sendStoryInput, createStoryRegistry } from "../src/story/runtime.ts";
+import { startStoryWorld, storyView, createStoryRegistry } from "../src/story/runtime.ts";
 import { knownBy } from "../src/story/ledger.ts";
 import { createDivineRegistry, directPower, divineLife, divineView, outcome, restoreDivine } from "../src/divine/runtime.ts";
 import { COMMIT, GRANT, SET_EXTENSIONS, STATE } from "../src/divine/protocol.ts";
@@ -128,14 +128,8 @@ test("registered place, facility, item and activity participate in an autonomous
   assert.equal((world.attribute("life.person.lead") as Person).resources.bookmark, 1);
   assert.ok(storyView(world).facts.some((f) => f.tag === "appointment-started"));
 });
-test("P3 migration keeps past facts, queue, journal and RNG intact", () => {
+test("P3 cannot be loaded into another world", () => {
   const { config, registry } = setup();
   const old = startStoryWorld(createStoryRegistry(campusLife()), labStart);
-  const loaded = restoreDivine(registry, config, old.snapshot());
-  assert.deepEqual(loaded.snapshot().journal, old.snapshot().journal);
-  assert.deepEqual(loaded.snapshot().world.events, old.snapshot().world.events);
-  assert.deepEqual(loaded.snapshot().world.random, old.snapshot().world.random);
-  assert.deepEqual(storyView(loaded), storyView(old));
-  assert.deepEqual(divineView(loaded).receipts, {});
-  assert.throws(() => sendStoryInput(loaded, { op: "cancel", id: "divine.workshop", request: "bad" }));
+  assert.throws(()=>restoreDivine(registry,config,old.snapshot()),/规则集/);
 });

@@ -65,13 +65,9 @@ test("校内走楼梯，不绕校门；校外进校经过门禁，个人住址�
     trip,noon,noon+1,"lead"),{at:atMs,before:"school"});
 });
 
-test("开局与动线版本绑定。旧档沿用旧路钟，不靠修改存档切换",()=>{
-  const legacy=town.start(undefined,"school");
-  const old=legacy.attribute("life.environment") as Environment;
-  assert.equal(at("classroom","library",old)?.travelMinutes,5);
-  assert.deepEqual(town.restore(legacy.snapshot()).snapshot(),legacy.snapshot());
+test("开局与动线版本绑定。不接受缺失的动线标识",()=>{
   const current=town.start(undefined,"aoniwa"),s=current.snapshot();
   assert.equal((s.world.attributes["life.environment"] as Environment).circulation,circulation);
   delete (s.world.attributes["life.environment"] as Environment).circulation;
-  assert.throws(()=>town.restore(s),/开局与存档/);
+  assert.throws(()=>town.restore(s),/动线版本/);
 });

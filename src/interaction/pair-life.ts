@@ -19,8 +19,8 @@ import { opportunity,together,conversationWindow } from "./pair-opportunity.ts";
 export { opportunity } from "./pair-opportunity.ts";
 import { attendance,checkNotices,invitations,noticeFor,invitationInstructions } from "./school-consent.ts";
 import { checkDirection,pending as pendingOpening,feasible } from "./school-director.ts";
-import { audience,circleEdition,isCircle,isPortrait,circleGuide,Earshot,heardBy,privateReadings,reading,threadOf,turnedAway } from "./school-hearing.ts";
-import { START,enrolled,weekEdition,currentEdition,concerns,contact,ANSWER,ARRIVE,ISSUE,dateOf,edition,note,personalScenes,records,selfAt,stamp,
+import { audience,isCircle,circleGuide,Earshot,heardBy,privateReadings,reading,threadOf,turnedAway } from "./school-hearing.ts";
+import { START,enrolled,concerns,contact,ANSWER,ARRIVE,ISSUE,dateOf,edition,note,personalScenes,records,selfAt,stamp,
   type Cue,type Entry,type Reader,type SchoolPolicy,type Slot,type Thought,type Delivery,type RecordPart } from "./school-days.ts";
 
 import { revisions,acceptEdit,portraitGuide } from "./school-portrait.ts";
@@ -28,50 +28,6 @@ import { revisions,acceptEdit,portraitGuide } from "./school-portrait.ts";
 export type View=Reader & Pick<SimulationContext,"getAttribute">;
 const PREPARE="pair.departure";
 const storyAt=(r:View)=>r.getAttribute(STORY) as StoryState;
-const last=(r:Entry[],condition:(e:Entry)=>boolean)=>r.filter(condition).at(-1);
-const pair=(e:Entry)=>e.delivery?.status==="heard";
-const atHome=(life:LifeConfig,p:Person)=>life.places[p.place]!.category==="home";
-function cueFor(actor:string,at:number,p:Person,peers:string[],why:Cue["why"],rows:Entry[],parent?:Entry,reminder?:Entry):Cue{
-  return {actor,at,place:p.place,peers,why,reply:parent?.id??null,depth:parent?parent.depth+1:0,
-    reminder:reminder?.id??null,id:"step-"+rows.length,version:edition};
-}
-
-// Replaying already recorded v1 inputs must still reproduce the original cues.
-export function firstEdition(r:View,life:LifeConfig,policy:SchoolPolicy){
-  const at=r.nowMs,minute=minuteOfDay(at);
-  if(minute<410||minute>=1290)return;
-  const rows=records(r),today=rows.filter(e=>dateOf(e.at)===dateOf(at));
-  const peers=policy.actors.map(actor=>({actor,p:lifeActor(r,actor)})).filter(({p})=>together(p,policy));
-  const near=(p:Person)=>peers.filter(x=>x.p.place===p.place&&x.p!==p&&!atHome(life,p)).map(x=>x.actor);
-  if(rows.some(e=>e.thought&&!e.delivery))return;
-  for(const e of today){
-    if(!pair(e)||e.depth>=3||!e.thought?.say||e.thought.choice==="decline"||
-        at-e.delivery!.at>4*MINUTE||today.some(c=>c.reply===e.id))continue;
-    const target=peers.find(x=>x.actor===e.thought!.peer);
-    if(target&&target.p.place===e.place&&near(target.p).includes(e.actor))
-      return cueFor(target.actor,at,target.p,[e.actor],"reply",rows,e,reminder(target.actor,[e.actor]));
-  }
-  function reminder(actor:string,seen:string[]){
-    const prev=last(rows,e=>e.actor===actor&&(!!e.thought?.remind||!!e.reminder));
-    const when=prev?.thought?.remind;
-    if(!prev||!when||dateOf(prev.at)>=dateOf(at)||at-prev.at>3*DAY_MS)return;
-    if(when==="tomorrow"?dateOf(at)===dateOf(prev.at)+1:seen.includes(when))return prev;
-  }
-  for(const {p,actor} of peers){
-    if(atHome(life,p)||today.some(e=>e.actor===actor&&e.why!=="quiet"||e.thought?.peer===actor))continue;
-    const seen=near(p).filter(id=>!today.some(e=>e.actor===id&&e.why!=="quiet"&&e.thought?.choice!=="pass"||e.thought?.peer===id));
-    if(!seen.length)continue;
-    const recall=reminder(actor,seen);
-    return cueFor(actor,at,p,seen,recall?"remind":"meet",rows,undefined,recall);
-  }
-  for(const {actor,p} of peers){
-    if(today.some(e=>e.actor===actor))continue;
-    const recall=reminder(actor,[]);
-    if(recall||minute>=1120||minute>=705&&minute<795)
-      return cueFor(actor,at,p,[],recall?"remind":"quiet",rows,undefined,recall);
-  }
-}
-
 function unavailable(life:LifeConfig,story:StoryState,p:Person,actor:string,slot:Slot){
   const lead=slot.time-30*MINUTE,end=slot.time+life.actions[slot.action]!.minutes*MINUTE;
   const clash=plansNear(life.actors[actor]!,p,slot.time).find(x=>x.start<end&&x.end>lead);
@@ -117,9 +73,6 @@ floor 表示你说完的意思，想等对方回答新问题用 "ask"，有新�
 plan 只有 solo 或 invite 填 choices 中的数字 index（不加引号）。其他情况写 null。没有 choices 就不提具体安排。邀请要在原话里说清同一活动和时间，不能一边拒绝一边答应。accept 须口头答应，程序仍要检查日程。普通寒暄不用约。cancel 仅限标示可取消的安排，另填 cancel 为安排编号；若是双人约定，必须当面向对方说明（peer、say）。不能命令他人，没确定的东西不能当已拿到。
 ${revisionGuide}`;
 }
-const originalRevision=`revisions 是你可以重新斟酌的想法，比如是否还愿意和某人接着谈那件事。只是眼下心情就别改；如果这段亲历确实改变了你今后的打算或习惯，另填 edit，从 revisions 选 {slot,version,pick,refs}，pick 是 options 下标（从0起），refs 是促成转变的 sources 编号数组。习惯变化至少要不同日的两次亲历。同一件事不要重复改。`;
-
-export const directions=roleRules("gesture 从 "+gestures.join("、")+" 中选一句或 null。",originalRevision);
 const portraitRules=roleRules("通常省略 gesture。只在有意做一个给对方看的动作时才填，从"+gestures.join("、")+"中选。",portraitGuide);
 
 export function materials(r:View,life:LifeConfig,config:InteractionOptions,c:Cue){
@@ -135,8 +88,7 @@ export function materials(r:View,life:LifeConfig,config:InteractionOptions,c:Cue
   const remind=own.find(e=>e.id===c.reminder)?.thought?.concern??null;
   const seen=story.observations.filter(o=>o.observer===me);
   const awake=observedAwake(r,me,()=>story);
-  const modern=isPortrait(c.version);
-  const practice=modern||menu.offers.some(x=>x.slot==="habit")?menu.practice:[];
+  const practice=menu.practice;
   const recent=r.historyBetween(c.at-4*3600000,c.at,new Set(["life.action"])).flatMap(x=>{
     const f=x.payload as import("../life/types.ts").Fact;
     return f.actor===me&&f.phase==="complete"&&!practice.some(p=>p.id==="run-"+f.serial)?
@@ -160,7 +112,7 @@ export function materials(r:View,life:LifeConfig,config:InteractionOptions,c:Cue
     return key.startsWith("divine-")?[]:[{at:stamp(m.at),text:m.text}];
   }).slice(-9);
   const label=(slot:Slot)=>({time:stamp(slot.time),minutes:life.actions[slot.action]!.minutes,activity:life.actions[slot.action]!.label,place:life.places[slot.place]!.label});
-  const choices=c.why==="listen"||(c.version===edition?c.depth===3:window.lastTurn)||invitation||parent?.thought?.choice==="accept"?[]:activitySlots(r,life,policy,c);
+  const choices=c.why==="listen"||window.lastTurn||invitation||parent?.thought?.choice==="accept"?[]:activitySlots(r,life,policy,c);
   // Add only the feasible slot to this person's ordinary menu. No source,
   // reason, classmate's reaction or directive enters the role request.
   const opening=c.opening?pendingOpening(r,rows.filter(e=>e.id!==c.id)):undefined;
@@ -178,11 +130,7 @@ export function materials(r:View,life:LifeConfig,config:InteractionOptions,c:Cue
   const met=policy.actors.filter(id=>id!==me&&!c.peers.includes(id)&&rows.some(e=>contact(e.delivery)&&
     (e.actor===id&&e.thought?.peer===me||e.actor===me&&e.thought?.peer===id)))
     .map(id=>({id,name:life.actors[id]!.label}));
-  if(!modern&&c.version!==edition)for(const offer of menu.offers){
-    if(offer.slot!=="habit")offer.sources=offer.sources.filter(id=>classmates.some(x=>x.id===id));
-  }
-  const group=isCircle(c.version);
-  const readings=group?privateReadings(rows,me):[];
+  const readings=privateReadings(rows,me);
   const data={
     evidence,...(readings.length?{readings}:{}),recent:recent.map(({time,finished})=>({time,finished})),
     earlier:own.slice(-3).map(e=>({time:stamp(e.at),mind:e.thought!.mind})),
@@ -191,7 +139,7 @@ export function materials(r:View,life:LifeConfig,config:InteractionOptions,c:Cue
     holding:Object.entries(p.resources).filter(([,n])=>n>0).map(([i,n])=>[life.economy?.items[i]?.label??i,n]),
     time:stamp(c.at),place:life.places[c.place]!.label,doing:p.active.map(a=>life.actions[a.id]!.label),
     energy:Math.round(v.attributes.energy!),ease:Math.round(v.immediate.ease!),satiety:Math.round(v.attributes.satiety!),
-    ...(group&&parent?.thought?.say?{currentLine:{ref:parent.id,from:parent.actor,to:parent.thought.peer,
+    ...(parent?.thought?.say?{currentLine:{ref:parent.id,from:parent.actor,to:parent.thought.peer,
       volume:parent.thought.scope==="only"?"低声":"普通音量"}}:{}),
     now:c.why==="listen"?"刚才在旁边听到一句话。要搭腔，还是接着做自己的事？":parent?.delivery?.status==="seen"?"对方刚走到你旁边，还没说话。你想搭话吗？":
       c.why==="reply"?"对方刚对你说了话，你自己决定要不要回应。":c.why==="remind"?"你又想起了先前在意的事，按今天的情况重新决定。":
@@ -205,21 +153,21 @@ export function materials(r:View,life:LifeConfig,config:InteractionOptions,c:Cue
     choices:choices.flatMap((slot,index)=>unavailable(life,story,p,me,slot)?[]:
       [{index,...label(slot),...(slot===extra?{soloOnly:true}:{})}]),
     revisions:menu.offers.filter(x=>x.sources.length).map(({before:_,...proposal})=>
-      modern&&!proposal.slot.startsWith("with-")&&proposal.slot!=="habit"?
+      !proposal.slot.startsWith("with-")&&proposal.slot!=="habit"?
         {slot:proposal.slot,version:proposal.version}:proposal),practice:practice.map(x=>({id:x.id,when:stamp(x.at),did:life.actions[x.action]!.label}))
   };
-  return {self,menu,choices,invitation,booked,data,extra,system:(modern?portraitRules:directions)+(group?"\n"+circleGuide:"")+"\n\n"+self.body+(c.notice?"\n"+invitationInstructions:"")};
+  return {self,menu,choices,invitation,booked,data,extra,system:portraitRules+"\n"+circleGuide+"\n\n"+self.body+(c.notice?"\n"+invitationInstructions:"")};
 }
 
 function reflection(raw:Record<string,Json>,c:Cue,policy:SchoolPolicy,life:LifeConfig){
   const {concern=null,remind=null,floor}=raw;
   const keep=typeof concern==="string"&&concern.length<=250?concern:null;
-  const named=(c.version===currentEdition||isCircle(c.version))&&typeof remind==="string"?
+  const named=typeof remind==="string"?
     policy.actors.filter(id=>id!==c.actor&&life.actors[id]?.label===remind):[];
-  const when=named.length===1&&keep?named[0]!:keep&&typeof remind==="string"&&(remind==="tomorrow"||c.version!==edition&&remind==="evening"||
+  const when=named.length===1&&keep?named[0]!:keep&&typeof remind==="string"&&(remind==="tomorrow"||remind==="evening"||
     policy.actors.includes(remind)&&remind!==c.actor)?remind:null;
   const intent=floor==="ask"||floor==="end"?floor:"share";
-  return {concern:keep,remind:when,...(c.version!==edition?{floor:intent as NonNullable<Thought["floor"]>}:{})};
+  return {concern:keep,remind:when,floor:intent as NonNullable<Thought["floor"]>};
 }
 
 function parse(raw:Json,c:Cue,m:ReturnType<typeof materials>,rows:Entry[],policy:NonNullable<InteractionOptions["schoolPair"]>):Thought|null{
@@ -262,12 +210,12 @@ function proposal(raw:Record<string,Json>,c:Cue,m:ReturnType<typeof materials>){
   if(choice==="cancel"&&!dropping||choice!=="cancel"&&cancel!==null)return null;
   if(dropping&&dropping.with!==peer)return null;
   const speaks=["talk","invite","accept","decline"].includes(choice)||!!(dropping&&dropping.with);
-  const silentApproach=(c.version===currentEdition||isCircle(c.version))&&!c.reply&&choice==="talk"&&say===null;
+  const silentApproach=!c.reply&&choice==="talk"&&say===null;
   if(speaks?(!peer||!say&&choice!=="decline"&&!silentApproach):!!say||!!peer&&(!c.reply||choice!=="pass"))return null;
   if((choice==="accept"||choice==="decline")&&(!m.invitation||peer!==c.peers[0]))return null;
   const selected=choice==="invite"||choice==="solo";
   if(selected?typeof plan!=="number"||!Number.isInteger(plan)||!m.choices[plan]:plan!==null)return null;
-  if(selected&&c.version!==edition&&!m.data.choices.some(x=>x.index===plan))return null;
+  if(selected&&!m.data.choices.some(x=>x.index===plan))return null;
   if(choice==="invite"&&m.choices[plan as number]===m.extra)return null;
   if(cancel!==null&&typeof cancel!=="string")return null;
   return {peer:peer??(c.reply?c.peers[0]!:null),say,choice:choice as Thought["choice"],
@@ -327,9 +275,7 @@ export function registerPair(registry:SimulationRegistry,life:LifeConfig,config:
   }});
   registry.registerBehavior({id:ISSUE,run(ctx,raw){
     if(!enrolled(ctx))throw Error("这局尚未开启同学生活");
-    const version=raw&&typeof raw==="object"&&!Array.isArray(raw)?raw.version:null;
-    const cue=version===edition?firstEdition(ctx,life,policy):
-      opportunity(ctx,life,policy,version===weekEdition||version===currentEdition||typeof version==="string"&&isPortrait(version)?version:circleEdition);
+    const cue=opportunity(ctx,life,policy);
     if(!cue||!sameJson(json(cue),raw))throw Error("这次机会不在眼前");
     record(ctx,{id:cue.id,cue});
   }});
@@ -406,10 +352,10 @@ export function checkPairSave(snapshot:EngineSnapshot,policy:SchoolPolicy,life:L
         if(!group||cue.reply||!offer?.slot||offer.id!==cue.opening||offer.actor!==cue.actor||offer.slot.time<=cue.at)fail();
       }
       const replies=rows.filter(x=>x.reply===cue.reply&&cue.reply!==null);
-      if(!group&&![edition,weekEdition,currentEdition].includes(cue.version)||
-        cue.also&&(!group&&cue.version!==currentEdition||!cue.reminder||!Array.isArray(cue.also))||
+      if(!group||
+        cue.also&&(!cue.reminder||!Array.isArray(cue.also))||
         new Set(recalled).size!==recalled.length||
-        cue.version!==edition&&recalled.some(id=>!concerns(rows,cue.actor,cue.at).some(x=>x.id===id))||
+        recalled.some(id=>!concerns(rows,cue.actor,cue.at).some(x=>x.id===id))||
         cue.depth!==(parent?parent.depth+1:0)||cue.at!==h.atMs||cue.id!==id||id!=="step-"+rows.length||!actor(cue.actor)||
         !Object.hasOwn(life.places,cue.place)||!cue.peers.every(a=>actor(a)&&a!==cue.actor)||
         source?.id!==ISSUE||!sameJson(source.payload,json(cue))||

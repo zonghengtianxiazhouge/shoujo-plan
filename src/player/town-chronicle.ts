@@ -81,15 +81,15 @@ function portraitRelationships(atMs:number,current:Record<string,Json>,previous:
 function powerWords(raw: Json, life: LifeConfig): string {
   if (!object(raw) || typeof raw.op !== "string") return "完成了一次干预";
   const place = typeof raw.place === "string" && life.places[raw.place]?.label;
-  if (raw.op === "weather" && place) {
+  if (raw.op === "weather.override" && place) {
     const weather=raw.weather==="rain"?"阵雨":raw.weather==="clear"?"晴天":"多云";
     return "把"+place+"的天气改为"+weather;
   }
   if (raw.op === "environment" && place) return (raw.closed ? "暂时关闭了" : "重新开放了")+place;
-  if (raw.op === "resource" && typeof raw.actor === "string" && typeof raw.delta==="number" && typeof raw.key==="string") {
+  if (raw.op === "gift" && typeof raw.actor === "string" && typeof raw.quantity==="number" && typeof raw.key==="string") {
     const person=life.actors[raw.actor]?.label ?? "当事人", currency=raw.key===life.economy?.currency;
     const unit=currency?"元":("份"+(life.economy?.items[raw.key]?.label??"物品"));
-    return "为"+person+(raw.delta>0?"增加了":"减少了")+Math.abs(raw.delta)+unit;
+    return "为"+person+"增加了"+raw.quantity+unit;
   }
   return granted[raw.op] ?? "完成了一次干预";
 }

@@ -87,7 +87,7 @@ async function comparison(scene,rep) {
   for (const arm of preset?.arms ?? ["C"]) {
     const enhanced=arm!=="A1" && arm!=="A2";
     const town=officialTown(enhanced?{appraisalRules:experimentalAppraisal}:{});
-    const engine=town.start(seed,true);
+    const engine=town.start(seed,"aoniwa");
     engine.advanceVirtual(offsetMinutes*60000);
     command(engine,BEGIN,{id:"r1-turn",actor:scene.actor,input:scene.input});
     const checkpoint=engine.snapshot();

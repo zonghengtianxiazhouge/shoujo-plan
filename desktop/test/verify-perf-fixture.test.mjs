@@ -32,7 +32,7 @@ test("restored checkpoint proof requires a game-shaped write and checks full wor
   assert.deepEqual(proof.random,resumed.world.random);assert.equal(proof.atMs,fx.nowMs);
   const copy=readRuntimeCache(liveText);
   const tampered=writeRuntimeCache({...copy,snapshot:{...copy.snapshot,
-    world:{...copy.snapshot.world,random:{...copy.snapshot.world.random,state:copy.snapshot.world.random.state^1}}}});
+    world:{...copy.snapshot.world,random:{...copy.snapshot.world.random,state:(copy.snapshot.world.random.state^1)>>>0}}}});
   assert.throws(()=>runtimeFixtureProof(seeded,tampered,fx.sha256),/snapshot digest mismatch/);
 });
 

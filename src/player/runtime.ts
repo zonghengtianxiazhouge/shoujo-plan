@@ -108,7 +108,7 @@ function previewWorld(wall:Date,formal:boolean,campusPreview:boolean,opening:boo
     ...(trial.independentReflection?{rSeriesReflection:true}:{}),...(trial.personalPlanning?{rSeriesPlanning:true}:{})} :
     rSeriesContext ? { rSeriesContext } : {}) : undefined;
   const definition = town ?? (campusPreview ? undefined : createDivineInteraction(mioWorldConfig()));
-  const world = town ? { ...town, life:town.config.life, start:()=>town.start(undefined,rSeriesContext?"school":opening?"aoniwa-opening":"aoniwa") } : definition ? { life:definition.config.life, registry:definition.registry, restore:definition.restore,
+  const world = town ? { ...town, life:town.config.life, start:()=>town.start(undefined,!rSeriesContext&&opening?"aoniwa-opening":"aoniwa") } : definition ? { life:definition.config.life, registry:definition.registry, restore:definition.restore,
     start:() => startInteractionWorld(definition.registry,{seed:19,startMs}) } : campusWorld(startMs);
   return {trial,review,recollection,rSeriesContext,town,definition,world};
 }
@@ -278,7 +278,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
         ()=>bound===current&&!closed?presentation.hold("model"):()=>{});
   }
   let game = bindGame();
-  if(entrance&&game&&!current.ended){
+  if(entrance&&game&&cache!=="protected"&&!current.ended){
     game.enterTown(entrance.connection);
   }
   if (restored) {game?.recoverAbandonedGeneration();game?.deferPastJobs(current.nowMs);}

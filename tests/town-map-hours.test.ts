@@ -13,7 +13,7 @@ test("学校地点标注实际开放情况和公开作息，私人住所没有�
     assert.deepEqual(engine.snapshot(), before);
     for (const [id, use] of [["classroom", "学习"], ["field", "体育运动"]]) {
       const entry=rows.find(p => p.id === id)!;
-      assert.equal(entry.lines, use + (closed ? "。暂未开放" : ""));
+      assert.equal(entry.lines, (id==="classroom"?"教学楼二层 · ":"")+use + (closed ? "。暂未开放" : ""));
       assert.equal(entry.status,closed?"暂未开放":"开放中");
     }
     assert.deepEqual(rows.find(p => p.id === "library")?.hours, [7*60+55,17*60+30]);

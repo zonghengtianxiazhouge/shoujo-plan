@@ -7,7 +7,6 @@ import type { LifeConfig, Fact } from "../life/types.ts";
 export const edition="school-pair.v1",START="pair.edition";
 export const enrollment=(h:import("../core/world.ts").HistoryEntry)=>h.id===START&&h.kind==="behavior"&&h.payload===edition;
 export const enrolled=(r:Reader,at=r.nowMs)=>r.historyBetween(0,at,new Set([START])).some(enrollment);
-export const weekEdition="school-pair.v2",currentEdition="school-pair.v2.1";
 export const ISSUE="pair.consider", ANSWER="pair.decide", ARRIVE="pair.approach";
 export const note="pair.record";
 export const dateOf=(t:number)=>Math.floor(t/DAY_MS);
@@ -15,7 +14,6 @@ export const stamp=(t:number)=>new Date(t).toISOString().slice(0,16).replace("T"
 export type Reader=Pick<SimulationContext,"nowMs"|"historyBetween">;
 export type PageText={original:string;stable:string;past:string;phase:string;focus:string;habit:string;practice:string[]};
 export type SchoolPolicy={
-  replayEdition?:"school-circle.v1"|"school-circle.v2"; // Only to reconstruct recorded requests.
   supports:(read:SimulationContext["getAttribute"])=>boolean;
   actors:string[]; leisure:string[]; activities:string[];
   director?:import("./school-director.ts").Track[];
@@ -171,41 +169,4 @@ export function practiceEvidence(r:Reader,actor:string,actions:string[]){
     return f.actor===actor&&f.phase==="complete"&&actions.includes(f.action)?
       [{id:"run-"+f.serial,at:h.atMs,action:f.action}]:[];
   }).slice(-10);
-}
-export function legacyRevisions(r:Reader,life:LifeConfig,actor:string,rows:Entry[],self:ReturnType<typeof selfAt>){
-  const offers:{slot:string;version:number;before:string;options:string[];sources:string[]}[]=[];
-  const practice=practiceEvidence(r,actor,self.page.practice);
-  const recent=new Set<string>();
-  for(const e of rows)if(heardBy(e).includes(actor))recent.add(e.actor);
-  for(const peer of recent){
-    const heard=rows.filter(e=>e.actor===peer&&heardBy(e).includes(actor));
-    const key="with-"+peer,old=self.changes.get(key),label=life.actors[peer]!.label;
-    const changed=rows.filter(x=>x.actor===actor&&x.thought?.edit?.slot===key).at(-1);
-    const week=rows.at(-1)?.version!==edition;
-    const fresh=heard.filter(e=>week?(!changed||rows.indexOf(e)>rows.indexOf(changed))&&r.nowMs-e.at<=7*DAY_MS:!old||e.at>(changed?.at??0));
-    if(!fresh.length)continue;
-    offers.push({slot:key,version:old?.version??0,before:old?.after??"",sources:fresh.slice(-4).map(e=>e.id),
-      options:[...(week?["和"+label+"聊到 "+stamp(fresh.at(-1)!.at).slice(5)+" 说过的事，你愿意再主动一点。",
-        "对和"+label+"在 "+stamp(fresh.at(-1)!.at).slice(5)+" 聊过的事，你想等一等，看她还愿不愿意提。"]:
-        ["和"+label+"说起上次那件事，你愿意再主动一点。","对上次和"+label+"说到的事，你想先等一等，看她还愿不愿意提。"]),...(old?.after?[""]:[])]});
-  }
-  const last=[...rows].reverse().find(e=>e.actor===actor&&e.thought?.edit?.slot==="habit");
-  const newer=practice.filter(p=>p.at>(last?.at??0));
-  if(new Set(newer.map(p=>dateOf(p.at))).size>=2){
-    const a=self.changes.get("habit");
-    const label=life.actions[self.page.practice[0]!]!.label;
-    offers.push({slot:"habit",version:a?.version??0,before:a?.after??self.page.habit,sources:newer.map(x=>x.id),
-      options:["你发现，最近空下来时，你挺愿意"+label+"。","有空的时候，你不再急着"+label+"，偶尔才有这个兴致。",...(a?[self.page.habit]:[])]});
-  }
-  return {offers,practice};
-}
-export function acceptLegacy(raw:unknown,menu:ReturnType<typeof legacyRevisions>):Edit|null{
-  if(!raw||typeof raw!=="object")return null;
-  const {slot,version,pick,refs}=raw as {slot:string;version:number;pick:number;refs:string[]};
-  const offer=menu.offers.find(x=>x.slot===slot&&x.version===version);
-  if(!offer||!Number.isSafeInteger(pick)||pick<0||pick>=offer.options.length||!Array.isArray(refs)||!refs.length||
-    new Set(refs).size!==refs.length||!refs.every(id=>offer.sources.includes(id)))return null;
-  if(slot==="habit"&&new Set(menu.practice.filter(x=>refs.includes(x.id)).map(p=>dateOf(p.at))).size<2)return null;
-  const after=offer.options[pick]!;
-  return after===offer.before?null:{slot,version:version+1,before:offer.before,after,refs};
 }

@@ -336,6 +336,7 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig){
       check(e&&e.actor===d.actor&&e.at===d.at&&e.at===h.atMs&&d.timeline===s.timeline&&d.version===e.v&&d.kind===e.kind&&
         e.id==="mind-"+d.cursor&&Number.isSafeInteger(d.cursor)&&d.cursor>=0);
       if(e.kind==="turn"&&d.kind==="turn"){
+        if(d.cue.remind)check(d.cue.key.endsWith(":"+d.cue.remind));
         const value=d.value===null?null:turnResult(d.value,d.cue);
         if(e.result?.do.volume==="whisper"&&value&&d.cue.scene==="voice")value.do.volume="whisper";
         check(sameJson(json(value),json(e.result))&&sameJson(json(e.cue),json(d.cue)));

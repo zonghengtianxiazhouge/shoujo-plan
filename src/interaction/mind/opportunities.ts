@@ -50,10 +50,7 @@ export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean):
   });
   const turns=current.filter(e=>e.kind==="turn");
   const used=(key:string)=>turns.some(e=>e.cue.key===key);
-  // Old cues stored only the source key. Their remind field identifies the
-  // group already attempted, even when the attempted turn had no result.
-  const tried=(base:string,remind:string)=>turns.some(({cue})=>
-    cue.key===base+":"+remind||cue.key===base&&cue.remind===remind);
+  const tried=(base:string,remind:string)=>used(base+":"+remind);
   const tomorrow=(c:{id:string;at:number})=>{
     const source=entries.find(e=>e.id===c.id);
     // Midnight records the preceding day's review, not a new daytime thought.

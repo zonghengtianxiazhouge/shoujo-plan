@@ -3,7 +3,7 @@ import { DAY_MS } from "../core/clock.ts";
 import type { Fact } from "../life/types.ts";
 import { storyView } from "../story/runtime.ts";
 import type { Evidence } from "../model/language.ts";
-import { confideTopic, legacyChatTopic } from "./relationship.ts";
+import { confideTopic } from "./relationship.ts";
 import type { Frame, InteractionOptions, InteractionState, Memory, Turn } from "./types.ts";
 import { heardDialogue as heard } from "./recent-dialogue.ts";
 import { protectedObservation } from "./private-dialogue.ts";
@@ -13,7 +13,7 @@ import { personalBook } from "./voice-personal.ts";
 export const speakerConfideTopic = "有件心事，想找人听一听";
 export function conversationTopic(topic: string) {
   return topic === confideTopic ? speakerConfideTopic :
-    topic === legacyChatTopic ? "想找人说几句话" : topic;
+    topic;
 }
 
 export function speakerProfile(config: InteractionOptions, frozen: readonly string[], heardBefore: boolean, hearingNow=false) {

@@ -10,7 +10,7 @@ import type { Fact, Person } from "../src/life/types.ts";
 import { mockStoryProposal } from "../src/model/story-mock.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import { knownBy, sift, trace } from "../src/story/ledger.ts";
-import { createStoryRegistry, restoreStoryWorld, sendStoryInput, startStoryWorld, STORY, STORY_DAY, STORY_TIMER, storyView, upgradeP2 } from "../src/story/runtime.ts";
+import { createStoryRegistry, restoreStoryWorld, sendStoryInput, startStoryWorld, STORY, STORY_DAY, STORY_TIMER, storyView } from "../src/story/runtime.ts";
 import type { StoryOptions } from "../src/story/runtime.ts";
 import type { StoryState } from "../src/story/types.ts";
 
@@ -318,7 +318,7 @@ test("two invites compete for shared calendar/channels and actual cancellation r
   assert.equal(engine.snapshot().world.events.some((e) => e.id === STORY_TIMER), false);
 });
 
-test("restore rejects broken references, while explicit P2 upgrade preserves old journal with no fabricated knowledge", () => {
+test("restore rejects broken references, including cross-world P2 saves", () => {
   const { engine, registry, life } = world();
   engine.advanceVirtual(minutes(145));
   const snapshot = engine.snapshot();
@@ -332,20 +332,16 @@ test("restore rejects broken references, while explicit P2 upgrade preserves old
   assert.throws(() => restoreStoryWorld(registry, life, brokenDecision), /决策/);
   const old = startLifeWorld(createLifeRegistry(lifeLab), { startMs: monday, seed });
   old.advanceVirtual(minutes(145));
-  const upgraded = upgradeP2(old.snapshot(), registry);
-  assert.deepEqual(upgraded.snapshot().journal.slice(0, old.historySize), old.snapshot().journal);
-  assert.deepEqual(storyView(upgraded).facts, []);
-  assert.deepEqual(storyView(upgraded).observations, []);
-  assert.deepEqual(restoreStoryWorld(registry, life, upgraded.snapshot()).snapshot(), upgraded.snapshot());
+  assert.throws(()=>restoreStoryWorld(registry,life,old.snapshot()));
 });
 
-test("P3 restore and P2 upgrade reject missing life wakes, and the day queue cannot skip a midnight", () => {
+test("reject missing life wakes and foreign P2 rulesets, and the day queue cannot skip a midnight", () => {
   const { engine, registry, life } = world();
   const storySave = engine.snapshot();
   const lifeSave = startLifeWorld(createLifeRegistry(lifeLab), { startMs: monday, seed }).snapshot();
   for (const s of [storySave, lifeSave]) s.world.events.splice(s.world.events.findIndex((e) => e.id === "life.wake"), 1);
   assert.throws(() => restoreStoryWorld(registry, life, storySave), /唤醒/);
-  assert.throws(() => upgradeP2(lifeSave, registry), /唤醒/);
+  assert.throws(() => restoreStoryWorld(registry,life,lifeSave));
   const delayed = engine.snapshot();
   const timer = (delayed.world.attributes[STORY] as StoryState).day!;
   timer.at += DAY_MS;

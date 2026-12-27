@@ -50,13 +50,13 @@ export async function lifeSamples(){
     const p=latest(e).encounter?.pick;
     assert.ok(p?.game==="visit"&&p.answer==="early");
     const agreed=freeze();
-    await s.advance(94*MINUTE-4000);
+    await s.advance(90*MINUTE-4000);
     const drawing=freeze();
     await s.advance(4000);
     assert.equal(latest(e).reaction?.offer,"sketch");
     await s.say("画只打盹的小猫吧。");
     const choosing=freeze();
-    await s.advance(38*MINUTE-4000);
+    await s.advance(72*MINUTE-4000);
     const paper=freeze();
     await s.advance(4000);
     assert.equal(latest(e).reaction?.show,true);
@@ -67,7 +67,8 @@ export async function lifeSamples(){
     // Find when she gets home and has time, not necessarily the agreed hour.
     const future=town.restore(afternoon),other=bindMioSession(future,town);
     try{
-      await other.advance(p.after-future.nowMs+40*MINUTE);
+      await other.advance(p.after-future.nowMs);
+      for(let i=0;i<180&&latest(future).encounter?.occasion?.why!=="visit";i++)await other.advance(MINUTE);
       const occasion=latest(future).encounter;
       assert.equal(occasion?.occasion?.why,"visit");
       await s.advance(occasion!.stage!.start-e.nowMs-4000);

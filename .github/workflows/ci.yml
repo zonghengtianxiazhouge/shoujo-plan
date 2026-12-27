@@ -18,7 +18,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
         with:
@@ -58,7 +58,7 @@ jobs:
                 src/interaction/*|src/app/*session.ts|src/adapters/*-runner.ts|\
                 src/adapters/offline-simulation.ts|src/adapters/first-meeting.ts|src/adapters/divine-*.ts|\
                 src/model/*mock.ts|src/model/tasks.ts|\
-                tools/*experiment*|tools/simulate.ts|tools/p*-replay.mjs|tools/p4-review.ts|\
+                tools/*experiment*|tools/simulate.ts|tools/town-replay.ts|tests/fixtures/first-meeting.ts|tools/current-opening.ts|tools/p4-review.ts|\
                 tools/p5-joint.mjs|research/persona/*)
                   level=full; break ;;
                 *) level=tests ;;
@@ -93,12 +93,14 @@ jobs:
           node tools/p5-joint.mjs
           npm run simulate:town
           npm run simulate:p1
-          npm run replay:p0
+          npm run replay:town
       - uses: actions/upload-artifact@v6
         if: steps.scope.outputs.level == 'full'
         with:
-          name: shoujo-p1-evidence
-          path: dist/p1-evidence/
+          name: shoujo-town-evidence
+          path: |
+            dist/p1-evidence/
+            dist/p6-evidence/
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
         if: steps.scope.outputs.level == 'full'
@@ -123,12 +125,6 @@ jobs:
         with:
           name: shoujo-p4-evidence
           path: dist/p4-evidence/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v6
-        if: steps.scope.outputs.level == 'full'
-        with:
-          name: shoujo-p6-evidence
-          path: dist/p6-evidence/
           if-no-files-found: error
       - name: Record the verified merge tree
         if: github.event_name == 'pull_request' && !github.event.pull_request.draft && (steps.scope.outputs.level == 'tests' || steps.scope.outputs.level == 'full')

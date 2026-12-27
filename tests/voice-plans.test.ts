@@ -58,7 +58,7 @@ async function talk(e:TownEngine,input:string|null,reply:Reply={}){
   return {prompt,wire,turn:latest(e)};
 }
 async function start(){
-  const e=town.start(20261206,"school");
+  const e=town.start(8,"aoniwa");
   go(e,45);
   assert.equal(current(e),"homework");
   const first=await talk(e,"有人吗？");
@@ -78,8 +78,8 @@ test("来话和答话完全一样，只有本人额外选了才在这一次收�
   assert.deepEqual(actor(e),actor(control));
   assert.equal(notes(e).length,0);
   go(e,72);go(control,72);
-  assert.equal(current(control),"shower");assert.equal(notes(control).length,0);
-  assert.equal(current(e),"sketch");
+  assert.equal(current(control),"cook");assert.equal(notes(control).length,0);
+  assert.equal(current(e),"cook"); // Eating still takes priority over the optional activity.
   const log=notes(e);
   assert.equal(log.length,1);
   const pick=log[0]!.payload as {from:string;serial:number;without:{action:string};selected:{action:string}};
@@ -88,7 +88,8 @@ test("来话和答话完全一样，只有本人额外选了才在这一次收�
   assert.equal(pick.serial,actor(e).active[0]!.serial);
   const copy=reloaded(e);
   go(copy,103);
-  assert.equal(current(copy),"shower");
+  assert.equal(current(copy),"eat-home");
+  go(copy,135);assert.equal(current(copy),"sketch");
   assert.equal(notes(copy).length,1);
 });
 
@@ -104,7 +105,7 @@ test("不是预约：改口、没那么想休息，或作业已结束才送达�
   for(const e of [changed,tired,late]){
     go(e,72);
     const copy=reloaded(e);
-    assert.equal(current(copy),"shower");
+    assert.equal(current(copy),"cook");
     assert.equal(notes(copy).length,0);
   }
   const seen=await talk(tired,"我回来了。");
@@ -117,7 +118,7 @@ test("只有真的开始后才有主动接话的机会，可以沉默，也尊�
   const {turn}=await wish(e);
   const quiet=reloaded(e);
   await talk(quiet,"先别来找我，等我叫你。",{quiet:true});
-  go(e,72);go(quiet,72);
+  go(e,135);go(quiet,135);
   const cue=(x:TownEngine)=>voiceOccasion(book,view(x),actor(x),x.nowMs,storyView(x));
   assert.equal(current(quiet),"sketch");
   assert.equal(cue(quiet),undefined);
@@ -126,7 +127,7 @@ test("只有真的开始后才有主动接话的机会，可以沉默，也尊�
   const opening=await talk(e,null,{silent:true});
   assert.equal(opening.turn.encounter?.occasion?.from,turn.id);
   assert.ok(opening.turn.silence);
-  assert.match(opening.wire,/19:12 我拿起速写本开始画了/u);
+  assert.match(opening.wire,/20:15 我拿起速写本开始画了/u);
   assert.doesNotMatch(opening.wire,/我确实在速写本上画了几笔/u);
   assert.equal(cue(reloaded(e)),undefined);
 });
@@ -135,12 +136,12 @@ test("当时、事后和隔天各看各的证据，不能把那头的书桌当�
   const e=await start();
   const {turn}=await wish(e);
   const then=e.nowMs;
-  go(e,72);
+  go(e,135);
   const justStarted=e.nowMs;
-  go(e,103);
+  go(e,185);
   const later=await talk(e,"我去洗了几个杯子。你刚才干嘛去了？",{later:true,say:"刚才在画画。"});
   assert.match(later.wire,/此刻仍在进行，还没做完：洗澡/u);
-  assert.match(later.wire,/19:12 我确实在速写本上画了几笔/u);
+  assert.match(later.wire,/20:15 我确实在速写本上画了几笔/u);
   const full=e.snapshot().journal;
   assert.match(outcome(book,turn,then,full)!,/还没做/u);
   assert.match(outcome(book,turn,justStarted,full)!,/开始画了/u);
@@ -150,12 +151,12 @@ test("当时、事后和隔天各看各的证据，不能把那头的书桌当�
     payload:{...last.payload as object,phase:"interrupt"}}]);
   assert.match(interrupted!,/中途停了/u);
   const old=packet(view(e),town.options,view(e).jobs["v-"+turn.id]!,e);
-  assert.doesNotMatch(JSON.stringify(old),/19:12 我/u);
+  assert.doesNotMatch(JSON.stringify(old),/20:15 我/u);
 
   const day=Math.floor(then/DAY_MS),text="聊起那头桌上的铅笔印，我拿出了速写本。";
   await night(e,p=>{
     const item=p.today.find(r=>r.id===turn.id)!;
-    assert.match(item.action!,/19:12 我确实在速写本上画了几笔/u);
+    assert.match(item.action!,/20:15 我确实在速写本上画了几笔/u);
     return {keep:[{text,from:[item.id],who:"pair"}],impression:null};
   });
   const next=reloaded(e);afternoon(next);
@@ -163,46 +164,23 @@ test("当时、事后和隔天各看各的证据，不能把那头的书桌当�
   assert.ok(!memory.turn.receipt?.scene);
   assert.equal(memory.prompt.life?.wish,turn.id);
   assert.ok(memory.wire.includes(text));
-  assert.match(memory.wire,/19:12 我确实在速写本上画了几笔/u);
+  assert.match(memory.wire,/20:15 我确实在速写本上画了几笔/u);
   assert.ok(!memory.wire.includes(answer)&&!memory.wire.includes(ask));
   assert.doesNotMatch(memory.wire,/我当时想等手上的事/u);
   reloaded(next);
 });
 
-test("上课回来很累：想画也会先休息，后来动笔才有这条经过，回顾不把中间整晚塞进来",async()=>{
-  const e=town.start(20261206,"school");
-  await night(e);
-  afternoon(e,17*60+6);
-  assert.equal(current(e),"homework");
-  await talk(e,"在吗？");
-  const {turn}=await wish(e);
-  e.advanceVirtual(Date.UTC(2026,11,7,17,34)-e.nowMs);
-  assert.equal(current(e),"rest");
-  const pick=notes(e)[0]!.payload as {action:string;selected:{action:string}};
-  assert.equal(pick.action,"sketch");
-  assert.equal(pick.selected.action,"rest");
-  const rest=await talk(e,"我回来了。");
-  assert.match(rest.wire,/17:34 我靠着沙发歇下了。后来我还没动手/u);
-  assert.doesNotMatch(rest.wire,/拿起速写本|画了几笔/u);
-  const copy=reloaded(e);
-  copy.advanceVirtual(Date.UTC(2026,11,7,19,12)-copy.nowMs);
-  assert.equal(current(copy),"sketch");
-  assert.equal(notes(copy).length,1);
-  const started=await talk(copy,"那你呢？");
-  assert.match(started.wire,/17:34 我在沙发上歇了一会儿。后来，19:08 我拿起速写本开始画了/u);
-  await night(copy,p=>{
-    const item=p.today.find(r=>r.id===turn.id)!;
-    assert.match(item.action!,/17:34 我在沙发上歇了一会儿。后来，19:08 我确实在速写本上画了几笔/u);
-    assert.doesNotMatch(item.action!,/书店|超市|洗衣/u);
-    return {keep:[],impression:null};
-  });
-  const after=reloaded(copy);
-  afternoon(after);
-  const fresh=await talk(after,"昨天我收拾桌子那会儿，你后来做什么去了？",{recall:""});
-  assert.equal(fresh.turn.receipt?.scene,undefined);
-  assert.equal(fresh.prompt.life?.wish,undefined);
-  assert.equal(fresh.prompt.life?.missing,true);
-  assert.doesNotMatch(fresh.wire,/19:08 我|17:34 我|我把房间和书桌收拾好了/u);
+test("忙完先做饭，想画画不等于已经动笔；保存后再看实际起笔时刻",async()=>{
+  const e=await start(),{turn}=await wish(e);
+  go(e,75);
+  assert.equal(current(e),"cook");
+  const early=outcome(book,turn,e.nowMs,e.snapshot().journal)!;
+  assert.doesNotMatch(early,/拿起速写本|画了几笔/);
+  const again=reloaded(e);
+  go(again,136);
+  assert.equal(current(again),"sketch");
+  assert.match(outcome(book,turn,again.nowMs,again.snapshot().journal)!,/20:15 我拿起速写本/);
+  assert.equal(notes(again).length,1);
 });
 
 test("打算不是动作指令；不能静默发出、并发试探、事后加选项或挂到别人的活动",async()=>{

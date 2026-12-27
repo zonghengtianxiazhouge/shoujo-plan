@@ -158,25 +158,6 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
   };
   saves.onclick=()=>{recovery.close();navigate("settings",true,"saves");};
   el("scene-exit").onclick=()=>window.close(); // Same desktop close handshake as the window button.
-  const advanced=settings.node.querySelector<HTMLElement>("#settings-advanced")!;
-  const screenTest=document.createElement("section");screenTest.className="settings-group scene-tryout";
-  screenTest.innerHTML=`<h3>剧情试演</h3><p class="settings-help">独立试演，不写入澪的经历或存档。</p>
-    <div class="settings-actions"><button type="button" id="try-story-focus">近景试演</button>
-    <button type="button" id="try-story-scene">放学后的分工 · 剧情试演</button></div>
-    <p id="story-tryout-note" role="status" hidden></p>`;
-  if(experience)advanced.append(screenTest);
-  const playTryout=async(kind:"focus"|"scene")=>{
-    if(!experience)return;
-    const figure=scene.querySelector("#life-scene");
-    if(world.watch&&world.watch.sight.target!=="lead"||recovering||figure?.hasAttribute("data-private")||figure?.hasAttribute("data-awaiting-private")){
-      const note=el("story-tryout-note");note.hidden=false;setText(note,"请回到可以观察澪的场景后再试。");return;
-    }
-    el("story-tryout-note").hidden=true;navigate("observe",true);
-    // A cancelled rehearsal is not a request to reopen settings. The director reports genuine failures.
-    if(kind==="scene")await experience.playSample();else experience.important();
-  };
-  screenTest.querySelector<HTMLButtonElement>("#try-story-focus")!.onclick=()=>void playTryout("focus");
-  screenTest.querySelector<HTMLButtonElement>("#try-story-scene")!.onclick=()=>void playTryout("scene");
   const sceneCue=el<HTMLButtonElement>("scene-live-cue");
   const episode=el("episode-line"),caption=el("episode-text"),ask=el<HTMLButtonElement>("ask-about-this");
   let eventAtHand:{id:string;line:string}|undefined;

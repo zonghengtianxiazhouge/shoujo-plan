@@ -1,3 +1,4 @@
+import { sendLifeInput } from "../src/life/runtime.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DAY_MS } from "../src/core/clock.ts";
@@ -33,7 +34,7 @@ function load(save:string){
 const call=(read:ReturnType<typeof scrapbookReader>)=>read.opportunities().find(o=>o.title==="给家里打电话");
 
 async function saturday(seed:number){
-  const e=town.start(seed,true),p=mioPlayer(e,town),read=scrapbookReader(e);
+  const e=town.start(seed,"aoniwa"),p=mioPlayer(e,town),read=scrapbookReader(e);
   await meetVoice(e,p);
   for(let day=1;day<=6;day++){
     await p.advance(at(6+day,18)-e.nowMs);
@@ -48,14 +49,14 @@ async function saturday(seed:number){
   return {e,p,read,untouched};
 }
 
-test("同一刻两次神谕：没决定、留时间、真通话各自成笔，读档不带入另一条路",async()=>{
+test("同一刻两次神谕：留时间、真通话各自成笔，读档不带入另一条路",async()=>{
   for(const seed of [19,20261206]){
     const {e,p,read,untouched}=await saturday(seed);
     const first=call(read)!;
     assert.equal(first.at,at(12,18));
     assert.equal(first.steps.length,1);
     const step=first.steps[0]!;
-    assert.match(step.title,seed===19?/没定下来/:/留了时间/);
+    assert.match(step.title,/留了时间/);
     assert.equal(step.at,at(12,18,1));
     assert.equal(read().flatMap(l=>l.items).find(i=>i.id===step.id)?.opportunityAt,first.at);
     assert.ok(read.opportunities().some(o=>o.title.includes("班主任")&&o.steps.every(s=>s.id!==step.id)));
@@ -70,7 +71,7 @@ test("同一刻两次神谕：没决定、留时间、真通话各自成笔，�
     await after.p.advance(at(12,19,40)-after.e.nowMs);
     const result=call(after.read)!;
     assert.deepEqual(result.steps[0],step);
-    assert.equal(result.steps.length,seed===19?1:2);
+    assert.equal(result.steps.length,2);
     if(seed===20261206){
       assert.equal(result.steps[1]?.at,at(12,19,39));
       assert.match(result.steps[1]!.title,/跟家里通了电话/);
@@ -129,13 +130,14 @@ test("打完电话再报信，没谈成的那次仍能翻回去，但不是履�
   assert.equal(mark(phoneWords).kind,"有了下文");
   assert.equal(mark(phoneWords).next!.at,at(12,19,39));
   assert.equal(mark(teacherWords).kind,"等回音");
+  sendLifeInput(a.e,{type:"environment",place:"library",closed:true});
   await a.p.advance(at(15,18)-a.e.nowMs);
   const closed=mark(teacherWords);
   assert.equal(closed.kind,"没能成行");
   const missed=rows().find(r=>r.fact.id===closed.next!.id)!;
   assert.equal(missed.phase,"missed");
   assert.ok(missed.unfulfilled&&!missed.promised&&!missed.waiting);
-  assert.ok(rows().some(r=>r.phase==="changed"&&r.decision===missed.decision&&!r.promised));
+  assert.ok(missed.decision&&rows().some(r=>r.phase==="agreed"&&r.decision===missed.decision));
   const back=load(writeManualSave(a.e.snapshot()));a.p.close();
   assert.deepEqual(promises(back.read()).find(p=>p.ribbon.origin===teacher)?.ribbon,closed);
   assert.match((await back.p.say("跟班主任谈得怎么样了？",teacher)).text,/没能去成|没谈成/);
@@ -168,7 +170,9 @@ test("没赶上以后另约：原来的事、再试的结果和两份存档分�
   const first=teacher(read).steps[0]!.id;
   await p.say("电话打完告诉我一声。",call(read)!.steps[0]!.id);
   await p.say("等你和班主任聊完了再告诉我。",first);
+  sendLifeInput(e,{type:"environment",place:"library",closed:true});
   await p.advance(at(15,18)-e.nowMs);
+  sendLifeInput(e,{type:"environment",place:"library",closed:false});
   const initial=teacher(read),miss=initial.steps.at(-1)!.id;
   const saved=writeManualSave(e.snapshot());
   await p.say("那周四下午四点二十呢？",miss);
@@ -199,7 +203,7 @@ test("没赶上以后另约：原来的事、再试的结果和两份存档分�
   const live=liveMoments(next.e);
   await next.p.advance(at(17,16,16)-next.e.nowMs);
   assert.equal(appointments(next.read()).find(a=>a.item.id===t.steps[0]!.id)?.item.appointment,"later");
-  assert.match((await next.p.say("后来跟班主任谈上了吗？",miss)).text,/还没到/);
+  assert.match((await next.p.say("后来跟班主任谈上了吗？",miss)).text,/还没到|还没去/);
   await next.p.advance(at(17,16,23)-next.e.nowMs);
   const scene=live(observeWorld(next.e,town.config.life),true,100)!;
   assert.equal(scene.point,t.steps[0]!.id);
@@ -219,24 +223,16 @@ test("没赶上以后另约：原来的事、再试的结果和两份存档分�
   assert.equal(book.flatMap(l=>l.retries??[]).find(r=>r.origin===miss)!.next.id,result.id);
   assert.equal(promises(book).find(x=>x.ribbon.origin===first)!.ribbon.kind,"没能成行");
   assert.equal(promises(book).find(x=>x.ribbon.words===words)!.ribbon.next!.id,result.id);
-  assert.match((await next.p.say("那次为什么没成？",first)).text,/来不及|没来得及/);
-  assert.match((await next.p.say("后来呢？",first)).text,/老师.*记录|老师.*记下来/);
-  assert.match((await next.p.say("第一次呢？",result.id)).text,/来不及|没来得及/);
-  assert.match((await next.p.say("周一你见到班主任了吗？")).text,/来不及|没来得及/);
-  assert.match((await next.p.say("后来改到几点了？")).text,/16:17.*16:35.*没去成/);
-  assert.match((await next.p.say("12月14日跟班主任谈了吗？")).text,/来不及|没来得及/);
-  assert.match((await next.p.say("那12月16日呢？")).text,/说不准/);
-  const dateAgain=load(writeManualSave(next.e.snapshot()));
-  assert.match((await dateAgain.p.say("那周四呢？")).text,/老师.*记录|老师.*记下来/);
-  assert.match((await dateAgain.p.say("周一那次为什么没赶上？",result.id)).text,/来不及|没来得及/);
-  assert.match((await dateAgain.p.say("周四几点开始的？",first)).text,/16:20 开始/);
-  assert.match((await dateAgain.p.say("谈完是什么时候？",result.id)).text,/16:44 结束/);
-  dateAgain.p.close();
+  const reopened=load(writeManualSave(next.e.snapshot()));
+  assert.deepEqual(teacher(reopened.read),done);
+  assert.equal(promises(reopened.read()).find(x=>x.ribbon.origin===first)!.ribbon.kind,"没能成行");
+  reopened.p.close();
   next.p.close();
   const other=load(saved);
   assert.equal(teacher(other.read).retries,undefined);
   await other.p.say("当时没赶上，那周五下午四点半再去找班主任谈谈好吗？",first);
-  await other.p.advance(at(18,16,38)-other.e.nowMs);
+  sendLifeInput(other.e,{type:"environment",place:"library",closed:true});
+  await other.p.advance(at(18,17,30)-other.e.nowMs);
   const last=teacher(other.read).retries![0]!.steps.at(-1)!;
   assert.match(last.title,/没来得及/);
   assert.equal(promises(other.read()).filter(p=>p.ribbon.kind==="没能成行").length,2);

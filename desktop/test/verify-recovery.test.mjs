@@ -42,5 +42,5 @@ test("recovery rejects a manual save, wrong timeline, wrong RNG and changed paus
   const w=seed.snapshot.world,clock=seed.snapshot.clock;
   const tamper=snapshot=>writeRuntimeCache({...seed,timeline,snapshot});
   assert.throws(()=>assertRecoveredCheckpoint(before,tamper({...seed.snapshot,clock:{...clock,paused:false}}),canary),/differs/);
-  assert.throws(()=>assertRecoveredCheckpoint(before,tamper({...seed.snapshot,world:{...w,random:{...w.random,state:w.random.state^1}}}),canary),/differs/);
+  assert.throws(()=>assertRecoveredCheckpoint(before,tamper({...seed.snapshot,world:{...w,random:{...w.random,state:(w.random.state^1)>>>0}}}),canary),/differs/);
 });

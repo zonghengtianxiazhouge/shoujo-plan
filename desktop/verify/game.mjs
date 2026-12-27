@@ -19,8 +19,10 @@ import os from "node:os";
 
 export const hash=x=>createHash("sha256").update(x).digest("hex");
 export function fixture(rate=1,minutes=865){
-  // Same formal world and seed as the existing life3d regression fixture, not a stand-alone viewer.
-  const e=officialTown().start(); e.advanceVirtual(minutes*60000);e.setRate("online",rate);e.setPaused(true);
+  // Current measured town, independent of the prologue acceptance path.
+  const e=officialTown().start(undefined,"aoniwa");
+  assert.equal(e.attribute("life.environment").survey,"aoniwa-riverside.v2");
+  e.advanceVirtual(minutes*60000);e.setRate("online",rate);e.setPaused(true);
   const data=writeManualSave(e.snapshot());return {data,sha256:hash(data),nowMs:e.nowMs,rate,seed:e.snapshot().world.random.seed};
 }
 export function tap(){
@@ -163,7 +165,7 @@ export async function expectNavigation(p,{records=false,power=false}={}){
 export async function nativeFile(app,kind,path,click){
   await ownedDialog(app,kind,path,click);
 }
-export async function restore(app,source,tmp){
+export async function restore(app,source,tmp,{reject=false}={}){
   const p=app.page;if(app.kind==="html"){await loadFile(p,source);return;}
   await recordAction(p,"load");
   const path=join(tmp,"load-"+randomUUID()+".json");await writeFile(path,source,{flag:"wx"});
@@ -171,7 +173,7 @@ export async function restore(app,source,tmp){
   // not setInputFiles: the packaged adapter actually opens a native dialog.
   const pick=p.locator('#load-file-native:visible,#desktop-load-file:visible,button#load-file:visible,label.settings-file:visible,button[data-desktop-import]:visible').first();
   await nativeFile(app,"open",path,()=>pick.click());
-  await p.locator("#settings-note").filter({hasText:"读档成功"}).waitFor();
+  await p.locator("#settings-note").filter({hasText:reject?/未能读取文件.*当前进度已保留/:"读档成功"}).waitFor();
 }
 export async function exported(app,tmp){
   const p=app.page;await recordAction(p,"save");

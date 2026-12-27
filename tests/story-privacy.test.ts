@@ -6,7 +6,7 @@ import { MINUTE } from "../src/life/types.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import { addFact, knownBy, observe, sift, trace } from "../src/story/ledger.ts";
 import { createStoryRegistry, restoreStoryWorld, sendStoryInput, startStoryWorld, STORY, storyView } from "../src/story/runtime.ts";
-import type { Daily, ObservationRule, StoryState } from "../src/story/types.ts";
+import type { ObservationRule, StoryState } from "../src/story/types.ts";
 
 const day = Math.floor(Date.UTC(2026, 11, 7) / DAY_MS);
 const midnight = (day + 1) * DAY_MS;
@@ -145,28 +145,31 @@ test("actor-scoped evidence survives save, replay and legitimate forwarding with
   assert.deepEqual(storyView(recordedV1).observations, state.observations);
 });
 
-test("older saves rebuild only derived role picks, and later limit changes do not alter new reports", () => {
+test("older daily records are rejected, and later limit changes do not alter new reports", () => {
   const { beforeMidnight, restore } = scenario();
   const engine = beforeMidnight({ privateObservation: true, importance: true });
   engine.advanceVirtual(midnight - engine.nowMs);
   const clean = engine.snapshot();
   const v1 = structuredClone(clean);
   const legacy = v1.world.attributes[STORY] as StoryState;
-  const old: Daily = {
+  const old = {
     day, version: 1, lastOrder: legacy.reports[0]!.lastOrder, world: legacy.reports[0]!.world,
     hooks: legacy.reports[0]!.hooks, generated: legacy.reports[0]!.generated,
     characters: { lead: [{ version: 1, pattern: "turning-point", score: 19, reason: "turning-point:0",
       anchor: "o-1", evidence: ["o-1"], unresolved: false }], friend: [] },
   };
-  legacy.reports[0] = old;
-  const migrated = restore(v1);
-  const snap = migrated.snapshot();
-  const state = storyView(migrated);
+  Object.assign(legacy.reports[0]!,old);
+  const original=structuredClone(v1);
+  assert.throws(()=>restore(v1),/日结|剧情/);
+  assert.deepEqual(v1,original);
+  const current = restore(clean);
+  const snap = current.snapshot();
+  const state = storyView(current);
   assert.deepEqual(snap.journal, v1.journal);
   assert.deepEqual(snap.world.events, v1.world.events);
   assert.deepEqual(state.facts, legacy.facts);
   assert.deepEqual(state.observations, legacy.observations);
   assert.deepEqual(state.reports, (clean.world.attributes[STORY] as StoryState).reports);
-  sendStoryInput(migrated, { op: "limits", request: "change-cap", limits: { dailyPicks: 2 } });
-  assert.deepEqual(storyView(restore(migrated.snapshot())).reports, state.reports);
+  sendStoryInput(current, { op: "limits", request: "change-cap", limits: { dailyPicks: 2 } });
+  assert.deepEqual(storyView(restore(current.snapshot())).reports, state.reports);
 });

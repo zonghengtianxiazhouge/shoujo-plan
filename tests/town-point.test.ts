@@ -10,17 +10,17 @@ import { diaryPapers, notePoint, publicBeats } from "../src/player/town-moments.
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { musicGraph } from "./fixtures/linked-stories.ts";
-import { at, latestTurn, meetVoice, moment, town } from "./fixtures/lived-stories.ts";
+import { at, latestTurn, meetVoice, moment, errands as town } from "./fixtures/lived-stories.ts";
 
 test("点到哪一幕就从那一幕聊，给模型的原话不拼旁白，只能接一个自己知道的话题",async()=>{
-  const e=town.start(20261206,true),s=bindMioSession(e,town);
-  await s.advance(at(7,19,5)-e.nowMs);
+  const e=town.start(20261206,"aoniwa"),s=bindMioSession(e,town);
+  await s.advance(at(7,19,20)-e.nowMs);
   const study=moment(e,"study-outline")!.id,book=moment(e,"book-bought")!.id;
   const words="诶？";
   await s.say("那是什么呀？",book);
   assert.equal(latestTurn(e).receipt?.scene?.fact,book);
   let topics:Record<string,string>={},view="",explicit=false;
-  s.ordinary({async respond(r){
+  s.ordinary({unified:false,async respond(r){
     if(r.task==="understand"){
       topics=r.data.topics as Record<string,string>;
       explicit=r.data.askedAboutThis===true;
@@ -76,19 +76,19 @@ test("打字时生活还在继续，同一次没去成的约定会更新；离�
 });
 
 test("离开几天，后来的另一次中断不盖掉便签的回音；能翻到当时那一页，也能问那道题",async()=>{
-  const e=town.start(20261206,true),s=bindMioSession(e,town),review=offlineReviewBook();
+  const e=town.start(20261206,"aoniwa"),s=bindMioSession(e,town),review=offlineReviewBook();
   const written=()=>Object.values(interactionView(e).pages).filter(p=>p.actor==="lead"&&p.result)
     .map(p=>new Date(p.day*DAY_MS).toISOString().slice(0,10));
   await meetVoice(e,s);
-  await s.advance(at(7,17,40)-e.nowMs);
+  await s.advance(at(7,19,20)-e.nowMs);
   await s.say("那道题怎么了？");
   await s.say("给下次留张便签，写上「别急着翻答案」吧。");
   await s.say("明天带着那道题去问老师吧。");
-  await s.advance(at(8,16,58)-e.nowMs);
+  await s.advance(at(8,16,40)-e.nowMs);
   review.begin(e.nowMs,written);
   await s.advance(at(11,9)-e.nowMs);
   const result=moment(e,"study-retried")!;
-  assert.ok(moment(e,"study-interrupted")!.at>result.at);
+  assert.ok(moment(e,"study-help")!.at<result.at);
   review.complete(e.nowMs,written,()=>[],(a,b)=>publicBeats(e,a,b));
   const card=review.card!,line=card.moments.find(m=>m.includes("自己算了一遍"))!;
   assert.ok(line&&card.diaries===3);
@@ -106,7 +106,7 @@ test("离开几天，后来的另一次中断不盖掉便签的回音；能翻�
 });
 
 test("没有露面的心事、其他人的见闻和还没发生的事都不能当作现场指给她看",async()=>{
-  const e=town.start(20261206,true),s=bindMioSession(e,town);
+  const e=town.start(20261206,"aoniwa"),s=bindMioSession(e,town);
   await s.advance(at(9,17,40)-e.nowMs);
   const read=e.attribute.bind(e);
   const privateFact=storyView(e).facts.find(f=>f.kind==="personal"&&f.actors.includes("lead"))!;
@@ -121,8 +121,8 @@ test("没有露面的心事、其他人的见闻和还没发生的事都不能�
 });
 
 test("拿起笔不会替玩家开口；递出的字只写一次，引号里的不准不是拒绝写便签",async()=>{
-  const e=town.start(20261206,true),s=bindMioSession(e,town);
-  await s.advance(at(7,17,40)-e.nowMs);
+  const e=town.start(20261206,"aoniwa"),s=bindMioSession(e,town);
+  await s.advance(at(7,19,20)-e.nowMs);
   await s.say("那道题怎么了？");
   const turn=latestTurn(e).id,id=moment(e,"study-outline")!.id,before=e.historySize;
   const selected=notePoint(e,{turn});

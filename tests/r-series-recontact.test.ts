@@ -26,7 +26,7 @@ function start() {
   const t=officialTown({rSeriesAppraisal:true,rSeriesContext:{recentTurns:30},rSeriesPersona:true,rSeriesHearing:true,
     rSeriesIntents:true,rSeriesLife:localLifeMechanisms,rSeriesSocial:"rebooking"});
   t.registry.registerBehavior({id:"test.additional-wake",run(ctx){reconsiderLife(ctx,"lead","fixture one extra wake");}});
-  const e=t.start(19,true);
+  const e=t.start(19,"aoniwa");
   const scheduled=(Math.floor(e.nowMs/DAY_MS)+1)*DAY_MS+t.options.initiativeMinute*MINUTE;
   e.advanceVirtual(scheduled-e.nowMs);
   assert.equal(interactionView(e).intents.lead?.at,scheduled);

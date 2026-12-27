@@ -3,14 +3,12 @@ import { lifeDefaults } from "../life-defaults.ts";
 import { townPersonalRules } from "./goals.ts";
 import { townActors } from "./cast.ts";
 import { edges, circulation, survey, ordinary, places } from "./map.ts";
-import { signals, crossingSignals } from "./railway.ts";
-import * as grid from "./footways-v1.ts";
+import { signals } from "./railway.ts";
 import { footways } from "./footways.ts";
 import { economy, inventoryCaps, weekEnvelope } from "./stock.ts";
 import type { Action, Effects, LifeConfig } from "../../life/types.ts";
 
-const network = { edition:circulation, interchange:"school", survey, paths:footways, signals,
-  original:{paths:grid.footways,signals:crossingSignals(grid.crossings)} };
+const network = { edition:circulation, interchange:"school", survey, paths:footways, signals };
 const afternoon = [13 * 60, 19 * 60] as const;
 const satiety = { need:"hunger", minimum:35 };
 const body = (label:string,minutes:number,extras:Partial<Action>={},effect:Effects={}):Action =>

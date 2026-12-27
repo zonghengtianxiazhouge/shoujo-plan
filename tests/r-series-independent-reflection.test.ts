@@ -125,7 +125,7 @@ test("一夜的四人：本人有依据才调用；可不提，串人拒收，�
 test("日记附带原协议的合法提名也不能偷走独立反思的车道",()=>{
   const t=officialTown({rSeriesContext:{recentTurns:30},rSeriesPersona:true,rSeriesAppraisal:true,
     rSeriesHearing:true,rSeriesIntents:true,rSeriesReflection:true});
-  const e=t.start(20261206,true), until=nextVirtualMidnight(e.nowMs);
+  const e=t.start(20261206,"aoniwa"), until=nextVirtualMidnight(e.nowMs);
   e.advanceVirtual(until-e.nowMs);
   const s=interactionView(e), r=jobs(e.snapshot()).find(j=>j.actor==="lead");
   assert.ok(r);

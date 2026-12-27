@@ -198,3 +198,39 @@ test("同学独立线路验证失败时不登记、不丢澪的连接；已关�
     assert.deepEqual(sent.slice(2).map(r=>r.model),["entry"]);
   }finally{s.close();}
 });
+
+test("标题拒绝当前封装里的旧世界，备份不重写，探测前截止",async t=>{
+  const {sent}=setup(t),town=officialTown();
+  for(const [section,key] of [["town.life","powerEdition"],["town.life","storyEdition"],
+    ["town.life","schoolEdition"],["life.environment","circulation"],["life.environment","survey"]] as const){
+    const s=town.start(19,"aoniwa-opening").snapshot();
+    Reflect.deleteProperty(s.world.attributes[section] as object,key);
+    const source=writeRuntimeCache({snapshot:s,checkpointWallMs:1});
+    assert.throws(()=>entryScope({fresh:false,source}));
+    assert.match(await backupTownProgress(async()=>source),/原件已保留/);
+  }
+  assert.equal(sent.length,0);
+});
+
+test("曾开启的青庭局重连后本次关闭，午夜只发澪的请求",async t=>{
+  const {sent,token}=setup(t),town=officialTown(),e=town.start(19,"aoniwa-opening");
+  const previous=bindMioSession(e,town);
+  previous.ordinary({async respond(){throw Error("不应调用");}});
+  previous.enablePairs();previous.close();
+  e.advanceVirtual(86400000-e.nowMs%86400000-60000);
+  const source=writeRuntimeCache({snapshot:e.snapshot(),checkpointWallMs:1});
+  const scope=entryScope({fresh:false,source});
+  assert.ok(scope.school);
+  const link=await prepareTownConnection(scope,"entry",token,provider,{},undefined,false);
+  const resumed=bindMioSession(town.restore(e.snapshot()),town);
+  try{
+    link.attach(resumed,()=>{});
+    assert.equal(resumed.schoolLife.active,false);
+    sent.length=0;
+    await resumed.advance(60000);
+    assert.equal(resumed.schoolLife.active,false);
+    assert.equal(resumed.schoolLife.enrolled,true);
+    assert.equal(sent.length,1);
+    assert.match(sent[0]!.system,/澪/);
+  }finally{resumed.close();}
+});

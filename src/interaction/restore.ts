@@ -29,7 +29,7 @@ import { reviewForDay, settleReview, type ReviewOutcome } from "./voice-review.t
 import { checkOwnTime } from "./voice-plans.ts";
 import { hands, throwNote } from "./voice-scenes.ts";
 import { evidence, validProfile } from "./context.ts";
-import { confideTopic, dependencyEvent, isListeningReply, legacyChatTopic, listeningSource, shareTopic, supportedAction } from "./relationship.ts";
+import { confideTopic, dependencyEvent, isListeningReply, listeningSource, shareTopic, supportedAction } from "./relationship.ts";
 import { assertStoryFrames } from "./story-planner.ts";
 import { evaluateHeard, experimentalAppraisal, heardImpact } from "./appraisal.ts";
 import type { AppraisalSubject, HearingSource } from "./appraisal.ts";
@@ -341,7 +341,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
         hearingBindings.delete(id);
       } else check(!binding && (!usesBoundedHearing(config,t) || ["waiting","expired"].includes(j!.status)),"缺少本人理解菜单");
     } else check(id.startsWith("initiative-") && t.receipt === null && t.choice === null && t.frame &&
-      ([shareTopic,confideTopic,legacyChatTopic].includes(t.topic)||t.encounter&&t.topic===voiceTopic), "主动交流损坏");
+      ([shareTopic,confideTopic].includes(t.topic)||t.encounter&&t.topic===voiceTopic), "主动交流损坏");
     if (t.listeningTo !== undefined) {
       const source = s.turns[t.listeningTo];
       check(t.input && !t.choice && (t.receipt?.association?.listening!==undefined||isListeningReply(config,t.input)) &&

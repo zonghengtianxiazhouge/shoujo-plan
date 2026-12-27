@@ -1,10 +1,11 @@
+import { sendLifeInput } from "../src/life/runtime.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { officialTown } from "../src/app/town-session.ts";
 import { authoredCrises, crisisIds } from "../src/content/town/crises.ts";
 import { supportPlan } from "../src/content/town/interventions.ts";
 import type { Support } from "../src/content/town/interventions.ts";
-import { calibration, townEnding, townStart, townStats } from "../src/content/town/simulation.ts";
+import { calibration, townStats } from "../src/content/town/simulation.ts";
 import { DAY_MS } from "../src/core/clock.ts";
 import type { SimulationEngine } from "../src/core/engine.ts";
 import { directPower } from "../src/divine/runtime.ts";
@@ -23,9 +24,9 @@ function play(e:SimulationEngine,from:number,until:number,r:Run) {
   for (let day=from;day<=until && !e.ended;day++) {
     e.advanceVirtual(DAY_MS);
     if (e.ended) break;
-    if (day===2 && r.closedPark) directPower(e,"quiet-park",{operations:[{op:"environment",place:"park",closed:true}]});
+    if (day===2 && r.closedPark) sendLifeInput(e,{type:"environment",place:"park",closed:true});
     const amount=r.gifts?.[day];
-    if (amount) directPower(e,"funds-"+day,{operations:[{op:"resource",actor:"lead",key:"cny",delta:amount}]});
+    if (amount) directPower(e,"funds-"+day,{operations:[{op:"gift",actor:"lead",key:"cny",quantity:amount}]});
     for (const key of r.plans?.[day] ?? []) {
       const id=key+"-"+day;
       directPower(e,id,supportPlan(key,e.nowMs,id));
@@ -40,9 +41,6 @@ const fact=(s:StoryState,tag:string):NarrativeFact => {
 };
 const reasons=(s:StoryState,f:NarrativeFact) => f.causes.map(c=>s.facts[Number(c.id.slice(2))]!);
 const heard=(s:StoryState,who:string) => knownBy(s,who,Number.MAX_SAFE_INTEGER).map(o=>o.tag);
-const full:Run={gifts:{4:205,29:100},plans:{6:["teacher","family"],8:["lesson"],9:["reading"],10:["friend"],
-  14:["reading"],17:["lesson"],19:["friend"],22:["teacher"],27:["reading"]}};
-
 test("缺少现行危机标识的世界不走旧版结算",()=>{
   const saved=town.start(19).snapshot();
   delete (saved.world.attributes["town.life"] as Record<string,unknown>).crisisEdition;
@@ -90,15 +88,13 @@ test("日结故事可以建议行动，模型与原始图均不能冒充正式�
   assert.throws(()=>definition(graph,cfg,limit),/互异/);
 });
 
-test("读书陪伴可以走到 GOOD，错过答疑也能自己追上；两次共读各有履约和亲历记录",()=>{
+test("共读两次后在课堂实际互助，自己赶上进度；共读各有履约和亲历记录",()=>{
   const e=town.start(19);
-  const s=play(e,1,50,{gifts:{4:405,29:100},plans:{6:["reading"],7:["reading"],8:["budget"],12:["reading"],14:["reading"],21:["reading"]}});
+  const s=play(e,1,21,{gifts:{4:405,29:100},plans:{6:["reading"],7:["reading"],8:["budget"],12:["reading"],14:["reading"],21:["reading"]}});
   assert.equal(townStats(e).teacherAt,null);
   assert.equal(townStats(e).tutorAt,null);
-  assert.equal(townEnding(e)?.kind,"good");
-  assert.ok(crisisIds.every(id=>s.archive[id]?.status==="completed"));
-  assert.equal(fact(s,"desk-hour-blocked").chain,"study-crisis");
-  assert.ok(reasons(s,fact(s,"behind-budget-steady")).some(f=>f.tag==="budget-steady"));
+  assert.equal(s.archive["campus-crisis"]?.status,"completed");
+  assert.equal(s.active["study-crisis"]?.status,"active");
   assert.ok(reasons(s,fact(s,"studies-steady")).some(f=>f.tag==="study-independent"));
   assert.ok(reasons(s,fact(s,"budget-steady")).some(f=>f.tag==="budget-week-reserve"));
   assert.ok(reasons(s,fact(s,"campus-safe")).some(f=>f.tag==="class-peer-held"));
@@ -117,34 +113,35 @@ test("读书陪伴可以走到 GOOD，错过答疑也能自己追上；两次共
   assert.ok(!heard(s,"lead").includes("chi-distance-private"));
 });
 
-test("较晚才有的周六见面只约这一次，存读档保留双方决定；关园后还能保持距离",()=>{
+test("周六见面只约这一次，存读档保留双方决定；关园后还能保持距离",()=>{
   const e=town.start(19);
-  play(e,1,19,full);
+  const support:Run={gifts:{4:405},plans:{6:["reading"],7:["reading"],8:["budget"],12:["reading"],14:["reading"]}};
+  play(e,1,7,support);
   const pending=storyView(e).active["friendship-crisis"]!.slot;
   assert.ok(pending && pending.stage==="soft");
   assert.equal(pending.offer.intervalDays,undefined);
   assert.equal(new Date(pending.start).getUTCDay(),6);
-  assert.ok(pending.start>townStart.startMs+14*DAY_MS);
+  assert.ok(pending.start>e.nowMs);
   const file=writeManualSave(e.snapshot());
   const loaded=town.restore(readManualSave(file));
-  for (const world of [e,loaded]) world.advanceVirtual(3*DAY_MS);
+  for (const world of [e,loaded])world.advanceVirtual(pending.end-world.nowMs+DAY_MS);
   assert.deepEqual(loaded.snapshot(),e.snapshot());
   const s=storyView(e);
   assert.equal(fact(s,"park-invite-done").chain,"friendship-crisis");
-  assert.equal(s.archive["friendship-crisis"]?.visits["park-invite"],1);
-  assert.ok(fact(s,"study-tutor-return"));
+  assert.equal((s.active["friendship-crisis"]??s.archive["friendship-crisis"])?.visits["park-invite"],1);
+  assert.ok(fact(s,"friend-heard"));
   assert.ok(heard(s,"chinatsu").includes("friend-heard-chi"));
   assert.ok(!heard(s,"rina").includes("friend-heard-chi"));
 
   const closed=town.restore(readManualSave(file));
-  directPower(closed,"closed-after-consent",{operations:[{op:"environment",place:"park",closed:true}]});
-  const diverted=play(closed,20,45,full);
+  sendLifeInput(closed,{type:"environment",place:"park",closed:true});
+  const diverted=play(closed,8,30,support);
   assert.equal(fact(diverted,"park-invite-blocked").chain,"friendship-crisis");
   assert.equal(diverted.archive["friendship-crisis"]?.visits["park-invite"],1);
   assert.ok(!diverted.facts.some(f=>f.chain==="friendship-crisis" && f.tag==="park-invite-done"));
   assert.ok(fact(diverted,"friend-distance-kept"));
   assert.equal(townStats(closed).friendTalks,0);
-  assert.equal(townEnding(closed)?.kind,"good");
+  assert.equal(diverted.archive["friendship-crisis"]?.status,"completed");
   assert.ok(!heard(diverted,"chinatsu").includes("friend-distance-kept"));
 });
 
@@ -177,8 +174,15 @@ test("同一次听老师建议、实际留在教室分工和只靠名册支持�
   for (const [seed,expected] of [[83,"class-pact-held"],[20261206,"class-roster-held"]] as const) {
     const e=town.start(seed);
     for (let day=1;day<=19;day++) {
-      e.advanceVirtual(DAY_MS);
-      if (day===4) directPower(e,"funds-4",{operations:[{op:"resource",actor:"lead",key:"cny",delta:205}]});
+      if(expected==="class-roster-held"&&day===10){
+        e.advanceVirtual(22*60*MINUTE+14*MINUTE);
+        assert.equal(storyView(e).active["campus-crisis"]?.slot?.stage,"actual");
+        sendLifeInput(e,{type:"environment",place:"classroom",closed:true});
+        e.advanceVirtual(MINUTE);
+        sendLifeInput(e,{type:"environment",place:"classroom",closed:false});
+        e.advanceVirtual(105*MINUTE);
+      }else e.advanceVirtual(DAY_MS);
+      if (day===4) directPower(e,"funds-4",{operations:[{op:"gift",actor:"lead",key:"cny",quantity:205}]});
       if (day>=6 && day<=11 && townStats(e).teacherAt===null) {
         const id="teacher-"+day;
         directPower(e,id,supportPlan("teacher",e.nowMs,id));

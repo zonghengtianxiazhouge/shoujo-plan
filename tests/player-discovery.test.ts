@@ -85,7 +85,7 @@ test("初遇看收束，不看输入次数；读到有效沉默也能开地图�
   assert.equal(authorized.powerNotice,"通行已觉醒。");
 });
 
-test("旧档不要求重新说话，没有声称已觉醒的空入口，旧权限也不重报",()=>{
+test("恢复已完成初遇的当前进度不要求重新说话，没有声称已觉醒的空入口，旧权限也不重报",()=>{
   const ui=createDiscovery();
   const restored={...frame,guided:false};
   const resumed=ui.read(restored,"observe",false);

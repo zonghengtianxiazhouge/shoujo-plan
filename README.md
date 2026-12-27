@@ -73,11 +73,11 @@ Windows 可以勾选「在这台电脑上加密记住」。下次打开不用重
 
 **同学之间：** 一起吃饭要先当面邀请，对方听见并答应后还得真的赴约。她们可以临时反悔；没去的人不一定告诉对方。一个人记得的事也未必和另一个人一样。看[约定、记忆和性格如何影响以后](docs/architecture/living-town.md)。
 
-**从源码试玩：** [没写完的分工表、书店里的小说和午休的座位](docs/architecture/lived-stories.md)。在观察中看见事情发生，和澪聊一聊，等她自己做出选择。旧版下载包不包含这组新内容。
+**在游戏里观察：** [没写完的分工表、书店里的小说和午休的座位](docs/architecture/lived-stories.md)。在观察中看见事情发生，和澪聊一聊，等她自己做出选择。
 
 **回看故事：** 标题页和「设置 → 常规」都能重读七段「故事序章」。详见[初遇与旁白](docs/architecture/aoniwa-mind.md)。
 
-想了解实际运行效果，可以查看[3D 游戏录像与场景实测](docs/assets/life3d/validation.md)、[日常动作演示](docs/assets/life3d/longform.md)及[小镇地图说明](docs/architecture/town-map.md)。
+想了解实际运行效果，可以查看[首版 3D 录像与历史实测](docs/assets/life3d/validation.md)、[日常动作演示](docs/assets/life3d/longform.md)及[小镇地图说明](docs/architecture/town-map.md)。
 
 ## 设计与开发文档
 
@@ -95,12 +95,13 @@ Windows 可以勾选「在这台电脑上加密记住」。下次打开不用重
 
 ### 构建与测试
 
-Node.js 24、Git LFS、Windows x64。首次打包用 `./desktop/build-win.ps1`；已装好锁定依赖和资源时，运行 `npm run desktop:dev` 开发、`npm run desktop:win` 打包。构建入口为 `src/life3d/desktop.ts`。标题右下角显示源码提交和进度代际；版本号 0.1.0 不能区分开发包。
+Node.js 24、Git LFS、Windows x64。首次打包用 `./desktop/build-win.ps1`；已装好锁定依赖和资源时，运行 `npm run desktop:dev` 开发、`npm run desktop:win` 打包。根目录 `npm run build` 同样只构建 Windows 版。构建入口为 `src/life3d/desktop.ts`。标题右下角显示源码提交和进度代际；版本号 0.1.0 不能区分开发包。
 
 | 场景 | 执行 |
 | --- | --- |
 | 日常改动 | 集中修改后运行 `npm run typecheck` 和受影响的测试。界面与模型常用 `npm run check:pr`；桌面宿主用 `npm run test:desktop`。 |
 | 操作和恢复 | [Windows 专项](desktop/verify/README.md)用隔离资料验证真实路径。模型开关、取消和重试使用本机模拟服务。 |
+| 青庭跨日 | `npm run simulate:town` 从 18:45 初遇进入 90 日模拟，`npm run simulate:p1` 对照目标与危机，`npm run replay:town` 比较重开与午夜前读回。只用隔离生成的局面与替身响应。 |
 | 正式交验 | 非纯文档 Ready PR 跑全部单测；核心变化加长模拟与回放，桌面变化按范围验证 Windows ZIP 和实际启动。 |
 | 合并后 | 只有成功的非草稿 PR 的实际父提交、树、运行和尝试次数都能核对时才复用。缺证明或有新增变化时重跑单测。 |
 

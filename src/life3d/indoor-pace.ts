@@ -63,19 +63,3 @@ export function sampleIndoorPace(plan:IndoorPace,ms:number,fallbackYaw:number):
     metres,phase:b.kind,local,
     ...(b.kind==="turn"&&Math.abs(b.to-b.from)>=.78?{pivot:{from:b.from,to:b.to,progress:local/b.duration}}:{})};
 }
-
-/** A v1 save's elapsed move time encoded constant speed across this same
- * route. Restore that distance, not the same milliseconds on the new profile. */
-export function legacyIndoorTime(plan:IndoorPace,ms:number,speed:number) {
-  const metres=ms*speed/1000;
-  if(metres<=0)return 0;
-  if(metres>=plan.route.length)
-    return plan.movingUntil+Math.min(settleMs,ms-1000*plan.route.length/speed);
-  const b=plan.beats.find((b):b is Walk=>b.kind==="walk"&&metres<=b.metres+b.length)!;
-  let lo=0,hi=b.duration;
-  for(let i=0;i<28;i++){
-    const mid=(hi+lo)/2;
-    if(b.metres+walkDistance(b,mid)<metres)lo=mid;else hi=mid;
-  }
-  return b.start+(hi+lo)/2;
-}

@@ -28,6 +28,7 @@ async function run(e:TownEngine,owner:string,provide:(r:TaskRequest)=>unknown){
   try{await runner.run();}finally{runner.close();}
 }
 const speak=(say:string)=>({say,refs:[]});
+// Exercise the distressed branch on an isolated town without editing an intent or a receipt.
 const evening=hardEvening();
 async function pending(){
   const e=reloaded(await evening);

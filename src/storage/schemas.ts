@@ -36,6 +36,7 @@ function readSight(raw:unknown,n:number):PlaybackMemory{
 function readArrival(raw:unknown,now:number):PlaybackMemory {
   if(!raw||typeof raw!=="object"||Array.isArray(raw))return {};
   const {key,target,source,from,yaw,exit,at,elapsed}=raw as Partial<RoomArrivalCursor>;
+  if(typeof key==="string"&&!key.endsWith(":indoor-pace-1"))throw Error("室内移动记录版本不匹配。");
   const anchor=(s:unknown):s is string=>typeof s==="string" && /^[a-z][a-z0-9-]{0,31}$/u.test(s);
   if(typeof key!=="string"||!key.length||key.length>180||!anchor(target)||!anchor(source)||
     !Array.isArray(from)||from.length!==3||!from.every(x=>typeof x==="number"&&Number.isFinite(x)&&Math.abs(x)<=4)||

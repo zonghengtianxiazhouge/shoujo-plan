@@ -16,7 +16,7 @@ import { readManualSave, readRuntimeCache, writeManualSave, writeRuntimeCache } 
 import { storyView } from "../src/story/runtime.ts";
 
 const candidate = {candidate:{activity:"reading",earliest:960,latest:1080}};
-const planned: TaskPort = {async respond(req) {
+const planned: TaskPort = {unified:false,async respond(req) {
   return req.task === "story" ? {text:JSON.stringify(candidate)} : townInteractionMock.respond(req);
 }};
 test("offline day one creates a voluntary appointment that is executed during day two of the same catch-up",async () => {
@@ -24,7 +24,7 @@ test("offline day one creates a voluntary appointment that is executed during da
   let engine = def.start(), session = bindMioSession(engine,def);
   const initial = engine.snapshot(), first = nextVirtualMidnight(engine.nowMs), target = first + DAY_MS + 18*60*MINUTE;
   const tasks: string[] = [];
-  const port: TaskPort = {async respond(req) { tasks.push(req.task); return planned.respond(req); }};
+  const port: TaskPort = {unified:false,async respond(req) { tasks.push(req.task); return planned.respond(req); }};
   session.ordinary(port,true);
   await advanceByDay(engine,target,{settleDay:session.settleOfflineDay});
   const full = engine.snapshot(), jobs = Object.values(interactionView(engine).jobs);

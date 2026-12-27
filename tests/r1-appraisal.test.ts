@@ -18,7 +18,7 @@ import { MINUTE } from "../src/life/types.ts";
 
 const start = (enhanced = true) => {
   const town = officialTown(enhanced ? {appraisalRules:experimentalAppraisal} : {});
-  const e = town.start(undefined,true);
+  const e = town.start(undefined,"aoniwa");
   e.advanceVirtual(60*MINUTE);
   return {town,e};
 };

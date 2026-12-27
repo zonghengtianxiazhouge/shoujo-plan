@@ -35,7 +35,7 @@ export function desktopRoute(route){
     }};
 }
 export async function paperTown(){
-  const e=town.start(20261206,true);
+  const e=town.start(20261206,"aoniwa");
   for(let i=0;i<99;i++){
     // Keep the whole pressure tape in the same available activity.
     e.advanceVirtual(i===0?36*60000:20000);

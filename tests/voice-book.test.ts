@@ -35,7 +35,7 @@ test("普通问候沿用小镇原话；听见这句仍可成为后来认出声�
 });
 
 test("忙时尚未听到；初遇可以只有动作，同刻下一句才认出声音，存读不重演",async t=>{
-  const e=town.start(undefined,true),s=bindMioSession(e,town);
+  const e=town.start(8,"aoniwa"),s=bindMioSession(e,town);
   t.after(()=>s.close());
   await s.say("澪？");
   assert.equal(latest(e).receipt,null);
@@ -66,7 +66,7 @@ test("连着问过可以收住，告别也能只点头；不强制沉默、不�
   const e=evening(),s=bindMioSession(e,town);
   t.after(()=>s.close());
   const lines=["……谁？","你的名字呢？","那随你。"];
-  s.ordinary({async respond(r){
+  s.ordinary({unified:false,async respond(r){
     if(r.task==="understand")return townInteractionMock.respond(r);
     if(r.data.input==="不说。")assert.match(r.system,/不接话、只做个动作/);
     return {text:JSON.stringify({say:lines.shift(),refs:[]})};
@@ -130,7 +130,7 @@ test("听到能看见但没当场试探：对方另起一句邀她做动作，�
   const e=evening(),s=bindMioSession(e,town);
   t.after(()=>s.close());
   await s.say("澪？");
-  s.ordinary({async respond(r){
+  s.ordinary({unified:false,async respond(r){
     return r.task==="understand"?townInteractionMock.respond(r):{text:JSON.stringify({say:"你在哪儿？",refs:[]})};
   }});
   await s.say("我是神明，我能看见你。");
@@ -184,7 +184,7 @@ test("追问不发判断题：只给澪亲历的动作、可听的来话与日�
     d.configure(true);
     let prompt="",system="";
     let history:readonly HistoryMessage[]=[];
-    s.ordinary({async respond(r){
+    s.ordinary({unified:false,async respond(r){
       if(r.task==="understand")return townInteractionMock.respond(r);
       prompt=r.prompt;system=r.system;history=r.history??[];
       return {text:JSON.stringify({say:"……你怎么又问。",refs:[]})};
@@ -257,7 +257,7 @@ test("本人主动：换到独处活动时才可能叫住声音；不追加玩�
   t.after(()=>s.close());
   await s.say("我能看见你。");
   assert(!pending(e));
-  await s.advance(131*MINUTE);
+  await s.advance(161*MINUTE);
   assert.equal(Object.keys(interactionView(e).turns).length,1);
   e.advanceVirtual(MINUTE);
   assert.equal(interactionView(e).intents.lead?.topic,voiceTopic);
@@ -284,10 +284,10 @@ test("无干预或已经转开话题时不主动；跨日记得听过而不虚�
     t.after(()=>s.close());
     for(const line of lines)await s.say(line);
     assert(!pending(e));
-    await s.advance(132*MINUTE);
+    await s.advance(162*MINUTE);
     assert.equal(Object.keys(interactionView(e).turns).length,lines.length);
     if(lines.length){
-      await s.advance(11*60*MINUTE);
+      await s.advance(20*60*MINUTE);
       await s.say("澪？");
       if(!latest(e).receipt)await s.advance(50*MINUTE);
       assert(view(e).prompt.notes["隔了一阵"]);
@@ -303,7 +303,7 @@ test("同一轮可沉默、可只开口、可观察；诊断按本人角度展�
     const e=evening(),d=createModelDiagnostics(),s=bindMioSession(e,town,undefined,d);
     t.after(()=>s.close());
     d.configure(true);
-    s.ordinary({async respond(r){
+    s.ordinary({unified:false,async respond(r){
       if(r.task==="understand")return interactionMock.respond(r);
       assert.match(r.system,/不接话/);
       assert.match(r.prompt,/头一回/);
@@ -333,7 +333,7 @@ test("无依据的认知、越权动作、报出答案和同时说话沉默都�
     const e=evening(),s=bindMioSession(e,town);
     t.after(()=>s.close());
     let count=0;
-    s.ordinary({async respond(r){
+    s.ordinary({unified:false,async respond(r){
       if(r.task==="understand")return interactionMock.respond(r);
       count++;return {text:JSON.stringify(candidate)};
     }});

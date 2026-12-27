@@ -8,7 +8,7 @@ import { directPower, divineView, outcome } from "../src/divine/runtime.ts";
 import { interactionView } from "../src/interaction/state.ts";
 import { MARKET, quote } from "../src/life/economy.ts";
 import { route } from "../src/life/places.ts";
-import { createLifeRegistry, giftItem, startLifeWorld, storyLifeCommand, freshActor, reconsiderLife } from "../src/life/runtime.ts";
+import { sendLifeInput, createLifeRegistry, giftItem, startLifeWorld, storyLifeCommand, freshActor, reconsiderLife } from "../src/life/runtime.ts";
 import type { Person, Stock } from "../src/life/types.ts";
 import { MINUTE } from "../src/life/types.ts";
 import { crisisIds } from "../src/content/town/stories.ts";
@@ -67,7 +67,7 @@ test("同笔交易扣实价、限存货，烹饪不二次扣款；跨月发放�
   assert.equal(quote(ec,stock,"bento",e.nowMs+14*60*MINUTE)?.price,10);
   assert.equal(quote(ec,stock,"bento",e.nowMs+18*60*MINUTE),null);
   e.advanceVirtual(4*DAY_MS);
-  directPower(e,"amount",{operations:[{op:"resource",actor:"lead",key:"cny",delta:220}]});
+  directPower(e,"amount",{operations:[{op:"gift",actor:"lead",key:"cny",quantity:220}]});
   e.advanceVirtual(28*DAY_MS);
   assert.ok(!e.ended);
   const log=e.historyTail(e.historySize).filter(x=>x.kind==="note"&&x.payload&&typeof x.payload==="object"&&!Array.isArray(x.payload));
@@ -78,7 +78,7 @@ test("同笔交易扣实价、限存货，烹饪不二次扣款；跨月发放�
     const gain=log[entryIndex+2]!.payload as Record<string,unknown>;
     assert.deepEqual([debit.resource,debit.delta,debit.source],["cny",-p.price,"purchase:"+p.id]);
     assert.equal(gain.resource,ec.offers[p.id]!.item);
-    assert.equal(gain.delta,1);
+    assert.equal(gain.delta,ec.offers[p.id]!.pack?.count??1);
   }
   const lead=e.attribute("life.person.lead") as Person;
   const notes=log.filter(x=>x.id==="life.resource" && (x.payload as {actor?:string}).actor==="lead").map(x=>x.payload as Record<string,unknown>);
@@ -95,7 +95,7 @@ test("正式权能逐步开放，交流、日记、许愿只操作同一个正�
   try {
     assert.deepEqual(divineView(e).stages,["initial"]);
     const before=e.snapshot();
-    assert.throws(()=>directPower(e,"too-early",{operations:[{op:"resource",actor:"lead",key:"cny",delta:60}]}),/未解锁/);
+    assert.throws(()=>directPower(e,"too-early",{operations:[{op:"gift",actor:"lead",key:"cny",quantity:60}]}),/未解锁/);
     assert.deepEqual(e.snapshot(),before);
     await s.say("你好，我想分享一点事。");
     await s.advance(3*DAY_MS);
@@ -105,7 +105,7 @@ test("正式权能逐步开放，交流、日记、许愿只操作同一个正�
     assert.equal((e.attribute("life.person.lead") as Person).resources.cny,initial+60);
     assert.equal((await s.submit("town-gift","给澪 60 元")).status,"applied");
     assert.equal((e.attribute("life.person.lead") as Person).resources.cny,initial+60);
-    assert.ok(divineView(e).stages.includes("resources") && !divineView(e).stages.includes("final"));
+    assert.ok(divineView(e).stages.includes("discover-gift") && !divineView(e).stages.includes("final"));
     const i=interactionView(e);
     assert.ok(Object.values(i.pages).some(p=>p.actor==="lead"&&p.result?.mode==="mock"));
     assert.ok(Object.values(i.turns).some(t=>t.actor==="lead"&&t.input==="你好，我想分享一点事。"));
@@ -114,9 +114,13 @@ test("正式权能逐步开放，交流、日记、许愿只操作同一个正�
   } finally { s.close(); }
 });
 
-test("种子 19 中途读档和连续推进一致，坏结局停表且保留只读档案",()=>{
+test("持续缺粮和缺少去处时，中途读档和连续推进一致，坏结局停表且保留只读档案",()=>{
   const def=officialTown(), e=def.start(19);
   const save=e.snapshot();
+  // A control, not a natural forecast: sustained closures remove places to
+  // rest and replenish. Leave school open so actual social pressure counts.
+  for(const place of ["supermarket","convenience","bakery","cafe","park","library","room"])
+    sendLifeInput(e,{type:"environment",place,closed:true});
   e.advanceVirtual(8*DAY_MS);
   const loaded=def.restore(readManualSave(writeManualSave(e.snapshot())));
   e.advanceVirtual(22*DAY_MS);

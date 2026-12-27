@@ -19,7 +19,7 @@ const town=officialTown();
 const read=(e:SimulationEngine)=>town.restore(readManualSave(writeManualSave(e.snapshot())));
 const log=(e:SimulationEngine)=>logbook(e,storyView(e));
 test("不同场合的两次搭话不是往返；原场交流按真正听见的两句留出处",()=>{
-  const e=town.start(undefined,"school"),end=Date.UTC(2026,11,10);
+  const e=town.start(undefined,"aoniwa"),end=Date.UTC(2026,11,10);
   e.advanceVirtual(end-e.nowMs);
   const story=storyView(e),report=story.reports.at(-1)!,frame=interactionView(e).storyFrames!["s-"+report.day]!;
   const speak=(id:string,hour:number,actor:string,peer:string,place:string,say:string):Entry=>{
@@ -60,8 +60,8 @@ test("不同场合的两次搭话不是往返；原场交流按真正听见的�
   assert.deepEqual(run(afternoon,answer),{pairs:[],sent:[]});
 });
 async function morning(choice:"accept"|"decline"|"talk"){
-  const e=town.start(undefined,"school");
-  e.advanceVirtual(Date.UTC(2026,11,9,7,50)-e.nowMs);
+  const e=town.start(undefined,"aoniwa");
+  e.advanceVirtual(Date.UTC(2026,11,9,7,57)-e.nowMs);
   const runner=pairRunner(e,town.options);
   runner.enable({async respond(req){
     const d=JSON.parse(req.prompt),c=records(e).at(-1)!;
@@ -75,7 +75,7 @@ async function morning(choice:"accept"|"decline"|"talk"){
   e.advanceVirtual(Date.UTC(2026,11,10)-e.nowMs);
   return read(e);
 }
-test("主动问候收到回答可留下观察机会，旧档重接两条出处，不改原来的日结",async()=>{
+test("主动问候收到回答可留下观察机会，缺少交流版本或出处时拒载",async()=>{
   const e=await morning("talk"),f=log(e).at(-1)!.frame;
   assert.equal(records(e)[0]!.reply,null);
   assert.equal(records(e)[1]!.reply,"step-0");
@@ -83,12 +83,10 @@ test("主动问候收到回答可留下观察机会，旧档重接两条出处�
   assert.deepEqual(see.sources,["step-0","step-1"]);
   assert.equal(see.experience,"lead：吃过早饭了吗？\nchinatsu：买了个面包。");
   const old=e.snapshot(),cut=old.journal.find(x=>x.id==="school.review")!.payload as typeof f;
-  delete cut.exchangeVersion;
+  Reflect.deleteProperty(cut,"exchangeVersion");
   for(const o of cut.options)delete o.sources;
-  const restored=town.restore(old);
-  const ready=sheet(restored,f.day)!;
-  assert.deepEqual(directorInput(ready,town.config.life).options.find(x=>x.id===see.id),see);
-  assert.deepEqual(log(restored).at(-1)!.frame,cut);
+  assert.throws(()=>town.restore(old),/学校日结/);
+  assert.deepEqual(sheet(town.restore(e.snapshot()),f.day),f);
 });
 test("日结分开拒绝与已有约定，候选不能改约、改判或冒充新证据",async()=>{
   for(const choice of ["decline","accept"] as const){
@@ -109,7 +107,7 @@ test("日结分开拒绝与已有约定，候选不能改约、改判或冒充�
       assert.ok(storyView(e).active["pair-step-1"]?.slot);
       assert.deepEqual(ids,[]);
       const s=bindMioSession(e,town);let count=0;
-      s.ordinary({async respond(r){
+      s.ordinary({unified:false,async respond(r){
         if(r.task==="story")count++;
         return {text:JSON.stringify({diary:"日记。",refs:[],summaries:[]})};
       }},true);
@@ -125,7 +123,7 @@ test("日结只给一次选择，校验后才可按本人意愿履行；本人�
   const e=await morning("decline"),f=log(e).at(-1)!.frame;
   const option=f.options.find(o=>o.slot?.action==="teacher-talk")!;
   const s=bindMioSession(e,town);let selected=0;
-  s.ordinary({async respond(r){
+  s.ordinary({unified:false,async respond(r){
     if(r.task==="story"){
       selected++;
       assert.ok(r.data.director);
@@ -145,7 +143,7 @@ test("日结只给一次选择，校验后才可按本人意愿履行；本人�
     directPower(branch,"gift",{operations:[{op:"gift",actor:"lead",key:"cny",quantity:20}]});
     const before=branch.historySize;
     const session=bindMioSession(branch,town);let offers=0;
-    session.ordinary({async respond(r){
+    session.ordinary({unified:false,async respond(r){
       assert.notEqual(r.task,"story");
       assert.doesNotMatch(r.prompt,/仅导演可知的批注|school\.direction|campus-crisis|window-207/);
       const d=JSON.parse(r.prompt),o=d.choices?.find((x:{soloOnly:boolean})=>x.soloOnly);
@@ -165,19 +163,19 @@ test("日结只给一次选择，校验后才可按本人意愿履行；本人�
 });
 
 test("周末回望七天，普通未启用局沿用原日结；上周公开事实不会当成今天重排理由",()=>{
-  const e=town.start(undefined,"school");
+  const e=town.start(undefined,"aoniwa");
   e.runBehavior(START,edition);
   e.advanceVirtual(Date.UTC(2026,11,14)-e.nowMs);
   const f=log(read(e)).at(-1)!.frame;
   assert.equal(f.week?.days,7);
   assert.equal(f.lines.length,4);
   assert.ok(f.lines.some(x=>x.changes>0));
-  const other=town.start(undefined,"school");
+  const other=town.start(undefined,"aoniwa");
   other.advanceVirtual(8*60*MINUTE);
   assert.deepEqual(log(other),[]);
 });
 
-test("同一批可用候选：程序挑选、显式联网，已订事项不变",async t=>{
+test("未授权同学生活：即便提供导演模型也只用程序挑选，已订事项不变",async t=>{
   const {connectOfficial}=await import("../src/app/mio-connection.ts");
   const {policyKey}=await import("../src/app/model-policy.ts");
   const caseWithOptions=await morning("decline");
@@ -209,8 +207,8 @@ test("同一批可用候选：程序挑选、显式联网，已订事项不变",
     await session.advance(MINUTE);session.close();
     const restored=read(e),choice=log(restored).at(-1)!.choice;
     assert.ok(choice);
-    if(run!=="booked")assert.equal(!!choice.key,run==="local");
-    assert.equal(requests.length,enabled?1:0,run);
+    if(run!=="booked")assert.ok(choice.key);
+    assert.equal(requests.length,0,run);
     if(run==="booked")assert.ok(storyView(restored).active["pair-step-1"]?.slot);
   }
 });

@@ -15,7 +15,7 @@ export function workTableFixture(){
     prior=e.snapshot();
     e.advanceVirtual(DAY_MS);
     if(storyView(e).facts.some(f=>f.tag==="work-split-signed"))break;
-    if(day===4)directPower(e,"funds-4",{operations:[{op:"resource",actor:"lead",key:"cny",delta:205}]});
+    if(day===4)directPower(e,"funds-4",{operations:[{op:"gift",actor:"lead",key:"cny",quantity:205}]});
     if(day>=6 && day<=11 && townStats(e).teacherAt===null){
       const id="teacher-"+day;directPower(e,id,supportPlan("teacher",e.nowMs,id));
     }

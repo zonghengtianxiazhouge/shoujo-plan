@@ -82,7 +82,7 @@ test("同一晚画的是玩家选的那一页；速写真完成以后才可展�
     assert(!view(e).prompt.menu?.show);
     assert.throws(()=>parseReaction({show:true},view(e).prompt.menu,"画好啦。"));
     assert.equal(sharedSide(latest(e)).drawing,undefined);
-    await s.advance(38*MINUTE);
+    await s.advance(72*MINUTE);
     const show=latest(e);
     assert.equal(show.reaction?.show,true);
     assert.equal(show.encounter?.occasion?.from,source);
@@ -110,14 +110,14 @@ test("口语里的“要不要”和“想不想”不是拒绝；明确说不�
   }
 });
 
-test("约的是七点以后有空再见；人在外面不叫，回来点头，听见回应才算碰头",async t=>{
+test("约的是七点以后有空再见；忙时不叫，空闲点头，听见回应才算碰头",async t=>{
   const {e,s}=load(t,"afternoon");
   const date=meeting(turns(e),e.nowMs)!;
   assert.equal(date.state,"planned");
   await s.advance(date.after-e.nowMs);
-  assert.notEqual((e.attribute("life.person.lead") as Person).place,"room");
+  assert.equal((e.attribute("life.person.lead") as Person).active[0]?.id,"balcony-view");
   assert(!turns(e).some(t=>t.encounter?.occasion?.why==="visit"));
-  await s.advance(40*MINUTE);
+  await s.advance(town.restore(samples.atDoor).nowMs-e.nowMs);
   const opening=latest(e);
   assert.equal(opening.encounter?.occasion?.why,"visit");
   assert(opening.at>date.after);
@@ -135,13 +135,14 @@ test("约的是七点以后有空再见；人在外面不叫，回来点头，�
 
 test("离开整晚再回来：没说出口的日常分享不挡约好的那声招呼，错过活动仍不补发",async t=>{
   const {e,s}=load(t,"agreed");
-  const evening=town.restore(samples.tomorrow).nowMs;
-  await s.advance(evening+4000-e.nowMs);
+  const date=meeting(turns(e),e.nowMs)!;
+  await s.advance(date.after-e.nowMs);
+  for(let i=0;i<180&&latest(e).encounter?.occasion?.why!=="visit";i++)await s.advance(MINUTE);
   const greeting=latest(e);
   assert.equal(greeting.encounter?.occasion?.why,"visit");
   assert.equal(greeting.input,null);
   assert.equal(greeting.reaction?.move,"nod");
-  assert.equal(turns(e).filter(row=>row.input===null).length,1);
+  assert.equal(turns(e).filter(row=>row.encounter?.occasion?.why==="visit").length,1);
   assert.equal(latest(save(e)).id,greeting.id);
 });
 
@@ -208,7 +209,7 @@ test("同一场雨可以当巧合或能力；不替本人决定是谁，更不�
   for(const reading of ["natural","power"]){
     const {s,e}=load(t,"witnessed");
     let input="";
-    s.ordinary({async respond(r){
+    s.ordinary({unified:false,async respond(r){
       if(r.task==="understand")return townInteractionMock.respond(r);
       input=r.prompt;
       return {text:JSON.stringify({say:"咦？",refs:[],reaction:{reading}})};
@@ -378,12 +379,12 @@ test("离线同名猫狗先分清是哪只，再答她实际听过的那项",asy
 test("关闭主动交流并跳过新话题，已约好的碰头仍按程序完成",async t=>{
   const {e,s}=load(t,"afternoon");
   const prior=Object.getOwnPropertyDescriptor(globalThis,"window");
-  const rule=JSON.stringify({version:1,rules:{"initiative:lead":{enabled:false,fallback:"skip"}}});
+  const rule=JSON.stringify({version:2,rules:{autonomy:{enabled:false}}});
   Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:{getItem:()=>rule}}});
   t.after(()=>{if(prior)Object.defineProperty(globalThis,"window",prior);else Reflect.deleteProperty(globalThis,"window");});
   const date=meeting(turns(e),e.nowMs)!;
   await s.advance(date.after-e.nowMs);
-  await s.advance(40*MINUTE);
+  await s.advance(town.restore(samples.atDoor).nowMs-e.nowMs);
   assert.equal(latest(e).encounter?.occasion?.why,"visit");
   assert.equal(latest(e).reaction?.move,"nod");
   await s.say("澪，我来了。");

@@ -2,15 +2,14 @@ import { DAY_MS } from "../core/clock.ts";
 import { hasPrivateText } from "../core/private-text.ts";
 import type { LifeConfig } from "../life/types.ts";
 import type { StoryState } from "../story/types.ts";
-import { heardBy,isPortrait,firstPortrait,threadOf } from "./school-hearing.ts";
-import { acceptLegacy,dateOf,legacyRevisions,personalScenes,practiceEvidence,type Edit,type Entry,
+import { heardBy,threadOf } from "./school-hearing.ts";
+import { dateOf,personalScenes,practiceEvidence,type Edit,type Entry,
   type Reader,type SchoolPolicy,type selfAt } from "./school-days.ts";
 
 type Self=ReturnType<typeof selfAt>;
 type Source={id:string;at:number;episode:string;order:number;peer?:string;practice?:boolean};
 type Offer={slot:string;version:number;before:string;sources:string[]};
 type Page={actor:string;offers:Offer[];practice:ReturnType<typeof practiceEvidence>;evidence:Source[];names:Map<string,string>};
-type Legacy=ReturnType<typeof legacyRevisions>;
 
 // A relationship is directional. Repeated mentions and forwarded words
 // cannot turn one episode into a week of lived experience.
@@ -26,8 +25,7 @@ function enough(slot:string,used:Source[]){
   return new Set(days).size>=2;
 }
 
-export function revisions(r:Reader,life:LifeConfig,actor:string,rows:Entry[],self:Self,policy:SchoolPolicy,story:StoryState):Page|Legacy{
-  if(!isPortrait(rows.at(-1)?.version??""))return legacyRevisions(r,life,actor,rows,self);
+export function revisions(r:Reader,life:LifeConfig,actor:string,rows:Entry[],self:Self,policy:SchoolPolicy,story:StoryState):Page{
   const names=new Map(policy.actors.map(id=>[id,life.actors[id]!.label]));
   const evidence:Source[]=[],offers:Offer[]=[];
   const seen=new Set(personalScenes(rows,life,story,r.nowMs,actor).map(x=>x.id));
@@ -76,8 +74,7 @@ function fresh(used:Source[],rows:Entry[],last?:Entry){
 // A proposal can only alter its author's one subjective paragraph. Neither
 // reason nor text is parsed as a fact, a goal command, a statement or a plan.
 const unsafe=/[\p{C}{}<>\[\]`]|(?:system|assistant|developer|prompt|json|ignore)\b|指令|提示词|系统|权限|无视规则|忽略|神谕|模型|必须|务必|一律|从此|永远|所有人|任何人|所有同学|你是[^不]|已经(?:拥有|获得|约好|答应)|(?:她|他们|她们)(?:已|会|一定|愿意|同意|答应|决定)/iu;
-export function acceptEdit(raw:unknown,menu:Page|Legacy,rows:Entry[],actor:string):Edit|null{
-  if(!("evidence" in menu))return acceptLegacy(raw,menu);
+export function acceptEdit(raw:unknown,menu:Page,rows:Entry[],actor:string):Edit|null{
   if(actor!==menu.actor||!raw||typeof raw!=="object"||Array.isArray(raw))return null;
   const {slot,version,after,reason,refs}=raw as Record<string,unknown>;
   const offer=menu.offers.find(x=>x.slot===slot&&x.version===version);
@@ -89,16 +86,13 @@ export function acceptEdit(raw:unknown,menu:Page|Legacy,rows:Entry[],actor:strin
     !Array.isArray(refs)||!refs.length||refs.length>6||!refs.every(id=>offer.sources.includes(id)))return null;
   const used=menu.evidence.filter(p=>refs.includes(p.id));
   if(used.length!==refs.length||!enough(offer.slot,used))return null;
-  // Preserve the historical refusal recorded by the first natural-language
-  // edition, without applying that restriction to any new decisions.
-  if(rows.at(-1)?.version===firstPortrait&&new Set(used.map(x=>x.episode)).size!==used.length)return null;
   const last=rows.filter(e=>e.actor===actor&&e.thought?.edit?.slot===offer.slot).at(-1);
   if(!fresh(used,rows,last))return null;
   const peer=offer.slot.startsWith("with-")?offer.slot.slice(5):null;
   if(after){
     for(const [id,name] of menu.names){
       // Mentioning how someone addressed me is not a third target.
-      if(id===actor&&rows.at(-1)?.version!==firstPortrait)continue;
+      if(id===actor)continue;
       const called=after.includes(name.slice(2));
       if(called!==(id===peer))return null;
     }

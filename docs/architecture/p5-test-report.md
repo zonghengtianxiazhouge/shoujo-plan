@@ -1,5 +1,7 @@
 # P5 神权与许愿 · 开发验收记录
 
+> **历史记录** · 以下规则、包名和命令只对应当时版本。开发与验收请用[现行入口](../../README.md#设计与开发文档)。
+
 2026-12-01。交付见 [PR #10](https://github.com/zonghengtianxiazhouge/shoujo-plan/pull/10)。初始主线为 `4013aa3`。P4 [PR #9](https://github.com/zonghengtianxiazhouge/shoujo-plan/pull/9) 合入后的主线为 `0b795402a0a543c65ef1c6a874399ebd8a56f742`。P5 以 `a797811` 合入该提交，`e39050b` 接通两个页面的双向读档，`6f31893` 校验永久授予与回执。`263d691` 补上玩家设置，并在切档后按当前会话判断是否显示许愿回复。
 
 ## 离线试玩
@@ -47,7 +49,7 @@ npm run test:browser
 - 从上一版 `d775a1a` 实际生成两份 P5/P4 共同存档。一份仅有日常干预，另一份用旧版可信试验配置执行过受保护属性修改。新版读取后开关均为关闭，新的试验执行被拒，两份档案分别保持原有的 26,044 和 28,625 字节，历史和先前合法的属性变化都得到保留。
 - P4 合入前，固定基线的独立回归通过 74 项。合入后的首次联合回归通过 98 项，设置补验再增加 2 项。一次浏览器回归发现 P2 试验时钟的单调计时抖动。独立线在 `421e665` 修复，合线后沿用 P4 已验收的独立暂停时钟夹具。[独立阶段流水线](https://github.com/zonghengtianxiazhouge/shoujo-plan/actions/runs/46705480839)
 
-产品约束、定向源码证据和回归代码可分别追溯。[V0.6 归档](../design/v0.6/00_P5_神权与许愿.md) · [P5.1 固定源码、许可与对照](../research/p5-source-study.md) · [世界权限](../../tests/divine-world.test.ts) · [许愿故障注入](../../tests/divine-wishes.test.ts) · [世界生命周期](../../tests/divine-lifecycle.test.ts) · [P4/P5 联合探针](../../tools/p5-joint.mjs) · [离线玩家入口验收](../../tools/p5-browser.mjs)
+产品约束、定向源码证据和回归代码可分别追溯。[V0.6 归档](../design/v0.6/00_P5_神权与许愿.md) · [P5.1 固定源码、许可与对照](../research/p5-source-study.md) · [世界权限](../../tests/divine-world.test.ts) · [许愿故障注入](../../tests/divine-wishes.test.ts) · [世界生命周期](../../tests/divine-lifecycle.test.ts) · [P4/P5 联合探针](../../tools/p5-joint.mjs) · 离线玩家入口验收（已退役，原脚本见当时提交）
 
 ## 尚待验证及产品待定
 

@@ -19,10 +19,9 @@ export const townPolicy = ():Policy => {
   const policy=defaultPolicy();
   return {...policy,stages:{...policy.stages,...Object.fromEntries(Object.entries(awakening).map(([k,v])=>[k,[...v.powers]]))}};
 };
-export function townPowerFallbacks(start:number, context:boolean):Map<string,number> {
+export function townPowerFallbacks(start:number):Map<string,number> {
   const midnight=nextVirtualMidnight(start);
-  return context ? new Map(Object.entries(awakening).map(([key,v])=>[key,midnight+v.fallback*DAY_MS])) :
-    new Map([["environment",midnight],["resources",midnight+2*DAY_MS],["opportunities",midnight+5*DAY_MS]]);
+  return new Map(Object.entries(awakening).map(([key,v])=>[key,midnight+v.fallback*DAY_MS]));
 }
 
 // This release does not grant access to homes, the campus, or private facilities.

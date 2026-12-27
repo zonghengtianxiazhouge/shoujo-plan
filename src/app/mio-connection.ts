@@ -124,9 +124,7 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
   };
   // Probe each enabled binding once; sharing credentials does not share game packets.
   const {actors}=scope;
-  // School experiments generate diaries while enrolled. Aoniwa
-  // uses a separate, per-connection opt-in even for an enrolled timeline.
-  let school=scope.canEnablePairs&&(beginSchool||scope.school&&!scope.aoniwa);
+  let school=scope.canEnablePairs&&beginSchool;
   // Compare the effective route, including the actual vault slot. A task
   // with no provider override inherits the root credential, not a new grant.
   function bindingID(target:Target){
@@ -215,6 +213,7 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
     attached=true;
     onFailure=report;
     function enabled(kind:JobKind,actor:string,at:number){
+      if((needsSchool(kind,actor)||kind==="social"||kind==="autonomy"&&actor!==""&&actor!=="lead")&&!session.schoolLife.active)return false;
       if(needsSchool(kind,actor)&&!session.schoolAt(at-1))return false;
       if(!player&&(kind==="growth"||kind==="social")&&!taskEnabled(policy,"autonomy"))return false;
       return taskEnabled(policy,kind);

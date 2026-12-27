@@ -29,33 +29,33 @@ function readRequest(def:ReturnType<typeof fixture>, s:ReturnType<typeof interac
 
 test("正式小镇：只把亲见或通知的后果传给写日记的角色，不读幕后来源、天气值或账目",()=>{
   const t=fixture(),e=t.start();
-  e.advanceVirtual(4260*MINUTE);
+  e.advanceVirtual(4480*MINUTE);
   const cash=(e.attribute("life.person.lead") as Person).resources.cny!;
-  directPower(e,"here",operation({op:"weather",place:"room",weather:"rain"}));
-  directPower(e,"remote",operation({op:"weather",place:"bookstore",weather:"clear"}));
-  directPower(e,"money",operation({op:"resource",actor:"lead",key:"cny",delta:37}));
+  directPower(e,"here",operation({op:"weather.override",place:"room",weather:"rain"}));
+  assert.throws(()=>directPower(e,"remote",operation({op:"weather.override",place:"bookstore",weather:"clear"})),/当前所在/);
+  directPower(e,"money",operation({op:"gift",actor:"lead",key:"cny",quantity:37}));
   assert.equal((e.attribute("life.person.lead") as Person).resources.cny,cash+37);
-  assert.deepEqual(knownBy(storyView(e),"lead",e.nowMs).slice(-2).map(o=>[o.tag,o.channel]),
-    [["divine-weather","witnessed"],["divine-resource","notified"]]);
+  assert.deepEqual(knownBy(storyView(e),"lead",e.nowMs).filter(o=>o.tag.startsWith("divine-")).map(o=>[o.tag,o.channel]),
+    [["divine-weather","witnessed"]]);
   assert.equal(knownBy(storyView(e),"shiori",e.nowMs).filter(o=>o.tag.startsWith("divine-")).length,0);
-  assert.equal(storyView(e).facts.filter(f=>f.kind==="intervention").length,3);
-  assert.equal(Object.keys(divineView(e).receipts).length,3);
+  assert.equal(storyView(e).facts.filter(f=>f.kind==="intervention").length,2);
+  assert.equal(Object.keys(divineView(e).receipts).length,2);
   const day=Math.floor(e.nowMs/DAY_MS);
   e.advanceVirtual((day+1)*DAY_MS-e.nowMs);
   const state=interactionView(e),j="d-lead-"+day;
   const request=readRequest(t,state,j,e);
   const rows=request.data.evidence as {ref:string;text:string}[];
   assert.ok(rows.some(r=>r.text.includes("目击：注意到这里的天气")));
-  assert.ok(rows.some(r=>r.text.includes("收到通知：自己的钱或物品有变动")));
+  assert.ok(!rows.some(r=>r.text.includes("自己的钱或物品有变动")));
   assert.ok(!rows.some(r=>/神明|37 元|下雨|阵雨/.test(r.text)));
   assert.ok(state.pages[j]!.frame.evidence.some(r=>r.text.includes("神明改变了这里的天气")));
   assert.ok(!(request.data.profile as string[])[8]!.includes("神明"));
   assert.match(request.system,/不能据此认定身份或因果/);
 
   const sleeping=t.start();
-  sleeping.advanceVirtual(1620*MINUTE);
+  sleeping.advanceVirtual(1800*MINUTE);
   assert.ok((sleeping.attribute("life.person.lead") as Person).active.some(a=>a.id==="sleep"));
-  directPower(sleeping,"while-asleep",operation({op:"weather",place:"room",weather:"rain"}));
+  directPower(sleeping,"while-asleep",operation({op:"weather.override",place:"room",weather:"rain"}));
   assert.ok(!knownBy(storyView(sleeping),"lead",sleeping.nowMs).some(o=>o.tag==="divine-weather"));
   assert.ok(!interactionView(sleeping).memories.lead!.some(m=>m.text.includes("神明改变了这里的天气")));
   // A deferred utterance is not known before a successful hearing receipt.
@@ -66,27 +66,14 @@ test("正式小镇：只把亲见或通知的后果传给写日记的角色，�
   assert.ok(!deferred.memories.lead!.some(m=>m.text.includes("掌管天气")));
 });
 
-test("延迟天气按实际发生那一刻判断目击，睡着时没有材料，醒着时有；旧主张照存",()=>{
-  const t=fixture(), e=t.start();
+test("连锁效果也不能绕过正式天气守卫；拒绝不影响时钟、知识和账本",()=>{
+  const t=fixture(),e=t.start();
   e.advanceVirtual(6*DAY_MS);
-  const started=e.nowMs;
-  directPower(e,"later-weather",operation({op:"chain.create",id:"later-weather",version:1,deadline:490,
-    steps:[
-      {kind:"occasion",start:1,end:2,effects:[{type:"weather",place:"room",value:"rain"}]},
-      {kind:"occasion",start:480,end:481,effects:[{type:"weather",place:"room",value:"clear"}]},
-    ]}));
-  e.advanceVirtual(490*MINUTE);
-  const s=interactionView(e);
-  const legacy=s.memories.lead!.filter(m=>m.text.endsWith("神明改变了这里的天气"));
-  assert.equal(legacy.length,2);
-  assert.deepEqual(legacy.map(m=>m.at),[started+MINUTE,started+480*MINUTE]);
-  const recent=Object.values(s.pages).find(p=>p.actor==="lead")!.frame;
-  const frame={...recent,evidence:legacy.map(m=>({ref:m.ref,text:m.text}))};
-  const view=speakerFrame(s,t.options,frame,"lead",e.nowMs,e);
-  assert.deepEqual(view.evidence,[{ref:legacy[1]!.ref,text:"目击：注意到这里的天气"}]);
-  const f=writeManualSave(e.snapshot()), restored=t.restore(readManualSave(f));
-  assert.equal(writeManualSave(restored.snapshot()),f);
-  assert.deepEqual(speakerFrame(interactionView(restored),t.options,frame,"lead",restored.nowMs,restored),view);
+  const before=e.snapshot();
+  assert.throws(()=>directPower(e,"later-weather",operation({op:"chain.create",id:"later-weather",version:1,deadline:490,
+    steps:[{kind:"occasion",start:1,end:2,effects:[{type:"weather",place:"room",value:"rain"}]}]})),/旧式资源或天气/);
+  assert.deepEqual(e.snapshot(),before);
+  assert.deepEqual(t.restore(readManualSave(writeManualSave(before))).snapshot(),before);
 });
 
 test("同一条来话保留历史原文，角色只从已送达的个人分句建立出处；正常选择依然结算",async()=>{
@@ -134,11 +121,11 @@ test("同一条来话保留历史原文，角色只从已送达的个人分句�
   } finally {runner.close();}
 });
 
-test("旧摘要只复用可归因的原证据，沿用同一召回引用；无来源的旧摘要不能确立事实",()=>{
+test("日记摘要只复用可归因的证据，保留出处，不能获知天气幕后来源",()=>{
   const t=fixture(),e=t.start();
-  e.advanceVirtual(1560*MINUTE);
+  e.advanceVirtual(4480*MINUTE);
   const day=Math.floor(e.nowMs/DAY_MS);
-  directPower(e,"here",operation({op:"weather",place:"room",weather:"rain"}));
+  directPower(e,"here",operation({op:"weather.override",place:"room",weather:"rain"}));
   e.advanceVirtual((day+1)*DAY_MS-e.nowMs);
   let s=interactionView(e);
   const id="d-lead-"+day,j=s.jobs[id]!;
@@ -169,7 +156,7 @@ test("旧摘要只复用可归因的原证据，沿用同一召回引用；无�
 test("登记契机不等于她知道；真实赴约后只保留邀约与经历，离线日记不认识幕后来源",async()=>{
   const t=fixture(), e=t.start();
   e.advanceVirtual(6*DAY_MS);
-  directPower(e,"opportunity",supportPlan("friend",e.nowMs,"opportunity"));
+  directPower(e,"opportunity",supportPlan("family",e.nowMs,"opportunity"));
   assert.equal(outcome(e,"opportunity"),"pending");
   assert.ok(!knownBy(storyView(e),"lead",e.nowMs).some(x=>x.tag.startsWith("divine-")));
   const session=bindMioSession(e,t);

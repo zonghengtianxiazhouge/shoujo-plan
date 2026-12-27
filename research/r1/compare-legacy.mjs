@@ -18,7 +18,7 @@ async function evaluate(root){
       "model/tasks.ts","storage/schemas.ts"].map(module));
   const town = officialTown(), data=[];
   for(const [index,scene] of cases.entries()){
-    const e=town.start(20261206,true);e.advanceVirtual(60*60000);
+    const e=town.start(20261206,"aoniwa");e.advanceVirtual(60*60000);
     const id="same-"+index, ticket={id:"u-"+id,task:"understand",timeline:interactionView(e).timeline};
     command(e,BEGIN,{id,actor:"lead",input:scene.input});
     command(e,WORK,{...ticket,op:"claim",attempt:0,refs:[]});

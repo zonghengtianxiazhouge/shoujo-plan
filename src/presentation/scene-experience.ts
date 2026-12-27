@@ -6,7 +6,7 @@ import {sceneDigest,loadSceneMedia} from "./scene-media.ts";
 import type {LineDetail} from "./preview.ts";
 
 type Presentation = {abort:AbortController;release:()=>void;dialog:HTMLDialogElement;restore:HTMLElement|null;stage?:{dispose():void}};
-type ReadyScene={readonly scene:ResolvedScene;readonly current?:CurrentOutcome};
+type ReadyScene={readonly scene:ResolvedScene;readonly current:CurrentOutcome};
 
 /** Three levels share one observation timeline. Daily movement/dialogue belongs to the existing
  * view. This host owns only short camera emphasis or one blocking (read-only) G1 performance. */
@@ -55,10 +55,10 @@ export function mountSceneExperience(scene:HTMLElement,acquireHold:()=>()=>void)
     const note=document.createElement("span");note.className="scene-failure";note.setAttribute("role","status");
     note.textContent=message;scene.append(note);setTimeout(()=>note.remove(),4500);
   }
-  async function stage(get:()=>Promise<ReadyScene>,sample:boolean,detail?:LineDetail):Promise<boolean>{
+  async function stage(get:()=>Promise<ReadyScene>,detail?:LineDetail):Promise<boolean>{
     if(session||!available())return false;
     unfocus();
-    const dialog=document.createElement("dialog");dialog.className="scene-performance";dialog.setAttribute("aria-label",sample?"独立剧情试演":"剧情演出");
+    const dialog=document.createElement("dialog");dialog.className="scene-performance";dialog.setAttribute("aria-label","剧情演出");
     const host=document.createElement("div"), loading=document.createElement("div");
     loading.className="scene-load";loading.setAttribute("role","status");const title=document.createElement("small");title.textContent="少女计划　/　剧情";loading.append(title,"正在布置舞台…");
     const back=document.createElement("button");back.type="button";back.className="scene-return-observe";back.textContent="返回观察";back.setAttribute("aria-label","退出演出，返回观察");
@@ -74,14 +74,14 @@ export function mountSceneExperience(scene:HTMLElement,acquireHold:()=>()=>void)
       back.onclick=()=>close(p);
       const {scene:record,current}=await get();
       p.abort.signal.throwIfAborted();
-      if(sample?record.mode!=="preview":!current||!isLiveOutcome(record,current,shown)){close(p);return false;}
+      if(!isLiveOutcome(record,current,shown)){close(p);return false;}
       const makeCast=observationCast();if(!makeCast)throw Error("没有注册角色画面");
       const {mountResolvedStage}=await import("./preview.ts");
       p.abort.signal.throwIfAborted();
       const media=lease=await loadSceneMedia(record.resources,p.abort.signal);
       if(session!==p||p.abort.signal.aborted)return false;
       // Do not render a changed timeline or an event that is no longer observable during asynchronous reads.
-      if(!available() || !sample && (!current||!isLiveOutcome(record,current,shown))){close(p);return false;}
+      if(!available() || !isLiveOutcome(record,current,shown)){close(p);return false;}
       loading.remove();
       const mounted=mountResolvedStage(host,record,media.get,castHost=>makeCast(castHost,record,media.get,()=>{
           if(session!==p)return;
@@ -90,7 +90,7 @@ export function mountSceneExperience(scene:HTMLElement,acquireHold:()=>()=>void)
         }),()=>close(p),detail);
       p.stage={dispose(){try{mounted.dispose();}finally{media.dispose();}}};
       lease=undefined; // Resource ownership transferred to the mounted stage.
-      if(!sample)shown.add(sceneIdentity(record));
+      shown.add(sceneIdentity(record));
       return true;
     }catch(error){
       if(!p.abort.signal.aborted && session===p){
@@ -108,11 +108,10 @@ export function mountSceneExperience(scene:HTMLElement,acquireHold:()=>()=>void)
     let approved:ResolvedScene;
     try{approved=await resolveScene(record,parseSceneCatalog(catalog),sceneDigest);}catch{return false;}
     if(!isLiveOutcome(approved,current,shown))return false;
-    return stage(async()=>({scene:approved,current}),false,detail);
+    return stage(async()=>({scene:approved,current}),detail);
   }
   return {
     important,active:()=>!!session,dismiss,present,
-    playSample:()=>stage(async()=>({scene:await (await import("./samples/after-school.ts")).afterSchoolSample()}),true),
     async playWorkTable(timelineId:string,factId:string,current:CurrentOutcome,sheet?:HTMLElement){
       if(!available()||!current(timelineId,[factId]))return false;
       try{

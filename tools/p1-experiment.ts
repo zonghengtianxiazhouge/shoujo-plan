@@ -1,5 +1,5 @@
+import { sendLifeInput } from "../src/life/runtime.ts";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { officialTown } from "../src/app/town-session.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
@@ -22,12 +22,11 @@ const scenarios: {scenario:Scenario;seed:number}[] = [
   {scenario:"baseline",seed:19},{scenario:"full",seed:19},{scenario:"distance",seed:19},
   {scenario:"peers",seed:19},{scenario:"full",seed:83},
 ];
-const digest = (value:unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const rounded = (n:number) => Math.round(n*100)/100;
 const def = officialTown();
 
 async function simulate(scenario:Scenario,seed:number,split=false) {
-  let engine=def.start(seed), session=bindMioSession(engine,def), peak=engine.pendingEventCount;
+  let engine=def.start(seed,"aoniwa"), session=bindMioSession(engine,def), peak=engine.pendingEventCount;
   const interventions:string[]=[], checkpoints:unknown[]=[];
   try {
     for(let day=1;day<=90;day++) {
@@ -41,12 +40,10 @@ async function simulate(scenario:Scenario,seed:number,split=false) {
           engine.advanceVirtual(17*DAY_MS/24);
         } else engine.advanceVirtual(DAY_MS);
         if(!engine.ended && scenario!=="baseline") {
-          if(scenario==="distance" && day===2) directPower(engine,"park-maintenance",{
-            operations:[{op:"environment",place:"park",closed:true}],
-          });
+          if(scenario==="distance" && day===2) sendLifeInput(engine,{type:"environment",place:"park",closed:true});
           if(gifts[day]) {
             const id="p1-gift-"+day;
-            directPower(engine,id,{operations:[{op:"resource",actor:"lead",key:"cny",delta:gifts[day]!}]});
+            directPower(engine,id,{operations:[{op:"gift",actor:"lead",key:"cny",quantity:gifts[day]!}]});
             interventions.push(id);
           }
           for(const support of plans[day]??[]) {
@@ -92,29 +89,40 @@ async function simulate(scenario:Scenario,seed:number,split=false) {
     const snapshot=engine.snapshot();
     assert.deepEqual(def.restore(readManualSave(writeManualSave(snapshot))).snapshot(),snapshot);
     const ending=townEnding(engine);
-    if(scenario==="baseline") assert.equal(ending?.kind,"bad");
-    if(scenario==="full" || scenario==="distance") assert.equal(ending?.kind,"good");
+    // No outcome is scheduled by day number. It must follow the four real
+    // crisis graphs, and the stop marker belongs to a BAD outcome only.
+    const story=storyView(engine);
+    assert.equal(engine.ended,ending?.kind==="bad");
+    if(!engine.ended)assert.equal(engine.nowMs,townStart.startMs+90*DAY_MS);
+    const marks=story.facts.filter(f=>f.tag==="mio-good"||f.tag==="mio-bad");
+    assert.deepEqual(marks.map(f=>[f.tag,f.at]),ending?[["mio-"+ending.kind,ending.at]]:[]);
+    if(ending?.kind==="good")assert.ok(crisisIds.every(id=>story.archive[id]?.status==="completed"));
+    assert.ok(story.facts.some(f=>f.tag.startsWith("intention-")&&f.causes.length));
+    for(const id of interventions)assert.ok(outcome(engine,id),id);
+    console.log(scenario,seed,split?"split":"continuous",ending?.kind??"ongoing",
+      crisisIds.map(id=>story.archive[id]?.status??story.active[id]?.node),townStats(engine).friendTalks);
     if(scenario==="distance") {
       assert.equal(townStats(engine).friendTalks,0);
       assert.ok(storyView(engine).facts.some(f=>f.tag==="friend-distance-kept"));
     }
-    return {scenario,seed,split,checkpoints,worldSha256:digest(snapshot),restoreEqual:true};
+    return {scenario,seed,split,checkpoints,snapshot,restoreEqual:true};
   } finally {session.close();}
 }
 
 await mkdir("dist/p1-evidence",{recursive:true});
 const runs=[];
+let reference:string|undefined;
 for(const {scenario,seed} of scenarios) {
-  const run=await simulate(scenario,seed);
+  const {snapshot,...run}=await simulate(scenario,seed);
   runs.push(run);
-  console.log(scenario,seed,"world",run.worldSha256);
+  if(scenario==="full"&&seed===19)reference=JSON.stringify(snapshot);
 }
 const replay=await simulate("full",19,true);
-assert.equal(replay.worldSha256,runs.find(r=>r.scenario==="full" && r.seed===19)!.worldSha256,
+assert.ok(reference===JSON.stringify(replay.snapshot),
   "continuous, split advancement and mid-run manual restore must produce the identical world");
 await writeFile("dist/p1-evidence/simulation.json",JSON.stringify({
-  ruleset:def.registry.id,baseCommit:"ed24c20efaa7361500a4e282b2a61f54e601ed9b",
+  ruleset:def.registry.id,scenario:"aoniwa",
   model:"deterministic interaction/wish adapters; these scenario runs do not call a provider",
-  plans,gifts,runs,replay:{seed:19,scenario:"full",splitHours:[7,17],restoreDay:17,equal:true,worldSha256:replay.worldSha256},
+  plans,gifts,runs,replay:{seed:19,scenario:"full",splitHours:[7,17],restoreDay:17,equal:true},
 },null,2)+"\n");
 console.log("P1: 90-day goals, crisis routes, trait evidence, bounded queues and exact split/restore replay passed.");

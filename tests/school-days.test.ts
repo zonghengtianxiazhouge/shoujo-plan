@@ -25,7 +25,7 @@ import { afternoon,night,reloaded,say,view,type TownEngine } from "./fixtures/vo
 const tuesday=dayNumber(at(8,0));
 const today=(e:TownEngine,minute:number)=>e.advanceVirtual(tuesday*DAY_MS+minute*MINUTE-e.nowMs);
 const start=(seed=20261206,minute=656)=>{
-  const e=town.start(seed,"school");
+  const e=town.start(seed,"aoniwa");
   today(e,minute);
   return e;
 };
@@ -67,7 +67,7 @@ async function choose(e:TownEngine,action:string|undefined,text:string|null,quie
 }
 
 test("同一节课：晴天走到操场，天然雨按各人条件自习；自习不是缺课也不是再记一次上课",()=>{
-  const dry=start(),wet=start(2);
+  const dry=start(),wet=start(7);
   assert.deepEqual(news(dry).map(f=>f.tag),["pe-next"]);
   assert.deepEqual(news(wet).map(f=>f.tag),["pe-rain"]);
   assert.equal(view(wet).intents.lead?.topic===voiceTopic,false,"没遇到过声音，不凭空招呼");
@@ -78,16 +78,16 @@ test("同一节课：晴天走到操场，天然雨按各人条件自习；自�
     assert.equal(p(dry,id).place,"field");assert.ok(tasks(dry,id).includes("track"));
     assert.equal(p(wet,id).place,"classroom");assert.ok(!tasks(wet,id).includes("track"));
   }
-  assert.ok(tasks(wet).includes("read"));
+  assert.ok(tasks(wet).includes("homework"));
   assert.ok(tasks(wet,"rina").includes("homework"));
   assert.equal(townStats(wet).day.lessons,townStats(dry).day.lessons);
   assert.equal(townStats(wet).day.lessons,1);
   today(dry,711);today(wet,711);
   assert.deepEqual(news(dry).map(f=>f.tag),["pe-next","pe-ran"]);
-  assert.deepEqual(news(wet).map(f=>f.tag),["pe-rain","study-read"]);
+  assert.deepEqual(news(wet).map(f=>f.tag),["pe-rain","study-homework"]);
   assert.ok(p(dry).attributes.fitness_credit!>p(wet).attributes.fitness_credit!);
   const captions=publicBeats(wet,at(8,10),wet.nowMs).filter(b=>b.thread==="life:pe");
-  assert.deepEqual(captions.map(b=>b.tag),["pe-rain","study-read"]);
+  assert.deepEqual(captions.map(b=>b.tag),["pe-rain","study-homework"]);
   assert.ok(captions.every(b=>b.point));
   assert.equal(news(wet)[1]!.causes[0]!.id,news(wet)[0]!.id);
   today(wet,780);
@@ -181,7 +181,7 @@ test("隔天不靠台词猜测：理解菜单带上亲历的时段，选中对�
 });
 
 test("当面提到刚改的那节课，联想到通知后也能自己决定；不开无关许可",async()=>{
-  const e=start(2),words="这节自习你自己打算怎么过呀？",id="school-change";
+  const e=start(7),words="这节自习你自己打算怎么过呀？",id="school-change";
   await say(e,"听得见嘛？");
   command(e,BEGIN,{id,actor:"lead",input:words,choice:null});
   let received=false;
@@ -210,7 +210,7 @@ test("当面提到刚改的那节课，联想到通知后也能自己决定；�
 });
 
 test("铃声先于模型返回：迟到的打算不能覆盖已开始的活动，读档也不补做",async()=>{
-  const e=start(2,669),id="late-preference";
+  const e=start(7,669),id="late-preference";
   command(e,BEGIN,{id,actor:"lead",input:"这会儿想干嘛？",choice:null});
   let offered=false;
   const runner=new InteractionRunner(e,town.options,{defaults:{...flashSettings,inputBudget:64000},voiceAssociations:true},
@@ -226,9 +226,9 @@ test("铃声先于模型返回：迟到的打算不能覆盖已开始的活动�
   assert.equal(view(e).jobs["v-"+id]!.status,"expired");
   assert.equal(latest(e).reaction,undefined);
   const restored=reloaded(e);
-  assert.ok(tasks(restored).includes("read"));
+  assert.ok(tasks(restored).includes("homework"));
   today(restored,711);
-  assert.equal(news(restored).at(-1)?.tag,"study-read");
+  assert.equal(news(restored).at(-1)?.tag,"study-homework");
 });
 
 test("只预告不下雨，没有目击也没有改课；玩家的一句话不能开动作许可",async()=>{
@@ -259,7 +259,7 @@ test("空出来的时间也能自己安排，不必有人追问或强迫她说�
   const count=Object.keys(view(late).turns).length;
   command(late,WORK,{op:"contact",actor:"lead",timeline:view(late).timeline});
   assert.equal(Object.keys(view(late).turns).length,count);
-  assert.ok(tasks(late).includes("read"));
+  assert.ok(tasks(late).includes("homework"));
   const quiet=start();
   await say(quiet,"澪？");
   await choose(quiet,undefined,"等我来找你，先别叫我。",false,true);
@@ -283,20 +283,17 @@ test("跑到一半下雨会停下、按路返回，不算跑完；雨停不重�
   assert.equal(p(saved).attributes.fitness_credit,before);
 });
 
-test("请假没有回填课表或本人通知；旧档沿用原课表，不补排也不能删新档铃声",()=>{
-  const e=start(2,438);
+test("请假没有回填课表或本人通知；当前课表不能删铃声",()=>{
+  const e=start(7,438);
   e.runBehavior(INPUT,{type:"schedule",actor:"lead",id:"morning-class",day:tuesday,override:null});
   e.advanceVirtual(0);today(e,678);
   assert.equal(p(e).plans[tuesday+":morning-class"],"canceled");
   assert.deepEqual(news(e),[]);
   assert.ok(news(e,"rina").some(f=>f.tag==="pe-rain"));
-  const legacy=town.start(2,true);today(legacy,675);
-  assert.equal(townStats(legacy).schoolEdition,undefined);
-  assert.ok(tasks(legacy).includes("morning-class"));assert.deepEqual(news(reloaded(legacy)),[]);
   const altered=e.snapshot();
   const events=altered.world.events.filter(v=>v.id!=="town.bell");
   assert.throws(()=>town.restore({...altered,world:{...altered.world,events}}),/学校铃声/);
   const changed=e.snapshot();
   delete (changed.world.attributes["town.life"] as Record<string,unknown>).schoolEdition;
-  assert.throws(()=>town.restore(changed),/学校铃声|开局/);
+  assert.throws(()=>town.restore(changed),/当前青庭规则/);
 });

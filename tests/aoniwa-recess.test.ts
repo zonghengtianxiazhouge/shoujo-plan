@@ -91,10 +91,7 @@ test("同一声下课铃：图书馆未开留在教室；回来遇锁门，不�
   assert.equal(lead(e).attributes.study_credit,credit);
 });
 
-test("旧学校开局保留连续课堂；青庭町遇体育课提前下课，不在 11:10 复上上午课",()=>{
-  const prev=town.start(undefined,"school");
-  time(prev,at(9,7));
-  assert.equal(view(town.restore(save(prev))).action?.id,"morning-class");
+test("青庭町遇体育课提前下课，不在 11:10 复上上午课",()=>{
   const e=start();
   time(e,at(35,10));
   assert.equal(view(e).action?.id,"track");

@@ -48,10 +48,10 @@ test("正式入口的 prose 比 HUD 长且重绘不消耗世界随机流；在�
   assert.doesNotMatch(start.paragraphs[0]!,/晴|阴|晨光|灯/);
   engine.advanceVirtual(MINUTE);
   assert.deepEqual(observeWorld(engine,life).paragraphs,start.paragraphs);
-  engine.advanceVirtual(809*MINUTE);
+  engine.advanceVirtual(814*MINUTE);
   const walking=observeWorld(engine,life);
   assert.match(walking.people[0].activity,/^前往/);
-  control.advanceVirtual(810*MINUTE);
+  control.advanceVirtual(815*MINUTE);
   assert.deepEqual(engine.snapshot(),control.snapshot());
 });
 
@@ -65,7 +65,7 @@ test("只报实有晴阴雨；在途不继承出发地的局部天气",()=>{
     assert.equal(observeWorld(engine,life).weatherLabel,label);
   }
   const inTransit=town.start();
-  inTransit.advanceVirtual(810*MINUTE);
+  inTransit.advanceVirtual(815*MINUTE);
   const state=inTransit.snapshot();
   Object.assign(state.world.attributes["life.environment"]!,{weather:{room:"rain"}});
   const walking=observeWorld(town.restore(state),life);
@@ -137,30 +137,30 @@ test("听雨中的天候变动不会继续凭空下雨；未命名的交谈对�
 test("自然一日：恢复同一现场仍得到同一段落，观察不写世界也不改变公开活动",()=>{
   const t=officialTown(),e=t.start(),control=t.start();
   let prev=0;
-  for(const min of [0,75,810,840,860,1095,1110,1175]){
+  for(const min of [0,140,815,840,860,1095,1110,1175]){
     e.advanceVirtual((min-prev)*MINUTE);prev=min;
     const before=e.snapshot(),v=observeWorld(e,t.config.life);
     assert.deepEqual(observeWorld(t.restore(before),t.config.life).paragraphs,v.paragraphs);
     assert.deepEqual(e.snapshot(),before);
     assert.ok(v.paragraphs.length>=1 && v.paragraphs.length<=3);
     assert.doesNotMatch(v.paragraphs.join(""),/\{[^}]+\}|loyalty|origin|进度|积分|眼下正在进行的是|心里|悄悄想着/);
-    if(min===75)assert.deepEqual(v.paragraphs,["浴室门关着。"]);
-    if(min===810)assert.equal(v.town!.location,null);
-    if(min===1110)assert.equal(v.weatherLabel,"雨");
+    if(min===140)assert.deepEqual(v.paragraphs,["浴室门关着。"]);
+    if(min===815)assert.equal(v.town!.location,null);
+    if(min===1110)assert.equal(v.town?.action?.id,"rooftop");
   }
   control.advanceVirtual(1175*MINUTE);
   assert.deepEqual(e.snapshot(),control.snapshot());
 });
 
-test("真实一堂课的不同观察切口有不同证据，不用同义词凑七句",async()=>{
+test("真实一堂课的不同观察切口有不同证据，课间回来不复用开课时的描述",async()=>{
   const {detailReadings}=await import("../src/observation/detail-prose.ts");
   const t=officialTown(),e=t.start();e.advanceVirtual(928*MINUTE);
   const v=observeWorld(e,t.config.life), f=v.town!,a=f.action!;
   assert.equal(a.id,"morning-class");
   const evidence={action:a,place:v.place,now:v.time,facilities:t.config.life.places.classroom!.facilities!,details:detailReadings(f,v.weatherLabel)};
   const readings=actionReadings(a.id,"澪",f.location,undefined,undefined,v.weatherLabel,evidence);
-  const lenses=new Set(readings.map(r=>r.lens));assert.ok(lenses.size>=7);
-  for(const id of ["action","place","focus","onset","weekday","duration","presence"])assert.ok(lenses.has(id),id);
+  const lenses=new Set(readings.map(r=>r.lens));assert.ok(!lenses.has("onset")&&!lenses.has("duration"));
+  for(const id of ["action","place","focus","resumed","weekday","presence"])assert.ok(lenses.has(id),id);
   const texts=readings.map(r=>r.text+(r.detail??""));assert.equal(new Set(texts).size,texts.length);
   const withdrawn=actionReadings(a.id,"澪",null,undefined,undefined,undefined,{...evidence,now:a.started,facilities:[],details:[]});
   assert.ok(withdrawn.every(r=>!["focus","duration","presence","place","weather","cross-period"].includes(r.lens)));
@@ -181,7 +181,7 @@ test("只在真实行动续接、持续时间或跨时段的条件成立时使�
 test("承接句只读行动开始那一刻的公开已完成事实，不带出私密行为",async()=>{
   const {publicTransition}=await import("../src/observation/prose-transition.ts");
   const t=officialTown(),life=t.config.life;
-  for(const [min,check] of [[0,null],[35,"预习"],[95,null],[1110,"走回了家"]] as const){
+  for(const [min,check] of [[0,null],[35,"预习"],[157,null],[815,"吃过一片面包"],[1110,"吃过自己做的饭"]] as const){
     const en=t.start();en.advanceVirtual(min*MINUTE);const frame=observeWorld(en,life).town!;
     const previous=publicTransition(en,life,frame,"澪");
     if(check===null)assert.equal(previous,undefined);else assert.ok(previous?.includes(check),previous);

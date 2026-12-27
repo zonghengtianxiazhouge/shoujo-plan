@@ -3,7 +3,7 @@ import type { Clips, Locations, Shot, Vec3 } from "./catalog.ts";
 import type { PivotCue } from "./pivot-feet.ts";
 import type { Frame } from "./playback.ts";
 import { doorOutside, indoorAnchor, roomRoute } from "./indoor-route.ts";
-import { indoorPace, legacyIndoorTime, sampleIndoorPace, type IndoorPace } from "./indoor-pace.ts";
+import { indoorPace, sampleIndoorPace, type IndoorPace } from "./indoor-pace.ts";
 
 export type ArrivalPose = Readonly<{position:Vec3;yaw:number;phase:"release"|"turn"|"walk"|"align";target:string;metres:number;length:number;pivot?:PivotCue}>;
 type Contact={place:string;anchor:string;position:Vec3;yaw:number;clip:string};
@@ -34,7 +34,7 @@ export class IndoorArrival {
     this.contact={place:s.place,anchor:s.anchor,position:[...p],yaw,clip};
   }
   private target(s:Shot){return s.private?doorOutside:this.places.room?.anchors[s.anchor]?.position;}
-  private begin(v:Frame,from:Vec3,yaw:number,source:string,exit:Active["exit"],elapsed=0,legacy=false) {
+  private begin(v:Frame,from:Vec3,yaw:number,source:string,exit:Active["exit"],elapsed=0) {
     const to=this.target(v.shot), walk=this.clips.walk, route=to&&roomRoute(from,to);
     if(!route || !walk?.stride || route.length<.075)return false;
     if(exit!==null&&!this.clips[exit])exit=null;
@@ -42,8 +42,7 @@ export class IndoorArrival {
     const exitMs=exit?1000*this.clips[exit]!.seconds:0, speed=walk.stride/walk.seconds;
     if(!Number.isFinite(speed)||speed<=0)return false;
     const plan=indoorPace(route,yaw,this.places.room!.anchors[v.shot.anchor]!.yaw,speed);
-    const progress=Math.min(exitMs+plan.duration,legacy&&elapsed>=exitMs
-      ?exitMs+legacyIndoorTime(plan,elapsed-exitMs,speed):elapsed);
+    const progress=Math.min(exitMs+plan.duration,elapsed);
     this.active={key:identity(v),target:v.shot,from:[...from],yaw,source,exit,plan,
       elapsed:progress,first:true,exitMs,observed:v.time,observedElapsed:progress};
     return true;
@@ -66,8 +65,8 @@ export class IndoorArrival {
     this.active=undefined;
     if(!prev){
       const saved=v.memory?.arrival;
-      if(saved&&(saved.key===key||saved.key===key+paceTag)&&saved.target===v.shot.anchor&&saved.at<=v.time&&
-        this.begin(v,saved.from,saved.yaw,saved.source,saved.exit,saved.elapsed,saved.key===key))return true;
+      if(saved&&saved.key===key+paceTag&&saved.target===v.shot.anchor&&saved.at<=v.time&&
+        this.begin(v,saved.from,saved.yaw,saved.source,saved.exit,saved.elapsed))return true;
       if(v.memory)delete v.memory.arrival;
       return false; // An old save never reconstructs an unobserved private approach.
     }

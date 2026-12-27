@@ -5,9 +5,9 @@ import type { LifeConfig, Person } from "../life/types.ts";
 import { characterPicks } from "./ledger.ts";
 import { definition, limits } from "./schema.ts";
 import { terminal } from "./types.ts";
-import type { Chain, Daily, StoryState } from "./types.ts";
+import type { Chain, StoryState } from "./types.ts";
 
-export function assertStoryRestore(snapshot: EngineSnapshot, state: StoryState, life: LifeConfig): Daily[] | null {
+export function assertStoryRestore(snapshot: EngineSnapshot, state: StoryState, life: LifeConfig): void {
   const now = snapshot.world.nowMs;
   const fail = (description: string): never => { throw new Error(`剧情存档无效：${description}`); };
   const l = limits(json(state.limits));
@@ -112,9 +112,8 @@ export function assertStoryRestore(snapshot: EngineSnapshot, state: StoryState, 
     observations.set(o.id, o);
   }
   let last = -1;
-  let migrated = false;
   const actors = Object.keys(life.actors);
-  const reports = state.reports.map((report): Daily => {
+  for (const report of state.reports) {
     if (!Number.isSafeInteger(report.day) || report.day <= last || (report.day + 1) * DAY_MS > now) fail("日结时间错误");
     const before = (report.day + 1) * DAY_MS;
     for (const c of report.world) for (const id of c.evidence) {
@@ -122,24 +121,11 @@ export function assertStoryRestore(snapshot: EngineSnapshot, state: StoryState, 
       if (!f || f.at >= before) fail("全知日结引用了未知或未来事实");
     }
     last = report.day;
-    if (report.version === 1) {
-      for (const [actor, picks] of Object.entries(report.characters)) for (const c of picks) for (const id of c.evidence) {
-        const o = observations.get(id);
-        if (!o || o.observer !== actor || o.at >= before) fail("人物日结引用其他人或未来知情");
-      }
-      // v1 did not record each day's pick limit. Use the saved setting to rebuild
-      // only the derived role reports, without touching observations or world reports.
-      migrated = true;
-      return { ...report, version: 2, characterLimit: l.dailyPicks,
-        characters: characterPicks(state, report.day, actors, l.dailyPicks) };
-    }
     if (report.version !== 2) return fail("日结版本未知");
     const limit = limits({ dailyPicks: report.characterLimit }).dailyPicks;
     if (limit !== report.characterLimit) return fail("人物日结条数配置无效");
     const expected = characterPicks(state, report.day, actors, limit);
     if (!sameJson(report.characters, expected)) fail("人物日结与可知证据不匹配");
-    return report;
-  });
+  }
   if ((last === -1 ? null : last) !== state.lastDay) fail("日结检查点错误");
-  return migrated ? reports : null;
 }
