@@ -7,7 +7,7 @@ import {desktopRendererEvidence} from "../test/native-renderer-diagnostic.mjs";
 
 export async function activateGameLoad(p){
   // This 1px clipped input is the product's actual keyboard-accessible load
-  // control. The same settings page also has a wallpaper file label.
+  // control without relying on the order of inputs.
   const input=p.locator("input#load-file[type=file]");
   const label=p.locator("label.settings-file").filter({has:input});
   assert.equal(await label.count(),1);assert.equal((await label.innerText()).trim(),await p.locator("#wind-frame").count()?"选择存档文件":"读取存档");
