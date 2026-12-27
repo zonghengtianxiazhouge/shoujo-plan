@@ -15,12 +15,24 @@ function layout(mesh:Mesh):Layout|undefined{
  if(mesh.geometry.morphAttributes.position?.length)return "morph";
 }
 
+// Build the same depth buffer from the foreground out. A seat silhouette
+// or a desk can reject many samples of the much larger room shells.
+// Only depth masks live at -1; don't reorder any of the colour passes.
+function coverOrder({object,material}:RenderItem){
+ if(material.colorWrite||!material.depthWrite)return 0;
+ return object instanceof SkinnedMesh?-3:object instanceof InstancedMesh?-2:object instanceof BatchedMesh?-1:0;
+}
+
 // Aliases keep the source's place in the opaque queue. Sorting by their new
 // IDs instead can put the entire street behind the ground in submission
 // order. The transparent and transmissive queues are never changed.
 export function townOrder(a:RenderItem,b:RenderItem){
  const layer=a.groupOrder-b.groupOrder||a.renderOrder-b.renderOrder;
  if(layer)return layer;
+ if(a.renderOrder===-1){
+  const cover=coverOrder(a)-coverOrder(b);
+  if(cover)return cover;
+ }
  if(a.material!==b.material){
   const left=a.material.userData.townCoat??a.material.id;
   const right=b.material.userData.townCoat??b.material.id;

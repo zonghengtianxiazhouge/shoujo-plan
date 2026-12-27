@@ -80,6 +80,7 @@ test('灯下隔墙只挡墙后，换灯立即更新；借用的视锥及失败�
  const draw=(x:number,refresh=false)=>lamp.draw(render,scene,x,2,-24,refresh);
  draw(14);draw(14.3);assert.equal(calls,1);
  assert.equal(shadowCover(view),undefined);
+ draw(12);assert.equal(lamp.where.w,0);assert.equal(calls,1);
  draw(10);assert.equal(calls,2);
  fail=true;assert.throws(()=>draw(10,true),/render failed/);
  assert.equal(shadowCover(view),undefined);

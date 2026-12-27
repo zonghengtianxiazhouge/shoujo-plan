@@ -1,7 +1,7 @@
 import {Box3,Frustum,Matrix4,Plane,Vector3,Vector4,WebGLCoordinateSystem,
  type Camera,type FrustumArray,type Scene,type Sphere} from 'three';
 import {schoolPartitions} from './shadow-cover.ts';
-import {cone} from './sight-cones.ts';
+import {cone,margin,type Cone} from './sight-cones.ts';
 
 // Treat the window as an aperture, not as a second observer. A wall need
 // not hide a whole tree: it has to hide every part of the tree that could
@@ -47,14 +47,16 @@ function enclosed(scene:Scene,camera:Camera,frustum:Frustum,projection:Matrix4,w
  }
  if(!rays.length)return;
  const point=new Vector3(),region=new Box3();
- cap:for(const {box:{min,max}} of caps){
+ cap:for(let i=0;i<caps.length;i++){
+  const {min,max}=caps[i]!.box;
   const rise=min.y-eye.y;
   if(Math.abs(rise)<.5||min.y!==max.y)continue;
   region.copy(wall).expandByPoint(eye);
   // Ray direction is affine in the image. With one sign for dy, the
   // extrema of each coordinate at the slab are at these vertices. Check
   // the actual hits against the oblique clip, not just the slab's box.
-  for(const direction of rays){
+  for(let j=0;j<rays.length;j++){
+   const direction=rays[j]!;
    const t=rise/direction.y;
    if(!(t>0&&Number.isFinite(t)))continue cap;
    point.copy(eye).addScaledVector(direction,t);
@@ -81,15 +83,19 @@ function aperture(scene:Scene,main:Camera,view:Frustum,camera:Camera,projection:
  if(!schoolPartitions(scene,frustum))return;
  clip.multiplyMatrices(projection,camera.matrixWorldInverse);
  const eye=camera.position.toArray(),actual=main.position.toArray(),point=new Vector4();
+ // Recompute each wall at the exact eye. Only the independent normalized
+ // Plane copies below can escape this projection.
+ const scratch:Cone=[];
  const coords:number[]=[];
  let left=1,bottom=1,right=-1,top=-1;
  pane:for(const box of panes){
   // The worker's generous swept bounds can include a pane in the next
   // room. Exclude it only behind an intact partition in the real view.
   const {min,max}=box;
-  for(const wall of walls){
+  for(let j=0;j<walls.length;j++){
+   const wall=walls[j]!;
    if(!view.intersectsBox(wall.box)||!clearNear(wall.box,view))continue;
-   const planes=cone(wall.panel,actual);
+   const planes=cone(wall.panel,actual,margin,scratch);
    if(planes?.every(({x,y,z,d,ax,ay,az})=>x*(x>0?max.x:min.x)+y*(y>0?max.y:min.y)+
     z*(z>0?max.z:min.z)+.04*(ax+ay+az)<d-.0001))continue pane;
   }
@@ -118,9 +124,10 @@ function aperture(scene:Scene,main:Camera,view:Frustum,camera:Camera,projection:
   return Math.min(high,c+u+v)+6*(u/width+v/height)<-1e-5;
  }
  let best:{edges:Plane[];wall:Box3}|undefined;
- for(const wall of walls){
+ for(let j=0;j<walls.length;j++){
+  const wall=walls[j]!;
   if(!frustum.intersectsBox(wall.box)||!clearNear(wall.box,frustum)||wall.box.distanceToPoint(camera.position)>12)continue;
-  const planes=cone(wall.panel,eye,0);
+  const planes=cone(wall.panel,eye,0,scratch);
   if(!planes)continue;
   const keep:Plane[]=[];
   // Always test depth. For every other edge either ALL samples or the

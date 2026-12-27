@@ -12,44 +12,79 @@ import type {Mio} from "../mio.ts";
 const work=/^(bench|gaze|scroll|music|call|(bread|cup|tray)_(walk|down)|eat|toast|read|flip|lesson|draw|write|drink_sit|buy|sip|talk_sit|listen_sit|choose|drink|pudding|drink_milk|cook|cook_prep|browse|sort|breathe)(?:__|$)/;
 const upper=/^(spine|chest|neck|head|clavicle[LR]|upper_arm[LR]|forearm[LR]|hand[LR]|(thumb|index|middle|ring|little)\d+[LR])$/;
 const clean=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]/g,"");
-// arm() refreshes each chain at the wrist before reading it. Querying
-// every individual joint via getWorld* would rebuild its entire ancestry.
-const point=(b:Object3D)=>new Vector3().setFromMatrixPosition(b.matrixWorld);
+// Each arm is solved synchronously. Only the final joint rotations escape;
+// the sampled targets and intermediate rotations belong to this solve.
 const position=new Vector3(),scale=new Vector3();
-function world(b:Object3D){
- const q=new Quaternion();
+const current=new Quaternion(),parentRotation=new Quaternion(),swing=new Quaternion();
+function world(b:Object3D,q=current){
  b.matrixWorld.decompose(position,q,scale);
  return q;
 }
 function orient(b:Object3D,q:Quaternion){
- b.quaternion.copy(world(b.parent!).invert().multiply(q));
+ b.quaternion.copy(world(b.parent!,parentRotation).invert().multiply(q));
 }
+const pivot=new Vector3(),before=new Vector3(),after=new Vector3();
 function turn(a:Bone,b:Bone,goal:Vector3){
- const start=point(a),before=point(b).sub(start).normalize(),after=goal.clone().sub(start).normalize();
- orient(a,new Quaternion().setFromUnitVectors(before,after).multiply(world(a)));
+ pivot.setFromMatrixPosition(a.matrixWorld);
+ before.setFromMatrixPosition(b.matrixWorld).sub(pivot).normalize();
+ after.copy(goal).sub(pivot).normalize();
+ orient(a,swing.setFromUnitVectors(before,after).multiply(world(a)));
 }
 
+const start=new Vector3(),wand=new Vector3(),end=new Vector3(),direction=new Vector3(),side=new Vector3();
 function arm(a:Bone,b:Bone,c:Bone,elbow:Bone,wrist:Bone){
  wrist.updateWorldMatrix(true,false);
  c.updateWorldMatrix(true,false);
- const start=point(a),wand=point(b);
- const u=start.distanceTo(wand),v=wand.distanceTo(point(c));
- const end=point(wrist),direction=end.clone().sub(start);
+ start.setFromMatrixPosition(a.matrixWorld);
+ wand.setFromMatrixPosition(b.matrixWorld);
+ const u=start.distanceTo(wand),v=wand.distanceTo(end.setFromMatrixPosition(c.matrixWorld));
+ end.setFromMatrixPosition(wrist.matrixWorld);
+ direction.copy(end).sub(start);
  const length=Math.max(Math.abs(u-v)+.001,Math.min(u+v-.001,direction.length()));
  direction.normalize();
  const advance=(u*u+length*length-v*v)/(2*length);
- const side=point(elbow).sub(start);
+ side.setFromMatrixPosition(elbow.matrixWorld).sub(start);
  side.addScaledVector(direction,-side.dot(direction)).normalize();
  const bend=start.addScaledVector(direction,advance).addScaledVector(side,Math.sqrt(Math.max(0,u*u-advance*advance)));
  turn(a,b,bend);
- c.updateWorldMatrix(true,false);
+ // The first wrist sample already includes the moving seat and torso.
+ // Rebuild just the changed suffix unless the rig has extra twist joints.
+ const direct=b.parent===a&&c.parent===b;
+ if(direct){
+  a.updateWorldMatrix(false,false);
+  b.updateWorldMatrix(false,false);
+ }
+ c.updateWorldMatrix(!direct,false);
  turn(b,c,end);
- c.parent!.updateWorldMatrix(true,false);
+ c.parent!.updateWorldMatrix(!direct,false);
  orient(c,world(wrist));
 }
 
+// This private copy has no skin: only its props are ever drawn. The mixer
+// still writes every sampled joint, and arm() updates both wrist chains
+// explicitly. At projection time only propagate the active prop paths.
+class GestureRig extends Group{
+ readonly branches:Object3D[]=[];
+ private path=new Set<Object3D>();
+ select(props:Mesh[]){
+  this.path.clear();
+  const include=(node:Object3D)=>{
+   if(node===this||this.path.has(node))return;
+   include(node.parent!);
+   this.path.add(node);
+  };
+  for(const prop of props)if(prop.visible)include(prop);
+  for(const node of this.branches)node.visible=this.path.has(node);
+ }
+ override updateMatrixWorld(force?:boolean){
+  if(!this.visible)return;
+  this.updateWorldMatrix(false,false,force);
+  for(const node of this.path)node.updateWorldMatrix(false,false,true);
+ }
+}
+
 export class SchoolHands{
- readonly rig=new Group();
+ readonly rig=new GestureRig();
  private props:Mesh[]=[];
  private tray:Mesh|undefined;
  private parts=new Set<string>();
@@ -80,6 +115,7 @@ export class SchoolHands{
    const node=src.clone(false);
    parent.add(node);this.parts.add(node.name);
    if(node instanceof Mesh){node.visible=false;this.props.push(node);if(node.name==="prop_tray")this.tray=node;}
+   else if(node.visible)this.rig.branches.push(node);
    if(node instanceof Bone&&upper.test(node.name)){
     const bone=subject.bones.get(clean(node.name));
     if(bone)this.joints.push({bone,sample:node,home:new Quaternion()});
@@ -116,13 +152,19 @@ export class SchoolHands{
   const def=clips[id],original=this.source.motionClip(id);
   if(!def||!original)return;
   if(!this.rig.parent)parent.add(this.rig);
+  let changed=false;
   if(this.playing?.getClip().name!==id){
    this.playing?.stop();
    this.playing=this.take(original).reset().play();
    this.playing.paused=true;
    for(const prop of this.props)prop.visible=def.props.includes(prop.name);
+   changed=true;
   }
-  if(this.tray)this.tray.visible=def.props.includes("prop_tray")||hotMeal&&def.props.includes("prop_bento");
+  if(this.tray){
+   const show=def.props.includes("prop_tray")||hotMeal&&def.props.includes("prop_bento");
+   if(this.tray.visible!==show){this.tray.visible=show;changed=true;}
+  }
+  if(changed)this.rig.select(this.props);
   this.active=this.rig.visible=true;
   this.playing.time=seconds%original.duration;
   if(gather){

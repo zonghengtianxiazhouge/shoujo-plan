@@ -7,7 +7,14 @@ const halfBody=2.065,halfWidth=1.069,extent=Math.hypot(halfBody,halfWidth);
 type Position={x:number,z:number,angle:number};
 type Segment=Plan['loops'][number][0][number];
 type Junction={x:number,z:number,owner:Vehicle|undefined};
-const gap=(p:Position|Junction,x:number,z:number)=>Math.hypot(p.x-x,p.z-z);
+const sample=()=>({x:0,z:0,angle:0,curve:false,arc:0,m:0});
+// Only discard points certainly beyond the search radius. Keep the exact
+// distance (and ties) when a driver might yield or claim an intersection.
+function gap(p:Position|Junction,x:number,z:number,radius=Infinity){
+ const dx=p.x-x,dz=p.z-z;
+ return Math.abs(dx)>radius||Math.abs(dz)>radius?Infinity:Math.hypot(dx,dz);
+}
+const approach=(limit:number,d:number)=>Math.min(limit,Math.sqrt(Math.max(0,d)*4.95));
 
 // Distance along a closed centreline. The Blender file and runtime use the
 // same surveyed arcs, start pose and lane offsets; no vehicle teleports in town.
@@ -17,6 +24,7 @@ export class Vehicle {
  private start=0;
  private arc=0;
  private m=0;
+ private readonly next=sample();
  x:number;z:number;angle:number;
  speed=3.9;
  distance=0;
@@ -28,14 +36,18 @@ export class Vehicle {
  rewind(){
   this.arc=this.m=0;this.speed=3.9;this.distance=0;this.move(this.start);
  }
- at(d:number){
+ // Callers keeping a snapshot omit out. The driving loop reuses its probes.
+ at(d:number,out=sample()){
   let j=this.arc,m=this.m+d;
   while(m>=this.road[j]![2]){m-=this.road[j]![2];j=(j+1)%this.road.length;}
-  const [x,z,,a]=this.road[j]!;
-  return {x:x+Math.sin(a)*m,z:z+Math.cos(a)*m,angle:a,curve:Math.abs(Math.sin(this.road[(j+1)%this.road.length]![3]-a))>.13,arc:j,m};
+  const segment=this.road[j]!,a=segment[3];
+  out.x=segment[0]+Math.sin(a)*m;out.z=segment[1]+Math.cos(a)*m;
+  out.angle=a;out.curve=Math.abs(Math.sin(this.road[(j+1)%this.road.length]![3]-a))>.13;
+  out.arc=j;out.m=m;
+  return out;
  }
  move(d:number){
-  const next=this.at(d);
+  const next=this.at(d,this.next);
   this.arc=next.arc;this.m=next.m;
   this.x=next.x;this.z=next.z;
   this.angle=next.angle;this.distance+=d;
@@ -67,6 +79,9 @@ export class Traffic {
  readonly signals:boolean[];
  readonly junctions:Junction[]=[];
  readonly rail:RailLine;
+ private readonly ahead=sample();
+ private readonly probe=sample();
+ private readonly nearby:Vehicle[]=[];
  train=-148;
  speed=10;
  private dwell=0;
@@ -124,12 +139,12 @@ export class Traffic {
  }
  private reserve(){
   for(const j of this.junctions){
-   if(j.owner&&gap(j,j.owner.x,j.owner.z)<14)continue;
+   if(j.owner&&gap(j,j.owner.x,j.owner.z,14)<14)continue;
    let best=15,winner:Vehicle|undefined;
    for(const c of this.cars){
-    const d=gap(j,c.x,c.z);
+    const d=gap(j,c.x,c.z,best);
     if(d>best)continue;
-    const ahead=c.at(4.5);
+    const ahead=c.at(4.5,this.probe);
     if(d<6||gap(j,ahead.x,ahead.z)<d){winner=c;best=d;}
    }
    j.owner=winner;
@@ -138,15 +153,13 @@ export class Traffic {
  private drive(dt:number,x:number,z:number,priority?:readonly Point[]){
   this.reserve();
   for(const c of this.cars){
-   let limit=6.93;
-   const approach=(d:number)=>limit=Math.min(limit,Math.sqrt(Math.max(0,d)*4.95));
-   const ahead=c.at(8);
-   if(c.at(0).curve||c.at(3).curve||ahead.curve)limit=3.37;
+   const ahead=c.at(8,this.ahead);
+   let limit=c.at(0,this.probe).curve||c.at(3,this.probe).curve||ahead.curve?3.37:6.93;
    for(const j of this.junctions){
     if(!j.owner||j.owner===c)continue;
-    const d=gap(j,c.x,c.z);
+    const d=gap(j,c.x,c.z,24);
     // The outer crosswalk is eight metres from the intersection.
-    if(d<24&&gap(j,ahead.x,ahead.z)<d)approach(d-(priority?11.43:8.176));
+    if(d<24&&gap(j,ahead.x,ahead.z)<d)limit=approach(limit,d-(priority?11.43:8.176));
    }
    const crossing=this.rail.crossing(c.x,c.z,20,13);
    if(crossing&&Math.abs(crossing.v)>5.98){
@@ -161,36 +174,43 @@ export class Traffic {
       const [p,q]=local([u,v,a],other.x,other.z);
       return Math.abs(p-crossing.u)<1.842&&Math.abs(q)<10.8&&q*crossing.v<=0;
      });
-    if(this.closed(crossing.s)||obstruction)approach(Math.abs(crossing.v)-6.284);
+    if(this.closed(crossing.s)||obstruction)limit=approach(limit,Math.abs(crossing.v)-6.284);
     }
    }
    const forward=(x-c.x)*Math.sin(c.angle)+(z-c.z)*Math.cos(c.angle);
-   if(priority&&gap(c,x,z)<22){
+   const pedestrian=gap(c,x,z,22);
+   if(priority&&pedestrian<22){
     // Include the car's entire swept nose through a turn. A car already
     // finishing the crossing must clear it, not stop on the zebra.
     const clearing=priority.some(([u,,v])=>c.touches(u,v,c,.32));
     outer:for(let d=.31;!clearing&&d<=13.4;d+=.39){
-     const next=c.at(d);
+     const next=c.at(d,this.probe);
      for(const [u,,v] of priority)if(c.touches(u,v,next,.57)){
-      approach(d-.49);
+      limit=approach(limit,d-.49);
       break outer;
      }
     }
    }
-   const cars=this.cars.filter(o=>o!==c&&gap(o,c.x,c.z)<16);
+   // Rebuild in driving order: earlier cars have already moved this step.
+   let count=0;
+   for(const other of this.cars)if(other!==c&&gap(other,c.x,c.z,16)<16)this.nearby[count++]=other;
    // Look around the bend, not merely down a world axis. A driver yields
    // before a walking character can reach the bonnet.
-   if(cars.length||gap(c,x,z)<15){
+   if(count||pedestrian<15){
     for(let n=.6;n<14;n+=.45){
-     const p=c.at(n);
-     if(!priority&&forward>2.08&&gap(p,x,z)<2.51&&gap(c,x,z)>gap(p,x,z))approach(n-1.86);
-     for(const other of cars){
-      if(gap(p,other.x,other.z)<1.884&&gap(other,c.x,c.z)>gap(p,other.x,other.z))approach(n-3.114);
+     const p=c.at(n,this.probe);
+     if(!priority&&forward>2.08){
+      const d=gap(p,x,z,2.51);
+      if(d<2.51&&pedestrian>d)limit=approach(limit,n-1.86);
+     }
+     for(let i=0;i<count;i++){
+      const other=this.nearby[i]!,d=gap(p,other.x,other.z,1.884);
+      if(d<1.884&&gap(other,c.x,c.z)>d)limit=approach(limit,n-3.114);
      }
     }
    }
    c.speed=Math.max(0,Math.min(limit,c.speed+1.74*dt));
-   if(c.touches(x,z,c.at(c.speed*dt)))c.speed=0;
+   if(c.touches(x,z,c.at(c.speed*dt,this.probe)))c.speed=0;
    c.move(c.speed*dt);
   }
  }

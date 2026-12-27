@@ -34,9 +34,9 @@ export function alongRail(rail:Plan['rail'],s:number):Frame{
   const mid=(low+high)>>1;
   if(rail[mid]![2]<=s)low=mid;else high=mid;
  }
- const [x,z,a]=rail[low]!,[X,Z,b]=rail[high]!;
- const t=(s-a)/(b-a);
- return [x+(X-x)*t,z+(Z-z)*t,-Math.atan2(Z-z,X-x)];
+ const a=rail[low]!,b=rail[high]!,dx=b[0]-a[0],dz=b[1]-a[1];
+ const t=(s-a[2])/(b[2]-a[2]);
+ return [a[0]+dx*t,a[1]+dz*t,-Math.atan2(dz,dx)];
 }
 export class RailLine {
  private bins=new Map<number,number[]>();
@@ -70,10 +70,11 @@ export class RailLine {
  // not along the world's former Z axis.
  crossing(x:number,z:number,depth=8,width=5.24) {
   for(let i=0;i<this.stops.length;i++){
-   const [s,u,v,a]=this.stops[i]!;
+   // Every vehicle checks all crossings. Unpack only a nearby frame.
+   const stop=this.stops[i]!,u=stop[1],v=stop[2];
    if(Math.abs(x-u)>depth+width||Math.abs(z-v)>depth+width)continue;
-   const [l,h]=local([u,v,a],x,z);
-   if(Math.abs(l)<width&&Math.abs(h)<depth)return {index:i,s,u:l,v:h};
+   const [l,h]=local([u,v,stop[3]],x,z);
+   if(Math.abs(l)<width&&Math.abs(h)<depth)return {index:i,s:stop[0],u:l,v:h};
   }
  }
 }

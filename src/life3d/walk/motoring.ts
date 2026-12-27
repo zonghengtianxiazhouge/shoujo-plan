@@ -6,12 +6,12 @@ import type {Vehicle} from './traffic.ts';
 // Lamp and wheel tags in motor.py and rollingStock.py. One material per car,
 // but the same shader program. Parked examples never get a running motor.
 export function driveControls(car:Vehicle){
- const value=new Vector4();
+ const value=new Vector4(),ahead=car.at(12);
  let speed=car.speed,brake=0;
  return {value,update(dt:number,clock:number){
   brake=speed-car.speed>.37*dt||car.speed<.11?.35:Math.max(0,brake-dt);
   speed=car.speed;
-  const turn=Math.sin(car.at(12).angle-car.angle);
+  const turn=Math.sin(car.at(12,ahead).angle-car.angle);
   const pulse=Math.sin(8.12*clock)>.0;
   value.set(car.distance,1,brake>0?1:0,pulse&&Math.abs(turn)>.04?Math.sign(turn):0);
  }};

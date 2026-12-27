@@ -22,12 +22,12 @@ export class WorkLight{
  draw(render:WebGLRenderer,scene:Scene,x:number,y:number,z:number,refresh:boolean){
   let best=0,runner=0;
   let lamp:Plan['lamps'][number]|undefined;
+  // Reading numeric slots directly avoids a tuple iterator per fixture.
   for(const v of this.lamps){
-   const [a,h,b,r]=v;
-   const height=h-y;
+   const height=v[1]-y;
    if(height<.55||height>3.68)continue;
-   const d=(a-x)**2+(b-z)**2;
-   const reach=Math.min(2.72,r*.738);
+   const d=(v[0]-x)**2+(v[2]-z)**2;
+   const reach=Math.min(2.72,v[3]*.738);
    // Favour the point sources on the work surface over the general pendant.
    const score=(1-d/(reach*reach))*(height<1.68?1.839:1);
    if(score>best){runner=best;best=score;lamp=v;}
@@ -35,7 +35,7 @@ export class WorkLight{
   }
   const w=MathUtils.smoothstep(best-runner,.003,.292);
   if(!lamp||!w){this.where.w=0;return;}
-  const [a,h,b]=lamp;
+  const a=lamp[0],h=lamp[1],b=lamp[2];
   // Intensity follows the actor every frame. The cone itself only moves
   // when the selected fixture changes; never borrow another lamp's map.
   const reuse=!refresh&&this.where.w>0&&this.where.x===a&&this.where.y===h&&this.where.z===b;

@@ -386,6 +386,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  const doors=plan.doors.map(([name,x,y,z,a,travel])=>{
   const door=moving(name);
   door.position.set(x,y,z);door.rotation.y=a;
+  door.matrixAutoUpdate=false;door.updateMatrix();
   if(!door.geometry.boundingBox)door.geometry.computeBoundingBox();
   const bounds=door.geometry.boundingBox!;
   const u=Math.cos(a),v=-Math.sin(a);
@@ -451,10 +452,20 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
    door.visible=d<89**2;
    if(!door.visible)continue;
    if(d<13**2&&!door.material.transparent)nearDoors.push(panel);
-   const open=d<2.55**2&&Math.abs(door.position.y-y)<1.8||d<36**2&&corridor.some(([a,h,b])=>
-    Math.abs(h-door.position.y)<1.83&&(panel.x-a)**2+(panel.z-b)**2<2.46**2);
-   panel.amount=T.MathUtils.damp(panel.amount,open?1:0,open?11:5,cut?10:dt);
+   let open=d<2.55**2&&Math.abs(door.position.y-y)<1.8;
+   // These walkers change even when the observer stands still. Check this
+   // frame's positions without a fresh callback and iterator for every door.
+   if(!open&&d<36**2)for(let i=0;i<corridor.length;i++){
+    const p=corridor[i]!;
+    if(Math.abs(p[1]-door.position.y)<1.83&&(panel.x-p[0])**2+(panel.z-p[2])**2<2.46**2){
+     open=true;break;
+    }
+   }
+   const amount=T.MathUtils.damp(panel.amount,open?1:0,open?11:5,cut?10:dt);
+   if(amount===panel.amount)continue;
+   panel.amount=amount;
    door.position.x=panel.x+panel.amount*dx;door.position.z=panel.z+panel.amount*dz;
+   door.updateMatrix();
   }
  }
  function bed(place:string,pose:Bedding){
@@ -490,7 +501,8 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   for(const sign of notices)sign.geometry=announcement;
   train.visible=traffic.train>=plan.rail[0]![2]&&traffic.train<=plan.rail.at(-1)![2];
   const [tx,tz]=alongRail(plan.rail,traffic.train);
-  for(const [i,coach] of coaches.entries()){
+  for(let i=0;i<coaches.length;i++){
+   const coach=coaches[i]!;
    const [u,v]=alongRail(plan.rail,traffic.train+(i?19.2:-19.2));
    coach.position.set(tx,0,tz);coach.rotation.y=i?-Math.atan2(v-tz,u-tx):-Math.atan2(tz-v,tx-u);
   }
@@ -573,7 +585,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   cover.update(eye);
   for(const m of extras){
    const p=m.position;
-   if(m.visible&&Math.hypot(p.x-eye.x,p.z-eye.z)<1.28&&Math.abs(p.y+1.11-eye.y)<1.21){
+   if(m.visible&&Math.abs(p.y+1.11-eye.y)<1.21&&Math.abs(p.x-eye.x)<1.28&&Math.hypot(p.x-eye.x,p.z-eye.z)<1.28){
     m.visible=false;offLens.push(m);
    }
   }

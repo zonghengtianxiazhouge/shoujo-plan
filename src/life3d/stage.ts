@@ -22,7 +22,7 @@ import type { VisualReply } from "../interaction/voice-book.ts";
 import { Lens } from "./camera.ts";
 import { ObservationCamera } from "./observation-camera.ts";
 import { fixture, familyOf, type Anchor, type Clips, type Locations } from "./catalog.ts";
-import { frameCast } from "./cast-shot.ts";
+import { CastTripod, frameCast } from "./cast-shot.ts";
 import { Company } from "./company.ts";
 import { LightRig } from "./lighting.ts";
 import { Mio, smooth } from "./mio.ts";
@@ -117,6 +117,7 @@ export class LifeStage {
   caption="";
   physics=true;
   castView:boolean|readonly string[]=false;
+  private readonly tripod=new CastTripod();
   private paper:ReturnType<typeof workTable>|undefined;
   private notebooks:ReturnType<typeof readingPair>|undefined;
   private desk:ReturnType<typeof openingDesk>|undefined;
@@ -498,13 +499,14 @@ export class LifeStage {
     let frame:string=this.lens.set(walkView,this.mio,place.seating&&family==="lesson"?family:clip,meta,cameraDt,snap || reduced || !!street,
       arrival || this.observerCamera.storyFocus?"life":this.lens.framing,t);
     let focusDistance=this.lens.distance;
+    if(cut)this.tripod.reset();
     if(this.castView && !shot.private && this.observerCamera.mode==="auto" && !this.observerCamera.storyFocus){
       const peers=this.company.castRoots(this.castView===true?undefined:this.castView);
       // The bookcase faces this table. Stay on the aisle side of the authored shot.
       const aisle=exchanging&&peers.length===1?anchor.camera[0]-anchor.position[0]:undefined;
-      const distance=frameCast(this.lens.camera,[actor,...peers],shot.place==="classroom",aisle);
+      const distance=frameCast(this.lens.camera,[actor,...peers],shot.place==="classroom",aisle,this.tripod);
       if(distance){frame="cast";focusDistance=distance;}
-    }
+    }else this.tripod.reset();
     const camera=this.observerCamera.update(this.lens.camera,focusDistance,shot.place,
       indoors,anchor.position[1],shot.private||v.shot.private,cameraDt,cut||!!street,reduced,district.canTravel);
     if(this.aiming&&dt>0)this.aiming=v.paused&&this.observerCamera.moving?"moving":undefined;
