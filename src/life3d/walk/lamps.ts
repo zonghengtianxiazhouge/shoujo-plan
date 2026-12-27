@@ -1,6 +1,7 @@
 import {DataTexture,FloatType,RGBAFormat,Vector2,Vector4,type Texture} from 'three';
 import {poolShader} from './pool.ts';
 import {headlights} from './motoring.ts';
+import {shopLights,type ShopLight} from './shop-light.ts';
 import type {Plan} from './path.ts';
 
 // A compact spatial index, not an image. A street lamp illuminating the
@@ -12,14 +13,15 @@ const side=3, width=512,west=352,north=219;
 // addressed one-metre grid so a fragment needs just one header lookup.
 const schoolWest=16,schoolEast=96,schoolNorth=-98.1,schoolSouth=-83.9;
 const firstRow=Math.floor(schoolNorth),lastRow=Math.ceil(schoolSouth);
-export function lightTable(records:Plan['lamps']){
+export function lightTable(records:Plan['lamps'],blocks:Plan['blocks']=[]){
  let pos=width*(width+lastRow-firstRow);
  // Direct indexing avoids hashing every lamp overlap. Visit only the
  // occupied keys when writing the table, in their original order.
  const cells=new Array<Plan['lamps']|undefined>(pos);
  const keys:number[]=[];
- for(const light of records){
-  const [x,,z,r]=light;
+ const {spans,rooms}=shopLights(blocks,records);
+ const interiors=new Map<number,ShopLight[]>();
+ function visit(x:number,z:number,r:number,add:(key:number)=>void){
   for(let i=Math.floor((x-r)/side);i<=Math.floor((x+r)/side);i++)
    for(let j=Math.floor((z-r)/side);j<=Math.floor((z+r)/side);j++){
     const dx=Math.max(0,Math.abs(x-(i+.5)*side)-side/2);
@@ -27,9 +29,19 @@ export function lightTable(records:Plan['lamps']){
     if(dx*dx+dz*dz>r*r)continue;
     if(i< -west||j< -north||i>=width-west||j>=width-north)continue;
     const k=i+west+(j+north)*width;
-    if(cells[k])cells[k].push(light);
-    else {keys.push(k);cells[k]=[light];}
+    if(!cells[k]){keys.push(k);cells[k]=[];}
+    add(k);
    }
+ }
+ for(const light of records){
+  // Include the end caps in the broad phase, not just the midpoint.
+  visit(light[0],light[2],light[3]+(spans.get(light)??0),k=>cells[k]!.push(light));
+ }
+ for(const room of rooms){
+  visit(room.x,room.z,Math.hypot(room.halfWidth,room.halfDepth),k=>{
+   const group=interiors.get(k);
+   if(group)group.push(room);else interiors.set(k,[room]);
+  });
  }
  for(let z=firstRow;z<lastRow;z++)for(let x=schoolWest;x<schoolEast;x++){
   const parent=cells[Math.floor(x/side)+west+(Math.floor(z/side)+north)*width];
@@ -52,7 +64,7 @@ export function lightTable(records:Plan['lamps']){
  let needed=pos;
  for(const key of keys){
   const list=cells[key]!;
-  needed+=list.length*2;
+  needed+=(list.length+(interiors.get(key)?.length??0))*2;
   const x=(key%width-west)*side,z=(Math.floor(key/width)-north)*side;
   if(key<width*width&&(x+side<schoolWest||x>schoolEast||z+side<schoolNorth||z>schoolSouth))continue;
   const pair:[Plan['lamps'],Plan['lamps']]=[[],[]];
@@ -76,14 +88,23 @@ export function lightTable(records:Plan['lamps']){
  function append(group:Plan['lamps']){
   for(const a of group){
    for(let i=0;i<a.length;i++)data[4*pos+i]=a[i]!;
+   const half=spans.get(a);
+   if(half){data[4*pos+3]=a[3]+half;data[4*pos+7]=half;}
    pos+=2;
   }
  }
  for(const k of keys){
   const list=cells[k]!;
+  // Non-school headers use w for the number of oriented volumes immediately
+  // before the lamp list. A tile may straddle two shops or a shop and street.
+  const rooms=interiors.get(k);
+  if(rooms)for(const r of rooms){
+   data.set([r.x,r.z,r.cos,-r.sin,r.halfWidth,r.halfDepth,r.warm,r.cool],4*pos);
+   pos+=2;
+  }
   data[4*k]=pos;data[4*k+1]=list.length;
   const pair=floors.get(k);
-  data[4*k+2]=pair?pair[0].length:-1;data[4*k+3]=pair?pair[1].length:0;
+  data[4*k+2]=pair?pair[0].length:-1;data[4*k+3]=pair?pair[1].length:rooms?.length??0;
   append(list);
   if(pair){append(pair[0]);append(pair[1]);}
  }
@@ -99,7 +120,8 @@ export const lighting=`
  vec4 lightAt(int i){
   return texelFetch(lightRecords,ivec2(i%${width},i/${width}),0);
  }
- vec4 illumination(vec3 p,vec3 N,float dim,float rainAmount){
+ vec4 illumination(vec3 p,vec3 N,float dim,float rainAmount,out float fill){
+  fill=0.;
   ivec2 key=ivec2(floor(p.xz/${side}.))+ivec2(${west},${north});
   if(any(lessThan(key,ivec2(0)))||any(greaterThanEqual(key,ivec2(${width}))))return vec4(0.);
   bool school=p.x>${schoolWest}.&&p.x<${schoolEast}.&&p.z> ${schoolNorth}&&p.z< ${schoolSouth};
@@ -108,6 +130,23 @@ export const lighting=`
   ivec2 cell=tile.xy;
   float occluded=0.;
   vec3 extra=lowBeams(p,N,dim,rainAmount);
+  vec2 axis=vec2(0.),bounce=vec2(0.);
+  if(tile.z<0&&tile.w>0){
+   for(int j=1;j<=tile.w;j++){
+    vec4 room=lightAt(cell.x-2*j);
+    vec4 box=lightAt(cell.x-2*j+1);
+    vec2 q=p.xz-room.xy;
+    vec2 edge=box.xy-abs(vec2(dot(q,room.zw),dot(q,vec2(-room.w,room.z))));
+    float inside=smoothstep(.005,.19,min(edge.x,edge.y))*
+      smoothstep(.01,.11,p.y)*(1.-smoothstep(3.24,3.45,p.y));
+    if(inside>0.){
+     axis=room.zw*inside;
+     bounce=box.zw*inside;
+     break;
+    }
+   }
+   fill=clamp(2.45*(bounce.x+bounce.y),0.,1.);
+  }
   float level=floor((p.y+.08)/3.6);
   if(school&&tile.z>=0&&(level==0.||level==1.)){
    cell.x+=2*(cell.y+(level==1.?tile.z:0));
@@ -121,17 +160,31 @@ export const lighting=`
    if(ds>=source.w*source.w)continue;
    // The school roof and the storey slabs block the classroom fixtures.
    if(school&&level!=floor((source.y+.08)/3.6))continue;
-   vec3 info=lightAt(cell.x+2*i+1).xyz;
+   vec4 info=lightAt(cell.x+2*i+1);
    float hue=info.y;
    // 0: tungsten, 1: fluorescent, 2: daylight through a window, 3: street.
    float k=info.x;
    if(hue>2.5)k*=smoothstep(.09,.77,dim)+rainAmount*.13;
    else if(hue>1.5)k*=(1.-.937*dim)*(1.-.22*rainAmount);
    else k*=1.+dim*(hue>.5?.484:.83);
-   float s=ds/(source.w*source.w);
-   float luminance=k*(1.-s)*(1.-s)/(1.+s*3.796);
-   float facing=.37+.65*clamp(dot(N,l)*inversesqrt(max(.0001,ds)),0.,1.);
    vec3 color=(hue<.5||hue>2.5)?vec3(1.23,.847,.529):vec3(.842,.98,1.179);
+   float falloff=3.796;
+   if(info.w>0.){
+    // The nearest point on the luminous strip moves with the receiver.
+    // At the facade contract to the original point and its original range.
+    l.xz-=axis*clamp(dot(l.xz,axis),-info.w,info.w);
+    ds=dot(l,l);
+    source.w-=info.w;
+    if(ds>=source.w*source.w)continue;
+    float down=dot(axis,axis)*smoothstep(-.15,.95,l.y);
+    // Shorter fixtures have less emitting area than the full four-metre run.
+    k*=mix(1.,min(1.,.5*info.w),down);
+    falloff=mix(falloff,.93,down);
+    color=mix(color,vec3(.962,1.,1.046),down);
+   }
+   float s=ds/(source.w*source.w);
+   float luminance=k*(1.-s)*(1.-s)/(1.+s*falloff);
+   float facing=.37+.65*clamp(dot(N,l)*inversesqrt(max(.0001,ds)),0.,1.);
    if(info.z>.0){
     luminance*=.369+.631*smoothstep(-.051,.081,l.y);
     if(workSource.w>.0&&distance(workSource.xyz,source.xyz)<.002){
@@ -141,6 +194,11 @@ export const lighting=`
     }
    }
    extra+=color*luminance*facing;
+  }
+  if(fill>0.){
+   vec3 reflected=bounce.x*vec3(1.159,.902,.691)+bounce.y*vec3(.987,1.,1.022);
+   float shoulder=1.-.62*smoothstep(.31,1.48,max(extra.r,max(extra.g,extra.b)));
+   extra+=reflected*(.91+.29*dim)*shoulder*(1.-.44*smoothstep(1.62,3.18,p.y));
   }
   return vec4(extra*(1.-.137*occluded)/(1.+.081*max(extra.x,max(extra.y,extra.z))),occluded);
  }

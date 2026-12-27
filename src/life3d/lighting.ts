@@ -174,8 +174,9 @@ export class LightRig {
             // Reconstruct the actual skin/cloth point after morphs and skinning.
             vec3 N=inverseTransformDirection(normal,viewMatrix);
             vec3 p=cameraPosition-vViewPosition*mat3(viewMatrix);
-            vec4 lamp=illumination(p,N,localAir.x,localAir.y);
-            outgoingLight*=mix(vec3(1.),vec3(.686,.746,.877),localAir.x);
+            float fill;
+            vec4 lamp=illumination(p,N,localAir.x,localAir.y,fill);
+            outgoingLight*=mix(vec3(1.),vec3(.686,.746,.877),localAir.x*(1.-.72*fill));
             // A near field blocker takes a little of the cel fill too.
             // Otherwise pale paper appears to glow right through the hand.
             outgoingLight*=1.-lamp.a*${page?".326":".158"};
