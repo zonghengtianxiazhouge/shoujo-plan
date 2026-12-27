@@ -38,7 +38,7 @@ function startupJournal(getUserData,{tempRoot=os.tmpdir(),stderr=process.stderr}
       if (!steps.has(step)||lines>=limit) return;
       lines++;
       const line=JSON.stringify({v:1,id,at:new Date().toISOString(),ms:Math.max(0,Date.now()-started),step,
-        ...(tags.has(tag)?{tag}:{}), ...(Number.isSafeInteger(value)&&value>=-65535&&value<=65535?{code:value}:{})})+'\n';
+        ...(tags.has(tag)?{tag}:{}), ...(Number.isInteger(value)&&value>=-0x80000000&&value<=0xffffffff?{code:value}:{})})+'\n';
       if (file) try { fs.appendFileSync(file,line,{encoding:'utf8',mode:0o600});return; } catch {}
       try { stderr.write(line); } catch {}
     }

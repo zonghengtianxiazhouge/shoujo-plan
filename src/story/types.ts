@@ -44,7 +44,9 @@ export type Slot = { start: number; end: number; depart: number; actors: string[
   stage: "soft" | "travel" | "actual"; done: string[]; reason: string[]; offer: Appointment; changes: number;
   commitment?: string; absent?: string[] };
 export type Chain = {
-  id: string; definition: string; version: number; origin: number; deadline: number; status: Status;
+  id: string; definition: string; version: number; status: Status;
+  // Actual creation never moves. Only schedule-relative times follow a freeze.
+  readonly origin: number; windowOrigin: number; deadline: number;
   node: string; entered: boolean; visits: Metrics; timer: Timer | null; latest: string | null;
   causes: string[]; slot: Slot | null; locks: Record<string, Lock>; started: boolean; frozenAt: number | null;
   decision: { reasons: string[]; score?: number; result?: string }; traitsSettled: boolean;

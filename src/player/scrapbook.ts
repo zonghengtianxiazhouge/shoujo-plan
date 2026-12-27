@@ -13,7 +13,7 @@ import { counterSlip, recentPayments, type CounterSlip } from "../content/town/c
 import { planned, reference, type Arrangement, type Experience } from "../content/town/experiences.ts";
 import { noteWords, sharedNote, type Slip } from "../content/town/notebook.ts";
 import type { Paper } from "../content/town/moments.ts";
-import { witnessed } from "./town-moments.ts";
+import { eventReceipts } from "./town-evidence.ts";
 import { keepsakes, opportunities, type Keepsake, type Parcel, type Opportunity, type Retry } from "./scrapbook-gifts.ts";
 
 // A player's book, never a timeline export or material for a model. Only
@@ -166,9 +166,13 @@ function collect(engine:SimulationEngine,parcels:Parcel[],offers:Opportunity[]):
   const completed=new Map<string,Parcel|Opportunity>();
   const missed=new Map<string,Opportunity>(),retries=new Map<string,Retry>();
   const lastReceipt=new Map<string,Experience>();
-  for(const {moment:r,line} of witnessed(story,entries,engine.nowMs,linked)){
+  const receipt=eventReceipts(story,engine.nowMs,edition);
+  for(const entry of entries){
+    const caption=receipt(entry)?.caption;
+    if(!caption)continue;
+    const {moment:r,line,quiet}=caption;
     const f=r.fact,leaf=page(subjectOf(r),f.at);
-    const item:Clipping={id:f.id,at:f.at,title:heading(r,line),line,conversations:[],quiet:linked&&r.weight<2};
+    const item:Clipping={id:f.id,at:f.at,title:heading(r,line),line,conversations:[],quiet};
     const here={leaf,item};
     if(linked)item.point=f.id;
     const gift=fromMe?.(r);

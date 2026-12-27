@@ -104,19 +104,28 @@ function picks(entries: Entry[], from: number, until: number, lim: number): Cand
   return candidates.sort((a, b) => b.score - a.score || Number(a.anchor.slice(2)) - Number(b.anchor.slice(2))).slice(0, lim);
 }
 
-export function characterPicks(state: ObservationLog, day: number, actors: string[], limit: number): Record<string, Candidate[]> {
-  const from = day * DAY_MS;
-  const until = from + DAY_MS;
-  return Object.fromEntries(actors.map((actor) => {
-    const known = knownBy(state, actor, until - 1);
-    // Claims have equal weight until an importance has actually been communicated.
-    // Ties use the character's receipt order; no grouping or links from world data.
-    const candidates = known.filter((o) => o.learnedAt >= from).slice(0, limit).map((o): Candidate => ({
-      version: 2, pattern: o.channel === "told" ? "news-plan" : "received-claim",
-      anchor: o.id, evidence: [o.id], score: 1, reason: `observation:${o.channel}`, unresolved: false,
-    }));
-    return [actor, candidates];
-  }));
+// Local observation numbers are cumulative. Verification reads consecutive days
+// with one cursor instead of rebuilding each person's entire past for each day.
+export function dailyObservations(state: ObservationLog, actors: string[]) {
+  const counts = new Map<string, number>();
+  let cursor = 0, lastDay = -1;
+  return (day: number, limit: number): Record<string, Candidate[]> => {
+    if (day <= lastDay) throw Error("人物日结日期应递增");
+    lastDay = day;
+    const from = day * DAY_MS, until = from + DAY_MS;
+    const picks = Object.fromEntries(actors.map(actor => [actor, [] as Candidate[]]));
+    while (cursor < state.observations.length && state.observations[cursor]!.at < until) {
+      const {observer, channel, at} = state.observations[cursor++]!;
+      const index = counts.get(observer) ?? 0;
+      counts.set(observer, index + 1);
+      const own = picks[observer];
+      if (at < from || !own || own.length >= limit) continue;
+      const anchor = observationRef(index);
+      own.push({version: 2, pattern: channel === "told" ? "news-plan" : "received-claim",
+        anchor, evidence: [anchor], score: 1, reason: "observation:" + channel, unresolved: false});
+    }
+    return picks;
+  };
 }
 
 export function sift(state: StoryState, day: number, actors: string[], live: Chain[]): Daily {
@@ -126,6 +135,6 @@ export function sift(state: StoryState, day: number, actors: string[], live: Cha
   const worldEntries = available.map((f) => ({ ...f, parents: f.causes.map((p) => p.id) }));
   const characterLimit = state.limits.dailyPicks;
   return { day, version: 2, characterLimit, lastOrder: available.at(-1)?.order ?? -1,
-    characters: characterPicks(state, day, actors, characterLimit),
+    characters: dailyObservations(state, actors)(day, characterLimit),
     world: picks(worldEntries, from, until, state.limits.dailyPicks), hooks: live.map((c) => c.latest).filter((id): id is string => id !== null), generated: [] };
 }

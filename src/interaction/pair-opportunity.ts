@@ -1,5 +1,6 @@
 import { unanswered } from "./school-consent.ts";
-import { pending,feasible } from "./school-director.ts";
+import { pending } from "./school-director.ts";
+import { appointments } from "./appointments.ts";
 import { project } from "../life/attributes.ts";
 import { minuteOfDay } from "../life/places.ts";
 import { lifeActor } from "../life/runtime.ts";
@@ -73,10 +74,13 @@ export function opportunity(r:View,life:LifeConfig,policy:SchoolPolicy):Cue|unde
   }
   const recall=(me:Free,seen:string[])=>due(me,seen)[0];
   const notices=policy.director?unanswered(r,rows):[];
-  const notice=(me:Free)=>notices.find(n=>n.actor===me.actor)?.id;
+  // Silence is not a vote. It also isn't an invitation to poll the same
+  // participant repeatedly before the current offer expires.
+  const notice=(me:Free)=>notices.find(n=>n.actor===me.actor&&
+    !rows.some(x=>x.actor===me.actor&&x.notice===n.id))?.id;
   const option=policy.director?pending(r,today):undefined;
   const fits=(me:Free)=>option?.slot&&option.actor===me.actor&&me.minutes>1&&!me.tired&&
-    me.count+1<dailyLimit&&minute>=510&&feasible(r,life,me.actor,option.slot);
+    me.count+1<dailyLimit&&minute>=510&&!appointments(r,life)(option.slot,[me.actor]);
   function cue(me:Free,seen:string[],parent?:Entry,side=false):Cue{
     const [remind,...rest]=due(me,seen);
     const also=rest.length?{also:rest.map(e=>e.id)}:{};

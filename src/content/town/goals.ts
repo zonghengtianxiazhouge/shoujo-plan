@@ -16,7 +16,8 @@ const plans: Record<(typeof castIds)[number], Omit<PersonalRules,"opening"|"trai
       goal("book-notes","隔几天再接着读那本书","detective",["read","library-read"],2,5,{claims:["shared-notes","real-book-gift"]}),
     ],
     practices:[practice("sketching","有空会拿起速写本",["sketch"],"sketch"),practice("home-cooking","常给自己做饭",["cook","cook-fresh"]),
-      practice("reading","会留些时间读书",["read","library-read"],"detective")],
+      practice("reading","会留些时间读书",["read","library-read"],"detective"),
+      practice("meal-budget","会核对一周的伙食开支",["make-budget"],"budget")],
   },
   chinatsu: {
     goals:[

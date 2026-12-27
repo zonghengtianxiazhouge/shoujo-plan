@@ -1,10 +1,10 @@
 'use strict';
 
-const {constants} = require('node:fs');
 const fs = require('node:fs/promises');
 const {join} = require('node:path');
 const {randomUUID} = require('node:crypto');
 const {providerAddress} = require('./host-model.cjs');
+const {readBoundedFile} = require('./host-read.cjs');
 
 const byLane = new Map([
   ['ordinary',['understand','express','daily','story','autonomy','social','growth','oracle']],
@@ -74,7 +74,7 @@ function view({id,profile}) {
   return {id,root:row(profile.root),tasks:Object.fromEntries(Object.entries(profile.tasks).map(([id,value])=>[id,row(value)]))};
 }
 
-function createModelProfiles({directory,safeStorage,platform=process.platform}) {
+function createModelProfiles({directory,safeStorage,platform=process.platform,revokeLane}) {
   // Windows desktop uses DPAPI. No browser, Linux profile or plaintext fallback.
   const root=join(directory,'model-settings-v1');
   const location=lane=>{
@@ -93,33 +93,61 @@ function createModelProfiles({directory,safeStorage,platform=process.platform}) 
     tail=result.catch(()=>{});
     return result;
   };
-  async function read(lane) {
-    let handle;
-    try {handle=await fs.open(location(lane),constants.O_RDONLY);}
-    catch(error){if(error?.code==='ENOENT')return null;throw error;}
-    try {
-      const stat=await handle.stat();
-      expect(stat.isFile() && stat.size>0 && stat.size<=maxFile);
-      const bytes=Buffer.alloc(stat.size);
-      const {bytesRead}=await handle.read(bytes,0,stat.size,0);
-      expect(bytesRead===stat.size);
-      const {result}=await safeStorage.decryptStringAsync(bytes);
-      const doc=JSON.parse(result);
-      expect(eachKey(doc,['version','lane','id','profile']) && doc.version===1 && doc.lane===lane &&
-        typeof doc.id==='string' && profileID.test(doc.id));
-      return {id:doc.id,profile:validated(doc.profile,lane)};
-    } finally { await handle.close(); }
+  function change(lane,fn) {
+    if(platform!=='win32'||!byLane.has(lane))return Promise.reject(fail());
+    // Abort even requests still waiting for resolve(). Future lookups queue
+    // behind this change, then have to match the committed profile ID.
+    revokeLane?.(lane);
+    return serial(fn);
   }
-  async function replace(lane,bytes) {
-    expect(Buffer.isBuffer(bytes) && bytes.length>0 && bytes.length<=maxFile);
+  async function decode(lane,file) {
+    const bytes=await readBoundedFile(file,maxFile);
+    const {result,shouldReEncrypt}=await safeStorage.decryptStringAsync(bytes);
+    const doc=JSON.parse(result);
+    expect(eachKey(doc,['version','lane','id','profile']) && doc.version===1 && doc.lane===lane &&
+      typeof doc.id==='string' && profileID.test(doc.id));
+    return {record:{id:doc.id,profile:validated(doc.profile,lane)},shouldReEncrypt};
+  }
+  async function read(lane) {
+    let current;
+    try {current=await decode(lane,location(lane));}
+    catch(error){if(error?.code==='ENOENT')return null;throw error;}
+    // Rotate only the encryption, never the player's model binding.
+    if(current.shouldReEncrypt===true)await replace(lane,current.record);
+    return current.record;
+  }
+  async function replace(lane,record) {
+    const plain=JSON.stringify({version:1,lane,...record});
+    const bytes=await safeStorage.encryptStringAsync(plain);
+    expect(Buffer.isBuffer(bytes)&&bytes.length>0&&bytes.length<=maxFile&&!bytes.equals(Buffer.from(plain)));
     await fs.mkdir(root,{recursive:true,mode:0o700});
-    const file=location(lane), temporary=join(root,randomUUID()+'.tmp');
+    const file=location(lane), temporary=join(root,lane+'.'+randomUUID()+'.tmp');
+    const handle=await fs.open(temporary,'wx',0o600);
+    let committed=false;
     try {
-      const handle=await fs.open(temporary,'wx',0o600);
       try {await handle.writeFile(bytes);await handle.sync();}
       finally {await handle.close();}
-      await fs.rename(temporary,file);
-    } finally {await fs.rm(temporary,{force:true}).catch(()=>{});}
+      await fs.rename(temporary,file);committed=true;
+    } finally {if(!committed)await fs.rm(temporary,{force:true}).catch(()=>{});}
+  }
+  async function forget(lane) {
+    // Deletion of the selected lane and its staged files needs no decryption.
+    await fs.rm(location(lane),{force:true});
+    const entries=await fs.readdir(root,{withFileTypes:true}).catch(error=>{
+      if(error?.code==='ENOENT')return [];
+      throw error;
+    });
+    for(const entry of entries) {
+      if(!entry.isFile()||!entry.name.endsWith('.tmp'))continue;
+      const tag=entry.name.slice(0,-4), file=join(root,entry.name);
+      if(profileID.test(tag)){
+        // An unlabelled write left by an interrupted process can be attributed
+        // only by a valid encrypted record. Never apply or re-seal its contents.
+        if(!await available())continue;
+        try {await decode(lane,file);}catch{continue;}
+      }else if(!tag.startsWith(lane+'.')||!profileID.test(tag.slice(lane.length+1)))continue;
+      await fs.unlink(file);
+    }
   }
   return {
     list:()=>serial(async()=>{
@@ -136,20 +164,13 @@ function createModelProfiles({directory,safeStorage,platform=process.platform}) 
       }
       return {available:enabled,profiles,unreadable};
     }),
-    remember:(lane,input)=>serial(async()=>{
+    remember:(lane,input)=>change(lane,async()=>{
       expect(await available());
-      const profile=validated(input,lane), id=randomUUID();
-      const plain=JSON.stringify({version:1,lane,id,profile});
-      const stored=await safeStorage.encryptStringAsync(plain);
-      expect(Buffer.isBuffer(stored) && !stored.equals(Buffer.from(plain)));
-      await replace(lane,stored);
-      return view({id,profile});
+      const record={profile:validated(input,lane),id:randomUUID()};
+      await replace(lane,record);
+      return view(record);
     }),
-    forget:lane=>serial(async()=>{
-      // Deleting an inaccessible lane is safe and never needs decryption.
-      expect(platform==='win32');
-      await fs.rm(location(lane),{force:true});
-    }),
+    forget:lane=>change(lane,()=>forget(lane)),
     resolve:(ref,provider)=>serial(async()=>{
       expect(eachKey(ref,['lane','profile','slot']) && byLane.has(ref.lane) &&
         typeof ref.profile==='string' && profileID.test(ref.profile) &&

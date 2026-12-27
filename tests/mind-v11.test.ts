@@ -78,12 +78,13 @@ test("日结和周审只给可读时间、有效事件、单份人格和独立�
   noEpoch(dayPacket);assert.deepEqual(dayPacket.today.map(x=>x.id),["e","speech","priv"]);
   assert.doesNotMatch(JSON.stringify(dayPacket.friends),/source_ids|"day"/);
   assert.equal(dayPacket.friends[0]?.同学,"藤原千夏");
-  const weekly=growth(lead,day,when-6*DAY_MS,entries,list)!.data;
+  const setback:Source={...event,id:"interruption",phase:"interrupt",text:"活动暂停。"};
+  const weekly=growth(lead,day,when-6*DAY_MS,entries,[...list,setback])!.data;
   noEpoch(weekly);
   assert.equal(weekly.current_persona.text,undefined);
   assert.doesNotMatch(JSON.stringify(weekly),/语感参考|说话的方式|打印机/);
-  assert.deepEqual(weekly.counter_examples.map(x=>x.id),["diary"]);
-  assert.deepEqual(weekly.other_context.map(x=>x.id),["diary2"]);
+  assert.deepEqual(weekly.counter_examples.map(x=>x.id),["interruption"]);
+  assert.deepEqual(weekly.other_context.map(x=>x.id),["diary","diary2"]);
   noEpoch(judgment([],list,true)!.data);
 });
 

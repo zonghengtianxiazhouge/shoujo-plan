@@ -2,7 +2,7 @@
 
 // Mirrors provider-api's *text-only* request grammar. The host, never the renderer,
 // chooses the endpoint, method and headers. Only player-selected services can be reached.
-const suffixes = new Map([['chat','chat/completions'], ['responses','responses'], ['anthropic','messages']]);
+const {providerAddress,suffix,publicOutput}=require('./host-model-wire.cjs');
 const efforts = new Set(['none','minimal','low','medium','high','xhigh','max']);
 const modelId = /^[a-z\d][a-z\d._:/@+-]{0,191}$/i;
 const requestId = /^[a-z\d][a-z\d._-]{0,79}$/i;
@@ -13,18 +13,6 @@ const has = (x,k) => Object.hasOwn(x,k);
 const tokens = x => Number.isSafeInteger(x) && x > 0 && x <= 32768;
 const BAD = '模型请求的格式或范围不受支持';
 function check(ok) { if (!ok) throw Error(BAD); }
-
-function providerAddress(raw, protocol) {
-  check(string(raw) && raw.length <= 512 && /^[\x21-\x7e]+$/.test(raw) && !/[\\?#%]/.test(raw));
-  let u;
-  try { u = new URL(raw); } catch { throw Error(BAD); }
-  check(!u.username && !u.password && (u.protocol === 'https:' ||
-    u.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(u.hostname)));
-  check(/^\/[a-z\d._~/-]*$/i.test(u.pathname));
-  let prefix = u.pathname.replace(/\/+$/,'').replace(/\/(?:chat\/completions|models|responses|messages)$/,'');
-  if (!prefix && (protocol === 'anthropic' || u.hostname === 'api.openai.com')) prefix = '/v1';
-  return u.origin + prefix;
-}
 
 // Rebuild the exact grammar from this request, including the dated evidence
 // keys. A cached developer block is never authority for today's choices.
@@ -104,12 +92,12 @@ function completionBody(protocol, raw, base) {
 
 function prepare(p) {
   check(keys(p,['id','baseURL','protocol','operation','apiKey','body','afterId']) &&
-    string(p.id) && requestId.test(p.id) && suffixes.has(p.protocol) &&
+    string(p.id) && requestId.test(p.id) &&
     ['models','completion'].includes(p.operation) && string(p.apiKey) && p.apiKey.length <= 4096 &&
     !/[^\x21-\x7e]/.test(p.apiKey));
   const base = providerAddress(p.baseURL,p.protocol);
   const listing = p.operation === 'models';
-  const url = new URL(base + '/' + (listing ? 'models' : suffixes.get(p.protocol)));
+  const url = new URL(base + '/' + (listing ? 'models' : suffix[p.protocol]));
   check(listing ? !has(p,'body') : !has(p,'afterId'));
   const init = {method:listing ? 'GET':'POST',headers:{},credentials:'omit',redirect:'error',cache:'no-store',
     referrerPolicy:'no-referrer'};
@@ -165,27 +153,32 @@ function rejectSavedEcho(reply,savedKey) {
       return false;
     });
   }
-  const nodes=[{value:reply,auth:false}];
-  while(nodes.length){
-    const {value,auth}=nodes.pop();
-    if(string(value)){if(contains(value,auth||value===reply))bad();}
-    else if(value&&typeof value==='object'){
-      if(Array.isArray(value)){
-        const parts=value.map(p=>string(p)?p:p?.text??p?.refusal??p?.content??p?.id).filter(string);
-        if(parts.length>1&&contains(parts.join(''),true))bad();
-      }
-      for(const [field,child] of Object.entries(value)){
-        if(distinctive&&contains(field))bad();
-        nodes.push({value:child, auth:auth||named.test(field.replace(/[^a-z]/gi,''))});
+  // The envelope and a structured answer use the same walk. A short secret
+  // can be a normal field name ("ok") or token count, not a public answer.
+  const scalar=x=>string(x)||typeof x==='number';
+  function scan(root,publicText){
+    const nodes=[{value:root,auth:false}];
+    while(nodes.length){
+      const {value,auth}=nodes.pop();
+      if(scalar(value)){
+        if(contains(String(value),auth||publicText||value===root))bad();
+      }else if(value&&typeof value==='object'){
+        if(Array.isArray(value)){
+          const parts=value.map(p=>scalar(p)?p:p?.text??p?.refusal??p?.content??p?.id).filter(scalar);
+          if(parts.length>1&&contains(parts.join(''),true))bad();
+        }
+        for(const [field,child] of Object.entries(value)){
+          if(contains(field))bad();
+          nodes.push({value:child,auth:auth||named.test(field.replace(/[^a-z]/gi,''))});
+        }
       }
     }
   }
+  scan(reply,false);
   // Check each public part individually, since diagnostics stores parts even
   // for replies the provider adapter will reject (notably Responses refusals).
   // Also check like-type parts joined as a defence against split echoes.
   // Status, hidden reasoning and other structural strings aren't public text.
-  const fragments=(blocks,type,field)=>Array.isArray(blocks)?
-    blocks.flatMap(b=>b?.type===type&&string(b[field])?[b[field]]:[]):[];
   const messages=[];
   for(const choice of Array.isArray(reply?.choices)?reply.choices:[]){
     const chat=choice?.message;
@@ -194,27 +187,21 @@ function rejectSavedEcho(reply,savedKey) {
   }
   for(const model of Array.isArray(reply?.data)?reply.data:[])messages.push(model?.id,model?.display_name);
   messages.push(reply?.last_id,reply?.output_text);
-  const responseBlocks=Array.isArray(reply?.output)?reply.output.flatMap(b=>
-    b?.type==='message'&&b.role==='assistant'&&Array.isArray(b.content)?b.content:[]):[];
-  for(const parts of [fragments(reply?.content,'text','text'),fragments(responseBlocks,'output_text','text'),
-    fragments(responseBlocks,'refusal','refusal')]){
+  for(const protocol of ['anthropic','responses']){
+    const {parts,groups}=publicOutput(protocol,reply);
     for(const part of parts)messages.push(part);
     if(parts.length>1)messages.push(parts.join(''));
+    for(const group of groups??[])if(group.length>1)messages.push(group.join(''));
   }
   function dialogue(value) {
     const text=value.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i,'$1');
     if(contains(text,true))bad();
     if(/^[{["]/.test(text)){
       let payload;try{payload=JSON.parse(text);}catch{return;}
-      const todo=[payload];
-      while(todo.length){
-        const item=todo.pop();
-        if(string(item)){if(contains(item,true))bad();}
-        else if(item&&typeof item==='object')for(const child of Object.values(item))todo.push(child);
-      }
+      scan(payload,true);
     }
   }
-  for(const message of messages)if(string(message)&&message)dialogue(message);
+  for(const message of messages)if(scalar(message))dialogue(String(message));
 }
 
 async function boundedReply(res, limit, savedKey) {
@@ -227,8 +214,15 @@ async function boundedReply(res, limit, savedKey) {
       const raw=JSON.parse(body)?.usage;
       const usage={};
       const count=n=>Number.isSafeInteger(n)&&n>=0;
-      for(const k of ['prompt_tokens','completion_tokens','input_tokens','output_tokens']){
+      for(const k of ['prompt_tokens','completion_tokens','input_tokens','output_tokens','prompt_cache_hit_tokens']){
         if(count(raw?.[k]))usage[k]=raw[k];
+      }
+      for(const field of ['prompt_tokens_details','input_tokens_details']){
+        const details={};
+        for(const key of ['cached_tokens','cache_write_tokens']){
+          if(count(raw?.[field]?.[key]))details[key]=raw[field][key];
+        }
+        if(Object.keys(details).length)usage[field]=details;
       }
       for(const k of ['cache_read_input_tokens','cache_creation_input_tokens']){
         if(raw?.[k]==null)continue;
@@ -270,11 +264,13 @@ function createModelHost({fetcher,resolveSaved,timeout=45_000}) {
     // (default plus up to seven task routes). Selection cannot send any data.
     select(action,services) {
       check(['list','connect'].includes(action) && Array.isArray(services) &&
-        services.length>0 && services.length<=(action==='list'?1:8));
-      const routes=new Set(services.map(row=>{
-        check(keys(row,['protocol','baseURL']) && suffixes.has(row.protocol));
-        return row.protocol+' '+providerAddress(row.baseURL,row.protocol);
-      }));
+        services.length>0 && services.length<=(action==='list'?1:8) && Object.keys(services).length===services.length);
+      const routes=new Set();
+      for(let i=0;i<services.length;i++){
+        const row=services[i];
+        check(has(services,i) && keys(row,['protocol','baseURL']) && has(row,'protocol') && has(row,'baseURL'));
+        routes.add(row.protocol+' '+providerAddress(row.baseURL,row.protocol));
+      }
       check(new Set([...selected.keys(),...routes]).size<=32);
       for (const route of routes) if(action==='connect'||!selected.has(route))selected.set(route,action);
     },

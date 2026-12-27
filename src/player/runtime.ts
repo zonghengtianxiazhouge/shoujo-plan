@@ -27,7 +27,7 @@ import { readPlayerArchive, visibleEntries } from "../storage/timeline.ts";
 import type { TimelineOrigin } from "../storage/timeline.ts";
 import type { HistoryArchive } from "../core/world.ts";
 import { startInteractionWorld } from "../interaction/runtime.ts";
-import type { TownConnection } from "../app/mio-connection.ts";
+import type { TownEntrance } from "./model-entry.ts";
 import { mioPlayer } from "./mio.ts";
 import { campusWorld } from "../observation/world.ts";
 import type { Command } from "../observation/types.ts";
@@ -66,9 +66,7 @@ const reviewWorldOptions = {
 
 export const CAMPUS_RUNTIME_KEY = "shoujo.observation.runtime.v1";
 export const RUNTIME_KEY = "shoujo.mio.player.runtime.v1";
-export const TOWN_RUNTIME_KEY = "shoujo.town.player.runtime.v2";
-export const TOWN_ARCHIVE_KEY = "shoujo.town.life-archives.v2";
-export const TOWN_TIMELINES_KEY = "shoujo.town.timelines.v2";
+export { TOWN_RUNTIME_KEY, TOWN_ARCHIVE_KEY, TOWN_TIMELINES_KEY } from "../storage/town-format.ts";
 const cacheNotices = {
   ready: "",
   protected: "运行缓存无法读取，原缓存已保留。请在设置中读取可用的手动存档。",
@@ -114,14 +112,13 @@ function previewWorld(wall:Date,formal:boolean,campusPreview:boolean,opening:boo
 }
 
 declare const __SHOUJO_DESKTOP__:boolean;
-function desktopWorld(opening:boolean):ReturnType<typeof previewWorld> {
-  const town=officialTown();
+function desktopWorld(opening:boolean,town=officialTown()):ReturnType<typeof previewWorld> {
   return {town,definition:town,trial:undefined,review:false,recollection:false,rSeriesContext:undefined,
     world:{...town,life:town.config.life,start:()=>town.start(undefined,opening?"aoniwa-opening":"aoniwa")}};
 }
 
 export function playerRuntime(wall: Date, monotonic: () => number, checkpointStore?: CheckpointStore, campusPreview = false,
-  edition:boolean|"opening"|{opening:boolean;connection:TownConnection;recovery?:string} = false, archiveStore?: EndingStore, wallClock: () => number = Date.now, timelineStore?: TimelineStore,
+  edition:boolean|"opening"|TownEntrance = false, archiveStore?: EndingStore, wallClock: () => number = Date.now, timelineStore?: TimelineStore,
   recentDialogue?:RecentDialoguePreference, localIntentionFixture?:TaskPort|LocalIntentionFixture,
   localRecollection:boolean|"domains"|"revisions"=false) {
   const formal=!!edition;
@@ -129,12 +126,12 @@ export function playerRuntime(wall: Date, monotonic: () => number, checkpointSto
   const desktop=typeof __SHOUJO_DESKTOP__!=="undefined"&&__SHOUJO_DESKTOP__;
   if((desktop||entrance)&&!entrance?.connection)
     throw Error("请先在标题页验证模型连接。");
-  const recovery=entrance?.recovery;
+  const prepared=entrance&&!entrance.opening?entrance.resume.take(checkpointStore):undefined;
   // A manually recovered game never writes to the unreadable original, even when closing.
-  const store=recovery===undefined?checkpointStore:undefined;
+  const store=prepared?.manual?undefined:checkpointStore;
   const opening=(edition==="opening"||!!entrance?.opening);
   const {trial,review,recollection,rSeriesContext,town,definition,world}=
-    typeof __SHOUJO_DESKTOP__!=="undefined" && __SHOUJO_DESKTOP__ ? desktopWorld(opening) :
+    typeof __SHOUJO_DESKTOP__!=="undefined" && __SHOUJO_DESKTOP__ || entrance ? desktopWorld(opening,prepared?.town) :
       previewWorld(wall,formal,campusPreview,opening,recentDialogue,localIntentionFixture,localRecollection);
   let engine: ReturnType<typeof world.start> | undefined, fault = "", cacheReason = "";
   let cachedTimeline:TimelineOrigin|undefined;
@@ -145,11 +142,18 @@ export function playerRuntime(wall: Date, monotonic: () => number, checkpointSto
   }
   let watch:ReturnType<typeof bindWatch>;
   let cache: keyof typeof cacheNotices = store ? "ready" : "unavailable";
-  if (store||recovery!==undefined) {
+  if (prepared) {
+    engine=prepared.engine;
+    watch=prepared.watch;
+    if(prepared.transfer)playbackMemory.transfer=prepared.transfer;
+    if(prepared.arrival)playbackMemory.arrival=prepared.arrival;
+    cachedTimeline=prepared.manual?forkOrigin(engine.nowMs,prepared.timeline):prepared.timeline;
+  } else if (store) {
     try {
-      const source = recovery!==undefined?recovery:store!.read();
+      const source = store.read();
       if (source !== null) {
-        const saved = recovery!==undefined?readManualRecord(source,true):readRuntimeCache(source,formal&&!rSeriesContext);
+        if(entrance)throw Error("本机进度与标题页不符，请重新打开游戏。");
+        const saved = readRuntimeCache(source,formal&&!rSeriesContext);
         const loaded=world.restore(saved.snapshot);
         if(recollection&&saved.timeline&&loaded.attribute(recallBranchKey)!==null&&loaded.attribute(recallBranchKey)!==saved.timeline.id)
           throw new TownSaveError("主动回想档与运行缓存的活动分支不一致");
@@ -157,7 +161,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, checkpointSto
         engine=loaded;
         if(saved.transfer)playbackMemory.transfer=saved.transfer;
         if(saved.arrival)playbackMemory.arrival=saved.arrival;
-        cachedTimeline = recovery!==undefined?forkOrigin(loaded.nowMs,saved.timeline):saved.timeline;
+        cachedTimeline = saved.timeline;
       }
     } catch (error) {
       if(formal&&!rSeriesContext)throw error; // A rejected town is never a playable replacement world.
@@ -268,10 +272,15 @@ export function playerRuntime(wall: Date, monotonic: () => number, checkpointSto
   let live=liveMoments(current);
   let readBook=scrapbookReader(current);
   function dropObservationWitness(){watch?.sample(false);witnessedSince=current.nowMs;currentWitness=undefined;live=liveMoments(current);}
-  const presentation=new PresentationClock(monotonic,()=>checkpoint());
+  // Holds belong to one world. A late release from a discarded reader or
+  // model must never checkpoint a different engine or branch.
+  function worldPresentation():PresentationClock {
+    const owner=new PresentationClock(monotonic,()=>{if(owner===presentation)checkpoint();});
+    return owner;
+  }
+  let presentation=worldPresentation();
   const eligibleNow=()=>presentation.eligibleNow();
-  function bindGame() {
-    const bound = current;
+  function bindGame(bound=current) {
     return definition && mioPlayer(bound,definition,() => {
       if (bound !== current || closed) return;
       automatic = true;
@@ -705,23 +714,36 @@ export function playerRuntime(wall: Date, monotonic: () => number, checkpointSto
       if(recollection&&data.timeline&&loaded.attribute(recallBranchKey)!==null&&loaded.attribute(recallBranchKey)!==data.timeline.id)
         throw new TownSaveError("主动回想档不属于所声明的存档分支");
       const loadedWatch=bindWatch(loaded,data.sight);
-      rememberEnding();
-      timelines?.fork(loaded,data.timeline);
-      if(recollection&&timelines)bindRecollectionBranch(loaded,timelines.origin.id);
-      offlineReview.clear();
-      game?.close(); presentation.clear(); releaseOpening=undefined; current = loaded; watch=loadedWatch; dropObservationWitness(); game = bindGame();
-      game?.recoverAbandonedGeneration();
+      const branch=timelines&&forkOrigin(loaded.nowMs,data.timeline);
+      if(recollection&&branch)bindRecollectionBranch(loaded,branch.id);
+      const nextGame=bindGame(loaded);
+      let nextBook:typeof book;
+      try {
+        nextGame?.recoverAbandonedGeneration();
+        nextGame?.deferPastJobs(loaded.nowMs);
+        nextBook=notebookReader(loaded,nextGame?.life()??world.life);
+        rememberEnding();
+        if(branch)timelines!.switchTo(loaded,branch);
+      } catch(error) {nextGame?.close();throw error;}
+
+      // Install the complete replacement before retiring the old game. Clearing
+      // a live reading hold would synchronously persist a half-switched world.
+      const previous=game;
+      current=loaded;game=nextGame;watch=loadedWatch;
+      presentation=worldPresentation();releaseOpening=undefined;
       if(data.transfer)playbackMemory.transfer=data.transfer;else delete playbackMemory.transfer;
       if(data.arrival)playbackMemory.arrival=data.arrival;else delete playbackMemory.arrival;
-      game?.deferPastJobs(current.nowMs);
+      dropObservationWitness();
+      offlineReview.clear();
       remaining=0;paceBacklog=false;
       stamp="";
-      clock = new OnlineSession(current,eligibleNow()); book = notebookReader(current,life());
-      readBook=scrapbookReader(current);
+      clock=new OnlineSession(current,eligibleNow());
+      book=nextBook;readBook=scrapbookReader(current);
       // The imported history remains deferred, but new online days must settle normally.
       automatic = true; checkedRevision = -1; batchError = "";
       fault = "";
       if (cache === "protected") cache = "imported";
+      previous?.close();
       checkpoint(true);
     },
   };

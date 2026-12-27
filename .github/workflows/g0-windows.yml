@@ -52,8 +52,28 @@ concurrency:
   group: g0-windows-qa-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  draft-desktop:
+    # Use the same native path filters as delivery, and a real Windows runner:
+    # the simulation import graph cannot see shell IPC, DPAPI or PowerShell.
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm --prefix desktop ci --ignore-scripts
+      - run: npm run test:desktop
   windows:
-    # The developer's draft uses local targeted checks; package acceptance is on delivery.
+    # Only a non-draft or an explicit run builds and exercises the ZIP.
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: windows-2025
     timeout-minutes: 95

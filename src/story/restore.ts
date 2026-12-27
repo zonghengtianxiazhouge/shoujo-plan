@@ -1,8 +1,8 @@
 import { DAY_MS } from "../core/clock.ts";
-import { identifier, integer, json, record, sameJson } from "../core/json.ts";
+import { addTime, identifier, integer, json, record, sameJson } from "../core/json.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import type { LifeConfig, Person } from "../life/types.ts";
-import { characterPicks } from "./ledger.ts";
+import { dailyObservations } from "./ledger.ts";
 import { definition, limits } from "./schema.ts";
 import { terminal } from "./types.ts";
 import type { Chain, StoryState } from "./types.ts";
@@ -32,6 +32,26 @@ export function assertStoryRestore(snapshot: EngineSnapshot, state: StoryState, 
   if (!Array.isArray(state.facts) || state.nextFact !== state.facts.length ||
       !Array.isArray(state.observations) || state.nextObservation !== state.observations.length) fail("事实名单或序号损坏");
   const chains = { ...state.archive, ...state.active };
+  const factIndex = new Map<string, StoryState["facts"][number]>();
+  const frozen = new Map<string, number>();
+  const delay = new Map<string, number>();
+  for (const [i, f] of state.facts.entries()) {
+    if (f.id !== `f-${i}` || f.order !== i || !Number.isSafeInteger(f.at) || f.at < 0 || f.at > now ||
+        i > 0 && f.at < state.facts[i-1]!.at ||
+        f.chain !== null && !Object.hasOwn(chains, f.chain) ||
+        !f.causes.every((c) => factIndex.has(c.id)) || !f.related.every((id) => factIndex.has(id))) fail(`事实账本：${i}`);
+    factIndex.set(f.id, f);
+    if (f.chain === null) continue;
+    if (f.kind === "paused" && f.tag === "chain-paused" && f.data &&
+        typeof f.data === "object" && !Array.isArray(f.data) && f.data.freeze === true) {
+      if (frozen.has(f.chain) || f.at < chains[f.chain]!.origin) fail("冻结记录不符");
+      frozen.set(f.chain, f.at);
+    } else if (f.kind === "resumed" && f.tag === "chain-resumed" && f.data === null) {
+      const at = frozen.get(f.chain);
+      if (at !== undefined) delay.set(f.chain, (delay.get(f.chain) ?? 0) + (f.at - at));
+      frozen.delete(f.chain);
+    }
+  }
   const owned = new Map<string, Set<string>>();
   for (const [table, alive] of [[state.active, true], [state.archive, false]] as const) for (const [key, c] of Object.entries(table)) {
     if (c.id !== key || identifier(c.id) !== key || alive === terminal.has(c.status) ||
@@ -44,16 +64,27 @@ export function assertStoryRestore(snapshot: EngineSnapshot, state: StoryState, 
     if (!Array.isArray(decision?.reasons) || !decision.reasons.every((r) => typeof r === "string") ||
         decision.score !== undefined && !Number.isFinite(decision.score) ||
         decision.result !== undefined && typeof decision.result !== "string") fail(`决策记录错误：${key}`);
-    if (c.latest !== null && !state.facts.some((f) => f.id === c.latest && f.chain === c.id) ||
-        !c.causes.every((id) => state.facts.some((f) => f.id === id))) fail(`因果引用错误：${key}`);
+    if (c.latest !== null && factIndex.get(c.latest)?.chain !== c.id ||
+        !c.causes.every(id => factIndex.has(id))) fail(`因果引用错误：${key}`);
+    for (const [id, count] of Object.entries(record(c.visits, "剧情访问记录"))) {
+      if (!Object.hasOwn(d.nodes, identifier(id))) fail("访问记录不属于当前定义：" + id);
+      integer(count, "剧情访问次数", 1);
+    }
+    record(c.locks, "检定锁");
     for (const [id, lock] of Object.entries(c.locks)) {
+      identifier(id);
       const check = Object.values(d.nodes).find((n) => n.check?.id === id)?.check;
       if (!check || lock.attempts < 1 || !Number.isInteger(lock.attempts) || lock.attempts > check.maximum ||
+          !Number.isFinite(lock.draw) || !Number.isFinite(lock.chance) ||
           lock.draw < 0 || lock.draw >= 1 || lock.chance < 0 || lock.chance > 1 || lock.pass !== (lock.draw < lock.chance) ||
           lock.locked !== true) fail(`检定锁错误：${key}/${id}`);
     }
     integer(c.origin, "剧情起点", 0, now);
-    if (c.deadline !== c.origin + d.deadline * 60_000) fail(`截止时间错误：${key}`);
+    if (c.windowOrigin !== c.origin + (delay.get(key) ?? 0) || c.windowOrigin > now ||
+        c.frozenAt !== (alive ? frozen.get(key) ?? null : null) ||
+        c.frozenAt !== null && (c.status !== "paused" || c.frozenAt < c.windowOrigin))
+      fail("剧情冻结时间与事实不符：" + key);
+    if (c.deadline !== addTime(c.windowOrigin, d.deadline * 60_000)) fail(`截止时间错误：${key}`);
     if (!alive || c.status === "paused" && c.frozenAt !== null) {
       if (c.timer !== null) fail(`已停实例有幽灵计时器：${key}`);
     } else {
@@ -66,7 +97,7 @@ export function assertStoryRestore(snapshot: EngineSnapshot, state: StoryState, 
         !s.actors.length || !s.actors.every((id) => Object.hasOwn(life.actors, id)) ||
         new Set(s.actors).size !== s.actors.length || !s.done.every((id) => s.actors.includes(id)) ||
         new Set(s.done).size !== s.done.length || !["soft","travel","actual"].includes(s.stage) ||
-        s.commitment !== undefined && !state.facts.some((f) => f.id === s.commitment && f.chain === c.id && f.kind === "accept") ||
+        s.commitment !== undefined && (factIndex.get(s.commitment)?.chain !== c.id || factIndex.get(s.commitment)?.kind !== "accept") ||
         s.depart > s.start || s.start >= s.end || s.end > c.deadline) fail(`占用错误：${key}`);
     if(s.absent!==undefined&&(!Array.isArray(s.absent)||!s.absent.length||s.stage==="actual"||s.actors.length<2||
       new Set(s.absent).size!==s.absent.length||s.absent.some(id=>!s.actors.includes(id))))fail("缺席名单与约定不符："+key);
@@ -88,18 +119,10 @@ export function assertStoryRestore(snapshot: EngineSnapshot, state: StoryState, 
   }
   for (const e of snapshot.world.events) if (["story.timer","story.day"].includes(e.id) && !referenced.has(e.sequence))
     fail(`孤立的剧情定时器：${e.sequence}`);
-  const factIndex = new Map<string, number>();
-  for (const [i, f] of state.facts.entries()) {
-    if (f.id !== `f-${i}` || f.order !== i || !Number.isSafeInteger(f.at) || f.at < 0 || f.at > now ||
-        i > 0 && f.at < state.facts[i-1]!.at ||
-        f.chain !== null && !Object.hasOwn(chains, f.chain) ||
-        !f.causes.every((c) => factIndex.has(c.id)) || !f.related.every((id) => factIndex.has(id))) fail(`事实账本：${i}`);
-    factIndex.set(f.id, i);
-  }
   const observations = new Map<string, (typeof state.observations)[number]>();
   for (const [i, o] of state.observations.entries()) {
     const source = o.source ? observations.get(o.source) : undefined;
-    const parent = o.fact ? state.facts[factIndex.get(o.fact)!] : undefined;
+    const parent = o.fact ? factIndex.get(o.fact) : undefined;
     const validSource = o.channel === "told"
       ? source && source.observer === o.from && o.from !== o.observer && source.at <= o.at &&
         source.tag === o.tag && source.chain === o.chain && o.fact === null
@@ -112,19 +135,19 @@ export function assertStoryRestore(snapshot: EngineSnapshot, state: StoryState, 
     observations.set(o.id, o);
   }
   let last = -1;
-  const actors = Object.keys(life.actors);
+  const dayPicks = dailyObservations(state, Object.keys(life.actors));
   for (const report of state.reports) {
     if (!Number.isSafeInteger(report.day) || report.day <= last || (report.day + 1) * DAY_MS > now) fail("日结时间错误");
     const before = (report.day + 1) * DAY_MS;
     for (const c of report.world) for (const id of c.evidence) {
-      const f = state.facts[factIndex.get(id)!];
+      const f = factIndex.get(id);
       if (!f || f.at >= before) fail("全知日结引用了未知或未来事实");
     }
     last = report.day;
     if (report.version !== 2) return fail("日结版本未知");
     const limit = limits({ dailyPicks: report.characterLimit }).dailyPicks;
     if (limit !== report.characterLimit) return fail("人物日结条数配置无效");
-    const expected = characterPicks(state, report.day, actors, limit);
+    const expected = dayPicks(report.day, limit);
     if (!sameJson(report.characters, expected)) fail("人物日结与可知证据不匹配");
   }
   if ((last === -1 ? null : last) !== state.lastDay) fail("日结检查点错误");

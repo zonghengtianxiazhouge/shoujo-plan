@@ -1,6 +1,7 @@
 import { diagnosticFinish } from "./model-finish-status.ts";
 import hearingFormat from "../../desktop/host-voice-hearing.cjs";
 import reviewFormat from "../../desktop/host-voice-review.cjs";
+import wire from "../../desktop/host-model-wire.cjs";
 import type { ModelWireTrace } from "../model/diagnostics.ts";
 import type { ModelCredential } from "./model-profile.ts";
 import type { TaskResult } from "../model/tasks.ts";
@@ -30,24 +31,18 @@ export const providerPresets = {
 } as const;
 export const protocolLabels:Record<ModelProtocol,string> = { chat:"OpenAI Chat Completions", responses:"OpenAI Responses", anthropic:"Anthropic Messages" };
 
+export function providerBase(config:ProviderConnection) {
+  return wire.providerAddress(config.baseURL.trim(),config.protocol);
+}
 function endpoint(config:ProviderConnection, suffix:string) {
-  let base: URL;
-  try { base = new URL(config.baseURL.trim()); } catch { throw new Error("请输入完整的 API 基础地址"); }
-  if (!protocols.includes(config.protocol) || base.username || base.password || base.search || base.hash ||
-      !(base.protocol==="https:" || base.protocol==="http:" && ["localhost","127.0.0.1","[::1]"].includes(base.hostname))) {
-    throw new Error("API 地址须使用 HTTPS，或使用 HTTP 本机地址；不要包含凭证、查询参数或锚点");
-  }
-  base.pathname=base.pathname.replace(/\/+$/,"").replace(/\/(?:chat\/completions|responses|messages|models)$/,"");
-  if (!base.pathname.replace(/\//g,"") && (config.protocol==="anthropic" || base.hostname==="api.openai.com")) base.pathname="/v1";
-  base.pathname=base.pathname.replace(/\/+$/,"")+"/"+suffix;
-  return base;
+  return new URL(providerBase(config)+"/"+suffix);
 }
 function modelID(model: string) {
   if (!/^[a-z\d][a-z\d._:/@+\-]{0,191}$/i.test(model)) throw new Error("模型 ID 格式无效");
   return model;
 }
-function completionEndpoint(config:ProviderConnection) {
-  return endpoint(config,config.protocol==="chat"?"chat/completions":config.protocol==="responses"?"responses":"messages");
+export function completionEndpoint(config:ProviderConnection) {
+  return endpoint(config,wire.suffix[config.protocol]);
 }
 function reasoningSettings(config:ProviderConnection,url:URL,model:string):Record<string,unknown> {
   const e=config.effort??"default";
@@ -97,7 +92,7 @@ export function providerEfforts(config:ProviderConnection,model:string):ModelEff
 async function readBounded(res:Response, limit:number) {
   const r=res.body?.getReader();
   if(!r) throw new Error("服务没有返回数据");
-  const d=new TextDecoder();let size=0,s="";
+  const d=new TextDecoder("utf-8",{fatal:true});let size=0,s="";
   try {
     for(;;){
       const x=await r.read();
@@ -127,34 +122,35 @@ function browserRelay(url:URL) {
   const local=new URL("/model/provider",origin);local.searchParams.set("target",url.href);return local;
 }
 async function request(url:URL,protocol:ModelProtocol,key:ModelCredential,body?:string,signal?:AbortSignal,transport:typeof fetch=fetch,
-  record?:(u:TaskResult["usage"])=>void) {
+  record?:(u:TaskResult["usage"])=>void,direct?:DirectChat) {
+  if(typeof key!=="string"&&!desktopDocument())throw new Error("已记住的模型设置只能在 Windows 桌面版中使用");
   const headers=auth(protocol,typeof key==="string"?key:"");
   if(body!==undefined)headers["Content-Type"]="application/json";
-  const deadline=AbortSignal.timeout(45_000), abort=signal?AbortSignal.any([signal,deadline]):deadline;
+  const limit=body===undefined?1024*1024:direct?128*1024:256*1024;
+  const deadline=AbortSignal.timeout(direct?.timeoutMs??45_000), abort=signal?AbortSignal.any([signal,deadline]):deadline;
   const init:RequestInit={method:body===undefined?"GET":"POST",headers,credentials:"omit",redirect:"error",cache:"no-store",
     referrerPolicy:"no-referrer",signal:abort,...(body===undefined?{}:{body})};
   let res:Response;
   try {
     const desktop=desktopBridge();
-    if(desktop)res=await desktopModelResponse(desktop,protocol,url,key,init.body as string|undefined,abort);
-    else {
-      if(typeof key!=="string")throw new Error("已记住的模型设置只能在 Windows 桌面版中使用");
-      res=await transport(browserRelay(url),init);
-    }
+    abort.throwIfAborted();
+    if(desktop)res=await desktopModelResponse(desktop,protocol,url,key,body,abort);
+    else res=await transport(direct?url:browserRelay(url),init);
   } catch {
+    if(direct)throw new Error("模型网络失败或超时");
     throw new Error(abort.aborted?"模型请求已取消或超时":desktopDocument()?"无法连接桌面模型服务：请检查地址和网络":"无法连接服务：检查地址、网络和浏览器跨域权限");
   }
   if(!res.ok){
     if(record&&body!==undefined){
-      const error=await readBounded(res,256*1024).catch(()=>undefined);
+      const error=await readBounded(res,limit).catch(()=>undefined);
       record(reportedUsage(protocol,error?.usage));
     }else void res.body?.cancel().catch(()=>{});
     if(res.status===403&&res.headers.get("X-Shoujo-Relay")==="not-configured")
       throw new Error("本机转发未允许此自定义地址；请配置 SHOUJO_MODEL_BASES 或直接打开 HTML");
-    throw new Error(`服务 HTTP ${res.status}`);
+    throw new Error((direct?"模型":"服务")+" HTTP "+res.status);
   }
-  try { return await readBounded(res,body===undefined?1024*1024:256*1024); }
-  catch { throw new Error(abort.aborted?"模型请求已取消或超时":"服务返回了无效、过大或截断的数据"); }
+  try { return await readBounded(res,limit); }
+  catch { throw new Error(abort.aborted?"模型请求已取消或超时":direct?"模型响应无效或被截断":"服务返回了无效、过大或截断的数据"); }
 }
 
 export async function discoverProviderModels(config:ProviderConnection,key:ModelCredential,signal?:AbortSignal,transport:typeof fetch=fetch) {
@@ -270,43 +266,30 @@ export function providerPayload(config:ProviderConnection,model:string,system:st
 
 export async function providerCompletion(config:ProviderConnection,model:string,key:ModelCredential,system:string,prompt:string,maxOutput:number,
   signal?:AbortSignal,transport:typeof fetch=fetch,history:readonly HistoryMessage[]=[],diagnostic?:ModelWireTrace,voicePrefix:VoiceWire=false,record?:(u:TaskResult["usage"])=>void):Promise<TaskResult> {
-  const {url,body}=providerPayload(config,model,system,prompt,maxOutput,history,voicePrefix),p=config.protocol;
-  const wire=JSON.stringify(body);
-  diagnostic?.request(protocolLabels[p],wire,url.origin);
-  const data=await request(url,p,key,wire,signal,transport,record);
+  const {url,body}=providerPayload(config,model,system,prompt,maxOutput,history,voicePrefix);
+  return sendCompletion(config.protocol,url,key,body,signal,transport,diagnostic,record);
+}
+
+// Direct task ports provide their own URL (including a pinned relay if any)
+// and response budget. All transports share cancellation, counting, diagnostics
+// and the same text-only parser; the host uses that parser for echo checks.
+type DirectChat = {timeoutMs:number};
+export async function sendCompletion(p:ModelProtocol,url:URL,key:ModelCredential,body:object,
+  signal:AbortSignal|undefined,transport:typeof fetch,diagnostic:ModelWireTrace|undefined,
+  record?: (usage:TaskResult["usage"])=>void, direct?:DirectChat):Promise<TaskResult> {
+  const payload=JSON.stringify(body);
+  diagnostic?.request(direct?"Chat Completions":protocolLabels[p],payload,url.origin);
+  const data=await request(url,p,key,payload,signal,transport,record,direct);
   const usage=reportedUsage(p,data?.usage);
   record?.(usage);
-  let content:unknown;
-  if(p==="chat"){
-    const c=data?.choices?.[0];
-    if(diagnostic)diagnostic.response({finish:diagnosticFinish(p,c?.finish_reason),
-      ...(typeof c?.message?.content==="string"?{text:c.message.content}:{}),
-      ...(typeof c?.message?.content!=="string"&&typeof c?.message?.refusal==="string"?{text:c.message.refusal}:{})});
-    if(c?.finish_reason!=="stop" || c.message?.tool_calls?.length || c.message?.refusal) throw new Error("模型未返回完整文本");
-    content=c.message?.content;
-  } else if(p==="anthropic") {
-    if(diagnostic)diagnostic.response({finish:diagnosticFinish(p,data?.stop_reason),
-      parts:Array.isArray(data?.content)?data.content.flatMap((b:{type?:string;text?:unknown}|null)=>b?.type==="text"&&typeof b.text==="string"?[b.text]:[]):[]});
-    if(!["end_turn","stop_sequence"].includes(data?.stop_reason) || !Array.isArray(data.content) ||
-      data.content.some((b: {type?:string})=>b?.type==="tool_use"))throw new Error("模型未返回完整文本");
-    content=data.content.filter((b:{type?:string})=>b?.type==="text").map((b:{text?:string})=>b.text).join("");
-  } else {
-    if(diagnostic){
-      const output=Array.isArray(data?.output)?data.output:[];
-      const parts=output.flatMap((b:{type?:string;role?:string;content?:unknown}|null)=>b?.type==="message"&&b.role==="assistant"&&Array.isArray(b.content)?b.content:[])
-        .flatMap((b:{type?:string;text?:unknown;refusal?:unknown}|null)=>b?.type==="output_text"&&typeof b.text==="string"?[b.text]:
-          b?.type==="refusal"&&typeof b.refusal==="string"?[b.refusal]:[]);
-      diagnostic.response({finish:diagnosticFinish(p,data?.status),parts});
-    }
-    if(data?.status!=="completed" || !Array.isArray(data.output))throw new Error("模型未返回完整文本");
-    const blocks=data.output.flatMap((b:{type?:string;role?:string;content?:unknown})=>b?.type==="message"&&b.role==="assistant"&&Array.isArray(b.content)?b.content:[]);
-    if(blocks.some((b:{type?:string})=>b?.type==="refusal"))throw new Error("模型未返回完整文本");
-    content=blocks.filter((b:{type?:string})=>b?.type==="output_text").map((b:{text?:string})=>b.text).join("");
-  }
-  if(typeof content!=="string" || !content.trim() || content.length>16_384)throw new Error("模型返回的文本无效或过长");
-
-  const fenced=/^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/i.exec(content);
-  return {text:fenced?.[1]??content,...(usage?{usage}:{})};
+  const {parts,complete,finish}=wire.publicOutput(p,data);
+  diagnostic?.response({finish:diagnosticFinish(p,finish),parts});
+  if(!complete)throw new Error(direct?"模型响应无效或被截断":"模型未返回完整文本");
+  const content=parts.join("");
+  const fenced=!direct&&/^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/i.exec(content);
+  const text=fenced?fenced[1]!:content;
+  if(!text.trim()||content.length>16_384)throw new Error(direct?"模型响应无效或被截断":"模型返回的文本无效或过长");
+  return {text,...(usage?{usage}:{})};
 }
 
 export function reportedUsage(p:ModelProtocol,data:Record<string,unknown>|undefined):TaskResult["usage"]{
@@ -325,10 +308,11 @@ export function reportedUsage(p:ModelProtocol,data:Record<string,unknown>|undefi
   return {input,output,...(cache.cacheRead??0)+(cache.cacheWrite??0)<=input?cache:{}};
 }
 
-export function observedCache(usage:{prompt_cache_hit_tokens?:number;prompt_tokens_details?:{cached_tokens?:number};
-  input_tokens_details?:{cached_tokens?:number;cache_write_tokens?:number}},input:number){
+type CacheDetails={cached_tokens?:number;cache_write_tokens?:number};
+export function observedCache(usage:{prompt_cache_hit_tokens?:number;prompt_tokens_details?:CacheDetails;
+  input_tokens_details?:CacheDetails},input:number){
   const read=usage.input_tokens_details?.cached_tokens??usage.prompt_cache_hit_tokens??usage.prompt_tokens_details?.cached_tokens;
-  const write=usage.input_tokens_details?.cache_write_tokens;
+  const write=usage.input_tokens_details?.cache_write_tokens??usage.prompt_tokens_details?.cache_write_tokens;
   const valid=(n:unknown):n is number=>typeof n==="number"&&Number.isSafeInteger(n)&&n>=0&&n<=input;
   return {...valid(read)?{cacheRead:read}:{},...valid(write)?{cacheWrite:write}:{}};
 }

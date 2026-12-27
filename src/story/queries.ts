@@ -1,6 +1,6 @@
 import { DAY_MS } from "../core/clock.ts";
 import type { SimulationContext } from "../core/registry.ts";
-import { available, compatible, progress, reserves } from "../life/actions.ts";
+import { activityShortage, available, compatible, progress } from "../life/actions.ts";
 import { project } from "../life/attributes.ts";
 import { dayNumber, occurrence, plansNear } from "../life/calendar.ts";
 import { ancestors, conditions, departure as leaveBy, location, matches, open, ordinaryPlace, route, weatherAt } from "../life/places.ts";
@@ -71,7 +71,7 @@ export function queryValue(w: QueryWorld, q: Query): { ok: boolean; value: numbe
   let truth = false;
   let evidence: string | null = null;
   switch (q.type) {
-    case "time": truth = at >= chain.origin + q.minute * MINUTE; break;
+    case "time": truth = at >= chain.windowOrigin + q.minute * MINUTE; break;
     case "resource": value = availableResource(w, q.actor, q.key); break;
     case "attribute": value = project(life, person(), at).attributes[q.key]!; break;
     case "trait": value = person().traits[q.key]!; break;
@@ -98,7 +98,7 @@ export function queryValue(w: QueryWorld, q: Query): { ok: boolean; value: numbe
       truth = o !== undefined; evidence = o?.fact ?? null; break;
     }
     case "free": {
-      const start = chain.origin + q.minute * MINUTE;
+      const start = chain.windowOrigin + q.minute * MINUTE;
       const slot = availability(w, q.actor, q.action, start, start + q.duration * MINUTE);
       truth = !slot.hard && slot.cost === 0; break;
     }
@@ -116,8 +116,8 @@ export function chooseSlot(w: QueryWorld, offer: Appointment, departure = w.ctx.
   const env = lifeEnvironment(ctx);
   const action = life.actions[offer.action]!;
   const duration = action.minutes * MINUTE;
-  const first = Math.max(departure, chain.origin + offer.earliest * MINUTE);
-  const last = Math.min(chain.deadline, chain.origin + offer.latest * MINUTE) - duration;
+  const first = Math.max(departure, chain.windowOrigin + offer.earliest * MINUTE);
+  const last = Math.min(chain.deadline, chain.windowOrigin + offer.latest * MINUTE) - duration;
   const points = new Set([first, last]);
   const add = (ms: number) => { if (ms >= first && ms <= last) points.add(ms); };
   for (const place of offer.places) for (const site of ancestors(life, place)) {
@@ -127,8 +127,8 @@ export function chooseSlot(w: QueryWorld, offer: Appointment, departure = w.ctx.
       add(day * DAY_MS + span[1] * MINUTE - duration);
     }
   }
-  for (const actor of offer.actors) {
-    const p = lifeActor(ctx, actor);
+  const people=offer.actors.map(actor=>({actor,p:lifeActor(ctx,actor)}));
+  for (const {actor,p} of people) {
     for (const r of p.active) add(r.segmentStart - r.elapsed + r.duration);
     for (let day = dayNumber(first); day <= dayNumber(last); day++) {
       for (const p2 of plansNear(life.actors[actor]!, p, day * DAY_MS)) {
@@ -145,22 +145,23 @@ export function chooseSlot(w: QueryWorld, offer: Appointment, departure = w.ctx.
     let longest = 0;
     const origins=new Map<string,string>();
     let impossible = false;
-    for (const actor of offer.actors) {
+    for (const {actor,p} of people) {
       // A currently moving person projects from the destination of that committed move.
-      const p = lifeActor(ctx, actor);
       const here = location(p) ?? p.active.find((r) => r.route)?.route?.nodes.at(-1) ?? p.place;
       origins.set(actor,here);
       const path = route(life, env, here, place, Math.max(ctx.nowMs, anchor), actor);
       if (!path) { rejected.add(`route:${actor}`); impossible = true; break; }
       longest = Math.max(longest, path.travelMinutes * MINUTE);
-      for (const [id, amount] of Object.entries(reserves(action))) {
-        if (availableResource(w, actor, id) < amount) { rejected.add(`resource:${actor}:${id}`); impossible = true; }
-      }
     }
     if (impossible) continue;
     // Both the proposed start and a start after travelling from a boundary are valid candidates.
     for (const start of new Set([Math.max(first, departure + longest, anchor), anchor + longest])) {
       const end = start + duration;
+      if(people.some(({actor,p})=>{
+        const missing=activityShortage(p,action,start);
+        if(missing)rejected.add(`resource:${actor}:${missing}`);
+        return !!missing;
+      }))continue;
       // People start together. The timetable at the meeting time is not
       // necessarily the one they encounter on their way to the meeting.
       const depart = env.circulation?Math.min(...offer.actors.map(id=>

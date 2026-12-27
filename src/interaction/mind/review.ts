@@ -10,6 +10,7 @@ import { moods,personal } from "./memory.ts";
 import { person,date,stamp,type Friend,type Entry,type PersonId,type Review,type Source,type Update } from "./types.ts";
 
 type Axis=keyof typeof stages;
+const initial:Record<Axis,string>={voice:"unaware",guard:"closed_polite",privacy:"untested",power:"none"};
 const guardRoutes:Record<string,string[]>={
   closed_polite:["cracked_wary","re_closed"],
   cracked_wary:["thawed_honest","over_reliant","re_closed"],
@@ -18,7 +19,7 @@ const guardRoutes:Record<string,string[]>={
   re_closed:["cracked_wary"]
 };
 export function stage(entries:Entry[],known=false){
-  const current:Record<Axis,string>={voice:"unaware",guard:"closed_polite",privacy:"untested",power:"none"};
+  const current={...initial};
   for(const e of entries)if(e.kind==="judge"&&e.actor==="lead")for(const c of e.changes)
     current[c.dimension]=c.to;
   if(current.voice==="unaware"&&(known||entries.some(e=>e.actor==="lead"&&e.kind==="turn"&&e.cue.scene==="voice"&&e.result)))
@@ -26,7 +27,9 @@ export function stage(entries:Entry[],known=false){
   return (Object.keys(stages) as Axis[]).map(key=>{
     const table:Record<string,{text:string;criterion:string}>=stages[key],from=current[key];
     const keys=Object.keys(table);
-    const allowed=key==="guard"?guardRoutes[from]!:keys.filter((k,i)=>k!==from&&k!=="first_heard"&&k!=="unaware"&&(
+    // A person may doubt what happened, but cannot unexperience it. Guard
+    // has an explicit path for closing up again; the other axes have no reset.
+    const allowed=key==="guard"?guardRoutes[from]!:keys.filter((k,i)=>k!==from&&k!=="first_heard"&&k!==initial[key]&&(
       Math.abs(i-keys.indexOf(from))===1||
       key==="voice"&&["suspect_prank","suspect_hallucination","uncertain_real","awed_unseen"].includes(k)||
       key==="privacy"&&(k==="alarmed_watched"||k==="guarded_rules")||
@@ -123,7 +126,7 @@ export function settledJudgment(entry:Entry&{kind:"judge"},entries:Entry[],sourc
     check(words(change.reason,240)===change.reason&&visible.some(s=>s.kind!=="mind"&&ids.includes(s.id)));
     if(["cracked_wary","respected_space","thawed_honest","steady_presence","over_reliant"].includes(change.to))
       check(new Set(heard.map(s=>date(s.at))).size>=2);
-    if(axis.key==="power"&&change.to!=="none")
+    if(axis.key==="power")
       check(visible.some(s=>ids.includes(s.id)&&(s.tag==="weather"||s.tag==="unexpected")));
   }
 }
@@ -145,7 +148,7 @@ export function judge(raw:Json,packet:NonNullable<ReturnType<typeof judgment>>):
       if(c.to==="thawed_honest")check(ev.some(s=>s.id.endsWith("-out")));
     }
     if(c.to==="awed_unseen"||c.to==="steady_presence")check(personal&&ev.some(s=>s.channel==="player_claim"||s.tag==="weather"||s.tag==="unexpected"));
-    if(dim.key==="power"&&c.to!=="none"){
+    if(dim.key==="power"){
       const facts=ev.filter(s=>s.tag==="weather"||s.tag==="unexpected");
       check(facts.length);
       if(c.to==="leaning_on_miracle")check(facts.length>=2&&ev.some(s=>packet.fresh.has(s.id)&&
@@ -181,20 +184,26 @@ export function nightly(actor:PersonId,day:number,entries:Entry[],sources:Source
     friends:[...p.friends.values()].map(f=>impression(f,at)),
     concerns:p.concerns.map(c=>({...c,at:stamp(c.at)})),persona:corePersona(actor,p.habits)};
 }
-type ReviewEvidence={actor:PersonId;today:Pick<Source,"id"|"kind"|"peer"|"tag"|"text"|"channel">[];moods:{id:string}[]};
+type ReviewEvidence={actor:PersonId;today:Pick<Source,"id"|"kind"|"peer"|"tag"|"text"|"channel"|"site"|"salient">[];moods:{id:string}[]};
 export function review(raw:Json,p:ReviewEvidence):Review{
   const v=row(raw,"diary memory_cards friend_updates mood_and_concerns growth_clues","日结");
   const mc=row(v.mood_and_concerns,"drop_moods keep_concerns","过夜");
   const seen=new Set<PersonId>();
   const memory_cards=list(v.memory_cards,3,x=>{
-    const c=row(x,"text source_ids scene_tag quote_id gist important","记忆");
+    const c=row(x,"text source_ids scene_tag quote_id gist important site","记忆");
     const source_ids=refs(c.source_ids,p.today);
+    // Preserve a lightweight location for minute-level triggers. Recompute
+    // it on commit and restore: neither a model nor a file can invent a site.
+    const roots=p.today.filter(s=>source_ids.includes(s.id));
+    const site=roots.find(s=>s.site)?.site;
+    check(c.site===undefined||c.site===site);
     const quote_id=c.quote_id==null?null:words(c.quote_id,96);
     if(quote_id)check(source_ids.includes(quote_id)&&p.today.some(s=>s.id===quote_id&&s.kind==="speech"&&s.text.length<=90));
     const scene_tag=c.scene_tag==null?null:words(c.scene_tag,48);
     const gist=c.gist?words(c.gist,100):undefined;
     check(c.important==null||typeof c.important==="boolean");
-    return {text:words(c.text,280),source_ids,quote_id,scene_tag,...gist?{gist}:{},...c.important?{important:true}:{}};
+    return {text:words(c.text,280),source_ids,quote_id,scene_tag,...gist?{gist}:{},...site?{site}:{},
+      ...c.important||roots.some(s=>s.salient)?{important:true}:{}};
   });
   const friend_updates=list<Friend>(v.friend_updates,castIds.length-1,x=>{
     const f=row(x,"peer episode_slice impression source_ids attitude","朋友印象");

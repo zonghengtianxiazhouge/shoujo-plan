@@ -1,13 +1,12 @@
 import { castIds, townCards } from "../content/town/cast.ts";
 import type { SimulationEngine } from "../core/engine.ts";
 import { trustOf } from "../interaction/context.ts";
-import { currentAttitude,usesMind } from "./attitude.ts";
+import { attitudeRows,currentAttitude,usesMind } from "./attitude.ts";
 import { interactionView } from "../interaction/state.ts";
-import { project } from "../life/attributes.ts";
 import { personalLifeView } from "../life/goal-view.ts";
 import type { LifeConfig, Metrics, Person } from "../life/types.ts";
 import { storyView } from "../story/runtime.ts";
-import { currentExperiences, factTitle } from "./town-evidence.ts";
+import { inspectorHistory,livePerson } from "./town-evidence.ts";
 
 import { metricNames as metrics, playerMetric, internalMetrics } from "./town-labels.ts";
 
@@ -56,14 +55,31 @@ function triggerLabel(raw:string,life:LifeConfig,actor:string) {
 const listMetrics=(values:Metrics,labels:Record<string,string>)=>Object.entries(values).flatMap(([k,v])=>
   Object.hasOwn(labels,k) && !internalMetrics.has(k) ? [{label:labels[k]!,value:number(v)}] : []);
 
-export const inspectionSources=(engine:SimulationEngine)=>({story:storyView(engine),interaction:interactionView(engine)});
+// The runtime scopes these to one engine and journal revision. Do not retain
+// the entire conversation state for an inspectable character's four labels.
+export function inspectionSources(engine:SimulationEngine){
+  const story=storyView(engine),at=engine.nowMs;
+  const history=new Map<string,ReturnType<typeof inspectorHistory>>();
+  const interaction=usesMind(engine)?undefined:interactionView(engine);
+  let attitude:ReturnType<typeof currentAttitude>|undefined;
+  return {story,
+    history(actor:string){
+      if(!history.has(actor))history.set(actor,inspectorHistory(story,actor,at));
+      return history.get(actor)!;
+    },
+    relations(actor:string){
+      if(!interaction)return actor==="lead"?attitudeRows(attitude??=currentAttitude(engine)):[];
+      return [{label:"对你",value:"信任 "+number(trustOf(interaction,{getAttribute:k=>engine.attribute(k)},actor))+" · 依赖 "+number(interaction.dependency[actor]??0)}];
+    },
+  };
+}
 
 /** UI-only inspection. The engine makes defensive copies. No reconsideration, recall or simulated input runs here. */
 export function inspectTownPerson(engine:SimulationEngine,life:LifeConfig,requested:string, sources=inspectionSources(engine)) {
   const actor=castIds.find(id=>id===requested);
   if (!actor) return null;
-  const person=engine.attribute("life.person."+actor) as Person, card=townCards[actor];
-  const {story:s,interaction}=sources, p=project(life,person,engine.nowMs);
+  const {person,values:p}=livePerson(engine,life,actor),card=townCards[actor];
+  const {story:s}=sources;
   const plans=personalLifeView(life,actor,person,s);
   const sections:InspectorSection[]=[];
   function section(title:string,rows:InspectorRow[]){ sections.push({title,rows}); }
@@ -87,14 +103,12 @@ export function inspectTownPerson(engine:SimulationEngine,life:LifeConfig,reques
   section("人际关系",[
     ...castIds.filter(id=>id!==actor).map(id=>({label:relationName(id),
       value:relationName(actor)+"对"+relationName(id)+" "+number(s.relationships[actor]?.[id]??0)+" · "+relationName(id)+"对"+relationName(actor)+" "+number(s.relationships[id]?.[actor]??0)})),
-    ...usesMind(engine)?actor==="lead"?currentAttitude(engine):[]:
-      [{label:"对你",value:"信任 "+number(trustOf(interaction,{getAttribute:k=>engine.attribute(k)},actor))+" · 依赖 "+number(interaction.dependency[actor]??0)}],
+    ...sources.relations(actor),
   ]);
   section("心愿",plans.goals.map(g=>({label:g.label,value:g.status})));
-  section("正在经历",currentExperiences(s,actor));
-  section("经历",s.facts.filter(f=>f.at<=engine.nowMs && f.actors.includes(actor) && factTitle(f)).slice(-8).reverse().map(f=>({
-    label:time(f.at),value:factTitle(f)!,
-  })));
+  const {ongoing,recent}=sources.history(actor);
+  section("正在经历",ongoing.map(row=>({...row})));
+  section("经历",recent.map(f=>({label:time(f.at),value:f.title})));
   return {name:card.name,here:actualPlace+" · "+activity,sections};
 }
 

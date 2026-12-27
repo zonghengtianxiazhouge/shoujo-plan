@@ -7,7 +7,7 @@ import { chromium } from "playwright-core";
 import { officialTown } from "../src/app/town-session.ts";
 import { MINUTE } from "../src/life/types.ts";
 import { writeManualSave, writeRuntimeCache } from "../src/storage/schemas.ts";
-import { TOWN_RUNTIME_KEY } from "../src/player/runtime.ts";
+import { TOWN_RUNTIME_KEY } from "../src/storage/town-format.ts";
 import { checkpoint, loadFile, manualSave, settings } from "./frontend-browser.mjs";
 
 const now = new Date("2026-12-20T06:00:00Z");

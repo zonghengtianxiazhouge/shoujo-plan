@@ -104,6 +104,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   let active: Category = "general";
   let pending: Category | undefined;
   let pendingRun: Promise<void> | undefined;
+  let importGeneration=0;
   let connecting: Channel | undefined;
   let discovering: Channel | undefined;
   let profileVault: ModelProfiles | undefined;
@@ -374,8 +375,9 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   }); };
   function loadSelected(read:()=>Promise<string|null>) {
     void run("saves", async () => {
+      const generation=importGeneration;
       const source = await read();
-      if (source===null) return null;
+      if (source===null || generation!==importGeneration) return null;
       if (disposed || world.busy) throw new Error("当前操作还在处理，请稍后再读档。");
       try { world.load(source); }
       catch (error) {
@@ -547,7 +549,10 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     }).catch(()=>{ /* Do not fall back to browser storage. */ });
   }
   return { node, sound, refresh, select,focusVoice:center.focusVoice,focusWish,shareWish,get category(){return active;},
-    previewLoad:()=>windowView?.previewFile("load"),handleKey:(e:KeyboardEvent)=>windowView?.handleKey(e)??false,settled:()=>pendingRun, destroy() {
+    previewLoad:()=>windowView?.previewFile("load"),handleKey:(e:KeyboardEvent)=>windowView?.handleKey(e)??false,
+    // Invalidate even a file already being read. Cancelling shutdown must not
+    // turn a late native reply into an import on the resumed timeline.
+    prepareClose(){importGeneration++;return pendingRun;}, destroy() {
     disposed = true;
     for (const id of [...channels,...allTasks.map(task=>"task-"+task)]) input(id + "-key").value = "";
     narrow.removeEventListener("change",updateOrientation);

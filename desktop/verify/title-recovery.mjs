@@ -3,7 +3,7 @@ import {randomUUID} from "node:crypto";
 import {join} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {officialTown} from "../../src/app/town-session.ts";
-import {TOWN_RUNTIME_KEY} from "../../src/player/runtime.ts";
+import {TOWN_RUNTIME_KEY,TOWN_STORAGE_GENERATION} from "../../src/storage/town-format.ts";
 import {readManualRecord,writeManualSave,writeRuntimeCache} from "../../src/storage/schemas.ts";
 import {checkpoint} from "../../tools/frontend-browser.mjs";
 import {enterTestTown,entryServer} from "../../tools/model-entry-fixture.mjs";
@@ -22,8 +22,27 @@ export async function verifyTitleRecovery(app,tmp,mark){
   engine.advanceVirtual(17*60_000+125);
   const at=engine.nowMs,parent="life-"+randomUUID().replaceAll("-","");
   const manual=writeManualSave(engine.snapshot(),{id:parent,parent:null,forkAt:null});
+  // Even a structurally current payload is unacceptable in a retired envelope.
+  const previous=file=>JSON.stringify({...JSON.parse(file),version:1});
+  const prior=previous(initial),priorManual=previous(manual);
   const service=await entryServer();
   try{
+    await mark("prior-slots-do-not-block-a-new-town");
+    await start.waitFor({timeout:90_000});
+    const slots={runtime:"shoujo.town.player.runtime.v2",timeline:"shoujo.town.timelines.v2",archive:"shoujo.town.life-archives.v2"};
+    await checkpoint(p,prior,slots.runtime);
+    await checkpoint(p,"prior timeline",slots.timeline);
+    await p.evaluate(key=>localStorage.setItem(key,"prior archive"),slots.archive);
+    const preserved=async()=>{
+      assert.equal(await checkpoint(p,undefined,slots.runtime),prior);
+      assert.equal(await checkpoint(p,undefined,slots.timeline),"prior timeline");
+      assert.equal(await p.evaluate(key=>localStorage.getItem(key),slots.archive),"prior archive");
+    };
+    await reload();
+    await start.filter({hasText:"开始"}).waitFor();
+    assert.ok((await p.locator(".town-build").innerText()).endsWith("进度 v"+TOWN_STORAGE_GENERATION));
+    assert.equal(await checkpoint(p),undefined);
+    await preserved();
     // Pin a real remembered loopback route before injecting faults. If a bad
     // title ever offers quick continue, a request will reach this same counter.
     await mark("remember-isolated-loopback-route");
@@ -44,7 +63,7 @@ export async function verifyTitleRecovery(app,tmp,mark){
     await p.locator("#ordinary-status[data-error]").waitFor();
     await blocked(nonString);
 
-    const cases={"non-string":nonString,malformed:'{"kind":',"read-failure":initial,obsolete:old};
+    const cases={"non-string":nonString,malformed:'{"kind":',"read-failure":initial,"previous-format":prior,obsolete:old};
     for(const [name,source] of Object.entries(cases)){
       await mark("protected-title-"+name);
       await checkpoint(p,source);
@@ -66,7 +85,7 @@ export async function verifyTitleRecovery(app,tmp,mark){
       assert.equal(await p.locator(".entry-sheet").isVisible(),false);
       await blocked(source);
       if(name==="obsolete")await p.screenshot({path:join(app.options.out,"protected-title.png")});
-      await openNativeSave(app,invalid,tmp,()=>start.click());
+      await openNativeSave(app,name==="previous-format"?priorManual:invalid,tmp,()=>start.click());
       await note.filter({hasText:/无法读取这份存档.*原件已保留/}).waitFor();
       assert.equal(await start.innerText(),"离线恢复");
       await blocked(source);
@@ -102,7 +121,8 @@ export async function verifyTitleRecovery(app,tmp,mark){
     await reload();
     await start.filter({hasText:"离线恢复"}).waitFor();
     await blocked(old,2);
-    return {cases:Object.keys(cases),setupProbes,offlineProbes,failedProbes,verifiedRetries:service.counts.probes-setupProbes-failedProbes,
+    await preserved();
+    return {cases:Object.keys(cases),previousSlotsPreserved:true,setupProbes,offlineProbes,failedProbes,verifiedRetries:service.counts.probes-setupProbes-failedProbes,
       originalPreserved:true,importedAtMs:at,liveAdvanceMs:result.snapshot.world.nowMs-at,branchVerified:true};
   }finally{await service.close();}
 }

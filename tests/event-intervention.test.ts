@@ -54,7 +54,9 @@ test("亲历→商量→约定有了结果再说→带题去问→自己重做�
   s.close();silent.close();other.close();
 });
 test("自己没有耳机不能借同学的；单纯赠予也不触发重约",async()=>{
-  const {town,e,s,until}=musicGraph();
+  const {town,e,s,until}=musicGraph("absent");
+  await until(at(7,16,11));
+  assert.deepEqual(experiences(storyView(e),e.nowMs).filter(r=>r.action==="listen-music").map(r=>r.phase),["passed"]);
   await until(at(12,12,20));
   const music=experiences(storyView(e),e.nowMs).filter(r=>r.action==="listen-music");
   assert.ok(music.length&&!music.some(r=>r.phase==="done"));

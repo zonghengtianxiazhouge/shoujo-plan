@@ -107,7 +107,7 @@ node desktop/verify/windows.mjs --exe "$exe" --out desktop/verify-output/restart
 node desktop/verify/windows.mjs --exe "$exe" --out desktop/verify-output/title-recovery --only functional --functional-scope title-recovery --graphics software
 ```
 
-此项也随 `--only cloud` 运行。在独立临时档记住回环服务后，分别注入非字符串、破损 JSON、读库异常和缺少当前校园规则的进度。检查标题显示后进度失效、离线恢复、原生文件框拒绝旧档都不探测模型、不开局、不覆盖原件。选到当前档后先让连接失败，再重试成功；核对实机时钟和导出档的分支来源、分支时刻，重开仍保留原件。见 `report.json` 的 `protected-title-recovery` 和 `protected-title.png`。首次记住服务的探测单独计数。
+此项也随 `--only cloud` 运行。在独立临时档检查旧进度、档案和时间线不阻止新版开局且原样保留。记住回环服务后，在新槽分别注入非字符串、破损 JSON、读库异常、上一代封装和缺少当前校园规则的进度。检查标题显示后进度失效、离线恢复、原生文件框拒绝旧档都不探测模型、不开局、不覆盖原件。选到当前档后先让连接失败，再重试成功；核对实机时钟和导出档的分支来源、分支时刻，重开仍保留原件。见 `report.json` 的 `protected-title-recovery` 和 `protected-title.png`。首次记住服务的探测单独计数。
 
 ### 模型连接和本机记忆
 

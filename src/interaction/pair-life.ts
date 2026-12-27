@@ -1,14 +1,14 @@
+import type { RestoreJournal } from "../core/restore-journal.ts";
 import type { SimulationContext,SimulationRegistry } from "../core/registry.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import { json,sameJson,type Json } from "../core/json.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { project } from "../life/attributes.ts";
-import { available } from "../life/actions.ts";
-import { inInterval,location,minuteOfDay,open,route } from "../life/places.ts";
+import { departure,inInterval,location,minuteOfDay,open,route } from "../life/places.ts";
 import { plansNear } from "../life/calendar.ts";
-import { holdVenue,lifeActor,lifeEnvironment } from "../life/runtime.ts";
-import { MINUTE,type LifeConfig,type Person } from "../life/types.ts";
-import { STORY,applyStoryInput,leaveForSlot,reconsiderChoice } from "../story/runtime.ts";
+import { cancelStoryLife,holdVenue,lifeActor,lifeEnvironment } from "../life/runtime.ts";
+import { MINUTE,type LifeConfig } from "../life/types.ts";
+import { STORY,applyStoryInput,chooseVisit,leaveForSlot,reconsiderChoice } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
 import { stateOf } from "./state.ts";
 import type { InteractionOptions } from "./types.ts";
@@ -18,7 +18,8 @@ import { protectedObservation } from "./private-dialogue.ts";
 import { opportunity,together,conversationWindow } from "./pair-opportunity.ts";
 export { opportunity } from "./pair-opportunity.ts";
 import { attendance,checkNotices,invitations,noticeFor,invitationInstructions } from "./school-consent.ts";
-import { checkDirection,pending as pendingOpening,feasible } from "./school-director.ts";
+import { checkDirection,pending as pendingOpening } from "./school-director.ts";
+import { appointments,readyFor } from "./appointments.ts";
 import { audience,isCircle,circleGuide,Earshot,heardBy,privateReadings,reading,threadOf,turnedAway } from "./school-hearing.ts";
 import { START,enrolled,concerns,contact,ANSWER,ARRIVE,ISSUE,dateOf,edition,note,personalScenes,records,selfAt,stamp,
   type Cue,type Entry,type Reader,type SchoolPolicy,type Slot,type Thought,type Delivery,type RecordPart } from "./school-days.ts";
@@ -28,14 +29,6 @@ import { revisions,acceptEdit,portraitGuide } from "./school-portrait.ts";
 export type View=Reader & Pick<SimulationContext,"getAttribute">;
 const PREPARE="pair.departure";
 const storyAt=(r:View)=>r.getAttribute(STORY) as StoryState;
-function unavailable(life:LifeConfig,story:StoryState,p:Person,actor:string,slot:Slot){
-  const lead=slot.time-30*MINUTE,end=slot.time+life.actions[slot.action]!.minutes*MINUTE;
-  const clash=plansNear(life.actors[actor]!,p,slot.time).find(x=>x.start<end&&x.end>lead);
-  if(clash)return clash.entry.untilEnd?"class":"unavailable";
-  if(Object.values(story.active).some(x=>x.slot?.actors.includes(actor)&&!x.slot.absent?.includes(actor)&&x.slot.depart<end&&x.slot.end>lead))
-    return "unavailable";
-  return null;
-}
 
 export function activitySlots(r:View,life:LifeConfig,policy:SchoolPolicy,c:Pick<Cue,"actor"|"place">){
   const p=lifeActor(r,c.actor),env=lifeEnvironment(r),now=r.nowMs;
@@ -44,7 +37,7 @@ export function activitySlots(r:View,life:LifeConfig,policy:SchoolPolicy,c:Pick<
   for(const action of policy.activities){
     const a=life.actions[action]!,place=a.place!;
     const path=route(life,env,c.place,place,now,c.actor);
-    if(!path||!fitBody(life,p,action,now))continue;
+    if(!path)continue;
     const start=Math.ceil((free+path.travelMinutes*MINUTE+6*MINUTE)/(5*MINUTE))*5*MINUTE;
     const tomorrow=(dateOf(now)+1)*DAY_MS+990*MINUTE;
     for(const time of [start,tomorrow]){
@@ -54,11 +47,6 @@ export function activitySlots(r:View,life:LifeConfig,policy:SchoolPolicy,c:Pick<
     }
   }
   return choices;
-}
-function fitBody(life:LifeConfig,p:Person,id:string,at:number){
-  const a=life.actions[id]!,v=project(life,p,at).attributes;
-  return v.energy!>=(a.auto?.minimumEnergy??20)&&v.satiety!>10&&v.water!>10&&
-    Object.entries(a.requires??{}).every(([item,n])=>available({person:p},item)>=n);
 }
 export const gestures=["点点头","摇摇头","笑了一下","摆摆手","往旁边挪了挪","低头看了看手边"];
 function roleRules(gestureGuide:string,revisionGuide:string){
@@ -117,7 +105,8 @@ export function materials(r:View,life:LifeConfig,config:InteractionOptions,c:Cue
   // reason, classmate's reaction or directive enters the role request.
   const opening=c.opening?pendingOpening(r,rows.filter(e=>e.id!==c.id)):undefined;
   const extra=opening?.id===c.opening&&opening?.actor===me?opening.slot:undefined;
-  if(extra&&!window.lastTurn&&feasible(r,life,me,extra)&&fitBody(life,p,extra.action,r.nowMs))choices.push(extra);
+  const blocked=appointments(r,life);
+  if(extra&&!window.lastTurn)choices.push(extra);
   const booked=Object.values(story.active).filter(x=>x.slot?.actors.includes(me)).map(x=>({
     id:x.id,...label({action:x.slot!.action,time:x.slot!.start,place:x.slot!.place}),
     with:x.slot!.actors.find(a=>a!==me)??null,
@@ -150,7 +139,7 @@ export function materials(r:View,life:LifeConfig,config:InteractionOptions,c:Cue
     ...(c.notice?{schoolOffer:noticeFor(r,c.notice,c.actor,life)}:{}),
     // Preserve stable slot numbers even as this person's calendar rules out
     // times. A late/conflicting proposal can be heard but can never be booked.
-    choices:choices.flatMap((slot,index)=>unavailable(life,story,p,me,slot)?[]:
+    choices:choices.flatMap((slot,index)=>blocked(slot,[me])?[]:
       [{index,...label(slot),...(slot===extra?{soloOnly:true}:{})}]),
     revisions:menu.offers.filter(x=>x.sources.length).map(({before:_,...proposal})=>
       !proposal.slot.startsWith("with-")&&proposal.slot!=="habit"?
@@ -232,13 +221,8 @@ export function bookActivity(ctx:SimulationContext,life:LifeConfig,e:Pick<Entry,
   if(!t.plan||t.choice!=="accept"&&t.choice!=="solo")return;
   const actors=t.choice==="accept"?[t.peer!,e.actor]:[e.actor];
   const {time,action,place}=t.plan,id="pair-"+e.id;
-  if(actors.some(a=>!fitBody(life,lifeActor(ctx,a),action,ctx.nowMs))||time<=ctx.nowMs){d.reason="unavailable";return;}
-  const state=storyAt(ctx);
-  for(const actor of actors){
-    const problem=unavailable(life,state,lifeActor(ctx,actor),actor,t.plan);
-    if(problem){d.reason=problem;return;}
-  }
-  if(Object.keys(state.active).length>=state.limits.active){d.reason="capacity";return;}
+  const problem=appointments(ctx,life)(t.plan,actors);
+  if(problem){d.reason=problem;return;}
   const earliest=Math.ceil((time-ctx.nowMs)/MINUTE),latest=earliest+life.actions[action]!.minutes;
   const branch=(on:string,next:string,tag:string)=>({on,next,tag,effects:[],observations:[]});
   const score=(actor:string)=>({actor,trait:"hobby",weight:0,base:0,threshold:-500});
@@ -251,8 +235,35 @@ export function bookActivity(ctx:SimulationContext,life:LifeConfig,e:Pick<Entry,
   }};
   applyStoryInput(life,ctx,json({op:"register",id,request:id,definition}));
   // Recheck from where each participant really is shortly before leaving.
-  ctx.scheduleAt(Math.max(ctx.nowMs,time-31*MINUTE),PREPARE,id);
+  ctx.scheduleAt(Math.max(ctx.nowMs,preparationAt(time)),PREPARE,id);
   d.booking=id;
+}
+const preparationAt=(start:number)=>start-31*MINUTE;
+function canPrepare(ctx:SimulationContext,life:LifeConfig,id:string,actor:string,action:string,start:number){
+  const p=lifeActor(ctx,actor);
+  return (!p.venueHold||p.venueHold.origin===id)&&!p.active.some(a=>a.route||a.origin)&&
+    readyFor(life,p,action,ctx.nowMs,start);
+}
+
+// Before the preparation pulse, membership is all that changes. Afterwards
+// restore the returning participant's hold, never another appointment's.
+export function changeVisit(ctx:SimulationContext,life:LifeConfig,id:string,actor:string,attend:boolean){
+  const slot=storyAt(ctx).active[id]?.slot;
+  if(!slot)return false;
+  const prepared=attend&&id.startsWith("pair-")&&ctx.nowMs>=preparationAt(slot.start);
+  let depart=slot.depart;
+  if(prepared){
+    if(!canPrepare(ctx,life,id,actor,slot.action,slot.start))return false;
+    depart=Math.min(depart,departure(life,lifeEnvironment(ctx),lifeActor(ctx,actor).place,slot.place,slot.start,actor));
+    if(depart<ctx.nowMs)return false;
+  }
+  if(!chooseVisit(ctx,id,actor,attend))return false;
+  if(!attend)cancelStoryLife(life,ctx,actor,id);
+  else if(prepared){
+    if(depart!==slot.depart)leaveForSlot(ctx,id,depart);
+    holdVenue(ctx,actor,id,depart+1);
+  }
+  return true;
 }
 function record(ctx:SimulationContext,part:RecordPart){ctx.note(note,json(part));}
 function deliver(ctx:SimulationContext,life:LifeConfig,policy:SchoolPolicy,e:Entry,t:Thought){
@@ -294,16 +305,12 @@ export function registerPair(registry:SimulationRegistry,life:LifeConfig,config:
     const id=String(raw),c=storyAt(ctx).active[id],s=c?.slot;
     if(!s||c?.status!=="active"||s.stage!=="soft"||!id.startsWith("pair-"))return;
     const coming=s.actors.filter(a=>!s.absent?.includes(a));
-    const people=coming.map(a=>lifeActor(ctx,a));
-    if(people.some(p=>p.venueHold||p.active.some(a=>a.route||a.origin)||!fitBody(life,p,s.action,ctx.nowMs))){
+    if(coming.some(actor=>!canPrepare(ctx,life,id,actor,s.action,s.start))){
       applyStoryInput(life,ctx,{op:"cancel",id,request:"unable-"+id});return;
     }
-    let depart=s.start;
-    for(const [i,p] of people.entries()){
-      const path=route(life,lifeEnvironment(ctx),p.place,s.place,ctx.nowMs,coming[i]);
-      if(!path)return;
-      depart=Math.min(depart,s.start-path.travelMinutes*MINUTE);
-    }
+    const env=lifeEnvironment(ctx);
+    const depart=Math.min(s.start,...coming.map(actor=>
+      departure(life,env,lifeActor(ctx,actor).place,s.place,s.start,actor)));
     if(depart<ctx.nowMs)return;
     leaveForSlot(ctx,id,depart);
     for(const a of coming)holdVenue(ctx,a,id,depart+1);
@@ -316,18 +323,17 @@ export function registerPair(registry:SimulationRegistry,life:LifeConfig,config:
 
 // The ledger is a projection of the recorded requests and timed deliveries.
 // No in-memory turn, credential or pending HTTP promise is resumed on load.
-export function checkPairSave(snapshot:EngineSnapshot,policy:SchoolPolicy,life:LifeConfig){
+export function checkPairSave(snapshot:EngineSnapshot,policy:SchoolPolicy,life:LifeConfig,history:RestoreJournal){
   const rows:Entry[]=[],pending=new Set<string>();
   const fail=()=>{throw Error("同学交流的来源、版本或接收人不符");};
   const story=snapshot.world.attributes[STORY] as StoryState;
   const s=snapshot.world.attributes["interaction.world"] as import("./types.ts").InteractionState;
-  checkDirection(snapshot,policy,story,s,life);
+  checkDirection(snapshot,policy,story,s,life,history);
   const actor=(key:string)=>policy.actors.includes(key);
-  const openingAt=(at:number,index:number,previous=rows)=>pendingOpening({nowMs:at,historyBetween:(from,to,ids)=>
-    snapshot.journal.slice(0,index).filter(h=>h.atMs>=from&&h.atMs<=to&&ids.has(h.id))},previous);
+  const openingAt=(at:number,index:number,previous=rows)=>pendingOpening(history.reader(at,index),previous);
   const space=new Earshot();
   let started=false;
-  for(const [index,h] of snapshot.journal.entries()){
+  for(const [index,h] of history.entries("life.action",START,note)){
     if(h.id==="life.action")space.observe(h.payload as import("../life/types.ts").Fact);
     if(h.id===START){
       if(started||h.kind!=="behavior"||h.payload!==edition||!policy.supports(key=>snapshot.world.attributes[key]!))fail();
@@ -342,8 +348,7 @@ export function checkPairSave(snapshot:EngineSnapshot,policy:SchoolPolicy,life:L
       const recalled=cue.reminder?[cue.reminder,...cue.also??[]]:[];
       const group=isCircle(cue.version),side=cue.why==="listen";
       if(cue.notice!==undefined){
-        const offers=invitations({nowMs:h.atMs,historyBetween:(from,to,ids)=>
-          snapshot.journal.slice(0,index).filter(x=>x.atMs>=from&&x.atMs<=to&&ids.has(x.id))});
+        const offers=invitations(history.reader(h.atMs,index));
         if(!group||cue.opening||cue.reply||!offers.some(x=>x.chain===cue.notice&&x.until>cue.at&&x.actors.includes(cue.actor))||
           rows.some(x=>x.actor===cue.actor&&x.notice===cue.notice))fail();
       }
@@ -389,8 +394,7 @@ export function checkPairSave(snapshot:EngineSnapshot,policy:SchoolPolicy,life:L
         if(!thought.say)delete social.relay;
         if(thought.scope!==social.scope||!sameJson(json(thought.relay??null),json(social.relay??null))||
            !sameJson(json(thought.take??null),json(social.take??null)))fail();
-        const reader={nowMs:h.atMs,historyBetween:(from:number,through:number,ids:ReadonlySet<string>)=>
-          snapshot.journal.slice(0,index).filter(x=>x.atMs>=from&&x.atMs<=through&&ids.has(x.id))};
+        const reader=history.reader(h.atMs,index);
         const self=selfAt(policy,rows,story,e.actor,e.at,s.since,[]);
         if(thought.edit||input.edit!=null){
           const menu=revisions(reader,life,e.actor,rows,self,policy,story);
@@ -414,11 +418,11 @@ export function checkPairSave(snapshot:EngineSnapshot,policy:SchoolPolicy,life:L
       e.delivery=delivery;
     }
   }
-  checkNotices(snapshot,story,policy,rows);
+  checkNotices(snapshot,story,policy,rows,history);
   const departures=snapshot.world.events.filter(e=>e.id===PREPARE&&!String(e.payload).startsWith("pair-mind-"));
-  const future=rows.filter(e=>e.delivery?.booking&&e.thought?.plan&&e.thought.plan.time-31*MINUTE>snapshot.world.nowMs);
+  const future=rows.filter(e=>e.delivery?.booking&&e.thought?.plan&&preparationAt(e.thought.plan.time)>snapshot.world.nowMs);
   if(departures.length!==future.length||future.some(e=>!departures.some(event=>
-    event.payload===e.delivery!.booking&&event.atMs===e.thought!.plan!.time-31*MINUTE)))fail();
+    event.payload===e.delivery!.booking&&event.atMs===preparationAt(e.thought!.plan!.time))))fail();
   const events=snapshot.world.events.filter(e=>e.id===ARRIVE);
   if(events.length!==pending.size||events.some(e=>typeof e.payload!=="string"||!pending.has(e.payload)||
     e.atMs!==rows.at(-1)!.at+MINUTE))fail();

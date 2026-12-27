@@ -52,7 +52,7 @@ async function setup({lock=true,shellMissing=false,badLoad=false,stalled=false,p
     clearTimeout(id){if(id?.fn)id.cancelled=true;else clearTimeout(id);}
   },{filename:file});
   await turn();
-  return {w:windows[0],powerMonitor,ipcMain,sessions,dialogs,prompts,menu,scheme,app,events,errors,timers};
+  return {w:windows[0],powerMonitor,ipcMain,sessions,dialog:electron.dialog,dialogs,prompts,menu,scheme,app,events,errors,timers};
 }
 test('Windows separates UI raster from WebGL, without disabling GPU compositing',async()=>{
   assert.deepEqual((await setup()).app.switches,['disable-gpu-rasterization']);
@@ -146,10 +146,63 @@ test('crash while checkpointing offers recovery instead of resuming a dead rende
   }
 });
 test('crash during the unsaved warning reloads only when the user stays',async()=>{
-  const {w,prompts,ipcMain}=await setup(),wc=w.webContents;
-  w.close();w.url='';
-  ipcMain.emit('shoujo:close-ready',{sender:wc,senderFrame:wc.mainFrame},w.messages[0][1],false);
-  await Promise.resolve();
+  for(const response of [0,1]){
+    const {w,dialog,prompts,ipcMain}=await setup(),wc=w.webContents;
+    const question=Promise.withResolvers();
+    dialog.showMessageBox=(_win,o)=>{prompts.push(o);return question.promise;};
+    w.close();w.url='';
+    ipcMain.emit('shoujo:close-ready',{sender:wc,senderFrame:wc.mainFrame},w.messages[0][1],false);
+    await turn();assert.equal(prompts[0].title,'运行记录尚未确认');
+    wc.emit('render-process-gone',{}, {reason:'crashed'});
+    question.resolve({response});await turn();
+    assert.equal(prompts.length,1);assert.equal(w.url,response===0?HOME:'');assert.equal(w.closed,response===1);
+    assert.ok(!w.messages.some(([id])=>id==='shoujo:close-cancelled'));
+  }
+});
+
+test('a fresh document can read its profile before load finishes and recover a second time',async()=>{
+  const {w,ipcMain,prompts,events,errors}=await setup(),wc=w.webContents;
+  const early=()=>ipcMain.handlers.get('shoujo:model-profiles')({sender:wc,senderFrame:wc.mainFrame});
+  const interrupted=Promise.withResolvers(),replacement=Promise.withResolvers();
+  const loads=[interrupted,replacement];
+  w.loadURL=url=>{assert.equal(url,HOME);return loads.shift().promise;};
+  w.close();
+  const nonce=w.messages[0][1];
+  assert.throws(early,/权限/);
   wc.emit('render-process-gone',{}, {reason:'crashed'});
-  await turn();assert.equal(prompts.length,1);assert.equal(w.url,HOME);assert.equal(w.closed,false);
+  await turn();await early();
+  ipcMain.emit('shoujo:close-ready',{sender:wc,senderFrame:wc.mainFrame},nonce,true);
+  assert.equal(w.closed,false);
+  wc.emit('render-process-gone',{}, {reason:'crashed'});
+  interrupted.reject(Error('stale load'));await turn();
+  assert.equal(prompts.length,2);assert.equal(loads.length,0);
+  await early();replacement.resolve();await turn();
+  assert.equal(events.filter(([stage])=>stage==='load-finished').length,2);
+  assert.deepEqual(errors,[]);
+  w.close();ipcMain.emit('shoujo:close-ready',{sender:wc,senderFrame:wc.mainFrame},w.messages.at(-1)[1],true);
+  await turn();assert.equal(w.closed,true);
+});
+
+test('an unexpected clean renderer exit does not leave a dead window waiting for a checkpoint',async()=>{
+  const {w,prompts,dialogs}=await setup();
+  dialogs.push(1);w.webContents.emit('render-process-gone',{}, {reason:'clean-exit'});
+  await turn();
+  assert.equal(prompts.length,1);assert.equal(w.closed,true);
+  assert.ok(!w.messages.some(([id])=>id==='shoujo:prepare-close'));
+});
+
+test('closing invalidates a pending native picker before the checkpoint handshake',async()=>{
+  const {w,dialog,ipcMain}=await setup(),wc=w.webContents,e={sender:wc,senderFrame:wc.mainFrame};
+  const native=Promise.withResolvers();
+  dialog.showOpenDialog=()=>native.promise;
+  const imports=ipcMain.handlers.get('shoujo:import-json');
+  const picked=imports(e);
+  w.close();await turn();
+  assert.equal(await Promise.race([picked,Promise.resolve('stalled')]),null);
+  ipcMain.emit('shoujo:close-ready',e,w.messages.at(-1)[1],false);
+  await turn();assert.equal(w.messages.at(-1)[0],'shoujo:close-cancelled');
+  await assert.rejects(imports(e),/当前文件选择/);
+  native.resolve({canceled:false,filePaths:['not-a-game-file']});await turn();
+  dialog.showOpenDialog=async()=>({canceled:true});
+  assert.equal(await imports(e),null);
 });

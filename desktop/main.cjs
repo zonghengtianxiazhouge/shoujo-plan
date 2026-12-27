@@ -7,7 +7,7 @@ const {startupJournal,startupNotice} = require('./host-startup.cjs');
 const log = startupJournal(()=>app.getPath('userData'));
 log.write('main-enter',process.env?.PORTABLE_EXECUTABLE_FILE?'portable':app.isPackaged?'packaged':'dev');
 let HOME, gameDocument, createAssetHandler, createModelHost, createModelProfiles, createFileHost;
-let win, gameSession, models, files, traceHost, closeAttempt, canClose=false, closing=false, startupFailed=false;
+let win, gameSession, models, files, traceHost, lifecycle, startupFailed=false;
 function isOurFrame(e) {
   try { return !!win && !win.isDestroyed() && e.sender===win.webContents &&
     !!e.senderFrame && e.senderFrame===win.webContents.mainFrame && gameDocument(e.senderFrame.url); }
@@ -15,15 +15,14 @@ function isOurFrame(e) {
 }
 function handle(channel,fn,allowDuringClose=false) {
   ipcMain.handle(channel,(e,...args)=>{
-    if (!isOurFrame(e) || (closing && !allowDuringClose)) throw Error('当前页面未获此权限');
+    if (!isOurFrame(e) || !lifecycle?.allows(allowDuringClose)) throw Error('当前页面未获此权限');
     return fn(...args);
   });
 }
-function message(options) { return dialog.showMessageBox(win,options); }
 function cleanupHost() {
   models?.reset();
+  files?.cancelSelection();
   traceHost?.stop();
-  if (closeAttempt) { closeAttempt.done(false); closeAttempt=undefined; }
 }
 
 function installSessions() {
@@ -45,7 +44,7 @@ function installSessions() {
   });
   gameSession.protocol.handle('shoujo',createAssetHandler(path.join(__dirname,'renderer'),
     app.isPackaged?path.join(process.resourcesPath,'game-assets'):path.join(__dirname,'../game-assets')));
-  const profiles=createModelProfiles({directory:app.getPath('userData'),safeStorage});
+  const profiles=createModelProfiles({directory:app.getPath('userData'),safeStorage,revokeLane:lane=>models.revokeLane(lane)});
   models=createModelHost({
     resolveSaved:profiles.resolve,
     fetcher:(url,init)=>providerSession.fetch(url,init)
@@ -58,50 +57,99 @@ function installSessions() {
   handle('shoujo:model',p=>models.run(p));
   handle('shoujo:model-profiles',()=>profiles.list());
   handle('shoujo:remember-model',(lane,profile)=>profiles.remember(lane,profile));
-  handle('shoujo:forget-model',async lane=>{
-    await profiles.forget(lane);
-    models.revokeLane(lane);
-  });
+  handle('shoujo:forget-model',lane=>profiles.forget(lane));
   handle('shoujo:cancel-model',id=>models.cancel(id),true); // allow cancellation during checkpoint flush
   handle('shoujo:export-json',p=>files.exportJson(p));
   handle('shoujo:import-json',()=>files.importJson());
   ipcMain.on('shoujo:close-ready',(e,nonce,ok)=>{
-    if (isOurFrame(e) && closeAttempt && nonce===closeAttempt.nonce) closeAttempt.done(ok===true);
+    if (isOurFrame(e)) lifecycle?.ready(nonce,ok===true);
   });
 }
 
-// No automatic interaction with manual saves. The renderer owns the existing game
-// checkpoint transaction; request it now and wait for its durable completion.
-function settleRenderer(w) {
-  return new Promise(resolve=>{
+// A window has just one owner of close, recovery and navigation. Completion of
+// a lost renderer's load or checkpoint must never affect its replacement.
+function windowLifecycle(w) {
+  const wc=w.webContents;
+  let phase='starting', generation=0, showTimer, deadline, pending;
+  const loading=()=>phase==='starting'||phase==='reloading';
+  const live=()=>!startupFailed&&!w.isDestroyed();
+  function stopTimers(){
+    clearTimeout(showTimer);clearTimeout(deadline);
+    clearTimeout(pending?.timer);pending=undefined;
+  }
+  function load(){
+    const cycle=++generation;
+    phase=cycle===1?'starting':'reloading';
+    log.write('load-requested');
+    showTimer=setTimeout(()=>reveal(w,'timeout'),1800);
+    deadline=setTimeout(()=>{if(cycle===generation&&live())failStartup('deadline');},25000);
+    w.loadURL(HOME).then(()=>{
+      if(cycle!==generation||!live())return;
+      clearTimeout(showTimer);clearTimeout(deadline);
+      if(loading())phase='active';
+      log.write('load-finished');
+      reveal(w,'load');
+    }).catch(()=>{if(cycle===generation&&live())failStartup('navigation');});
+  }
+  function exit(){
+    phase='exiting';stopTimers();
+    gameSession.flushStorageData();w.close();
+  }
+  async function recover(){
+    phase='recovering';
+    const {response}=await dialog.showMessageBox(w,{type:'warning',title:'游戏画面已停止',
+      message:'要重新打开小镇吗？',detail:'只会使用上一次成功写入的运行记录，不会读取或更改手动存档。模型服务需重新连接。',
+      buttons:['重新打开','退出'],defaultId:0,cancelId:1,noLink:true});
+    if(!live())return;
+    if(response!==0)return exit();
+    log.write('recovery-reopen');load();
+  }
+  async function settle(ok){
+    if(ok)return exit();
+    phase='warning';
+    const {response}=await dialog.showMessageBox(w,{type:'warning',title:'运行记录尚未确认',
+      message:'尚未确认本次运行记录已写完。',detail:'可以留在游戏中重试。仍然退出时，下次只能从上一次成功写入的运行记录继续；手动存档不会改变。',
+      buttons:['留在游戏','仍然退出'],defaultId:0,cancelId:0,noLink:true});
+    if(!live())return;
+    if(response===1)return exit();
+    if(phase==='warning-lost'){log.write('recovery-reopen');load();return;}
+    phase='active';wc.send('shoujo:close-cancelled');
+  }
+  function ready(nonce,ok){
+    if(!live()||phase!=='checkpoint'||pending?.nonce!==nonce)return;
+    clearTimeout(pending.timer);pending=undefined;
+    void settle(ok).catch(()=>failStartup('recovery'));
+  }
+  w.on('close',e=>{
+    if(phase==='exiting'||startupFailed)return;
+    e.preventDefault();
+    if(phase!=='active'&&!loading())return;
+    phase='checkpoint';
+    files.cancelSelection();
     const nonce=randomUUID();
-    const done=ok=>{
-      if (closeAttempt?.nonce!==nonce) return;
-      clearTimeout(timer);closeAttempt=undefined;resolve(ok);
-    };
-    const timer=setTimeout(()=>done(false),8000);
-    closeAttempt={nonce,done};
-    try { w.webContents.send('shoujo:prepare-close',nonce); } catch { done(false); }
+    pending={nonce,timer:setTimeout(()=>ready(nonce,false),8000)};
+    try{wc.send('shoujo:prepare-close',nonce);}catch{ready(nonce,false);}
   });
-}
-async function requestClose(w,gone,recover) {
-  if (closing) return;
-  closing=true;
-  try {
-    const ok=await settleRenderer(w);
-    if (!ok && !w.isDestroyed()) {
-      if(gone())return await recover();
-      const {response}=await dialog.showMessageBox(w,{type:'warning',title:'运行记录尚未确认',
-        message:'尚未确认本次运行记录已写完。',detail:'可以留在游戏中重试。仍然退出时，下次只能从上一次成功写入的运行记录继续；手动存档不会改变。',
-        buttons:['留在游戏','仍然退出'],defaultId:0,cancelId:0,noLink:true});
-      if (response!==1) {
-        if(w.isDestroyed())return;
-        if(gone())return await recover(true);
-        w.webContents.send('shoujo:close-cancelled');return;
-      }
+  wc.on('render-process-gone',(_e,details)=>{
+    log.write('renderer-gone',details?.reason,details?.exitCode);
+    generation++;stopTimers();cleanupHost();
+    if(!live()||phase==='exiting'||phase==='recovering')return;
+    if(phase==='starting')return failStartup('window');
+    // The existing prompt already offers to leave. Do not stack a second one.
+    if(phase==='warning'||phase==='warning-lost'){phase='warning-lost';return;}
+    void recover().catch(()=>failStartup('recovery'));
+  });
+  w.once('closed',()=>{
+    phase='exiting';stopTimers();log.write('window-closed');cleanupHost();if(win===w)win=undefined;
+  });
+  return {
+    load,ready,
+    allows:cancel=>live()&&(loading()||phase==='active'||cancel&&phase==='checkpoint'),
+    clock(event){
+      // Sleep/wake still matters if a pending close is cancelled.
+      if(live()&&phase!=='warning-lost'&&phase!=='recovering'&&phase!=='exiting')wc.send('shoujo:clock',event);
     }
-    if (!w.isDestroyed()) { gameSession.flushStorageData(); canClose=true; w.close(); }
-  } finally {closing=false;}
+  };
 }
 function windowMenu() {
   const target=()=>win&&!win.isDestroyed()?win:null;
@@ -125,7 +173,6 @@ function reveal(w,reason) {
 }
 
 function launch() {
-  canClose=false;closing=false;
   const w=new BrowserWindow({title:'少女计划',width:1280,height:800,minWidth:720,minHeight:480,
     show:false,backgroundColor:'#f1f6f7',fullscreenable:true,autoHideMenuBar:false,webPreferences:{
       preload:path.join(__dirname,'preload.cjs'),session:gameSession,sandbox:true,contextIsolation:true,
@@ -139,7 +186,7 @@ function launch() {
   // A minimized Chromium document may throttle its own timers. Send a wakeup,
   // never a delta: the same monotonic session counts an interval only once.
   let pulse;
-  const clock=event=>{if(!w.isDestroyed())wc.send('shoujo:clock',event);};
+  const clock=event=>lifecycle.clock(event);
   const sleep=()=>clock('sleep'),wake=()=>clock('wake');
   const stop=()=>{clearInterval(pulse);pulse=undefined;};
   w.on('minimize',()=>{if(!pulse)pulse=setInterval(()=>clock('pulse'),500);});
@@ -151,29 +198,11 @@ function launch() {
     powerMonitor.off('suspend',sleep);
     powerMonitor.off('resume',wake);
   });
-  let loaded=false, gone=false, recovering=false, loadCycle=0, showTimer, deadline;
-  function clearLoadTimers(){clearTimeout(showTimer);clearTimeout(deadline);}
-  function beginLoad() {
-    clearLoadTimers();loaded=false;gone=false;
-    const cycle=++loadCycle;
-    log.write('load-requested');
-    showTimer=setTimeout(()=>reveal(w,'timeout'),1800);
-    deadline=setTimeout(()=>{if(!loaded&&!w.isDestroyed()) failStartup('deadline');},25000);
-    return w.loadURL(HOME).then(()=>{
-      if (cycle!==loadCycle || w.isDestroyed() || startupFailed) return;
-      loaded=true;clearLoadTimers();
-      log.write('load-finished');
-      // A loaded trusted document must never depend only on ready-to-show.
-      reveal(w,'load');
-    }).catch(()=>{
-      if(cycle===loadCycle&&!w.isDestroyed()) failStartup('navigation');
-    });
-  }
   wc.setWindowOpenHandler(()=>({action:'deny'}));
   for (const ev of ['will-navigate','will-frame-navigate','will-redirect','will-attach-webview'])
     wc.on(ev,e=>e.preventDefault());
   wc.on('did-start-navigation',d=>{
-    if (d?.isMainFrame && !d.isSameDocument) models.reset();
+    if (d?.isMainFrame && !d.isSameDocument) {models.reset();files.cancelSelection();}
   });
   wc.on('preload-error',()=>{
     log.write('preload-error','preload');failStartup('preload');
@@ -182,39 +211,18 @@ function launch() {
     if(isMainFrame)log.write('main-frame-load-failed','navigation',code);
   });
   wc.on('unresponsive',()=>log.write('renderer-unresponsive'));
-  wc.on('render-process-gone',(_e,details)=>{
-    log.write('renderer-gone',details?.reason,details?.exitCode);
-    gone=true;cleanupHost();
-    if(w.isDestroyed() || canClose || closing || startupFailed)return;
-    if(!loaded) {failStartup('window');return;}
-    if(details?.reason!=='clean-exit')void recover();
-  });
-  async function recover(reopen=false) {
-    if(recovering||w.isDestroyed())return;
-    recovering=true;
-    try {
-      const {response}=reopen?{response:0}:await dialog.showMessageBox(w,{type:'warning',title:'游戏画面已停止',
-      message:'要重新打开小镇吗？',detail:'只会使用上一次成功写入的运行记录，不会读取或更改手动存档。模型服务需重新连接。',
-      buttons:['重新打开','退出'],defaultId:0,cancelId:1,noLink:true});
-      if (w.isDestroyed()) return;
-      if (response===0) {log.write('recovery-reopen');return await beginLoad();}
-      canClose=true;w.close();
-    }catch{failStartup('recovery');}
-    finally{recovering=false;}
-  }
   wc.on('before-input-event',(e,input)=>{
     if (input.type==='keyDown' && input.key==='Escape' && w.isFullScreen()) {e.preventDefault();w.setFullScreen(false);}
   });
-  w.on('close',e=>{if (!canClose) {e.preventDefault();if(!recovering)void requestClose(w,()=>gone,recover).catch(()=>failStartup("recovery"));}});
-  w.once('closed',()=>{clearLoadTimers();log.write('window-closed');cleanupHost();if(win===w)win=undefined;});
   w.on('show',()=>log.write('window-shown'));
   w.once('ready-to-show',()=>{log.write('paint-ready');reveal(w,'paint');});
-  void beginLoad();
+  lifecycle=windowLifecycle(w);
+  lifecycle.load();
 }
 
 function failStartup(stage) {
   if(startupFailed)return;
-  startupFailed=true;canClose=true;
+  startupFailed=true;
   log.write('startup-failed',stage);
   const notice=startupNotice(stage,log);
   // showErrorBox is available before app ready; on Windows it is a native box

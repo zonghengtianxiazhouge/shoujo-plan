@@ -1,6 +1,7 @@
 import { eveningPages,narrator } from "./narrator-copy.ts";
 import type { firstExchange } from "./narrator.ts";
 import { element } from "./reading-elements.ts";
+import { TOWN_STORAGE_GENERATION } from "../storage/town-format.ts";
 
 type CacheReader = { read(): string | null };
 
@@ -103,7 +104,7 @@ export function townTitle(root:HTMLElement,explorable:boolean,prologue?:readonly
   card.append(title, intro, start);
   root.replaceChildren(card);
   if(typeof __SHOUJO_BUILD__!=="undefined")
-    root.append(element("small","town-build","开发版 "+__SHOUJO_BUILD__+" · 进度 v2"));
+    root.append(element("small","town-build","开发版 "+__SHOUJO_BUILD__+" · 进度 v"+TOWN_STORAGE_GENERATION));
   let walk:HTMLButtonElement|undefined;
   if(explorable){
     walk=element("button","town-walk-link","自由探索");

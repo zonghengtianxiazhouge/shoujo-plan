@@ -55,7 +55,7 @@ function changePlan(pick: Json, planner: StoryPlanner, frame: StoryFrame, story:
   const future = new Set([chain.node]);
   for (const key of future) {
     const n = old.nodes[key]!;
-    if (chain.visits[key] || n.check && chain.locks[n.check.id] || chain.origin+n.start*MINUTE <= now)
+    if (chain.visits[key] || n.check && chain.locks[n.check.id] || chain.windowOrigin+n.start*MINUTE <= now)
       throw new Error("只能延期窗口尚未开启的后续节点");
     nodes[key] = {...n,start:n.start+delay,end:n.end+delay,
       conditions:n.conditions.map(q => q.type === "time" || q.type === "free" ? {...q,minute:q.minute+delay} : q),

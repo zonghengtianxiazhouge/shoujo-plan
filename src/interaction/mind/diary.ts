@@ -1,7 +1,7 @@
+import type { RestoreJournal } from "../../core/restore-journal.ts";
 import { DAY_MS } from "../../core/clock.ts";
 import type { Json } from "../../core/json.ts";
 import type { SimulationRegistry } from "../../core/registry.ts";
-import type { EngineSnapshot } from "../../core/world.ts";
 import { row } from "../../story/schema.ts";
 import type { Reader } from "../school-days.ts";
 import { WORK,stateOf } from "../state.ts";
@@ -45,11 +45,11 @@ export function registerDiary(reg:SimulationRegistry){
   }});
 }
 
-export function verifyDiary(snapshot:EngineSnapshot,s:InteractionState){
-  if(!snapshot.journal.some(h=>h.id===DIARY))return;
+export function verifyDiary(history:RestoreJournal,s:InteractionState){
+  if(!history.has(DIARY))return;
   const receipts=new Map<number,Receipt>(),settled=new Set<string>();
   let online=false;
-  for(const h of snapshot.journal){
+  for(const [,h] of history.entries(MODE,WORK,DIARY)){
     if(h.id===MODE)online=h.kind==="behavior"&&h.payload===true;
     if(h.kind==="behavior"&&h.id===WORK){
       const w=h.payload as {op:string;task:string;id:string;mode:string;timeline:string};

@@ -1,6 +1,7 @@
 // Only the installed game's local document receives this sandboxed preload. A website,
 // the HTML player and the two localhost relay pages never consume a similar global.
 import type { ModelCredential, ModelLane, ModelProfile, ModelProfileInput, ModelProfiles, SavedModelCredential } from "./model-profile.ts";
+import wire from "../../desktop/host-model-wire.cjs";
 export type DesktopModelRequest = {
   id:string; protocol:"chat"|"responses"|"anthropic"; operation:"completion"|"models";
   baseURL:string; body?:string; afterId?:string;
@@ -45,7 +46,7 @@ export async function selectModelServices(routes:Pick<DesktopModelRequest,"proto
 export function desktopModelResponse(bridge:DesktopBridge,protocol:DesktopModelRequest["protocol"],
   url:URL,credential:ModelCredential,body:string|undefined,signal:AbortSignal):Promise<Response> {
   const operation=body===undefined?"models":"completion";
-  const ending=operation==="models"?"/models":protocol==="chat"?"/chat/completions":protocol==="responses"?"/responses":"/messages";
+  const ending="/"+(operation==="models"?"models":wire.suffix[protocol]);
   if(!url.pathname.endsWith(ending)) throw new Error("模型端点格式无效");
   const baseURL=url.origin+url.pathname.slice(0,-ending.length);
   const afterId=url.searchParams.get("after_id");

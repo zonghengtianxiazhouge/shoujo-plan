@@ -14,7 +14,7 @@ import type { EngineSnapshot } from "../core/world.ts";
 import { MINUTE } from "../life/types.ts";
 import type { Fact, LifeConfig } from "../life/types.ts";
 import { meanings, shortText, voice } from "../model/language.ts";
-import { knownBy } from "../story/ledger.ts";
+import { RestoreJournal } from "../core/restore-journal.ts";
 import { STORY } from "../story/runtime.ts";
 import type { StoryState } from "../story/types.ts";
 import { row } from "../story/schema.ts";
@@ -52,7 +52,8 @@ import { reflectionChoice,reflectionJobId,reflectionNote,reflectionOptions } fro
 import { assertPlanExecution,planChoice,planDue,planOfferNote,planResultNote } from "../r3/local-plan.ts";
 import { protectedObservation } from "./private-dialogue.ts";
 
-export function assertInteractionRestore(snapshot: EngineSnapshot, s: InteractionState, life: LifeConfig, config: InteractionOptions) {
+export function assertInteractionRestore(snapshot: EngineSnapshot, s: InteractionState, life: LifeConfig, config: InteractionOptions,
+  history = new RestoreJournal(snapshot.journal)) {
   const now = snapshot.world.nowMs;
   const fail = (reason: string): never => { throw new Error("交流存档无效：" + reason); };
   const check = (v: unknown, message: string) => { if (!v) fail(message); };
@@ -78,7 +79,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   const mindMemos = new Set<string>();
   const encounters = new Map<string,{at:number;setting:Json;activityCount:number}>();
   const throws = new Map<string,{at:number;hand:Json}>();
-  for (const h of snapshot.journal) if (h.kind === "behavior" && h.id === BEGIN) {
+  for (const [,h] of history.entries(BEGIN)) if (h.kind === "behavior") {
     const payload = row(h.payload,"id actor input choice pointedAt mindLines sent","交流原话");
     const id = identifier(payload.id);
     if (!inputs.has(id)) inputs.set(id,{at:h.atMs,payload});
@@ -148,7 +149,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   const reviewed = new Map<string,ReviewOutcome>();
   let encounterCount=0;
   const hearingSources = new Map<string, HearingSource>();
-  for (const h of snapshot.journal) {
+  for (const [,h] of history.entries(encounterNote, WORK, DELIVER_INTENTION)) {
     if(h.kind==="note"&&h.id===encounterNote)encounterCount++;
     if (h.kind !== "behavior" || h.id !== WORK && !(config.rSeriesIntents && h.id===DELIVER_INTENTION)) continue;
     const work = h.id===WORK ? h.payload : row(h.payload,"work intention terms admission","意愿交付").work;
@@ -195,7 +196,6 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   }
   for (const id of Object.keys(life.actors)) {
     check(Array.isArray(s.memories[id]), "缺少角色记忆索引");
-    const known = knownBy(story, id, now);
     const observations=story.observations.filter(o=>o.observer===id&&o.at<=now);
     for (const [index,m] of s.memories[id]!.entries()) {
       check(m.actor === id && m.timeline === s.timeline && m.ref === `m-${index}` &&
@@ -207,11 +207,11 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
           "主观判断被用作后续召回");
       }
       if (m.source === "claim") {
-        const k = known.find(x => x.id === m.original);
-        if (!k || k.learnedAt !== m.at) fail("缺少角色实际收到的主张");
+        const index = Number(m.original.slice(2)), k = observations[index];
+        if (!k || m.original !== "k-" + index || k.at !== m.at) fail("缺少角色实际收到的主张");
         const label = k!.channel === "told" ? life.actors[k!.from!]!.label + "转述" :
           ({ experienced:"亲历", witnessed:"目击", notified:"收到通知" } as const)[k!.channel];
-        check(m.text === label + "：" + claimLabel(story,observations[Number(m.original.slice(2))]!,config.claims), "主张被替换");
+        check(m.text === label + "：" + claimLabel(story,k!,config.claims), "主张被替换");
       } else if (m.source === "activity") {
         const f = completed.get(id+"/"+m.original);
         check(f && f.at === m.at && Object.hasOwn(life.actions,f.fact.action) && m.text === "亲历：完成了" + life.actions[f.fact.action]!.label,
@@ -227,7 +227,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       } else fail("未知记忆来源");
     }
     check(new Set(s.memories[id]!.map(m => m.source + "/" + m.original)).size === s.memories[id]!.length, "记忆来源重复");
-    check(s.memories[id]!.filter(m => m.source === "claim").length === known.length, "可知主张索引不完整");
+    check(s.memories[id]!.filter(m => m.source === "claim").length === observations.length, "可知主张索引不完整");
   }
   for (const id of Object.keys(s.memories)) actor(id);
   const dossier = (f: Frame["dossier"], who:string, at:number, owner:string) => {
@@ -257,12 +257,12 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     const revisionRefs:string[]=[];
     for (const e of f.evidence) {
       row(json(e),"ref text","证据片段");
-      const m = s.memories[who]!.find(m => m.ref === e.ref);
+      const m = s.memories[who]![Number(e.ref.slice(2))];
       const source=projection?.resolve({branch:s.timeline,actor:who,memory:e.ref});
       const current=source&&!recalled.has(e.ref)?appointmentMemoryEvidence(source):undefined;
       if(current)revisionRefs.push(e.ref);
       const expected=current?.text??(m&&evidence(m,Boolean(config.cards?.[who])).text);
-      check(m && (!isImpressionExchange(s,m) || at < s.turns[m.original]!.reply!.at) &&
+      check(m && m.ref === e.ref && (!isImpressionExchange(s,m) || at < s.turns[m.original]!.reply!.at) &&
         !projection?.retired(e.ref) &&
         (!f.dossier || Number(m.ref.slice(2))<f.dossier.memoryCursor) &&
         m.at <= at && (recalled.has(e.ref)?recalled.get(e.ref)===e.text:m.at>=min&&expected===e.text),
@@ -477,8 +477,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   check(!encounters.size,"声音场景缺少本人交流");
   check(!throws.size,"出拳缺少相应邀请");
   check(!hearingBindings.size,"存在没有本人交流的理解菜单");
-  const schoolHistory:import("./school-days.ts").Reader={nowMs:now,historyBetween:(from,through,ids)=>
-    snapshot.journal.filter(h=>h.atMs>=from&&h.atMs<=through&&ids.has(h.id))};
+  const schoolHistory = history.reader(now);
   for (const [id,p] of Object.entries(s.pages)) {
     actor(p.actor); integer(p.day,"日记日期");
     const end = (p.day+1)*DAY_MS, j = s.jobs[id]; required.add(id);

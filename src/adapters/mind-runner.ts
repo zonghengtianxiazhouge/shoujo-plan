@@ -18,8 +18,7 @@ import { row } from "../story/schema.ts";
 import { DIARY,diarySupplements } from "../interaction/mind/diary.ts";
 import { command } from "../interaction/runtime.ts";
 import { BEGIN,stateOf,WORK } from "../interaction/state.ts";
-import { waitsForAttention } from "../interaction/conversation.ts";
-import { heardDialogue } from "../interaction/recent-dialogue.ts";
+import { waitsForVoice } from "../interaction/conversation.ts";
 import { eligible } from "../interaction/work.ts";
 import type { InteractionOptions,Job,Sent } from "../interaction/types.ts";
 import { START,edition,enrolled } from "../interaction/school-days.ts";
@@ -31,7 +30,7 @@ import type { StoryState } from "../story/types.ts";
 import { progress,sceneContext } from "../interaction/mind/scene.ts";
 import { evokes,mentions,recallPool,rehearsal,rememberedTime } from "../interaction/mind/recollection.ts";
 import { ledger,moods,personal,surroundings } from "../interaction/mind/memory.ts";
-import { check,lookup,quoteOrigin,reminders,words,turnResult } from "../interaction/mind/protocol.ts";
+import { check,lookupWindow,quoteOrigin,reminders,words,turnResult } from "../interaction/mind/protocol.ts";
 import { impression,growth,judgment,nightly,stage,review,judge,revision } from "../interaction/mind/review.ts";
 import { ticket,type Decision,type Ticket } from "../interaction/mind/runtime.ts";
 
@@ -45,7 +44,7 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
   const status=progress(story,at,actor),context=sceneContext(cue,env,status);
   const events=ledger(r,life,actor,entries),touched=rehearsal(entries,actor,at);
   const sources=recallPool(events,at,touched);
-  const recent=sources.filter(s=>at-s.at<=360*MINUTE&&["speech","mind"].includes(s.kind)).slice(-16);
+  const recent=sources.filter(s=>at-s.at<=360*MINUTE&&(s.kind==="speech"||s.kind==="mind"));
   const relevant=new Set<PersonId>([...env.nearby,...cue.peer?[cue.peer]:[]]);
   for(const a of castIds)if(cue.incoming?.some(t=>mentions(t,a)))relevant.add(a);
   const memory=evokes(sources,at,touched,{peer:cue.peer,nearby:[...relevant],
@@ -76,6 +75,9 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
   const notice=events.filter(s=>s.tag?.startsWith("pe-")&&Math.floor(s.at/DAY_MS)===Math.floor(at/DAY_MS)).at(-1);
   const rhythm=actor==="lead"&&scene==="voice"?rhythmHint(entries.flatMap(e=>
     e.kind==="turn"&&e.actor===actor&&e.cue.scene==="voice"&&e.result&&at-e.at<=3*DAY_MS?[e.result.say]:[]).slice(-3)):undefined;
+  const choices=candidates(r,life,cue,entries);
+  // When answering a specific offer, only that offer can be accepted.
+  const menu=itinerary(r,life,cue,entries);
   const data={现场:env.frame,分工:currentSheet&&currentSheet.tag!=="work-split-signed"&&(!status.safe||currentSheet.tag?.startsWith("sheet-"))?time(currentSheet):undefined,
     通知:at%DAY_MS<710*MINUTE&&notice?.tag!=="pe-ran"?notice?.text:undefined,缘由:cue.reason,对面:cue.peer&&townCards[cue.peer].name,
     ...slices?{对声音的认识:slices.map(x=>known&&x.from==="first_heard"?
@@ -89,9 +91,10 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
     近况:facts.filter(s=>s.at>=Math.max(since,at-360*MINUTE)||s.kind==="appointment"&&at-s.at<=DAY_MS).slice(-8).map(time),
     指给你看:point?(facts.find(s=>s.id===point.fact.id)?.text??point.own):undefined,
     ...slip?{这件事的便签:noteWords(stateOf(r),slip)}:{},
-    近期原话与自己的念头:recent.map(time),incoming_messages:actor==="lead"&&scene==="voice"?cue.incoming:undefined,
-    提醒键:[...castIds.filter(id=>id!==actor),...reminders],candidates:candidates(r,life,cue,entries).map(({candidateId,label})=>({candidateId,label})),
-    可自定时间:cue.notice||cue.sent?.paper?undefined:itinerary(life,cue).map(({id,activity,where,minutes})=>({id,activity,where,minutes})),
+    近期原话与自己的念头:recent.map(({at,channel,kind,peer,text})=>({at:stamp(at),channel,kind,peer,text})),
+    incoming_messages:actor==="lead"&&scene==="voice"?cue.incoming:undefined,
+    提醒键:[...castIds.filter(id=>id!==actor),...reminders],candidates:choices.map(({candidateId,label})=>({candidateId,label})),
+    可自定时间:menu.length?Object.fromEntries(menu.map(({id,activity,where,minutes})=>[id,where+" · "+activity+"（"+minutes+"分钟）"])):undefined,
     说话节奏:rhythm};
   return {data,recalled:memory?.id,system:characterSystem(actor,scene,p.habits,!!cue.notice,thawed,{heard:known,privacyKnown:!!privacyKnown,friendship:!!status.friendship,
     safe:status.safe,signed:!!status.signed,notes:status.notes}),sources,public:env.public};
@@ -164,7 +167,7 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
       check(n<2);
       // A tool request cannot decide the meeting or echo a choice into a later prompt.
       if(kind==="voice")delete raw.next;
-      const found=lookup(raw,sources,t.at);
+      const found=lookupWindow(raw,sources,t.at);
       diagnostic?.update({status:"done",decision:"翻查记录",result:found.status});
       observe?.(undefined);
       if(found.status==="ok")for(const s of found.records.slice(0,2))recalled?.add(s.id);
@@ -180,12 +183,13 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
     const frame=characterFrame(r,life,cue);
     const recalled=new Set(frame.recalled?[frame.recalled]:[]);
     const opening=cue.actor==="lead"&&cue.scene==="voice"&&!meetingState(engine).completed;
-    const system=opening?frame.system+"\n"+meetingPrompt:cue.planning?
+    const system=opening?frame.system+"\n"+meetingPrompt:cue.notice?
+      frame.system+"\n只答这次征询：愿意参加填 do.action 为 attend，不参加填 pass。留空暂不答复，不算答应或拒绝。":cue.planning?
       frame.system+"\n这是独自考虑安排，say 留空。照旧就让 do 为 null。不必为了变化而作选择。":frame.system;
     let last:ReturnType<BeginModelTrace>;
     let value:Json=null,error="unavailable",intent:Json|undefined;
     try{
-      const raw=await request(t,cue.notice&&!cue.planning?"notice":cue.scene,system,frame.data,signal,frame.sources,cue.queued??cue.retry,recalled,entry=>{last=entry;});
+      const raw=await request(t,cue.notice&&cue.joint?"notice":cue.scene,system,frame.data,signal,frame.sources,cue.queued??cue.retry,recalled,entry=>{last=entry;});
       if(raw!==undefined){
         error="invalid";
         // Only the final opening response has this envelope. The ordinary
@@ -240,16 +244,19 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
         if(actor==="lead"&&diarySupplements(engine).has(day))continue;
         const entries=log(r),sources=ledger(r,life,actor,entries,midnight-1);
         const p=nightly(actor,day,entries,sources,s.since);
-        if(!p.today.length&&actor!=="lead")continue;
         const t=ticket(r,actor),name=townCards[actor].name;
-        try{
-          const raw=await request(t,"review",reviewSystem.replace("【角色名】",name)+"\nkeep_concerns 的 remind 只填一个 remind_keys 里的原始键名。growth_clues 每条为 {topic,text,source_ids}，只引本人今天经历的出处，不用凑满或套用昨天的题目。",p,signal);
-          if(!valid(t,signal))return;
-          if(raw!==undefined)commit({...t,kind:"review",day,value:json(review(raw,p))},signal);
-        }catch{
-          if(!valid(t,signal))continue;
-          if(actor==="lead")engine.runBehavior(DIARY,{timeline:t.timeline,day});
-          problem="今晚整理失败，使用程序日记。";
+        // An empty daily selection can skip the diary model, not the
+        // independent weekly review of the person's earlier choices.
+        if(actor==="lead"||p.today.length){
+          try{
+            const raw=await request(t,"review",reviewSystem.replace("【角色名】",name)+"\nkeep_concerns 的 remind 只填一个 remind_keys 里的原始键名。growth_clues 每条为 {topic,text,source_ids}，只引本人今天经历的出处，不用凑满或套用昨天的题目。",p,signal);
+            if(!valid(t,signal))return;
+            if(raw!==undefined)commit({...t,kind:"review",day,value:json(review(raw,p))},signal);
+          }catch{
+            if(!valid(t,signal))continue;
+            if(actor==="lead")engine.runBehavior(DIARY,{timeline:t.timeline,day});
+            problem="今晚整理失败，使用程序日记。";
+          }
         }
         if(!stateOf(view(engine)).pages[job.owner]?.result)await localPage(actor);
         if(signal.aborted||engine.ended)return;
@@ -308,7 +315,7 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
     if(!port||voiceEnabled?.(engine.nowMs)===false)return;
     const r=view(engine),s=stateOf(r);
     const j=Object.values(s.jobs).find(j=>j.mindLines&&eligible(s,j,r.nowMs));
-    if(!j||asleep(r,life,"lead")||waitsForAttention(life,options,r,s,"lead"))return;
+    if(!j||waitsForVoice(life,options,r,s))return;
     return j;
   }
   async function deliver(j:Job,signal:AbortSignal){
@@ -332,10 +339,6 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
       pending.lines.push(next);
     }catch{return false;}
     pending.abort.abort();return true;
-  }
-  function awaitingAttention(r:View,s=stateOf(r)){
-    return waitsForAttention(life,options,r,s,"lead")&&
-      !Object.values(s.turns).some(t=>t.actor==="lead"&&heardDialogue(t,r.nowMs));
   }
   async function say(input:string,pointedAt?:string,retry?:string,sent?:Sent){
     const line=words(input,480);
@@ -371,7 +374,7 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
           // Before first contact respect the existing busy gate. Once heard,
           // her voice stage and the current scene guide a whisper or silence;
           // the old trust score does not track this relationship.
-          if(!retry&&(awaitingAttention(r,s)||
+          if(!retry&&(waitsForVoice(life,options,r,s)||
             Object.values(s.jobs).some(j=>j.mindLines&&(j.status==="waiting"||j.status==="ready")))){
             command(engine,BEGIN,{actor:"lead",id:"talk-"+engine.historySize,input:words(b.lines.join("\n"),480),
               choice:null,mindLines:b.lines,...sent?{sent}:{},...pointedAt?{pointedAt}:{}});
@@ -381,6 +384,7 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
             reason:"听到来话",incoming:[...b.lines],...sent?{sent}:{},...pointedAt?{pointedAt}:{},...retry?{retry}:{}},signal);
           if(signal.aborted)continue;
           b.merge=false;
+          if(ok===undefined)throw Error("来话时的情形已变，这句话没有送达，请重试。");
           if(ok)await judgeNow(false,signal);
           break;
         }
@@ -406,7 +410,7 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
     get schoolActive(){return !!port&&school;},
     stopSchool(){school=false;},
     get sleeping(){return asleep(view(engine),life,"lead");},
-    get occupied(){return awaitingAttention(view(engine));},
+    get occupied(){const r=view(engine);return waitsForVoice(life,options,r,stateOf(r));},
     get speaking(){return !!pending;},
     get active(){return !!port;},get merging(){return !!pending?.merge;},get problem(){return problem;}};
 }

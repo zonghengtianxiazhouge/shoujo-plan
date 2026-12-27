@@ -120,9 +120,10 @@ export function timelineBook(first:SimulationEngine, base:()=>LifeConfig, transp
       retain(t);
       return key;
     },
-    fork(next:SimulationEngine,source?:TimelineOrigin) {
+    switchTo(next:SimulationEngine,branch:TimelineOrigin) {
+      const nextReader=townChronicle(next,base);
       retain(capture());
-      engine=next;current=forkOrigin(next.nowMs,source);reader=townChronicle(next,base);cached=undefined;
+      engine=next;current=branch;reader=nextReader;cached=undefined;
     },
   };
 }

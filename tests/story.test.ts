@@ -32,6 +32,69 @@ function freeWindow(id: string, minute: number) {
   } });
 }
 
+test("故事节点、检定与读回计数只认合法的自有标识", () => {
+  const {engine,registry,life}=world({});
+  const draft=(node:string,check:string):Json=>({
+    id:"decision",entry:node,version:1,deadline:10,size:"small",
+    nodes:{[node]:{kind:"encounter",start:1,end:5,
+      check:{id:check,actor:"lead",attribute:"knowledge",base:1,weight:0,maximum:1},
+      branches:[{on:"pass",next:"completed",tag:"won"},{on:"fail",next:"failed",tag:"lost"}]}}
+  });
+  const before=engine.snapshot();
+  for (const invalid of [draft("constructor","draw"),draft("chance","constructor")])
+    assert.throws(()=>sendStoryInput(engine,add("decision",invalid)),/无效的注册 ID/);
+  assert.deepEqual(engine.snapshot(),before);
+  sendStoryInput(engine,add("decision",draft("chance","draw")));
+  for (const table of ["visits","locks"] as const) {
+    const broken=engine.snapshot();
+    const c=(broken.world.attributes[STORY] as StoryState).active.decision!;
+    Object.assign(c[table],{constructor:1});
+    assert.throws(()=>restoreStoryWorld(registry,life,broken),/无效的注册 ID/);
+  }
+  engine.advanceVirtual(MINUTE);
+  const loaded=restoreStoryWorld(registry,life,engine.snapshot()),c=storyView(loaded).archive.decision!;
+  assert.deepEqual(c.visits,{chance:1});
+  assert.equal(c.locks.draw?.attempts,1);
+});
+
+test("冻结只延后时窗：多次冻结与读回不丢亲历，也不把目击当亲历", () => {
+  for (const channel of ["experienced","witnessed"]) {
+    const life=campusLife();
+    life.actors.lead!.weekly=[];
+    life.actions.read!.auto={base:500,localOnly:true};
+    const registry=createStoryRegistry(life);
+    let engine=startStoryWorld(registry,{seed,startMs:monday});
+    const trust=()=>lifeView(engine,life).people[0]!.traits.trust!;
+    const before=trust();
+    sendStoryInput(engine,add("path",{id:"path",entry:"start",version:1,deadline:6,size:"large",
+      traits:[{actor:"lead",on:"completed",key:"trust",delta:2,experience:"meeting"}],nodes:{
+        start:{kind:"objective",start:0,end:1,branches:[{on:"done",next:"finish",tag:"meeting",
+          observations:[{actor:"lead",channel,place:"room",tag:"meeting"}]}]},
+        finish:{kind:"objective",start:4,end:6,branches:[{on:"done",next:"completed",tag:"complete"}]}
+      }}));
+    assert.ok(storyView(engine).observations.some(o=>o.tag==="meeting"&&o.channel===channel));
+    for (const span of [2,3]) {
+      sendStoryInput(engine,{op:"pause",id:"path",request:"stop-"+span,freeze:true});
+      engine.advanceVirtual(minutes(span));
+      engine=restoreStoryWorld(registry,life,readManualSave(writeManualSave(engine.snapshot())));
+      sendStoryInput(engine,{op:"resume",id:"path",request:"resume-"+span});
+      engine.advanceVirtual(MINUTE);
+    }
+    const changed=engine.snapshot(),c=(changed.world.attributes[STORY] as StoryState).active.path!;
+    assert.equal(c.origin,monday);
+    assert.equal(c.windowOrigin,monday+minutes(5));
+    assert.equal(c.deadline,monday+minutes(11));
+    c.windowOrigin++; c.deadline++;
+    assert.throws(()=>restoreStoryWorld(registry,life,changed),/冻结/);
+    engine.advanceVirtual(minutes(2)-1);
+    assert.equal(trust(),before);
+    engine.advanceVirtual(1);
+    assert.equal(storyView(engine).archive.path?.status,"completed");
+    assert.equal(trust(),before+(channel==="experienced"?2:0));
+    assert.deepEqual(restoreStoryWorld(registry,life,engine.snapshot()).snapshot(),engine.snapshot());
+  }
+});
+
 test("a registered free-time condition round-trips through the v1 manual save", () => {
   const { engine, registry, life } = world({});
   sendStoryInput(engine, freeWindow("check-class", 120));

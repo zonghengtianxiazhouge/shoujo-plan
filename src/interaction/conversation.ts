@@ -1,5 +1,6 @@
 import { identifier, json, sameJson } from "../core/json.ts";
 import { live } from "./mind/types.ts";
+import { heardDialogue } from "./recent-dialogue.ts";
 import { nextVirtualMidnight } from "../core/clock.ts";
 import type { Json } from "../core/json.ts";
 import type { SimulationContext } from "../core/registry.ts";
@@ -56,6 +57,15 @@ export function waitsForAttention(life: LifeConfig, config: InteractionOptions, 
     lifeActor(ctx,actor).active.some(r=>r.plan || life.actions[r.id]!.tags?.includes("sleep"));
 }
 
+// Before the first actual hearing, busy periods defer the voice. Afterwards
+// the same person decides whether to answer, whisper or remain silent. Sleep
+// still blocks delivery. A failed or merely queued line establishes nothing.
+export function waitsForVoice(life:LifeConfig,config:InteractionOptions,ctx:Pick<SimulationContext,"getAttribute"|"nowMs">,s:InteractionState){
+  const active=lifeActor(ctx,"lead").active;
+  return active.some(a=>life.actions[a.id]!.tags?.includes("sleep"))||
+    waitsForAttention(life,config,ctx,s,"lead")&&!Object.values(s.turns).some(t=>t.actor==="lead"&&heardDialogue(t,ctx.nowMs));
+}
+
 export function matchesMessages(lines:Json,input:string):lines is string[]{
   return Array.isArray(lines)&&lines.every(v=>shortText(v,480)===v)&&lines.join("\n")===input;
 }
@@ -63,7 +73,8 @@ export function matchesMessages(lines:Json,input:string):lines is string[]{
 function defer(life: LifeConfig, config: InteractionOptions, ctx: SimulationContext, s: InteractionState, turn: Turn) {
   const job = s.jobs["u-" + turn.id]!;
   if (expire(job, ctx.nowMs)) return;
-  job.status = waitsForAttention(life,config,ctx,s,turn.actor) ? "waiting" : "ready";
+  const busy=job.mindLines?waitsForVoice(life,config,ctx,s):waitsForAttention(life,config,ctx,s,turn.actor);
+  job.status = busy ? "waiting" : "ready";
   if (job.status === "waiting") ctx.scheduleAt(Math.min(job.until!, ctx.nowMs + config.deferMin * MINUTE), WAKE, turn.id);
   else if (usesBoundedHearing(config,turn)) turn.hearing=bindHearingFrame(life,config,ctx,s,turn);
 }

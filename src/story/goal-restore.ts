@@ -91,7 +91,7 @@ export function assertGoalRestore(snapshot: EngineSnapshot, life: LifeConfig, st
     // A power can move an unvisited window, never the objective, its effects or its owner.
     for (const [i,edit] of edits.entries()) {
       const version=i+2,updated=story.definitions[c.definition+"@"+version],window=updated?.nodes.pursue;
-      if (!window || data(edit).version!==version || c.origin+window.start*60_000<edit.at ||
+      if (!window || data(edit).version!==version || c.windowOrigin+window.start*60_000<edit.at ||
         !eq(updated,{...base,version,nodes:{pursue:{...base.nodes.pursue!,start:window.start,end:window.end}}}))
         fail("目标修订没有对应的未来时段");
     }

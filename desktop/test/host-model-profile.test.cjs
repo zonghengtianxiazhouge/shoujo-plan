@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const {mkdtemp,readFile,readdir,rm,writeFile}=require('node:fs/promises');
 const {tmpdir}=require('node:os');
 const {join}=require('node:path');
-const {createCipheriv,createDecipheriv,randomBytes}=require('node:crypto');
+const {createCipheriv,createDecipheriv,randomBytes,randomUUID}=require('node:crypto');
 const {createServer}=require('node:http');
 const {createModelProfiles}=require('../host-model-profile.cjs');
 const {createModelHost}=require('../host-model.cjs');
@@ -41,6 +41,66 @@ function request(baseURL,ref,model='fixture-root',id='req') {
     body:JSON.stringify({model,messages:[{role:'system',content:'system'},{role:'user',content:'hi'}],stream:false,max_tokens:64})};
 }
 function ref(lane,id,slot='root'){return {lane,profile:id,slot};}
+
+test('rotation re-seals validated data with the same ID, failed replacement leaves the original readable',async t=>{
+  const x=await room(t),base='https://example.com/v1',profile=plain(base,'profile-rotation-fixture');
+  const vault=createModelProfiles(x),saved=await vault.remember('ordinary',profile);
+  const file=join(x.files,'ordinary.bin'),before=await readFile(file);
+  const rotation={...x.safeStorage,decryptStringAsync:async bytes=>({
+    ...(await x.safeStorage.decryptStringAsync(bytes)),shouldReEncrypt:true
+  })};
+  const failed=createModelProfiles({...x,safeStorage:{...rotation,encryptStringAsync:async()=>{throw Error('unavailable');}}});
+  assert.deepEqual((await failed.list()).unreadable,['ordinary']);
+  assert.deepEqual(await readFile(file),before);
+  assert.deepEqual((await createModelProfiles({...x,safeStorage:rotation}).list()).profiles.ordinary,saved);
+  assert.notDeepEqual(await readFile(file),before);
+  assert.equal(await vault.resolve(ref('ordinary',saved.id),{base,protocol:'chat',model:'fixture-root'}),profile.root.key);
+  assert.deepEqual(await readdir(x.files),['ordinary.bin']);
+});
+
+test('forget removes attributable encrypted staging files only, including a partially written tagged file',async t=>{
+  const x=await room(t),vault=createModelProfiles(x),profile=plain('https://example.com/v1','profile-discard-fixture');
+  const file=name=>join(x.files,name);
+  const previous=async lane=>{
+    await vault.remember(lane,profile);
+    const name=randomUUID()+'.tmp';
+    await writeFile(file(name),await readFile(file(lane+'.bin')));
+    return name;
+  };
+  await previous('ordinary');
+  const wish=await previous('wish'),foreign=randomUUID()+'.tmp',stagedWish='wish.'+randomUUID()+'.tmp';
+  for(const name of ['ordinary.'+randomUUID()+'.tmp',stagedWish,foreign,'keep.tmp'])await writeFile(file(name),'unfinished');
+  await vault.forget('ordinary');
+  assert.deepEqual((await readdir(x.files)).sort(),['wish.bin',wish,stagedWish,foreign,'keep.tmp'].sort());
+});
+
+test('replacing or forgetting a lane aborts its in-flight requests before disk I/O, not other lanes',async t=>{
+  const x=await room(t),base='https://example.com/v1',profile=plain(base,'profile-revocation-fixture');
+  let host, started;
+  const vault=createModelProfiles({...x,revokeLane:lane=>host.revokeLane(lane)});
+  host=createModelHost({resolveSaved:vault.resolve,fetcher:(_url,{signal})=>{
+    started.resolve(signal);
+    return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('cancelled')),{once:true}));
+  }});
+  host.select('connect',[{protocol:'chat',baseURL:base}]);
+  const start=async(lane,saved)=>{
+    started=Promise.withResolvers();
+    const complete=host.run(request(base,ref(lane,saved.id),'fixture-root',lane));
+    return {signal:await started.promise,complete};
+  };
+  const wish=await start('wish',await vault.remember('wish',profile));
+  let saved=await vault.remember('ordinary',profile);
+  for(const action of ['replace','forget']){
+    const active=await start('ordinary',saved);
+    const mutation=action==='replace'?vault.remember('ordinary',profile):vault.forget('ordinary');
+    assert.equal(active.signal.aborted,true);
+    assert.equal(wish.signal.aborted,false);
+    await assert.rejects(active.complete,/取消/);
+    await assert.rejects(vault.resolve(ref('ordinary',saved.id),{base,protocol:'chat'}));
+    saved=await mutation;
+  }
+  host.reset();await assert.rejects(wish.complete,/取消/);
+});
 
 test('read after recreation, independent lanes, task binding, only encrypted data on disk',async t=>{
   const fixture=await room(t), vault=createModelProfiles(fixture);

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {bindMioSession} from "../src/app/mio-session.ts";
 import {playerRuntime} from "../src/player/runtime.ts";
+import { TownResume } from "../src/player/model-entry.ts";
 import {destination,presetRates} from "../src/player/pace.ts";
 import {readManualSave,writeRuntimeCache} from "../src/storage/schemas.ts";
 import {officialTown} from "../src/app/town-session.ts";
@@ -95,7 +96,7 @@ test("放学后同一小时：四档时钟和节点推进都在第三轮邀请�
       const action=n===3?"send_invite_lunch-seat":n===4?"accept_invite":null;
       return {text:JSON.stringify({mind:"嗯。",say:n===3?"明天一起吃饭？":n?"好啊。":"",do:{beat:n&&n<4?"open":"drop",action,...n===4?{confirm:"accept"}:{}}})};
     }};
-    const player=playerRuntime(new Date(),()=>mono,{read:()=>raw,write(){}},false,{opening:false,
+    const player=playerRuntime(new Date(),()=>mono,{read:()=>raw,write(){}},false,{opening:false,resume:new TownResume(raw,false),
       connection:{model:"受控回复",attach(session){session.ordinary(port);session.enablePairs();return undefined;}}});
     try{
       if(rate){

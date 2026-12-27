@@ -8,6 +8,26 @@ import { SeededRandom } from "../src/core/random.ts";
 import { SimulationRegistry } from "../src/core/registry.ts";
 import { createDebugRegistry, ENQUEUE_TEST, TEST_EVENT } from "../src/debug/rules.ts";
 
+test("终局后真实时钟不能消耗、积攒或预订世界时间", () => {
+  const registry = new SimulationRegistry("terminal");
+  registry.registerAttribute({id:"ended", initial:false, accepts:v => typeof v === "boolean"});
+  registry.registerBehavior({id:"finish", run(ctx){ctx.setAttribute("ended",true);}});
+  registry.stopWhen(read => read("ended") === true);
+  const engine = new SimulationEngine(registry, {seed:9,startMs:0});
+  engine.setRate("offline",0.25);
+  engine.setRate("online",0.5);
+  engine.advanceOnline(1);
+  engine.runBehavior("finish",null);
+  const ended=engine.snapshot();
+  assert.equal(ended.clock.remainder,500);
+  for (const elapsed of [1,10_000_000_000]) {
+    assert.deepEqual(engine.catchUp(elapsed),{advancedMs:0,capped:false});
+    assert.deepEqual(engine.reserveOffline(elapsed),{advancedMs:0,capped:false});
+    assert.equal(engine.advanceOnline(elapsed),0);
+    assert.deepEqual(engine.snapshot(),ended);
+  }
+});
+
 test("JSON copies preserve own keys and nested isolation, and reject non-JSON values", () => {
   const data = JSON.parse('{"__proto__":{"label":"saved"},"items":[{"count":1}]}');
   const copy = json(data);

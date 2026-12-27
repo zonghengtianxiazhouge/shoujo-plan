@@ -1,3 +1,4 @@
+import type { RestoreJournal } from "../core/restore-journal.ts";
 import { DAY_MS } from "../core/clock.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import { json,sameJson,type Json } from "../core/json.ts";
@@ -25,10 +26,12 @@ export function attendance(input:Record<string,Json>,notice?:string){
 }
 // The old fixed graph can offer a real window. Its rating may not answer a
 // student's question. One negative ends it. Silence waits only until expiry.
-function mindVotes(entries:MindEntry[],chain:string){
-  return entries.flatMap(e=>e.kind==="turn"&&e.cue.notice===chain&&!e.ignored&&
+function votes(rows:Entry[],entries:MindEntry[],chain:string){
+  const recorded=rows.filter(e=>e.notice===chain&&e.thought?.attendance);
+  const spoken=entries.flatMap(e=>e.kind==="turn"&&e.cue.notice===chain&&!e.ignored&&
     (e.result?.do.action==="attend"||e.result?.do.action==="pass")?
     [{actor:e.actor,at:e.at,thought:{attendance:e.result.do.action==="attend"?"yes":"no"}}]:[]);
+  return [...recorded,...spoken];
 }
 // A weekly draft may be shifted a few minutes by travel or an existing
 // booking. It cannot re-score the same outing the students were asked about,
@@ -63,10 +66,10 @@ export function schoolConsent(policy:SchoolPolicy):ChoiceGate{
       const free=Math.max(start,...slot.actors.flatMap(actor=>
         plansNear(w.life.actors[actor]!,lifeActor(ctx,actor),start)
           .filter(p=>p.end<=start&&p.entry.untilEnd).map(p=>p.end+30*MINUTE)));
-      if(free>start)slot=chooseSlot(w,{...slot.offer,earliest:(free-chain.origin)/MINUTE}).slot;
+      if(free>start)slot=chooseSlot(w,{...slot.offer,earliest:(free-chain.windowOrigin)/MINUTE}).slot;
     }
     if(previous&&slot){
-      const earliest=(previous.start-chain.origin)/MINUTE;
+      const earliest=(previous.start-chain.windowOrigin)/MINUTE;
       slot=chooseSlot(w,{...slot.offer,places:[previous.place],earliest,
         latest:earliest+w.life.actions[previous.action]!.minutes}).slot;
     }
@@ -77,7 +80,7 @@ export function schoolConsent(policy:SchoolPolicy):ChoiceGate{
     if(!previous)ctx.note(NOTICE,json({chain:chain.id,node:chain.node,actors,action:slot.action,place:slot.place,start:slot.start,until}));
     else {
       if(previous.start!==slot.start||previous.place!==slot.place||previous.action!==slot.action)return stop("changed");
-      const replies=[...records(ctx).filter(x=>x.notice===chain.id),...mindVotes(mindLog(ctx),chain.id)];
+      const replies=votes(records(ctx),mindLog(ctx),chain.id);
       if(replies.some(x=>x.thought?.attendance==="no"))return stop("declined");
       if(actors.every(actor=>replies.some(x=>x.actor===actor&&x.thought?.attendance==="yes")))
         return {kind:"branch",on:"accept",slot,reasons:["individual-consent"],evidence:[]};
@@ -86,14 +89,16 @@ export function schoolConsent(policy:SchoolPolicy):ChoiceGate{
   };
 }
 
-export function unanswered(r:View,rows:Entry[]){
+export function unanswered(r:View,rows:Entry[],entries?:MindEntry[]){
   const notices=invitations(r).filter(x=>x.until>r.nowMs);
   if(!notices.length)return [];
   const story=r.getAttribute(STORY) as StoryState;
+  const mind=entries??mindLog(r);
   return notices.flatMap(n=>{
     const chain=story.active[n.chain];
     if(chain?.node!==n.node||chain.slot||!chain.decision.reasons.includes("awaiting-consent"))return [];
-    return n.actors.filter(actor=>!rows.some(x=>x.notice===n.chain&&x.actor===actor)).map(actor=>({actor,id:n.chain}));
+    const replies=votes(rows,mind,n.chain);
+    return n.actors.filter(actor=>!replies.some(v=>v.actor===actor)).map(actor=>({actor,id:n.chain}));
   });
 }
 
@@ -126,11 +131,11 @@ export function schoolAgreements(r:Reader,story:StoryState,life:LifeConfig){
   });
 }
 
-export function checkNotices(snapshot:EngineSnapshot,story:StoryState,policy:SchoolPolicy,rows:Entry[]){
+export function checkNotices(snapshot:EngineSnapshot,story:StoryState,policy:SchoolPolicy,rows:Entry[],history:RestoreJournal){
   const seen=new Set<string>();
   const fail=()=>{throw Error("活动询问与本人答复不符");};
-  for(const [i,h] of snapshot.journal.entries()){
-    if(h.id!==NOTICE)continue;
+  const all=history.reader(snapshot.world.nowMs);
+  for(const [i,h] of history.entries(NOTICE)){
     const n=h.payload as Notice,src=snapshot.journal[i+1];
     const c=story.active[n.chain]??story.archive[n.chain];
     const offer=c&&story.definitions[c.definition+"@"+c.version]?.nodes[n.node]?.offer;
@@ -141,8 +146,9 @@ export function checkNotices(snapshot:EngineSnapshot,story:StoryState,policy:Sch
       !Number.isSafeInteger(n.until)||!Number.isSafeInteger(n.start)||n.until<=h.atMs||n.until>h.atMs+DAY_MS||
       n.start<n.until||n.start>c.deadline)return fail();
     seen.add(n.chain);
-    const decisions=snapshot.journal.filter(r=>r.id===mindNote&&r.atMs>=h.atMs&&r.atMs<n.until).map(r=>r.payload as MindEntry);
-    const yes=agreement(story,n),replies=[...rows.filter(x=>x.notice===n.chain),...mindVotes(decisions,n.chain)];
+    const decisions=all.historyBetween(h.atMs,n.until-1,new Set([mindNote])).map(r=>r.payload as MindEntry);
+    const yes=agreement(story,n),replies=votes(rows,decisions,n.chain);
+    if(new Set(replies.map(v=>v.actor)).size!==replies.length||replies.some(v=>!n.actors.includes(v.actor)))fail();
     if(yes){
       const invite=story.facts[yes.order-1];
       if(!invite||invite.chain!==n.chain||invite.kind!=="invitation"||

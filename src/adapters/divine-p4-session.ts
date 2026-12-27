@@ -1,4 +1,5 @@
 import { SimulationEngine } from "../core/engine.ts";
+import { RestoreJournal } from "../core/restore-journal.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import type { InteractionOptions } from "../interaction/types.ts";
 import type { LifeConfig } from "../life/types.ts";
@@ -62,10 +63,13 @@ function bindScenario({options,stories}:Scenario,config:DivineConfig,edition:"to
   storyOptions.presentationLife = (read) => roleCatalog(config.life, read(CATALOG), config.publicNames);
   const registry = createInteractionRegistry(config.life, storyOptions, options);
   installDivine(registry, config);
-  function restore(snap: EngineSnapshot): SimulationEngine {
+  function restore(snap: EngineSnapshot, verify?: (history: RestoreJournal) => void): SimulationEngine {
     if(snap.world.ruleset!==registry.id)throw Error(edition==="town"?"请选择当前正式小镇存档。":"请选择同一规则集的存档。");
     const restored=restoreDivine(registry,config,snap);
-    assertInteractionRestore(restored.snapshot(), interactionView(restored), visibleLife(restored, config), options);
+    // The engine owns a copy. Audit the input once, without taking a second full snapshot.
+    const history = new RestoreJournal(snap.journal);
+    assertInteractionRestore(snap, interactionView(restored), visibleLife(restored, config), options, history);
+    verify?.(history);
     return restored;
   }
   return { config, options, registry, bridge, restore };

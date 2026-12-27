@@ -1,6 +1,6 @@
 import { campusLife, campusStories } from '../../src/content/story-lab.ts';
 import { createStoryRegistry, startStoryWorld, storyView, STORY_INPUT } from '../../src/story/runtime.ts';
-import { knownBy, trace, characterPicks } from '../../src/story/ledger.ts';
+import { knownBy, trace, dailyObservations } from '../../src/story/ledger.ts';
 import { applyInput } from '../../src/core/input.ts';
 import { lifeView } from '../../src/life/runtime.ts';
 import { DAY_MS } from '../../src/core/clock.ts';
@@ -75,7 +75,8 @@ export function scene(c) {
  const today=Math.floor(now/DAY_MS);
  const picks=s.reports.filter(r=>r.day<today).at(-1)?.characters[actor]?.map(x=>x.anchor)??[];
  // Use only already learned claims when projecting an unfinished day.
- const recent=characterPicks({observations:s.observations.filter(o=>o.at<=now)},today,[actor],s.limits.dailyPicks)[actor].map(x=>x.anchor);
+ const forDay=dailyObservations({observations:s.observations.filter(o=>o.at<=now)},[actor]);
+ const recent=forDay(today,s.limits.dailyPicks)[actor].map(x=>x.anchor);
  const diary=[...picks,...recent].map(id=>claims.find(x=>x.ref===id)?.text).filter(Boolean);
  const turns=history.filter(h=>h.actor===actor&&h.at<=now);
  const recentChat=turns.slice(-2).map(({u,a})=>[u,a]);

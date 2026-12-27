@@ -1,7 +1,7 @@
 import { DAY_MS, nextVirtualMidnight } from "../core/clock.ts";
 import { SimulationEngine } from "../core/engine.ts";
 import type { LifeStart } from "../life/runtime.ts";
-import { identifier, json, sameJson } from "../core/json.ts";
+import { addTime, identifier, json, sameJson } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
 import type { SimulationContext, SimulationRegistry } from "../core/registry.ts";
 import type { EngineSnapshot } from "../core/world.ts";
@@ -217,7 +217,8 @@ function register(life: LifeConfig, ctx: SimulationContext, state: StoryState, i
   if (state.definitions[key] && !sameJson(state.definitions[key], d)) throw new Error("同版本定义内容不一致");
   if (proof.some((id) => !state.facts.some((f) => f.id === id && f.at <= ctx.nowMs))) throw new Error("无效因果引用");
   state.definitions[key] = d;
-  const chain: Chain = { id, definition: d.id, version: d.version, origin: ctx.nowMs, deadline: ctx.nowMs + d.deadline * MINUTE,
+  const chain: Chain = { id, definition: d.id, version: d.version, origin: ctx.nowMs, windowOrigin: ctx.nowMs,
+    deadline: addTime(ctx.nowMs, d.deadline * MINUTE),
     status: "pending", node: d.entry, entered: false, visits: {}, timer: null, latest: null, causes: proof,
     slot: null, locks: {}, started: false, frozenAt: null, decision: { reasons: ["awaiting-opening"] }, traitsSettled: false };
   state.active[id] = chain;
@@ -254,6 +255,7 @@ function wFor(life: LifeConfig, ctx: SimulationContext, state: StoryState, chain
 function end(w: QueryWorld, status: Status, reason: string, notify: Notify): void {
   const { ctx, chain, story } = w;
   chain.status = status;
+  chain.frozenAt = null;
   clearTimer(ctx, chain);
   closeSlot(w, notify);
   const mark = fact(w, `chain-${status}`, status, { reason }, 2);
@@ -309,7 +311,7 @@ function advanceBranch(w: QueryWorld, on: string, p: { reasons: string[]; eviden
   w.chain.entered = on === "retry";
   // A retry will reach its lock on the first subsequent pass; future relevant signals
   // can move the same single timer earlier, without polling.
-  setTimer(w.ctx, w.chain, Math.max(w.ctx.nowMs, w.chain.origin + d.nodes[b.next]!.start * MINUTE));
+  setTimer(w.ctx, w.chain, Math.max(w.ctx.nowMs, w.chain.windowOrigin + d.nodes[b.next]!.start * MINUTE));
 }
 
 // A participant supplied new evidence. Wake the existing timer, not a new
@@ -413,7 +415,9 @@ export function applyStoryInput(life: LifeConfig, ctx: SimulationContext, raw: J
       if (chain.status !== "paused") throw new Error("仅暂停故事可恢复");
       if (chain.frozenAt !== null) {
         const delta = ctx.nowMs - chain.frozenAt;
-        chain.origin += delta; chain.deadline += delta; chain.frozenAt = null;
+        chain.windowOrigin = addTime(chain.windowOrigin, delta);
+        chain.deadline = addTime(chain.deadline, delta);
+        chain.frozenAt = null;
         if (chain.slot) { chain.slot.start += delta; chain.slot.end += delta; chain.slot.depart += delta; notify(["appointment"]); }
       }
       chain.status = "active";
@@ -430,8 +434,9 @@ export function applyStoryInput(life: LifeConfig, ctx: SimulationContext, raw: J
         if (n.check && chain.locks[n.check.id]) immutable.add(id);
         if (immutable.has(id) && !sameJson(n, next.nodes[id])) throw new Error(`不可改写已运行节点：${id}`);
       }
-      const deadline = chain.origin + next.deadline * MINUTE;
-      if (deadline <= ctx.nowMs || chain.origin + next.nodes[chain.node]!.end * MINUTE <= ctx.nowMs || chain.slot && chain.slot.end > deadline)
+      const deadline = addTime(chain.windowOrigin, next.deadline * MINUTE);
+      const at = chain.frozenAt ?? ctx.nowMs;
+      if (deadline <= at || chain.windowOrigin + next.nodes[chain.node]!.end * MINUTE <= at || chain.slot && chain.slot.end > deadline)
         throw new Error("修订时窗已结束或与约定不兼容");
       const key = defKey(next.id, next.version);
       if (state.definitions[key] && !sameJson(state.definitions[key], next)) throw new Error("同版本修订冲突");
@@ -487,7 +492,7 @@ export function replaceLocalAppointment(life:LifeConfig,ctx:SimulationContext,pr
     throw Error("改约同意和计划使用了不同条件");
   const shadow={...state,active:{...state.active}};
   delete shadow.active[previous];
-  const selected=chooseSlot(wFor(life,ctx,shadow,{...old,id:next.id,origin,deadline,slot:null}),offer);
+  const selected=chooseSlot(wFor(life,ctx,shadow,{...old,id:next.id,origin,windowOrigin:origin,deadline,slot:null}),offer);
   if(!selected.slot)return false;
 
   const first=state.nextObservation, notify:Notify=(keys,cause)=>signal(ctx,keys,cause);

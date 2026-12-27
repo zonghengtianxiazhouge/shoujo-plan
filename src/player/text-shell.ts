@@ -582,8 +582,10 @@ export function startTownPlayer(world:PlayerRuntime, mountObserver:MountObserver
     const attempt=closing=new AbortController();
     root.inert=true;
     onPageHide();
-    await settings.settled();
-    await world.settled(attempt.signal);
+    // The host dismisses the pending selection logically. An already confirmed
+    // file write may still finish, independently of the runtime checkpoint.
+    const results=await Promise.allSettled([settings.prepareClose(),world.settled(attempt.signal)]);
+    for(const result of results)if(result.status==="rejected")throw result.reason;
   });
   const removeCancel=desktop?.onCloseCancelled(()=>{
     closing?.abort();closing=undefined;

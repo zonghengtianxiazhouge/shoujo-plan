@@ -10,7 +10,7 @@ import type { Appointment, Check, Lock, Node, Query, Slot } from "./types.ts";
 export type Proposal = { kind: "wait"; at: number; reasons: string[] }
   | { kind: "branch"; on: string; reasons: string[]; evidence: string[]; score?: number; slot?: Slot }
   | { kind: "roll"; reasons: string[]; evidence: string[]; check: Check; chance: number; value: number | null; fingerprint: string | null };
-const time = (w: QueryWorld, offset: number) => w.chain.origin + offset * MINUTE;
+const time = (w: QueryWorld, offset: number) => w.chain.windowOrigin + offset * MINUTE;
 
 export function nodeEnd(w: QueryWorld, n: Node): number { return Math.min(w.chain.deadline, time(w, n.end)); }
 
@@ -42,7 +42,7 @@ function nextOffer(w:QueryWorld, offer:Appointment, perform:Node):Appointment {
   let shift=0;
   if (intervalDays!==undefined) {
     const period=intervalDays*1440;
-    const now=Math.max((w.ctx.nowMs-w.chain.origin)/MINUTE,perform.start);
+    const now=Math.max((w.ctx.nowMs-w.chain.windowOrigin)/MINUTE,perform.start);
     const lastStart=latest-w.life.actions[action]!.minutes;
     shift=Math.max(0,Math.ceil((now-lastStart)/period))*period;
   }

@@ -52,7 +52,7 @@ function effects(w: QueryWorld, active: Branch, mark: NarrativeFact, notify: Not
       storyLifeCommand(life, ctx, { type: "environment", place: e.place, closed: e.closed });
       notify(["environment"], mark.id);
     } else if (e.type === "schedule") {
-      const at = chain.origin + e.minute * MINUTE;
+      const at = chain.windowOrigin + e.minute * MINUTE;
       storyLifeCommand(life, ctx, { type: "schedule", actor: e.actor, id: e.id, day: dayNumber(at),
         override: e.cancel ? null : { start: Math.floor(at % DAY_MS / MINUTE), window: e.duration, place: e.place } });
       notify([actorDep(e.actor, "schedule")], mark.id);
@@ -139,7 +139,7 @@ export function perform(w: QueryWorld, until: number, notify: Notify): SlotResul
   const blocked = (reason: string): SlotResult => {
     if (!slot.absent?.length && slot.stage !== "actual" && slot.changes === 0) {
       const later = chooseSlot(w, { ...slot.offer,
-        earliest: Math.max(slot.offer.earliest, Math.floor((now - chain.origin) / MINUTE) + 1) }).slot;
+        earliest: Math.max(slot.offer.earliest, Math.floor((now - chain.windowOrigin) / MINUTE) + 1) }).slot;
       if (later && later.start > slot.start && later.end <= until) {
         for (const actor of slot.actors) cancelStoryLife(life, ctx, actor, chain.id);
         chain.slot = { ...later, changes: 1, offer: slot.offer,
@@ -201,7 +201,7 @@ export function perform(w: QueryWorld, until: number, notify: Notify): SlotResul
   }
   if (now < slot.start) return { kind: "wait", at: Math.min(until, slot.start) };
   const end=now+action.minutes*MINUTE;
-  const latestEnd=Math.min(until,chain.deadline,chain.origin+slot.offer.latest*MINUTE);
+  const latestEnd=Math.min(until,chain.deadline,chain.windowOrigin+slot.offer.latest*MINUTE);
   // Preserve the recorded one-tick handoff when it fits. At the very last
   // feasible start, queue behind the arrival at this same instant instead.
   if (now === slot.start && slot.actors.some((actor) => lifeActor(ctx, actor).active.some((r) =>

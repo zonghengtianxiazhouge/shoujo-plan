@@ -14,7 +14,9 @@ import { moment } from "../../content/town/moments.ts";
 import { quotedNote } from "../../content/town/notebook.ts";
 import { castIds,townCards } from "../../content/town/cast.ts";
 import { stateOf, WORK } from "../state.ts";
+import { practiceTrait } from "../persona.ts";
 import { heardDialogue } from "../recent-dialogue.ts";
+import { memoryCard } from "./recollection.ts";
 import { records,scenes } from "../school-days.ts";
 import { person,date,stamp,type View,type Source,type Entry,type PersonId,type Concern,type Friend,type Mood,type Revision } from "./types.ts";
 
@@ -43,7 +45,7 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
       const booking=f.action==="lunch-seat"||f.origin?.startsWith("episode-")||f.origin?.startsWith("pair-mind-");
       const kind=booking?"appointment":/eat-|breakfast|lunch|dinner/.test(f.action)?"meal":"activity";
       const practice=life.personal?.[actor]?.practices.find(p=>p.actions.includes(f.action));
-      const interest=practice?.interest??life.actions[f.action]?.auto?.trait;
+      const interest=practiceTrait(townCards[actor],practice?practice.interest:life.actions[f.action]?.auto?.trait)?.key;
       const chosen=f.phase==="complete"&&!lessons.has(f.serial)&&(booking||practice||interest||f.counterpart);
       out.push({...base,kind,tag:f.action,site:f.place,phase:f.phase,
         ...chosen?{chosen:true,...practice?{practice:practice.key}:{},...interest?{interest}:{}}:{},
@@ -63,7 +65,7 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
       if(run&&(a.result==="on-time"||a.result==="late"))lessons.add(run.serial);
       const label=life.actions[a.id]?.label??(a.id==="pe"?"体育课":a.id);
       if(scheduleOutcome[a.result]&&a.result!=="on-time")
-        out.push({...base,kind:"activity",text:label+" · "+scheduleOutcome[a.result]});
+        out.push({...base,kind:"activity",phase:a.result,text:label+" · "+scheduleOutcome[a.result]});
     }
   }
   const byId=new Map(story.facts.map(f=>[f.id,f]));
@@ -122,6 +124,8 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
     out.push({id:a.id,at:a.at,kind:"speech",channel:a.kind?"heard_relay":"heard_direct",text:a.text,...person(peer)?{peer}:{}});
   }
   const cards=new Map<string,Source>();
+  const roots=new Map<string,Source>();
+  let indexed=0;
   for(const m of s.memories[actor]??[])if(m.source==="summary"&&m.timeline===s.timeline&&m.at<=cutoff)
     cards.set(m.ref,{id:m.ref,at:m.at,kind:"card",channel:"personal",text:m.text});
   const first=actor==="lead"?entries.find(e=>e.kind==="turn"&&e.cue.scene==="voice"&&e.result&&e.at<=cutoff):undefined;
@@ -136,12 +140,12 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
     }
     if(e.kind==="heard"&&(e.actor===actor||e.peer===actor)){
       const peer=e.actor===actor?e.peer:e.actor;
-      if(e.blocked)out.push({id:id+"-blocked",at,peer,kind:"appointment",channel:"lived",text:"和"+name(peer)+"都愿意，但没排开时间。"});
+      if(e.blocked)out.push({id:id+"-blocked",at,peer,kind:"appointment",channel:"lived",phase:"blocked",text:"和"+name(peer)+"都愿意，但没排开时间。"});
       if(e.booking){
         const c=story.active[e.booking]??story.archive[e.booking];
         const slot=c&&story.definitions[c.definition+"@"+c.version]?.nodes.agreed?.offer;
         if(slot){
-          const what="和"+name(peer)+" "+stamp(c.origin+slot.earliest*60000)+" 在"+place(slot.places[0]!)+" "+life.actions[slot.action]!.label;
+          const what="和"+name(peer)+" "+stamp(c.windowOrigin+slot.earliest*60000)+" 在"+place(slot.places[0]!)+" "+life.actions[slot.action]!.label;
           const events:Record<string,string>={"pair-arranged":"已约好","appointment-started":"已开始","pair-done":"已完成",
             "chain-canceled":"已取消","pair-full":"未排开","pair-missed":"没能完成","pair-timeout":"未能赴约"};
           for(const f of story.facts)if(f.chain===e.booking&&f.at<=cutoff&&Object.hasOwn(events,f.tag))
@@ -168,7 +172,7 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
     }
     if(e.kind==="turn"){
       if(e.decision)out.push({id:id+"-choice",at,channel:"personal",kind:"event",chosen:true,...e.place?{site:e.place}:{},text:"我决定："+e.decision});
-      if(e.ignored&&e.result?.do.plan)out.push({id:id+"-blocked",at,kind:"appointment",channel:"personal",text:"没能安排刚才考虑的那项活动。"});
+      if(e.ignored&&e.result?.do.plan)out.push({id:id+"-blocked",at,kind:"appointment",channel:"personal",phase:"blocked",text:"没能安排刚才考虑的那项活动。"});
       if(e.booking){
         const {booking}=e;
         const c=story.active[booking.id]??story.archive[booking.id];
@@ -184,17 +188,16 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
     }
     if(e.kind==="turn"&&e.result?.mind)out.push({id,at,channel:"personal",kind:"mind",text:e.result.mind});
     if(e.kind==="review"){
+      // Index only this observer's prefix. Later receipts in the same minute
+      // cannot lend a speaker or an impression to an earlier card.
+      while(indexed<out.length){
+        const source=out[indexed++]!;
+        roots.set(source.id,source);
+      }
       for(const [i,c] of e.value.memory_cards.entries()){
-        // Sharing a place or a weekday does not make two memories the same.
-        const key=id+"-"+i;
-        const roots=out.filter(x=>c.source_ids.includes(x.id));
-        const peer=roots.find(x=>x.peer)?.peer,site=roots.find(x=>x.site)?.site;
-        const friend=e.value.friend_updates.find(f=>f.peer===peer&&f.source_ids.some(x=>c.source_ids.includes(x)));
-        const salient=c.important||roots.some(x=>x.salient);
-        const gist=c.gist??friend?.impression;
-        cards.set(key,{id:key,at,kind:"card",channel:"personal",text:c.text,source_ids:c.source_ids,
-          ...peer?{peer}:{},...site?{site}:{},...gist?{gist}:{},...salient?{salient:true}:{},
-          ...c.quote_id?{quote_id:c.quote_id}:{},...c.scene_tag?{tag:c.scene_tag}:{}});
+        const peer=c.source_ids.map(key=>roots.get(key)?.peer).find(Boolean);
+        const card=memoryCard(e,i,peer);
+        cards.set(card.id,card);
       }
     }
   }
@@ -218,6 +221,21 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
   return out.concat([...cards.values()]).sort((a,b)=>a.at-b.at);
 }
 
+// Revision IDs and their full history stay in the ledger. The live persona
+// budgets space per dimension so a run of hobbies never erases social growth.
+function personaView(changes:Map<string,Revision>){
+  const selected=new Set<string>(),topics=new Set<string>(),counts=new Map<string,number>();
+  const latest=[...changes].reverse();
+  for(const distinct of [true,false]){
+    for(const [id,{slot,influence}] of latest){
+      const n=counts.get(slot)??0,topic=slot+":"+(influence?.key??"");
+      if(n>=4||selected.has(id)||distinct&&topics.has(topic))continue;
+      selected.add(id);topics.add(topic);counts.set(slot,n+1);
+    }
+  }
+  return new Map([...changes].filter(([id])=>selected.has(id)));
+}
+
 export function personal(entries:Entry[],actor:PersonId,at:number,since=entries[0]?.at??at){
   type Pending=Concern&{at:number;id:string};
   const concerns=new Map<string,Pending[]>(),friends=new Map<PersonId,Friend&{day:number}>();
@@ -226,6 +244,7 @@ export function personal(entries:Entry[],actor:PersonId,at:number,since=entries[
   for(const c of seed.concerns)concerns.set(c.remind,[{...c,id:"opening-"+actor+"-"+c.remind,at:since}]);
   const removed=new Set<string>();
   const changes=new Map<string,Revision>();
+  const edited=new Map<string,number>();
   let version=1,lastReview=-1;
   for(const e of entries){
     if(e.actor!==actor||e.at>at)continue;
@@ -234,18 +253,27 @@ export function personal(entries:Entry[],actor:PersonId,at:number,since=entries[
       if(c.text)concerns.set(c.remind,[{...c,id:e.id,at:e.at}]);
     };
     if(e.kind==="turn"&&e.result){
-      if(e.cue.remind)concerns.delete(e.cue.remind);
-      if(e.result.do.concern)keep(e.result.do.concern);
-      if(e.result.do.action==="intend_invite"&&!e.ignored&&!concerns.has("chinatsu"))
+      if(e.cue.remind){concerns.delete(e.cue.remind);edited.set(e.cue.remind,e.at);}
+      if(e.result.do.concern){
+        edited.set(e.result.do.concern.remind,e.at);
+        keep(e.result.do.concern);
+      }
+      if(e.result.do.action==="intend_invite"&&!e.ignored&&!concerns.has("chinatsu")){
+        edited.set("chinatsu",e.at);
         keep({text:"碰到千夏时考虑问她明天午休要不要一起坐。",remind:"chinatsu"});
+      }
     }else if(e.kind==="review"){
       lastReview=e.day;
       for(const f of e.value.friend_updates)friends.set(f.peer,{...f,day:e.day});
       for(const id of e.value.mood_and_concerns.drop_moods)removed.add(id);
-      concerns.clear();
+      // A late nightly answer may only settle yesterday's choices. This also
+      // protects a deliberate removal made this morning from reappearing.
+      const later=(key:string)=>(edited.get(key)??-1)>=(e.day+1)*DAY_MS;
+      for(const key of concerns.keys())if(!later(key))concerns.delete(key);
       // A review selects a set, not a sequence of edits. One trigger can surface
       // several distinct thoughts together without scheduling extra turns.
       for(const c of e.value.mood_and_concerns.keep_concerns){
+        if(later(c.remind))continue;
         const group=concerns.get(c.remind);
         if(!group)keep(c);
         else if(!group.some(item=>item.text===c.text))group.push({...c,id:e.id,at:e.at});
@@ -255,9 +283,10 @@ export function personal(entries:Entry[],actor:PersonId,at:number,since=entries[
       changes.set(e.id,e.patch);version++;
     }
   }
-  const habits=changes.size?"后来在自己身上察觉的变化（可以和最初不同）：\n"+
-    [...changes.values()].map(x=>x.after).join("\n"):"";
-  return {version,changes,habits,removed,lastReview,friends,concerns:[...concerns.values()].flat().filter(c=>at-c.at<14*DAY_MS)};
+  const visible=personaView(changes);
+  const habits=visible.size?"后来在自己身上察觉的变化（可以和最初不同）：\n"+
+    [...visible.values()].map(x=>x.after).join("\n"):"";
+  return {version,changes,visible,habits,removed,lastReview,friends,concerns:[...concerns.values()].flat().filter(c=>at-c.at<14*DAY_MS)};
 }
 
 export function moods(entries:Entry[],actor:PersonId,at:number,sources:Source[],since?:number){

@@ -101,16 +101,35 @@ export function available({ person }: Pick<ActionWorld, "person">, id: string, s
     total + (stopping.includes(run) ? 0 : sum(run.reserved, id)), 0);
 }
 
+function missingItem(items:Metrics,stock:(key:string)=>number){
+  return Object.keys(items).find(id=>stock(id)<items[id]!);
+}
+
+// A future activity owns no stock. Use the same durable prerequisites and
+// phase reservations as the real action, including lots that expire by use.
+export function activityShortage(person:Person,def:Action,start:number){
+  const stock=(id:string,at:number)=>available({person},id)-(person.supplies?.held[id]??[])
+    .reduce((n,lot)=>lot.until!==null&&lot.until<=at?n+lot.units:n,0);
+  const duration=def.minutes*MINUTE;
+  const reusable=missingItem(def.requires??{},id=>stock(id,start+duration));
+  if(reusable)return reusable;
+  // Later costs must still be covered after earlier (oldest-first) use.
+  for(const [index,phase] of (def.phases??[]).entries()){
+    if(!phase.resources)continue;
+    const at=start+Math.ceil(phase.at*duration);
+    const missing=missingItem(reserves(def,index),id=>stock(id,at));
+    if(missing)return missing;
+  }
+}
+
 function resourceBlock(w: ActionWorld, held: Metrics, stopping: Run[]): string | null {
-  const costs: Metrics = {};
+  const needs=stopping.length?{...held}:held;
   for (const run of stopping) {
     const rule = w.config.actions[run.id]!.interrupt;
-    for (const [key, amount] of Object.entries((rule && rule.cost) || {})) costs[key] = sum(costs, key) + amount;
+    for (const [key, amount] of Object.entries((rule && rule.cost) || {})) needs[key] = sum(needs, key) - amount;
   }
-  for (const id of new Set([...Object.keys(held), ...Object.keys(costs)])) {
-    if (available(w, id, stopping) + sum(costs, id) < sum(held, id)) return `resource:${id}`;
-  }
-  return null;
+  const missing=missingItem(needs,id=>available(w,id,stopping));
+  return missing?`resource:${missing}`:null;
 }
 
 export function localBlock(w: ActionWorld, id: string, at: number, place: string, counterpart?: string): string | null {
@@ -127,7 +146,8 @@ export function localBlock(w: ActionWorld, id: string, at: number, place: string
 }
 
 function commerceBlock(w: ActionWorld, def: Action, at: number, stopping: Run[] = []): string | null {
-  for (const [item, amount] of Object.entries(def.requires ?? {})) if (available(w, item, stopping) < amount) return `needs-item:${item}`;
+  const required=missingItem(def.requires??{},id=>available(w,id,stopping));
+  if(required)return `needs-item:${required}`;
   if (def.purchase) {
     const offer = w.quote!(def.purchase, at);
     if (!offer) return "sold-out";

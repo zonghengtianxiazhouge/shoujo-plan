@@ -25,7 +25,7 @@ export function addTime(a: number, b: number): number {
 }
 
 export function identifier(value: unknown): string {
-  if (typeof value !== "string" || !/^[a-z][a-z0-9_.-]*$/.test(value)) {
+  if (typeof value !== "string" || !/^[a-z][a-z0-9_.-]*$/.test(value) || Object.hasOwn(Object.prototype, value)) {
     throw new TypeError(`无效的注册 ID：${String(value)}`);
   }
   return value;

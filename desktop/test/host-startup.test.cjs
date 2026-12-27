@@ -43,3 +43,10 @@ test('startup logs fall back outside an unwritable configured location, or repor
   assert.ok(!stderr.includes(blocked));
   assert.equal(fs.readFileSync(blocked,'utf8'),'keep');
 });
+test('renderer exit diagnostics preserve signed and unsigned Windows status values only',t=>{
+  const root=temp(t),log=startupJournal(()=>root,{tempRoot:null});
+  for(const value of [-1073741819,0xc0000005,0xffffffff,-2147483649,4294967296,1.5])
+    log.write('renderer-gone','crashed',value);
+  const rows=fs.readFileSync(path.join(root,'startup-logs',log.name),'utf8').trim().split('\n').map(JSON.parse);
+  assert.deepEqual(rows.map(r=>r.code),[-1073741819,0xc0000005,0xffffffff,undefined,undefined,undefined]);
+});

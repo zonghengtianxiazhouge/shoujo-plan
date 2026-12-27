@@ -9,6 +9,8 @@ import { MINUTE } from "../src/life/types.ts";
 import { sendLifeInput } from "../src/life/runtime.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 import { log,type Source } from "../src/interaction/mind/types.ts";
+import { unanswered } from "../src/interaction/school-consent.ts";
+import { records } from "../src/interaction/school-days.ts";
 import { ledger,personal } from "../src/interaction/mind/memory.ts";
 import type { TaskPort,TaskRequest } from "../src/model/tasks.ts";
 import { storyView } from "../src/story/runtime.ts";
@@ -145,14 +147,15 @@ test("拒绝不落约，过期的模型回执不能补写进度",async()=>{
     assert.equal(storyView(e).active["episode-seat"],undefined);
     const before=log(e).length;
     s.ordinary({async respond(){e.advanceVirtual(MINUTE);return as(speech("迟到。"));}});
-    await s.say("有人吗？");
+    await assert.rejects(s.say("有人吗？"),/没有送达，请重试/);
     assert.equal(log(e).length,before);
     assert.notEqual(latestTurn(e).reply?.text,"迟到。");
+    assert.ok(!Object.values(interactionView(town.restore(saved(e))).turns).some(t=>t.input==="有人吗？"));
   }finally{s.close();}
 });
 test("公园之约要听双方的决定，周六的日常安排不能替她们同意或重复赴约",async()=>{
   const source=town.start(83,"aoniwa"),before=bindMioSession(source,town);
-  const replies=(answer:string):TaskPort=>({async respond(r){
+  const replies=(answer:string|null):TaskPort=>({async respond(r){
     if(r.data.mind==="judge")return as({changes:[]});
     return as(speech("",r.data.mind==="notice"?(r.actor==="chinatsu"?"attend":answer):null));
   }});
@@ -162,11 +165,21 @@ test("公园之约要听双方的决定，周六的日常安排不能替她们�
     given(source,"campus-safe");
     source.advanceVirtual(MINUTE);
     const pending=saved(source);
-    for(const answer of ["pass","attend"]){
+    for(const answer of [null,"pass","attend"]){
       const e=town.restore(pending),s=bindMioSession(e,town);
       try{
         s.ordinary(replies(answer));s.enablePairs();
         await s.advance(2*MINUTE);
+        if(!answer){
+          const turns=log(e).filter(x=>x.kind==="turn"&&x.cue.notice);
+          const vote=turns.find(x=>x.actor==="chinatsu"&&x.kind==="turn"&&x.result?.do.action==="attend");
+          assert.ok(vote?.kind==="turn"&&vote.cue.joint);
+          const id=vote.cue.notice!;
+          assert.deepEqual(unanswered(view(e),records(e)).filter(o=>o.id===id),[{id,actor:"lead"}]);
+          assert.equal(turns.filter(t=>t.kind==="turn"&&t.cue.notice===id&&t.actor==="lead").length,1);
+          town.restore(saved(e));
+          continue;
+        }
         const accepted=answer==="attend";
         assert.ok(storyView(e).facts.some(f=>f.tag===(accepted?"park-invite-yes":"park-invite-declined")));
         e.advanceVirtual(at(19,18)-e.nowMs);
