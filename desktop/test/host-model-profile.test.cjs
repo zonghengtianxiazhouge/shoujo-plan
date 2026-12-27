@@ -144,7 +144,7 @@ test('local HTTP receives bound auth only after selection; no implicit startup c
   await assert.rejects(broker.run(request(base,pointer)),/先在模型设置/);
   broker.select('connect',[service]);
   assert.equal(JSON.parse((await broker.run(request(base,pointer))).text).ok,true);
-  for(const echo of [special,encodeURIComponent(special).replace(/%[0-9A-F]{2}/g,p=>p.toLowerCase()),Buffer.from(special).toString('base64'),
+  for(const echo of [special,encodeURIComponent(encodeURIComponent(special)),encodeURIComponent(special).replace(/%[0-9A-F]{2}/g,p=>p.toLowerCase()),Buffer.from(special).toString('base64'),
     Buffer.from(special).toString('base64url'),[...special].map(c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0')).join('')]){
     for(const value of [{message:{content:echo}},{[echo]:'echoed key'}]){
       output=value;
@@ -192,6 +192,8 @@ test('short saved auth survives legitimate response words and JSON field names b
     assert.deepEqual(JSON.parse((await host.run(request(base,pointer,"mock-model"))).text),safe);
   }
   for(const bad of [chat("ok"),chat('{"say":"ok","refs":[]}'),chat("Server echoed Authorization: Bearer ok."),
+    {choices:[{message:{content:"greeting"}},{message:{content:secret}}]},
+    {data:[{id:secret}]},chat([{type:"text",text:"o"},{type:"text",text:"k"}]),
     {secretDetails:{"x-api-key":"ok"}},chat("api_key: b2s="),
     anthropic({type:"text",text:"o"},{type:"text",text:"k"}),
     anthropic({type:"text",text:secret},{type:"text",text:"Second public part"}),

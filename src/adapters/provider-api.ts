@@ -311,9 +311,11 @@ export function reportedUsage(p:ModelProtocol,data:Record<string,unknown>|undefi
   const count=(v:unknown):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
   if(!count(input)||!count(output))return;
   if(p==="anthropic"){
-    const r=data.cache_read_input_tokens,w=data.cache_creation_input_tokens;
+    const r=data.cache_read_input_tokens??undefined,w=data.cache_creation_input_tokens??undefined;
     if(r!==undefined&&!count(r)||w!==undefined&&!count(w))return;
-    return {input:input+(r??0)+(w??0),output,...r!==undefined?{cacheRead:r}:{},...w!==undefined?{cacheWrite:w}:{}};
+    const total=input+(r??0)+(w??0);
+    if(!count(total))return;
+    return {input:total,output,...r!==undefined?{cacheRead:r}:{},...w!==undefined?{cacheWrite:w}:{}};
   }
   const cache=observedCache(data,input);
   return {input,output,...(cache.cacheRead??0)+(cache.cacheWrite??0)<=input?cache:{}};

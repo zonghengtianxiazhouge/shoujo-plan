@@ -48,6 +48,10 @@ test("每个实际回包只加一次输入与输出，缺报不猜；旧预留�
 });
 test("三协议缓存归一化，不把写入当命中；上限不被档位抬高",()=>{
   assert.deepEqual(reportedUsage("anthropic",{input_tokens:50,cache_read_input_tokens:30,cache_creation_input_tokens:20,output_tokens:10}),u);
+  assert.deepEqual(reportedUsage("anthropic",{input_tokens:50,cache_read_input_tokens:null,cache_creation_input_tokens:20,output_tokens:10}),
+    {input:70,output:10,cacheWrite:20});
+  assert.deepEqual(reportedUsage("anthropic",{input_tokens:50,cache_read_input_tokens:0,cache_creation_input_tokens:null,output_tokens:10}),
+    {input:50,output:10,cacheRead:0});
   assert.deepEqual(reportedUsage("chat",{prompt_tokens:100,completion_tokens:10,prompt_tokens_details:{cached_tokens:30}}),
     {input:100,output:10,cacheRead:30});
   assert.deepEqual(reportedUsage("responses",{input_tokens:100,output_tokens:10,input_tokens_details:{cached_tokens:30,cache_write_tokens:20}}),u);
