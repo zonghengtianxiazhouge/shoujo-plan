@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {bindings,shotFor,familyOf} from "../src/life3d/catalog.ts";
 import {compose,period,sample,setting,transfer} from "../src/life3d/routine.ts";
 import {along,Playback,type Frame} from "../src/life3d/playback.ts";
+import {ViewTime} from "../src/life3d/view-time.ts";
 import {main,previewPose} from "../src/life3d/preview.ts";
 import {clips,places,config,moment,coverage} from "../tools/life3d/coverage.ts";
 import {contexts} from "../tools/life3d/decks.ts";
@@ -120,6 +121,31 @@ function trajectory(rate:number) {
       .filter(e=>e.actor==="lead"&&e.source==="purchase:staples"),
   };
 }
+
+test("从静止教室继续时，动作只走点击后的时间；旧回调、等待绘制和重入都不补暂停时长",()=>{
+  const view=trajectory(1).at(865),pose=new Playback(clips,places),timer=new ViewTime();
+  const draw=(at:number)=>{
+    const elapsed=pose.advance(timer.seconds(at)).elapsed;
+    timer.drawn(at);
+    return elapsed;
+  };
+  pose.update({...view,paused:true});
+  const paused=draw(1000);
+  assert.equal(draw(1200),paused);
+  pose.update({...view,paused:false});
+  timer.resume(1380);
+  assert.equal(draw(1379),paused);
+  assert.ok(Math.abs(draw(1383)-paused-.003)<1e-8);
+  pose.update({...view,paused:true});
+  assert.ok(Math.abs(draw(1600)-paused-.003)<1e-8);
+  pose.update({...view,paused:false});
+  timer.resume(1760);
+  assert.equal(timer.seconds(1763),.003); // A skipped draw does not consume motion.
+  assert.ok(Math.abs(draw(1768)-paused-.011)<1e-8);
+  assert.equal(timer.seconds(2000),.1);
+  timer.reset();timer.resume(2100);
+  assert.equal(timer.seconds(2300),0);
+});
 
 test("正式超市：柜台首帧、跨入口三秒及中途读档只定位本段，交易只结算一次",()=>{
   const game=trajectory(1),p=new Playback(clips,places),gap=new Playback(clips,places);

@@ -13,6 +13,7 @@ import { SCENE_STORY_FOCUS } from "./story-focus.ts";
 import { shotFor } from "./catalog.ts";
 import { createStage, type LifeStage } from "./stage.ts";
 import {takeOpening} from "./opening-surface.ts";
+import { ViewTime } from "./view-time.ts";
 
 function lensButton(id:Framing,label:string,shape:string) {
   return `<button type="button" data-lens="${id}" aria-label="${label}" title="${label}" aria-pressed="${id==="life"}">
@@ -85,7 +86,8 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
   let groupView:boolean|undefined, mode:CameraMode="auto",privateShot=false;
   let focusPeer:string|undefined;
   const lensButtons=figure.querySelectorAll<HTMLButtonElement>("[data-lens]");
-  let active=false, request=0, prev=0, loading=false, failed=false, destroyed=false;
+  let active=false, request=0, loading=false, failed=false, destroyed=false;
+  const frameTime=new ViewTime();
   let stage:LifeStage|undefined, last:Observation, requestedLens:Framing="life";
   const player=page.closest<HTMLElement>("#player");
   const mapPhoto=player?.querySelector<HTMLCanvasElement>("#map-photo");
@@ -122,7 +124,7 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
     notice.hidden=!text;setText(notice,text);
   }
   function stop() {
-    cancelAnimationFrame(request);request=0;prev=0;stage?.clearReply();stage?.storyFocus(false);inputs.cancel();openPanel(false);
+    cancelAnimationFrame(request);request=0;frameTime.reset();stage?.clearReply();stage?.storyFocus(false);inputs.cancel();openPanel(false);
   }
   function failure(error:unknown,help="请检查游戏文件是否完整，然后重新载入场景。") {
     if(destroyed||failed)return;
@@ -141,7 +143,7 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
     try {
       if(stage.ready && stage.due(timestamp)) {
         const speaking=reply&&!reply.hidden&&reply.dataset.speaker==="mio"&&!reply.hasAttribute("data-silent");
-        const shown=stage.frame(prev ? Math.min(.1,(timestamp-prev)/1000) : 0,speaking?placeSpeech:undefined);
+        const shown=stage.frame(frameTime.seconds(timestamp),speaking?placeSpeech:undefined);
         if(shown){
           // One local print per location request, never from a private shot,
           // another character, or an approach between rooms.
@@ -162,7 +164,7 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
           setSceneAction(line);
           if(privateShot)figure.removeAttribute("data-awaiting-private");
           if(!notice.hidden)message("");
-          prev=timestamp;
+          frameTime.drawn(timestamp);
           if(!presented){presented=true;reportScene(null);}
           if(last.paused&&!privateShot)stage.prepareWalk();
         }
@@ -223,7 +225,7 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
         presentationHeld:(last as Observation & {presentationHeld?:boolean}).presentationHeld===true},replied);
       if(!stage.ready){
         canvas.removeAttribute("data-life-ready");
-        message("正在载入…");prev=0;
+        message("正在载入…");frameTime.reset();
         if(pending && watched!==pending){
           watched=pending;
           void pending.catch(error=>{if(!destroyed && watched===pending)failure(error);});
@@ -287,6 +289,10 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
         groupView=undefined;requestedLens="life";setSceneAction(undefined);
       }
       canvas.setAttribute("aria-label",view.station?view.place+"的现场":view.people[0].name+"的生活画面");
+      if(show&&request&&last?.paused&&!view.paused){
+        frameTime.resume(performance.now());
+        stage?.wake();
+      }
       last=view;active=show;focusPeer=peer;
       if(failed)return;
       // Settings may open before createStage resolves. Mark the observer
@@ -295,7 +301,7 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
       if(show&&view.presentationHeld&&(stage?.ready||player?.dataset.page==="settings")&&
         player?.querySelector("#scene-sheet[open],#panel[open]")){
         active=false;
-        cancelAnimationFrame(request);request=0;prev=0;inputs.cancel();openPanel(false);return;
+        cancelAnimationFrame(request);request=0;frameTime.reset();inputs.cancel();openPanel(false);return;
       }
       if(show)paint(replied);else{stop();setSceneAction(undefined);}
     },
