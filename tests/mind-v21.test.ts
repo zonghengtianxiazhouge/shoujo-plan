@@ -7,7 +7,7 @@ import { bindMioSession } from "../src/app/mio-session.ts";
 import { characterSystem,reviewSystem,growthSystem,mioThawedVoice } from "../src/content/town/mind-prompts.ts";
 import { openingMind } from "../src/content/town/mind-opening.ts";
 import { DAY_MS } from "../src/core/clock.ts";
-import { ledger,personal,surroundings } from "../src/interaction/mind/memory.ts";
+import { ledger,moods,personal,surroundings } from "../src/interaction/mind/memory.ts";
 import { candidates,occasion } from "../src/interaction/mind/opportunities.ts";
 import { lookup } from "../src/interaction/mind/protocol.ts";
 import { stage,judgment,judge,nightly } from "../src/interaction/mind/review.ts";
@@ -59,6 +59,46 @@ test("周日傍晚四人的开局卡逐条来自本人观察；私聊原文仅�
   assert.ok(!characterSystem("lead","peer","",false,true).includes(mioThawedVoice));
 });
 
+test("连续两句 drop 不吞掉实际送达的邀约，答复权仍在受邀人",async()=>{
+  const e=classroom(),s=bindMioSession(e,town);
+  let calls=0;
+  try{
+    s.ordinary({async respond(r){
+      const p=JSON.parse(r.prompt);
+      const choices:string[]=p.candidates.map((x:{candidateId:string})=>x.candidateId);
+      const action=++calls===2?choices.find(x=>x.startsWith("send_invite")):calls===3?"decline_invite":null;
+      return {text:JSON.stringify({mind:"",say:calls===1?"早啊。":calls===2?"明天一起去吗？":"不了。",mood:null,do:{beat:"drop",action}})};
+    }});
+    s.enablePairs();await s.drain();
+    await s.advance(3*60000);
+    const heard=log(e).filter(e=>e.kind==="heard");
+    assert.match(heard[1]?.action??"",/^send_invite/);
+    assert.equal(heard[1]?.stop,false);
+    assert.equal(heard[2]?.action,"decline_invite");
+    assert.equal(heard[2]?.stop,true);
+    assert.equal(heard[2]?.booking,undefined);
+    town.restore(e.snapshot());
+  }finally{s.close();}
+});
+
+test("v2 危机只用本人观察到的具体结果解除，不另造总括事实",()=>{
+  const e=fresh(),later=e.nowMs+DAY_MS;
+  given(e,"campus-incident");
+  const read=(actor:PersonId)=>ledger(view(e),life,actor,[]);
+  const stuck=()=>moods([],"lead",later,read("lead")).some(x=>x.feeling==="有点难堪");
+  assert.ok(stuck());
+  given(e,"class-peer-held","budget-week-family","study-independent");
+  const own=read("lead"),peer=read("chinatsu");
+  for(const tag of ["campus-safe","budget-steady","studies-steady"]){
+    assert.equal(own.filter(x=>x.tag===tag).length,1);
+    assert.ok(!peer.some(x=>x.tag===tag));
+    assert.ok(progress(storyView(e),e.nowMs,"lead").tags.has(tag));
+    assert.ok(!storyView(e).facts.some(f=>f.tag===tag));
+  }
+  assert.equal(stuck(),false);
+  assert.deepEqual(ledger(view(town.restore(e.snapshot())),life,"lead",[]),own);
+});
+
 test("同场只改变本人的处境；旁人离开才是独处，签字不等于校园安全",()=>{
   const e=classroom();
   const frame=(a:PersonId,b:PersonId)=>characterFrame(view(e),life,meet(a,b)).data;
@@ -77,9 +117,15 @@ test("同场只改变本人的处境；旁人离开才是独处，签字不等�
   assert.match(frame("lead","rina").地点感受!,/下课/);
   given(e,"campus-safe");
   assert.equal(frame("lead","rina").地点感受,undefined);
+  assert.equal(progress(storyView(e),e.nowMs,"chinatsu").safe,false);
   const other=classroom();
+  const chiBefore=characterFrame(view(other),life,meet("chinatsu","lead"));
   given(other,"campus-safe","friend-distance-kept");
+  const chiAfter=characterFrame(view(other),life,meet("chinatsu","lead"));
+  assert.deepEqual(chiAfter.data,chiBefore.data);
+  assert.equal(chiAfter.system,chiBefore.system);
   const after=characterFrame(view(other),life,meet("lead","rina")).data;
+  given(other,"friend-heard");
   assert.doesNotMatch(characterFrame(view(other),life,meet("chinatsu","lead")).system,/卡壳、含糊|躲开她的目光/);
   assert.match(after.在场感受!,/普通同学/);
   assert.match(after.在场感受!,/小组分工/);
@@ -181,6 +227,7 @@ test("同一分钟的第三句话不污染前两句的判断，读档后仍是�
     e.advanceVirtual(at(7,0)-e.nowMs);
     await s.settleOfflineDay(e.nowMs);
     const sources=ledger(view(e),life,"lead",log(e));
+    assert.equal(sources.find(x=>x.kind==="diary")!.at,at(7,0)-1);
     assert.match(sources.find(x=>x.kind==="diary")!.text,/2026-12-06 睡前日记/);
     assert.doesNotMatch(sources.map(x=>x.text).join(""),/ · (changed|missed|on-time)/);
     town.restore(e.snapshot());

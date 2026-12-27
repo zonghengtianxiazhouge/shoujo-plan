@@ -55,9 +55,6 @@ export function createDateArchive(world:PlayerRuntime,wind=false) {
   paper.append(visibility,entries,empty);page.append(fields,paper);
   node.append(index,page);
   let selectedId="",selectedDate="",choicesKey="",entriesKey="",pageKey="",message="";
-  // A day export and the complete timeline may share an origin. Number the
-  // actual records, not their origins or their changing positions in the menu.
-  const history=new Map<string,number>();
   const book=world.timelines;
   node.hidden=!book;
   function refresh() {
@@ -70,8 +67,8 @@ export function createDateArchive(world:PlayerRuntime,wind=false) {
     }
     const choices=book.choices(), selected=choices.find(c=>c.key===selectedId)??choices[0]!;
     selectedId=selected.key;
-    for(const c of choices.slice().reverse())if(!c.live&&!history.has(c.key))history.set(c.key,history.size+1);
-    const label=(c:typeof selected)=>c.live?"当前时间线":"历史 "+history.get(c.key);
+    // Current first, then newest to oldest. Only retained records count, including day exports.
+    const label=(c:typeof selected)=>c.live?"当前时间线":"历史 "+(choices.length-choices.indexOf(c));
     const options=choices.map(c=>[c.key,label(c)+" · "+isoDate(c.through)+(c.live?"":" "+timeLabel(c.through))] as const);
     const key=JSON.stringify(options);
     if (choicesKey!==key) {branch.replaceChildren(...options.map(([id,text])=>new Option(text,id)));choicesKey=key;}

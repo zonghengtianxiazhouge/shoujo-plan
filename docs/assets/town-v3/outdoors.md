@@ -27,7 +27,7 @@
 ## 改模型时要一起保留的设置
 
 - `CampusGateL` 和 `CampusGateR` 的原点分别在左右门轴。默认姿态是打开的；闭合时绕 Y 轴分别旋转 −90°、+90°。教学楼时钟的指针绕 Z 轴转。
-- 河流的 `Water` 网格位于 Y = −1.25 米。`River` 用这份网格的边界定位倒影；改水位时需同步改[水面反射](../../../src/life3d/river.ts)。
+- 河流的 `Water` 网格位于 Y = −1.25 米。这是旧场景的网格高度。当前步行城镇的水面与倒影由 [liveWater](../../../src/life3d/walk/canal.ts) 生成，不再从该网格取边界。
 - 搬动灯具时同步更新镜头表中共用此模型的各地点的 `lamps`；改变跑道或公园小径时同步更新 `track.path`，保持起终点一致。
 
 外景几何代码在 [public.py](../../../tools/town-art/public.py) 和同目录的 `outdoor_*.py`。按[导出说明](export.md#从-v2-总工程重建)准备 V2 母版，单独重建外景可在命令末尾加 `-- street park river field rooftop`。街牌、学校公告和公园导览图由几何笔画构成，不需要安装字体。

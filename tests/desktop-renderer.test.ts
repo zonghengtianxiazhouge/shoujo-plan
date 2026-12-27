@@ -104,7 +104,7 @@ test("神谕只在明确选择后沿用当前表达授权，逐次统计实际 T
   const root={protocol:"chat",baseURL:"http://127.0.0.1:18000/v1"} as const;
   const voice={...root,baseURL:root.baseURL+"/voice"};
   const saved={lane:"ordinary",profile:"00000000-0000-4000-8000-000000000005",slot:"root"} as const;
-  const plan={operations:[{op:"resource",actor:"lead",key:"cny",delta:3}]};
+  const plan={operations:[{op:"gift",actor:"lead",key:"cny",quantity:3}]};
   let fail=false;
   fixture(t,{modelRequest:async p=>{
     seen.push(p);

@@ -1,6 +1,5 @@
 import { shoppingMinutes,singlePurchase } from "./shop-counter.ts";
-import { lifeLab } from "../life-lab.ts";
-import { json } from "../../core/json.ts";
+import { lifeDefaults } from "../life-defaults.ts";
 import { townPersonalRules } from "./goals.ts";
 import { townActors } from "./cast.ts";
 import { edges, circulation, survey, ordinary, places } from "./map.ts";
@@ -39,7 +38,7 @@ const attention = (label:string,minutes:number,gain:number,place?:string):Action
 },{attributes:{knowledge:gain,study_credit:1}});
 
 export function townLife(): LifeConfig {
-  const base = json(lifeLab) as unknown as LifeConfig;
+  const base = lifeDefaults();
   const attributes = base.attributes;
   attributes.rates.satiety = {perHour:-3.55,perIntensity:-.85};
   attributes.rates.water = {perHour:-5.9,perIntensity:-1.2};

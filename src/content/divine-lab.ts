@@ -15,7 +15,7 @@ export function divineLab(): DivineConfig {
       friend: { base: 12, threshold: 19, trait: "hobby", weight: 1 } }, activities: ["book-browse"],
       encounters: { recognition: { attribute: "knowledge", base: .25, weight: .5 } } } };
 }
-export const labStart = { seed: 6205, startMs: Date.UTC(2026, 11, 5, 12) };
+export const labStart = { seed: 6205, startMs: /* @__PURE__ */ Date.UTC(2026, 11, 5, 12) };
 export function workshopPlan(actor = "lead", key = "workshop"): Json {
   return { operations: [
     { op: "place", id: "annex", label: "临时活动室", via: "room", minutes: 2 },

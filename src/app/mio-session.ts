@@ -36,6 +36,7 @@ import type { IntentionTrialPort } from "../adapters/r-series-intention-turn.ts"
 import type { SemanticTrialPort } from "../adapters/semantic-recall.ts";
 
 type VoiceRoute="mind"|"service";
+declare const __SHOUJO_DESKTOP__:boolean;
 export const voiceBlocked={
   connect:"已断开连接，请重新连接。",express:"澪的回应已关闭",asleep:"澪睡着了，醒来再试。",occupied:"澪正在忙，等她有空再试。",busy:"上一句还在处理，请稍后再试。"
 };
@@ -51,7 +52,7 @@ export function openMioSession(snapshot?: EngineSnapshot) {
 
 export function bindMioSession(engine: SimulationEngine, { config, options, bridge }: ReturnType<typeof createDivineInteraction>,
   trial?:PlayerIntentionFixture, diagnostics?:ModelDiagnostics, holdGeneration?:()=>()=>void) {
-  const town = !!config.life.economy;
+  const town = typeof __SHOUJO_DESKTOP__!=="undefined" && __SHOUJO_DESKTOP__ || !!config.life.economy;
   const pairs=pairRunner(engine,options,holdGeneration);
   const canEnablePairs=!!options.schoolPair?.supports(engine.attribute.bind(engine));
 
@@ -270,7 +271,8 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     if(!signal.aborted&&!engine.ended&&mind.ready())await mind.drain();
   }
   function planner(port?: WishModel) {
-    const exact = town ? exactTownIntent : exactLabIntent;
+    const contextual=!!config.formalPowers?.active(key=>engine.attribute(key));
+    const exact = town ? (text:string)=>exactTownIntent(text,contextual) : exactLabIntent;
     const offline: WishModel = town ? { async respond({ prompt }) {
       const frame = JSON.parse(prompt) as WishFrame;
       const idea = supportIdea(frame.wish);

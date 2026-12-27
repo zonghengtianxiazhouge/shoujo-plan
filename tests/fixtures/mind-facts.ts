@@ -3,7 +3,7 @@ import { town } from "./lived-stories.ts";
 
 // A controlled prerequisite for testing later choices, never a production or model-run input.
 const peers={ "shared-notes":"shiori","friend-heard":"chinatsu","work-split-signed":"rina" } as const;
-type Event=keyof typeof peers|"friend-distance-kept"|"friend-returned"|"friend-contact-chosen"|"budget-steady"|"campus-safe"|"studies-steady";
+type Event="campus-incident"|"class-peer-held"|"budget-week-family"|"study-independent"|keyof typeof peers|"friend-distance-kept"|"friend-returned"|"friend-contact-chosen"|"budget-steady"|"campus-safe"|"studies-steady";
 town.registry.registerBehavior({id:"test.mind-progress",run(ctx,value){
   const tag=String(value),peer=peers[tag as keyof typeof peers];
   const actors=peer?["lead",peer]:["lead"];

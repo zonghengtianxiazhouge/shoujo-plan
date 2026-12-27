@@ -77,11 +77,10 @@ const cacheNotices = {
   conflict: "另一个页面更新了自动存档，本页没有覆盖。请先导出本页进度，再刷新读取最新自动存档。",
   unavailable: "本机无法自动保存进度。请在设置中手动保存到文件。",
 };
-export function playerRuntime(wall: Date, monotonic: () => number, store?: CheckpointStore, campusPreview = false,
-  edition:boolean|"opening"|{opening:boolean;connection:TownConnection} = false, archiveStore?: EndingStore, wallClock: () => number = Date.now, timelineStore?: TimelineStore,
-  recentDialogue?:RecentDialoguePreference, localIntentionFixture?:TaskPort|LocalIntentionFixture,
-  localRecollection:boolean|"domains"|"revisions"=false) {
-  const formal=!!edition;
+// Preview settings and local fixtures must never choose the Windows world or its cache namespace.
+function previewWorld(wall:Date,formal:boolean,campusPreview:boolean,opening:boolean,
+  recentDialogue:RecentDialoguePreference|undefined,localIntentionFixture:TaskPort|LocalIntentionFixture|undefined,
+  localRecollection:boolean|"domains"|"revisions") {
   const startMs = initialVirtualTime(wall.valueOf(), -wall.getTimezoneOffset());
   const trial:LocalIntentionFixture|undefined = formal&&localIntentionFixture ?
     ("respond" in localIntentionFixture ? {service:localIntentionFixture} : localIntentionFixture) : undefined;
@@ -109,10 +108,28 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
     ...(trial.independentReflection?{rSeriesReflection:true}:{}),...(trial.personalPlanning?{rSeriesPlanning:true}:{})} :
     rSeriesContext ? { rSeriesContext } : {}) : undefined;
   const definition = town ?? (campusPreview ? undefined : createDivineInteraction(mioWorldConfig()));
-  const entrance=typeof edition==="object"?edition:undefined;
-  const opening=(edition==="opening"||!!entrance?.opening)&&!rSeriesContext;
   const world = town ? { ...town, life:town.config.life, start:()=>town.start(undefined,rSeriesContext?"school":opening?"aoniwa-opening":"aoniwa") } : definition ? { life:definition.config.life, registry:definition.registry, restore:definition.restore,
     start:() => startInteractionWorld(definition.registry,{seed:19,startMs}) } : campusWorld(startMs);
+  return {trial,review,recollection,rSeriesContext,town,definition,world};
+}
+
+declare const __SHOUJO_DESKTOP__:boolean;
+function desktopWorld(opening:boolean):ReturnType<typeof previewWorld> {
+  const town=officialTown();
+  return {town,definition:town,trial:undefined,review:false,recollection:false,rSeriesContext:undefined,
+    world:{...town,life:town.config.life,start:()=>town.start(undefined,opening?"aoniwa-opening":"aoniwa")}};
+}
+
+export function playerRuntime(wall: Date, monotonic: () => number, store?: CheckpointStore, campusPreview = false,
+  edition:boolean|"opening"|{opening:boolean;connection:TownConnection} = false, archiveStore?: EndingStore, wallClock: () => number = Date.now, timelineStore?: TimelineStore,
+  recentDialogue?:RecentDialoguePreference, localIntentionFixture?:TaskPort|LocalIntentionFixture,
+  localRecollection:boolean|"domains"|"revisions"=false) {
+  const formal=!!edition;
+  const entrance=typeof edition==="object"?edition:undefined;
+  const opening=(edition==="opening"||!!entrance?.opening);
+  const {trial,review,recollection,rSeriesContext,town,definition,world}=
+    typeof __SHOUJO_DESKTOP__!=="undefined" && __SHOUJO_DESKTOP__ ? desktopWorld(opening) :
+      previewWorld(wall,formal,campusPreview,opening,recentDialogue,localIntentionFixture,localRecollection);
   let engine: ReturnType<typeof world.start> | undefined, fault = "", cacheReason = "";
   let cachedTimeline:TimelineOrigin|undefined;
   const playbackMemory:PlaybackMemory={};
@@ -148,7 +165,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
   const cas=store?.compareAndWrite && store.readAuthority ? {
     read:()=>store.read(),readAuthority:store.readAuthority.bind(store),compareAndWrite:store.compareAndWrite.bind(store),
   } : undefined;
-  function intentionPort(bound:typeof current, candidate:NonNullable<typeof town>):IntentionTrialPort {
+  const intentionPort=typeof __SHOUJO_DESKTOP__!=="undefined" && __SHOUJO_DESKTOP__ ? undefined : function(bound:typeof current, candidate:NonNullable<typeof town>):IntentionTrialPort {
     const { life }=candidate.config;
     const assertPlayer=()=>{
       if(closed || suspendedAt!==undefined || current!==bound || bound.ended || fault)
@@ -235,7 +252,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       try { await finalizing; }
       finally { intentionWriting=false;intentionWrite=undefined; }
     }};
-  }
+  };
   let suspendedAt:number|undefined;
   let witnessedSince = current.nowMs, currentWitness: WorkTableWitness|undefined;
   if(!restored)watch=bindWatch(current);
@@ -252,7 +269,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, store?: Check
       automatic = true;
       checkedRevision = -1;
       checkpoint();
-    },trial&&town?{service:trial.service,port:intentionPort(bound,town),
+    },intentionPort&&trial&&town?{service:trial.service,port:intentionPort(bound,town),
       ...(review?{review:true}:{}),
       ...(trial.semanticRank?{semantic:{life:town.config.life,rank:trial.semanticRank}}:{})}:undefined,
       // Historical research fixtures inject deterministic program ports and test

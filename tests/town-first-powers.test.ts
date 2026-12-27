@@ -86,6 +86,25 @@ test("旧正式存档保留原授权和余下调度，不加新界面权能或�
 });
 
 
+test("情境权能拒绝旧指令和间接写入，整批回滚；既有权能版仍可读",()=>{
+  const d=officialTown(),e=d.start(19,true);
+  e.advanceVirtual(6*DAY_MS);
+  const before=e.snapshot();
+  const grant={op:"gift",actor:"lead",key:"cny",quantity:1};
+  const old=[{op:"resource",actor:"lead",key:"cny",delta:-1},{op:"resource",actor:"chinatsu",key:"cny",delta:2},
+    {op:"weather",place:"bookstore",weather:"rain"}];
+  for(const op of old)assert.throws(()=>directPower(e,"reject",{operations:[grant,op]}),/旧式/);
+  for(const effect of [{type:"resource",actor:"lead",key:"cny",delta:-1},{type:"weather",place:"bookstore",value:"rain"}]){
+    const plan={op:"chain.create",id:"future",version:1,deadline:90,steps:[{kind:"occasion",start:1,end:30,effects:[effect]}]};
+    assert.throws(()=>directPower(e,"reject",{operations:[plan]}),/旧式/);
+  }
+  assert.deepEqual(e.snapshot(),before);
+  assert.deepEqual(exactTownIntent("让澪的公寓下雨"),{operations:[{op:"weather.override",place:"room",weather:"rain"}]});
+  const legacy=d.start(19);legacy.advanceVirtual(4*DAY_MS);
+  directPower(legacy,"existing",exactTownIntent("给澪 2 元",false)!);
+  assert.deepEqual(d.restore(legacy.snapshot()).snapshot(),legacy.snapshot());
+});
+
 test("120× 下明确赠款以结算时余额为准，不把等待误报成世界冲突",async()=>{
   const d=officialTown(),e=d.start(undefined,true);
   e.advanceVirtual(5*DAY_MS+8*60*MINUTE);

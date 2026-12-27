@@ -164,6 +164,7 @@ try{
     assert.equal(await replay.locator(".meeting-page > p").innerText(),text);
     await replay.locator(".meeting-next").click();
   }
+  assert.equal(await replay.locator(".meeting-then p").innerText(),narrator.worries.join("、"));
   assert.equal(await replay.locator(".meeting-heard").innerText(),edited?scripts["H2-privacy"][0]:scripts.H1[0]);
   assert.ok((await replay.innerText()).includes(narrator.farewell));
   await p.keyboard.press("Escape");

@@ -25,17 +25,25 @@ import type { TaskPort } from "../model/tasks.ts";
 import { exactLabIntent, mockWishPlanner } from "../model/wish-mock.ts";
 
 export const divineInteractionRules = "divine-interaction.v1";
-export function createDivineInteraction(campus?: { life: LifeConfig; options: InteractionOptions; stories: StoryOptions },
-  official?: Omit<DivineConfig, "life" | "observed">) {
-  const config: DivineConfig = official ? { ...official, life: campus!.life } : divineLab();
-  const previousDivine = config.life.id;
-  const previousCampus = campus?.life.id ?? "interaction-lab.v1";
-  if (!official) config.life = campus ? { ...campus.life, id: "asakura-divine.v1" } : { ...config.life, id: divineInteractionRules };
-  const options = campus?.options ?? interactionOptions();
+type Scenario={ life: LifeConfig; options: InteractionOptions; stories: StoryOptions };
+export function createTownInteraction(scenario:Scenario, powers:Omit<DivineConfig,"life"|"observed">) {
+  return bindScenario(scenario,{...powers,life:scenario.life},"town");
+}
+
+export function createDivineInteraction(campus?:Scenario) {
+  const config=divineLab();
+  const previousDivine=config.life.id;
+  const scenario=campus??{life:{...config.life,id:"interaction-lab.v1"},options:interactionOptions(),stories:campusStories()};
+  config.life={...scenario.life,id:campus?"asakura-divine.v1":divineInteractionRules};
+  return bindScenario(scenario,config,campus?"campus":"lab",previousDivine);
+}
+
+function bindScenario({life,options,stories}:Scenario,config:DivineConfig,edition:"town"|"campus"|"lab",previousDivine?:string) {
+  const previousCampus=life.id;
   Object.assign(options.claims, { "divine-weather": "神明改变了这里的天气", "divine-resource": "收到神明赠予的资源",
     "divine-environment": "神明改变了地点的开放情况", "divine-offer-accepted": "接受了神明创造的机会",
     "divine-offer-declined": "拒绝了邀约", "divine-activity-completed": "完成了约定的活动" });
-  if (official) {
+  if (edition==="town") {
     // Keep these older claim labels in the world/restore schema. Only actor
     // packets translate them; the planner and authoritative journal stay intact.
     const consequences = {
@@ -53,7 +61,7 @@ export function createDivineInteraction(campus?: { life: LifeConfig; options: In
     storeState(ctx, s);
   } });
   config.observed = bridge.observed;
-  const storyOptions = divineStoryOptions(config, campus?.stories ?? campusStories());
+  const storyOptions = divineStoryOptions(config, stories);
   storyOptions.presentationLife = (read) => roleCatalog(config.life, read(CATALOG), config.publicNames);
   const registry = createInteractionRegistry(config.life, storyOptions, options);
   installDivine(registry, config);
@@ -63,7 +71,7 @@ export function createDivineInteraction(campus?: { life: LifeConfig; options: In
     if (rules === registry.id || (!options.appraisalRules && !options.languageRules && (rules === config.life.id || rules === previousCampus))) {
       restored = restoreDivine(registry, config, migrateInteractionSnapshot(snap,config.life,options), previousCampus);
     } else {
-      if (campus) throw new Error(official ? "请选择正式小镇存档。校园试验档请从旧入口打开。" : "请选择朝仓澪的交流存档或同世界集成存档。");
+      if (edition!=="lab"||!previousDivine) throw new Error(edition==="town" ? "请选择正式小镇存档。校园试验档请从旧入口打开。" : "请选择朝仓澪的交流存档或同世界集成存档。");
       const previous = { ...config, life: { ...config.life, id: previousDivine } };
       const old = restoreDivine(createDivineRegistry(previous), previous, snap).snapshot();
       const adapted = { ...old, world: { ...old.world, ruleset: registry.id,

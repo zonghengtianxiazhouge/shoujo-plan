@@ -74,9 +74,7 @@ export class WishService {
   async #ask(frame: WishFrame, scope: AbortSignal): Promise<Json> {
     if (scope.aborted) throw new WishFailure("switched");
     const modern=this.#config.formalPowers?.active(id=>this.#engine.attribute(id));
-    const extra = modern ?
-      "\n正式世界：优先查看 powers。已觉醒时，weather.override(op,place,weather=rain|clear|release) 设置或解除当前所在地点的人工天气；gift(op,actor,key,quantity) 仅正整数、已登记资源；passage(op,place,closed,durationMinutes) 仅登记公共地点与列出的时长。需校验访问和时限，不把通行当作角色必然前往。" : "";
-    const prompt = JSON.stringify({ instructions: wishInstructions+extra, ...frame });
+    const prompt = JSON.stringify({ instructions: wishInstructions(!!modern), ...frame });
     if (prompt.length > 80_000) throw new WishFailure("invalid");
     const controller = new AbortController();
     const reply = await new Promise<ModelResponse>((resolve, reject) => {
@@ -110,8 +108,9 @@ export class WishService {
       const first=exact?.[0];
       // A trusted parser can prove a single immediate positive resource grant is
       // time-independent. No model-supplied timing/targets or relative chain use this path.
-      const immediate=exact?.length===1 && first && typeof first==="object" && !Array.isArray(first) &&
-        first.op==="resource" && typeof first.delta==="number" && Number.isSafeInteger(first.delta) && first.delta>0;
+      const amount=exact?.length===1 && first && typeof first==="object" && !Array.isArray(first) ?
+        first.op==="gift" ? first.quantity : first.op==="resource" ? first.delta : undefined : undefined;
+      const immediate=typeof amount==="number" && Number.isSafeInteger(amount) && amount>0;
       const fresh = () => {
         if (scope.aborted) throw new WishFailure("switched");
         if (!immediate && (engine.historySize !== history || engine.nextSequence !== sequence || engine.nowMs - now > this.#settings.freshnessMs))

@@ -324,7 +324,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     e.preventDefault();const line=input.value.trim();
     if(sending&&line&&!pointedAt&&world.game?.merging){
       if(world.game.appendLine(line)){batch.push(line);input.value="";fit();setText(status,"一起发给澪…");}
-      else setText(status,"这一段有点长，等澪回过再发吧。");
+      else setText(status,"没能合发，请检查长度和隐私信息。");
       return;
     }
     if(!line||sending||disabled()||draftIssue()||unsent||staleEdit)return;

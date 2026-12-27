@@ -125,6 +125,8 @@ Windows 可以勾选「在这台电脑上加密记住」。下次打开不用重
 
 ### 构建与测试
 
+[正式客户端与历史实验的边界](docs/architecture/retired-paths.md)列出已退役的入口、仍需保留的旧档校验及构建检查。
+
 建议使用 Node.js 24 和 Git LFS。Windows 的一键打包为 PowerShell `./desktop/build-win.ps1`，首次开发启动说明见[桌面客户端文档](docs/architecture/g0-desktop.md)。
 
 日常改界面或模型设置，运行 **`npm run check:pr`**。它检查类型、存档、凭证、用量统计、模型关闭、交流和引导等关键行为。可追加相关用例，例如 `npm run check:pr -- tests/town-notebook.test.ts`。改动玩家操作时，再在临时档走一次实际路径。窗口、模型或存档只需选对应的[客户端专项检查](desktop/verify/README.md)。

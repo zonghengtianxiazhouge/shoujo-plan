@@ -1,14 +1,16 @@
 import type { StoryState } from "../../story/types.ts";
 import type { Cue, PersonId } from "./types.ts";
+import { recoveryOutcome } from "../../content/town/crises.ts";
 import { openingMind } from "../../content/town/mind-opening.ts";
 import type { surroundings } from "./memory.ts";
 
 type Environment=ReturnType<typeof surroundings>;
 
-// Only the outcome controls which paragraphs are active. No other actor's record is projected.
-export function progress(story:StoryState,at:number){
-  const facts=story.facts.filter(f=>f.kind==="objective"&&f.chain===null&&f.at<=at);
-  const tags=new Set(facts.map(f=>f.tag));
+// The player can see world outcomes. A character needs their own dated observation.
+export function progress(story:StoryState,at:number,actor?:PersonId){
+  const known=actor&&new Set(story.observations.filter(o=>o.observer===actor&&o.at<=at).map(o=>o.fact));
+  const facts=story.facts.filter(f=>f.kind==="objective"&&f.chain===null&&f.at<=at&&(!known||known.has(f.id)));
+  const tags=new Set(facts.map(f=>recoveryOutcome(f.tag)??f.tag));
   const friendship=["friend-distance-kept","friend-returned","friend-contact-chosen","friend-heard"].find(k=>tags.has(k));
   const signed=facts.find(f=>f.tag==="work-split-signed"&&f.actors.includes("lead")&&f.actors.includes("rina"));
   const notes=facts.some(f=>f.tag==="shared-notes"&&f.actors.includes("lead")&&f.actors.includes("shiori"));

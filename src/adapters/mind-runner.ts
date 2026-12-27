@@ -42,7 +42,7 @@ export function characterFrame(r:View,life:LifeConfig,cue:Cue){
   const {actor,scene}=cue,entries=log(r),at=r.nowMs;
   const p=personal(entries,actor,at,stateOf(r).since),env=surroundings(r,life,actor);
   const story=r.getAttribute(STORY) as StoryState;
-  const status=progress(story,at),context=sceneContext(cue,env,status);
+  const status=progress(story,at,actor),context=sceneContext(cue,env,status);
   const events=ledger(r,life,actor,entries),touched=rehearsal(entries,actor,at);
   const sources=recallPool(events,at,touched);
   const recent=sources.filter(s=>at-s.at<=360*MINUTE&&["speech","mind"].includes(s.kind)).slice(-16);
@@ -116,12 +116,15 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
     lifetime.abort();lifetime=new AbortController();
     pending?.abort.abort();pending=undefined;
   }
+  let heldJudgment:string|undefined;
   let voiceEnabled:((at:number)=>boolean)|undefined;
   function connect(service?:TaskPort,voice?:(at:number)=>boolean){
+    heldJudgment=undefined;
+    const replacing=!!port;
     voiceEnabled=service?voice:undefined;
     cancel();school=false;problem="";
     port=aoniwa&&service?.unified!==false?service:undefined;
-    if(aoniwa&&!engine.ended&&live(engine)!==!!port)engine.runBehavior(MODE,!!port);
+    if(aoniwa&&!engine.ended&&(live(engine)!==!!port||replacing&&!!port))engine.runBehavior(MODE,!!port);
   }
   if(aoniwa&&live(engine))connect();
   function enable(){
@@ -196,12 +199,17 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
     const r=view(engine),t=ticket(r,"lead"),entries=log(r);
     if(!entries.some(e=>e.kind==="turn"&&e.cue.scene==="voice"&&e.result))return;
     const packet=judgment(entries,ledger(r,life,"lead",entries),night,3,false,stateOf(r).since);
-    if(!packet)return;
-    let value:Json=null;
+    if(!packet||heldJudgment===packet.through)return;
+    // A failed request is not a decision. Suppress only this automatic retry until new evidence or reconnection.
+    heldJudgment=packet.through;
+    let value:Json;
     try{
       const raw=await request(t,"judge",judgeSystem+"\n每项变化至少引用一个 new_evidence_ids 中的新出处。判断能接话或确认存在时，evidence_ids 要同时引用听见的原话和本人的应答；判断本事应验时引用预告与亲历结果。改变 guard 时同时引用来话及澪自己的应答或独白，至少一项是新的交流证据；进入 cracked_wary 需跨日且有尊重边界或日常松动（如记住对方小事、顺口叮嘱、期待下回）；进入 thawed_honest 可凭跨日后的真实倾吐，或已稳定出现的自然拌嘴、分享手头的事与顺口叮嘱，不必强求哭诉委屈。判断敬畏或稳定在场时同时引用她的反应和对方的原话或异常事实。",packet.data,signal);
-      if(raw!==undefined)value=json({changes:judge(raw,packet)});
-    }catch{problem="本次心态判断未采用，保留原状。";}
+      if(raw===undefined)return;
+      value=json({changes:judge(raw,packet)});
+    }catch{problem="本次心态判断未采用，保留原状。";return;}
+    if(!valid(t,signal))return;
+    heldJudgment=undefined;
     commit({...t,kind:"judge",night,value},signal);
   }
   async function bedtime(midnight:number){
@@ -226,16 +234,17 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
           if(actor==="lead")engine.runBehavior(DIARY,{timeline:t.timeline,day});
           problem="今晚整理失败，使用程序日记。";
         }
-        const packet=growth(actor,day,s.since,log(engine),sources);
+        const reviewed=log(engine);
+        const packet=growth(actor,day,s.since,reviewed,ledger(view(engine),life,actor,reviewed,midnight-1));
         if(!packet)continue;
         const g=ticket(view(engine),actor);
-        let value:Json=null;
+        let value:Json;
         try{
           const raw=await request(g,"growth",growthSystem.replace("【角色名】",name),packet.data,signal);
           if(raw===undefined||!valid(g,signal))continue;
           const patch=revision(raw,packet);
           value=patch?json({unchanged:false,patches:[patch]}):{unchanged:true};
-        }catch{problem="这次人格修订未采用，保留原稿。";}
+        }catch{problem="这次人格修订未采用，保留原稿。";continue;}
         commit({...g,kind:"growth",day,value},signal);
       }
       if(!signal.aborted)await judgeNow(true,signal);
@@ -269,8 +278,9 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
   function pendingPower(){
     if(!port||!engine.historyBetween(Math.max(0,engine.nowMs-5*MINUTE),engine.nowMs,new Set([intervention])).length)return false;
     const r=view(engine),entries=log(r);
-    return entries.some(e=>e.kind==="turn"&&e.cue.scene==="voice"&&e.result)&&
-      !!judgment(entries,ledger(r,life,"lead",entries),false,3,false,stateOf(r).since);
+    if(!entries.some(e=>e.kind==="turn"&&e.cue.scene==="voice"&&e.result))return false;
+    const packet=judgment(entries,ledger(r,life,"lead",entries),false,3,false,stateOf(r).since);
+    return !!packet&&packet.through!==heldJudgment;
   }
   const next=()=>port&&occasion(view(engine),life,log(engine),school);
   // BEGIN/WAKE own the waiting window, including across saves. Only a real
@@ -296,8 +306,13 @@ export function mindRunner(engine:SimulationEngine,life:LifeConfig,options:Inter
     }
   }
   function append(line:string){
-    if(!pending?.merge||!line.trim()||[...pending.lines,line.trim()].join("\n").length>480)return false;
-    pending.lines.push(line.trim());pending.abort.abort();return true;
+    if(!pending?.merge)return false;
+    try{
+      const next=words(line,480);
+      words([...pending.lines,next].join("\n"),480);
+      pending.lines.push(next);
+    }catch{return false;}
+    pending.abort.abort();return true;
   }
   function awaitingAttention(r:View,s=stateOf(r)){
     return waitsForAttention(life,options,r,s,"lead")&&

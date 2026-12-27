@@ -6,6 +6,7 @@ import { project } from "../../life/attributes.ts";
 import { location,weatherAt } from "../../life/places.ts";
 import { STORY } from "../../story/runtime.ts";
 import type { StoryState } from "../../story/types.ts";
+import { recoveryOutcome } from "../../content/town/crises.ts";
 import { claims,opening } from "../../content/town/stories.ts";
 import { openingMind } from "../../content/town/mind-opening.ts";
 import { schoolWords } from "../../content/town/school.ts";
@@ -92,10 +93,12 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
     if(o.tag===f.tag&&Object.hasOwn(schoolWords,f.tag))text=schoolWords[f.tag];
     if((f.tag==="campus-incident"||f.tag==="campus-repeated")&&actor==="lead")text="分组又落单了。";
     if(f.tag==="work-split-signed"&&actor==="lead")text="分工表签完了。";
+    const outcome=!classic&&o.tag===f.tag?recoveryOutcome(f.tag):undefined;
+    if(outcome)text=claims[o.tag];
     if(!classic&&["friend-heard","friend-returned","work-split-signed","friend-contact-chosen","friend-distance-kept","campus-safe","budget-steady","studies-steady","shared-notes"].includes(f.tag))text=claims[o.tag]??text;
     if(!text)continue;
     const peer=actor==="lead"?m?.peer?.actor:m?.peer?.actor===actor?"lead" as const:undefined;
-    out.push({id:f.id,at:o.at,kind:m?.thread==="lunch"?"appointment":"event",tag:f.tag==="divine-weather"?"weather":f.tag,
+    out.push({id:f.id,at:o.at,kind:m?.thread==="lunch"?"appointment":"event",tag:f.tag==="divine-weather"?"weather":outcome??f.tag,
       channel:o.channel==="told"?"heard_relay":"lived",text,...f.place?{site:f.place}:{},...f.importance>=3?{salient:true,consequence:true}:{},...peer?{peer}:{}});
   }
   // A snapshot has the final turn table, even when replay stops earlier in the same minute.
@@ -196,8 +199,12 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
       }
     }
   }
+  const reviewed=new Set<number>();
+  if(!classic)for(const e of entries)if(e.actor===actor&&e.kind==="review")reviewed.add(e.day);
   for(const [id,p] of Object.entries(s.pages)){
-    const at=(p.day+1)*DAY_MS;
+    // Only a committed bedtime review belongs to that day's last instant. Do not
+    // project a later supplement (or a future review during replay) into the past.
+    const at=(p.day+1)*DAY_MS-(reviewed.has(p.day)?1:0);
     if(p.actor===actor&&p.result&&at<=cutoff)out.push({id,at,kind:"diary",channel:"personal",text:classic?p.result.diary:date(p.day*DAY_MS)+" 睡前日记："+p.result.diary});
   }
   return out.concat([...cards.values()]).sort((a,b)=>a.at-b.at);

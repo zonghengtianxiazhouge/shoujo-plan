@@ -13,7 +13,7 @@ import { activitySlots } from "../pair-life.ts";
 import { feasible } from "../school-director.ts";
 import { unanswered,noticeFor } from "../school-consent.ts";
 import { schoolPair } from "../../content/town/school-pair.ts";
-import { KEEP_MEMO,stamp } from "./types.ts";
+import { KEEP_MEMO,stamp,MODE,NOTE } from "./types.ts";
 import { stateOf } from "../state.ts";
 import { heardDialogue } from "../recent-dialogue.ts";
 import { progress } from "./scene.ts";
@@ -30,7 +30,25 @@ export function available(r:View,life:LifeConfig,id:PersonId){
 const joint=new Set(["lunch-seat","compare-roles","shared-reading","talk-old-friend","team-project","riverside","shared-notes","browse-books","library-read"]);
 export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean):Cue|undefined{
   const now=r.nowMs,day=Math.floor(now/DAY_MS);
-  const turns=entries.filter(e=>e.kind==="turn");
+  // Do not call a broken or disabled route repeatedly on every frame. Reconnection
+  // reopens a failed cue if its world conditions still hold. Real silence is a result.
+  const connected=r.historyBetween(0,now,new Set([MODE])).at(-1)?.atMs;
+  let sameMinute:Set<string>|undefined;
+  const current=entries.filter(e=>{
+    if(e.kind!=="turn"||e.result)return true;
+    if(e.cue.scene==="voice")return false;
+    if(connected===undefined||e.at!==connected)return connected===undefined||e.at>connected;
+    if(!sameMinute){
+      const rows=r.historyBetween(connected,connected,new Set([MODE,NOTE]));
+      sameMinute=new Set<string>();
+      for(const row of rows){
+        if(row.id===MODE)sameMinute.clear();
+        else sameMinute.add((row.payload as Entry).id);
+      }
+    }
+    return sameMinute.has(e.id);
+  });
+  const turns=current.filter(e=>e.kind==="turn");
   const used=(key:string)=>turns.some(e=>e.cue.key===key);
   // Old cues stored only the source key. Their remind field identifies the
   // group already attempted, even when the attempted turn had no result.
@@ -74,13 +92,13 @@ export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean):
   for(const actor of castIds){
     if(!available(r,life,actor)||actor!=="lead"&&!social)continue;
     const {site,nearby,public:outside,action,weather}=surroundings(r,life,actor);
-    const own=turns.filter(e=>e.actor===actor);
+    const own=turns.filter(e=>e.actor===actor&&e.result);
     const last=own.at(-1);
     if(last&&now-last.at<2*MINUTE)continue;
-    const {concerns}=personal(entries,actor,now,stateOf(r).since);
+    const {concerns}=personal(current,actor,now,stateOf(r).since);
     const hour=new Date(now).getUTCHours();
     const waiting=concerns.find(c=>person(c.remind)&&nearby.includes(c.remind)&&available(r,life,c.remind)&&!tried("meet-"+c.id,c.remind)&&
-      !(c.id.startsWith("opening-")&&actor==="chinatsu"&&progress(r.getAttribute(STORY) as StoryState,now).friendship));
+      !(c.id.startsWith("opening-")&&actor==="chinatsu"&&progress(r.getAttribute(STORY) as StoryState,now,actor).friendship));
     if(social&&waiting&&person(waiting.remind))
       return {actor,peer:waiting.remind,key:"meet-"+waiting.id+":"+waiting.remind,scene:"peer",remind:waiting.remind,
         reason:"碰见了挂念里的人："+waiting.text};
@@ -99,7 +117,7 @@ export function occasion(r:View,life:LifeConfig,entries:Entry[],social:boolean):
     const solo=own.slice().reverse().find(e=>e.cue.scene==="solo"&&e.result?.say);
     const speak=!!recognition&&!outside&&(!solo||own.some(e=>e.at>solo.at&&e.cue.scene==="voice"));
     if(!recall?.peer){
-      const memory=recollection(entries,actor,now,{site,action:action.id,weather,voice:false,
+      const memory=recollection(current,actor,now,{site,action:action.id,weather,voice:false,
         nearby:social?nearby.filter(id=>available(r,life,id)):[]},quiet&&(actor!=="lead"||speak));
       if(memory?.peer||!recall)recall=memory;
     }
@@ -160,7 +178,7 @@ function describe(life:LifeConfig,s:Slot,now:number,explicit=false){
 export function storySeat(r:View,actor:PersonId,peer:PersonId){
   if(actor!=="lead"||peer!=="chinatsu")return false;
   const story=r.getAttribute(STORY) as StoryState;
-  return !progress(story,r.nowMs).distant&&!!lastOf(story,"lunch-apart","friend-heard")&&canInvite(story,"seat");
+  return !progress(story,r.nowMs,actor).distant&&!!lastOf(story,"lunch-apart","friend-heard")&&canInvite(story,"seat");
 }
 
 export function candidates(r:View,life:LifeConfig,cue:Cue,entries:Entry[]):Candidate[]{

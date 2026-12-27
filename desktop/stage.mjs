@@ -22,18 +22,31 @@ const game=await build({
   absWorkingDir:root,entryPoints:["src/life3d/desktop.ts"],outfile:join(renderer,"game.js"),
   bundle:true,format:"iife",platform:"browser",target:"es2022",loader:{".html":"text"},
   define:{__SHOUJO_DESKTOP__:"true",__SHOUJO_MODEL_DEBUG__:String(process.env.SHOUJO_HIDE_MODEL_DIAGNOSTICS!=="1")},
+  // Trial factories register nothing on import. Drop their data initializers along with the unused factory.
+  plugins:[{name:"trial-factories",setup(build){
+    build.onResolve({filter:/^\.\/town-trials\.ts$/},args=>({path:resolve(args.resolveDir,args.path),sideEffects:false}));
+  }}],
   minify:true,legalComments:"inline",charset:"utf8",metafile:true,
 });
-// The Web entry and paragraph generators must not survive as hidden desktop code.
-const webOnly=new Set(["src/player/browser.ts","src/player/text-renderer.ts","src/player/panels.ts","src/player/mio-panels.ts",
+const worker=await build({absWorkingDir:root,entryPoints:["src/life3d/walk/town-worker.ts"],outfile:join(renderer,"town-worker.js"),bundle:true,format:"iife",platform:"browser",target:"es2022",minify:true,legalComments:"inline",metafile:true});
+// Shared save readers and offline town dialogue stay. Scenario factories and trial transports do not.
+const excluded=new Set([
+  "src/app/town-trials.ts","src/observation/world.ts","src/content/observation-campus.ts",
+  "src/content/life-lab.ts","src/content/story-lab.ts","src/content/interaction-lab.ts","src/content/divine-lab.ts",
+  "src/model/story-mock.ts","src/model/wish-mock.ts","src/content/town/practice-methods.ts",
+  "src/content/town/actor-dossiers.ts","src/content/town/mio-language.ts","src/content/town/persona-growth.ts",
+  "src/content/town/experience-appraisals.ts","src/content/town/recall-domains.ts",
+  "src/interaction/evolution.ts","src/interaction/mio-narrative-review.ts",
+  "src/interaction/practice-choice.ts","src/interaction/practice-isolation.ts",
+  "src/interaction/practice-measure.ts","src/interaction/practice-shadow.ts",
+  "src/player/browser.ts","src/player/text-renderer.ts","src/player/panels.ts","src/player/mio-panels.ts",
   "src/observation/town-prose.ts","src/observation/player-prose.ts","src/observation/scene-prose.ts",
   "src/observation/detail-prose.ts","src/observation/prose-transition.ts"]);
-for(const output of Object.values(game.metafile.outputs)){
+for(const output of [...Object.values(game.metafile.outputs),...Object.values(worker.metafile.outputs)]){
   for(const [file,info] of Object.entries(output.inputs)){
-    if(info.bytesInOutput&&webOnly.has(file))throw Error("Web-only code in the Windows renderer: "+file);
+    if(info.bytesInOutput&&(excluded.has(file)||file.startsWith("src/adapters/r-series-")))throw Error("Non-player code in the Windows renderer: "+file);
   }
 }
-await build({absWorkingDir:root,entryPoints:["src/life3d/walk/town-worker.ts"],outfile:join(renderer,"town-worker.js"),bundle:true,format:"iife",platform:"browser",target:"es2022",minify:true,legalComments:"inline"});
 await writeFile(join(renderer,"game.css"),await playerCSS(true));
 await copyFile(join(root,"src/player/JasonHandwriting1.woff2"),join(renderer,"JasonHandwriting1.woff2"));
 await copyFile(join(root,"src/player/diary-mio.png"),join(renderer,"diary-mio.png"));
