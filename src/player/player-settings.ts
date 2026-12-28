@@ -269,19 +269,19 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
         connecting = channel;
         let settingNote="";
         try {
-          const {provider,model,key,overrides,details,retain,select}=binding(channel);
+          const {provider,model,key,overrides,profileForSave,retain,select}=binding(channel);
           await world.interact(async game => {
             await select();
             await game.connect(channel,model,key,provider,overrides,retain?async()=>{
               if(!profileVault||!profileBridge)return;
               try {
-                const profile=await profileBridge.rememberModel(channel,details);
+                const profile=await profileBridge.rememberModel(channel,profileForSave());
                 profileVault.profiles[channel]=profile;
                 profileVault.unreadable=profileVault.unreadable.filter(lane=>lane!==channel);
                 settingNote="已加密记住这组设置。";
                 return savedModelCredential(channel,profile,"root");
               } catch {
-                settingNote="未能加密保存，本次仍可使用；请检查地址及其他字段是否误填了密钥。";
+                settingNote="整组配置未保存，原记录不变。请检查停用线路和密钥，本次连接仍可使用。";
               }
             }:undefined,beginSchool);
             clearKeys(channel);
@@ -453,7 +453,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       disable(forget,working);
       setText(el(channel+"-remember-note"),damaged?"无法读取本机设置。可先忘记，再重新连接。":
         savedInUse?(connected?"已在本机记住":"已在本机记住，无需重填密钥。"):
-        "连接成功后在本机加密保存。");
+        connected?"当前配置未保存，原记录不变。":"连接成功后在本机加密保存。");
       el(channel+"-local-settings").hidden=shared||(!profileVault?.available||!!connected)&&!damaged&&!saved;
       setText(button(channel+"-connect"),savedInUse?"验证并重新连接":"验证并连接");
       setText(el(channel + "-status"),channel==="wish"&&!connected&&!connecting&&game?.aoniwa&&game.status.wish==="离线示例"?

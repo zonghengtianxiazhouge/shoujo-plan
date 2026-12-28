@@ -383,21 +383,20 @@ export function bindConnectionFields(node:HTMLElement,channels:readonly Channel[
       return stored;
     }
     const key=credential("root");
-    // Check inactive services too, so saving never silently drops their keys.
-    for(const [task] of taskRows[channel])if(details.tasks[task]?.provider)credential(task);
     const provider = connection(channel);
     const model = input(channel + "-model").value.trim();
     const overrides:TaskConnections={};
     for(const [task] of taskRows[channel]){
       const data=details.tasks[task];
-      if(!data)continue;
+      // Only active consumers can require credentials. A disabled service may
+      // still supply one through an explicit link from an active consumer.
+      if(!data||!input("task-"+task+"-enabled").checked)continue;
       if(!data.provider&&data.model){
         const prior=existing?.tasks[task];
         const service=data.using?credential(data.using):key;
         if(typeof service!=="string"&&(!prior||prior.provider||prior.using!==data.using||prior.model!==data.model))
           throw Error("任务型号已改变，请重新填写它所用服务的密钥。");
       }
-      if(!input("task-"+task+"-enabled").checked)continue;
       const source=data.using?details.tasks[data.using]:data;
       if(data.using&&!source?.provider)throw Error("共用的服务已更改，请重新选择。");
       const {model:selected,effort:level}=data;
@@ -412,7 +411,17 @@ export function bindConnectionFields(node:HTMLElement,channels:readonly Channel[
     }
     // Disabled tasks are never probed. Their services can still be explicitly shared.
     const routes=[provider,...Object.values(overrides).flatMap(task=>task.provider?[task.provider]:[])];
-    return {provider,model,key,overrides,details:reuse?{...details,reuse}:details,retain,select:()=>selectModelServices(routes)};
+    // Saving is a separate, atomic operation after verification. Never replace
+    // a dormant secret with a blank key when its destination was edited.
+    const profileForSave=()=>{
+      for(const [task] of taskRows[channel]){
+        const old=existing?.tasks[task],row=details.tasks[task];
+        if(old?.hasKey&&row?.provider&&!row.key&&row.provider.baseURL!==old.provider?.baseURL&&!overrides[task])
+          throw Error("未验证停用线路的新地址。");
+      }
+      return reuse?{...details,reuse}:details;
+    };
+    return {provider,model,key,overrides,details,profileForSave,retain,select:()=>selectModelServices(routes)};
   }
   function clearKeys(channel:Channel){
     for(const id of [channel,...taskRows[channel].map(([task])=>"task-"+task)])input(id+"-key").value="";

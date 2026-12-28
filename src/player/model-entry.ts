@@ -178,7 +178,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     input("key").placeholder=fields.reusable("ordinary","ordinary")?"已加密记住，无需重填":
       !preset||["ollama","lmstudio","custom"].includes(preset)?"无需密钥的服务可留空":"填写服务商提供的密钥";
     el("ordinary-local-settings").hidden=!vault?.available&&!damaged;
-    setText(el("ordinary-remember-note"),damaged?"请先忘记损坏的设置，再保存新配置":active?"已在本机加密保存":"连接成功后在本机加密保存");
+    setText(el("ordinary-remember-note"),damaged?"请先忘记损坏的设置，再保存新配置":ready?"本次配置未保存":active?"已在本机加密保存":"连接成功后在本机加密保存");
     button("restore").hidden=!saved||!!active;
     button("forget").hidden=!saved&&!damaged;
     const quick=!!active&&!Object.values(active.tasks).some(row=>row.provider);
@@ -256,7 +256,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
       let notSaved=false;
       try{
         if(!ready){
-          const {model,key,provider,overrides,details,retain,select}=fields.binding("ordinary");
+          const {model,key,provider,overrides,details,profileForSave,retain,select}=fields.binding("ordinary");
           const preset=details.root.provider!.preset;
           if(!preset)throw Error("请先选择模型服务商。");
           if(!provider.baseURL)throw Error("请填写 API 基础地址。");
@@ -273,7 +273,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
           const connection=await prepareTownConnection(scope,model,key,provider,overrides,retain?async()=>{
             if(!bridge||!vault)return;
             try{
-              const profile=await bridge.rememberModel("ordinary",details);
+              const profile=await bridge.rememberModel("ordinary",profileForSave());
               vault.profiles.ordinary=profile;
               vault.unreadable=vault.unreadable.filter(lane=>lane!=="ordinary");
               return savedModelCredential("ordinary",profile,"root");
@@ -283,7 +283,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
           fields.clearKeys("ordinary");
         }
         if(notSaved){
-          note("已连接，但未能加密保存。可直接继续，本次无需重新验证。",true);
+          note("已连接。整组配置未保存，原记录不变。请检查停用线路和密钥，或直接继续。",true);
         }else{
           lock(true);
           await confirmProgress(state,refreshState);

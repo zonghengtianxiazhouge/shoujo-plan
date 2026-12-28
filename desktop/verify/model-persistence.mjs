@@ -238,3 +238,81 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     try{if(next)await closeGame(next);}finally{await new Promise(resolve=>server.close(resolve));}
   }
 }
+
+// Also runnable against the staged Electron client, with a fresh test profile.
+export async function verifyDisabledRoutes(p,profile,evening){
+  const root=randomUUID(),other=randomUUID(),calls=[];
+  const server=createServer(async(req,res)=>{
+    let body="";
+    for await(const part of req)body+=part;
+    const {model,messages}=JSON.parse(body);
+    const expected=model==="ordinary"?root:["separate","shared"].includes(model)?other:null;
+    const ok=expected&&req.headers.authorization==="Bearer "+expected&&messages.at(-1).content.startsWith("返回 {");
+    calls.push(ok?model:"unexpected");
+    res.writeHead(ok?200:400,{"Content-Type":"application/json","Connection":"close"});
+    res.end(JSON.stringify({choices:[{finish_reason:"stop",message:{role:"assistant",content:'{"ok":true}'}}]}));
+  });
+  await new Promise((resolve,reject)=>server.once("error",reject).listen(0,"127.0.0.1",resolve));
+  const url="http://127.0.0.1:"+server.address().port+"/v1";
+  const loc=id=>p.locator("#"+id),click=id=>loc(id).click();
+  const open=async id=>{
+    if(!await loc(id).evaluate(el=>el.open))await loc(id).locator(":scope > summary").click();
+  };
+  const enable=async(task,on)=>{
+    await open("mc-advanced");await open("task-"+task+"-group");
+    await loc("task-"+task+"-enabled").setChecked(on);
+    await click("mc-save");
+  };
+  const bind=async(id,key,model)=>{
+    await loc(id+"-provider").selectOption("custom");
+    await loc(id+"-base").fill(url);await loc(id+"-model").fill(model);await loc(id+"-key").fill(key);
+  };
+  const file=join(profile,"model-settings-v1","ordinary.bin");
+  const connect=()=>click("ordinary-connect");
+  const model=loc("task-understand-model");
+  try{
+    await click("town-start");
+    await bind("ordinary",root,"ordinary");
+    await open("mc-advanced");await open("task-understand-group");
+    await bind("task-understand",other,"separate");
+    await open("task-daily-group");
+    await loc("task-daily-provider").selectOption("use:understand");
+    await loc("task-daily-model").fill("shared");
+    await connect();await p.locator(".evening-page").waitFor();
+    assert.deepEqual(calls.splice(0).sort(),["ordinary","separate","shared"]);
+    const encrypted=await readFile(file);
+    await p.reload({waitUntil:"domcontentloaded"});
+    await click("town-start");await open("mc-advanced");await open("task-understand-group");
+    assert.equal(await model.inputValue(),"separate");
+    await model.fill("");await connect();
+    await loc("ordinary-status").filter({hasText:"请为单独选择的服务填写模型 ID"}).waitFor();
+    await enable("understand",false);
+    await connect();
+    await loc("ordinary-status").filter({hasText:"重新填写"}).waitFor();
+    assert.equal(calls.length,0,"Enabled invalid routes and invalid shared services must fail before dispatch");
+    await enable("daily",false);
+    await connect();
+    await loc("ordinary-status").filter({hasText:"整组配置未保存"}).waitFor();
+    assert.deepEqual(calls.splice(0),["ordinary"]);
+    assert.ok(encrypted.equals(await readFile(file)));
+    await connect();
+    await evening();
+    await p.locator(".opening-model").click();
+    await click("ordinary-off");await loc("ordinary-connect").waitFor();
+    await open("mc-advanced");await open("task-understand-group");
+    await model.fill("changed");await enable("understand",true);await connect();
+    await loc("settings-note").filter({hasText:"重新填写"}).waitFor();
+    assert.equal(calls.length,0);
+    await enable("understand",false);
+    await enable("growth",false);await loc("task-growth-model").fill("new-model");
+    await connect();await loc("settings-note").filter({hasText:"整组配置未保存"}).waitFor();
+    assert.deepEqual(calls.splice(0),["ordinary"]);
+    assert.ok(encrypted.equals(await readFile(file)));
+    await click("ordinary-off");await click("ordinary-restore");
+    assert.equal(await model.inputValue(),"separate");
+    // A valid consumer still uses the disabled owner's credential, never its model.
+    await enable("daily",true);await connect();
+    await loc("ordinary-status").filter({hasText:"真实模型已连接"}).waitFor();
+    assert.deepEqual(calls.sort(),["ordinary","shared"]);
+  }finally{await new Promise(resolve=>server.close(resolve));}
+}

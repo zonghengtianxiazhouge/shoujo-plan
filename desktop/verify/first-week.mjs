@@ -8,6 +8,7 @@ import {parseArgs} from "node:util";
 import {resolve,join} from "node:path";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
 import {openGame,closeGame,exported,restore,expectNavigation} from "./game.mjs";
+import {verifyDisabledRoutes} from "./model-persistence.mjs";
 import {walkTitle} from "./title-walk.mjs";
 import {checkpoint,settings,openComposer} from "../../tools/frontend-browser.mjs";
 import {officialTown} from "../../src/app/town-session.ts";
@@ -92,7 +93,7 @@ async function scenario(name,exercise){
     p.setDefaultTimeout(8000);
     p.on("pageerror",e=>errors.push(e.message));
     await loc("#town-start:enabled").waitFor();
-    await exercise({app,p,loc,click,esc,shot,turns,service,counts});
+    await exercise({app,p,loc,click,esc,shot,turns,service,counts,profile});
     if(name==="retry"||name==="edit")assert.deepEqual(requests,[[original],[name==="retry"?original:"你好"]]);
     assert.equal(requests.length,counts.voice);
     assert.deepEqual(errors,[]);
@@ -179,6 +180,8 @@ run("edit",async ctx=>{
   await loc(".town-discovery").getByText("跳过引导").click();
   await expectNavigation(ctx.p);
 });
+
+run("inactive",({p,profile,loc})=>verifyDisabledRoutes(p,profile,()=>evening(loc)));
 
 run("rules",async({p,loc,click,shot,counts,service,esc})=>{
   const connect=()=>click("#ordinary-connect");
