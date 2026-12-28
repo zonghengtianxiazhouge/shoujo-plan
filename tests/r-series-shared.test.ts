@@ -7,7 +7,7 @@ import type { InteractionState,Job } from "../src/interaction/types.ts";
 import { adjustSupply,expireSupplies,moveItem,transferItem } from "../src/life/economy.ts";
 import { MINUTE,type Person } from "../src/life/types.ts";
 
-test("前台优先处理玩家来话，同日先轮到较少派发的角色，前一天不占当日顺序",()=>{
+test("前台来话先行，公平派发只计今天；队列输入顺序不影响优先级",()=>{
   const mk=(id:string,actor:string,task:Job["task"],created:number,attempt=0):Job=>
     ({id,actor,owner:id,task,created,attempt,until:null,refs:[],status:attempt?"done":"ready",error:null});
   const past=mk("past","lead","express",DAY_MS-1,4), shiori=mk("old","shiori","express",DAY_MS,1);
@@ -16,20 +16,31 @@ test("前台优先处理玩家来话，同日先轮到较少派发的角色，�
   const jobs=[past,shiori,lead,other,player,diary];
   const s={jobs:Object.fromEntries(jobs.map(j=>[j.id,j])),turns:Object.fromEntries(jobs.slice(0,5)
     .map(j=>[j.id,{input:j===player?"我先说":null}]))} as unknown as InteractionState;
-  assert.deepEqual(foregroundOrder(s,[diary,other,lead,player],DAY_MS+40).map(j=>j.id),["player","lead","shiori","diary"]);
+  const ready=[diary,other,lead,player];
+  for(let i=0;i<ready.length;i++){
+    const order=[...ready.slice(i),...ready.slice(0,i)];
+    assert.deepEqual(foregroundOrder(s,order,DAY_MS+40).map(job=>job.id),["player","lead","shiori","diary"]);
+  }
 });
 
-test("同保质时刻的成品保持原制作者；原生赠送、存取和过期不洗掉批次",()=>{
+test("同刻过期的午餐赠送与存取保持制作者；到期前、当刻与重复收尾",()=>{
   const t=officialTown(), e=t.start(19), config=t.config.life.economy!, item="packed-meal", now=e.nowMs, until=now+MINUTE;
   const from=e.attribute("life.person.lead") as Person, to=e.attribute("life.person.shiori") as Person, maker={actor:"lead",serial:1};
   for(const p of [from,to]){p.supplies={held:{},stored:{}};p.resources[item]=1;}
   adjustSupply(config,from,item,1,now,until,maker);
   adjustSupply(config,to,item,1,now,until);
-  assert.deepEqual(transferItem(config,from,to,item,1),[{units:1,until,maker}]);
-  assert.deepEqual(moveItem(config,to,item,1,"store"),[{units:1,until}]);
-  assert.deepEqual(moveItem(config,to,item,1,"store"),[{units:1,until,maker}]);
-  assert.deepEqual(moveItem(config,to,item,1,"retrieve"),[{units:1,until}]);
+  const plain={units:1,until},made={...plain,maker};
+  assert.deepEqual(transferItem(config,from,to,item,1),[made]);
+  for(const [op,lot] of [["store",plain],["store",made],["retrieve",plain]] as const){
+    assert.deepEqual(moveItem(config,to,item,1,op),[lot]);
+  }
   const losses:unknown[]=[];
-  expireSupplies(to,until,(_,qty,balance,lots)=>losses.push({qty,balance,lots}));
-  assert.deepEqual(losses,[{qty:-1,balance:0,lots:[{units:1,until}]},{qty:-1,balance:0,lots:[{units:1,until,maker}]}]);
+  const expire=(when:number)=>expireSupplies(to,when,(key,qty,balance,lots)=>losses.push({key,qty,balance,lots}));
+  expire(until-1);
+  assert.deepEqual(losses,[]);
+  expire(until);
+  const expected=[plain,made].map(lot=>({key:item,qty:-1,balance:0,lots:[lot]}));
+  assert.deepEqual(losses,expected);
+  expire(until);
+  assert.deepEqual(losses,expected);
 });

@@ -7,6 +7,7 @@ import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import { addFact, knownBy, observe, sift, trace } from "../src/story/ledger.ts";
 import { createStoryRegistry, restoreStoryWorld, sendStoryInput, startStoryWorld, STORY, storyView } from "../src/story/runtime.ts";
 import type { ObservationRule, StoryState } from "../src/story/types.ts";
+import { rejectAtomic, rejectEdits } from "./fixtures/world-contract.ts";
 
 const day = Math.floor(Date.UTC(2026, 11, 7) / DAY_MS);
 const midnight = (day + 1) * DAY_MS;
@@ -67,109 +68,86 @@ const cases: { name: string; change: Variation; sharedParent?: boolean }[] = [
   { name: "the combined room-change reproduction", change: { importance: true, privateObservation: true, otherCause: true } },
 ];
 
-test("restore preserves the order, sender and story of each character's evidence", () => {
-  const { beforeMidnight, restore } = scenario();
-  const engine = beforeMidnight({ privateObservation: true }, false, true);
-  sendStoryInput(engine, { op: "tell", request: "forward", actor: "lead", to: "friend", observation: "k-0" });
-  const saved = engine.snapshot();
-  const observations = (snapshot: typeof saved) => (snapshot.world.attributes[STORY] as StoryState).observations;
-  assert.deepEqual(restore(saved).snapshot(), saved);
-  for (const damage of [
-    (obs: StoryState["observations"]) => { obs[0]!.at = engine.nowMs; },
-    (obs: StoryState["observations"]) => { obs[0]!.from = "lead"; },
-    (obs: StoryState["observations"]) => { obs.at(-1)!.chain = "other-group"; },
-  ]) {
-    const bad = structuredClone(saved);
-    damage(observations(bad));
-    assert.throws(() => restore(bad), /人物所知/);
+test("转述只用本人 k-*；拒绝命中的内部编号，原始来源仍可回查", () => {
+  const {beforeMidnight, restore}=scenario();
+  const original=beforeMidnight({privateObservation:true},false,true);
+  const loaded=restore(original.snapshot());
+  for(const w of [original,loaded]) {
+    const send=(observation:string, request="share")=>
+      sendStoryInput(w,{op:"tell",request,actor:"lead",to:"friend",observation});
+    const own=knownBy(storyView(w),"lead",w.nowMs);
+    assert.equal(own[0]!.id,"k-0");
+    assert.equal(own[0]!.tag,"room-changed");
+    for(const ref of ["o-0","o-1","o-2","k-2","k-00"])
+      rejectAtomic(w,()=>send(ref),/发送者没有这条观察/);
+    send(own[0]!.id);
+    send(own[0]!.id,"repeat");
+    const state=storyView(w);
+    assert.deepEqual(knownBy(state,"friend",w.nowMs).map(o=>[o.id,o.channel,o.tag]),
+      [["k-0","notified","staff-note"],["k-1","told","room-changed"]]);
+    assert.equal(state.observations.at(-1)!.source,"o-1");
+    w.advanceVirtual(midnight-w.nowMs);
   }
+  const saved=original.snapshot();
+  assert.deepEqual(loaded.snapshot(),saved);
+  assert.deepEqual(restore(saved).snapshot(),saved);
+  const rows=(s:typeof saved)=>(s.world.attributes[STORY] as StoryState).observations;
+  rejectEdits(saved,restore,{
+    "观察日期":s=>{rows(s)[0]!.at=midnight;},
+    "接收者伪造来源":s=>{rows(s)[0]!.from="lead";},
+    "转述换链":s=>{rows(s).at(-1)!.chain="other-group";},
+    "转述换父证据":s=>{rows(s).at(-1)!.source="o-0";},
+  },/人物所知/);
 });
 
-for (const { name, change, sharedParent } of cases) test(`character daily picks are independent of ${name}`, () => {
-  const { beforeMidnight } = scenario();
-  const a = beforeMidnight({}, sharedParent, change.group);
-  const b = beforeMidnight(change, sharedParent, change.group);
-  a.advanceVirtual(midnight - a.nowMs);
-  b.advanceVirtual(midnight - b.nowMs);
-  const left = storyView(a), right = storyView(b);
-  const allLead = (s: StoryState) => sift({ ...s, limits: { ...s.limits, dailyPicks: 10 } }, day, ["lead"], []).characters.lead;
-  assert.deepEqual(knownBy(left, "lead", a.nowMs), knownBy(right, "lead", b.nowMs));
-  assert.deepEqual(left.reports[0]!.characters.lead, right.reports[0]!.characters.lead);
-  assert.deepEqual(allLead(left), allLead(right)); // Includes ranking, pattern, score, and every evidence reference.
-  assert.equal(left.reports[0]!.characters.lead!.length, 1);
-  const visible = knownBy(right, "lead", b.nowMs);
-  assert.ok(allLead(right)!.every((c) => c.evidence.every((id) => visible.some((r) => r.id === id))));
-  if (change.importance) {
-    assert.notDeepEqual(left.reports[0]!.world, right.reports[0]!.world);
-    const top = (s: StoryState) => s.facts.find((f) => f.id === s.reports[0]!.world[0]!.anchor)?.tag;
-    assert.deepEqual([top(left), top(right)], ["library-notice", "room-changed"]);
-  }
-  if (change.privateObservation) {
-    const internal = (s: StoryState) => s.observations.find((o) => o.tag === "room-changed")?.id;
-    assert.notEqual(internal(left), internal(right));
-    assert.deepEqual(knownBy(right, "friend", b.nowMs).map((o) => o.tag), ["staff-note"]);
-    assert.equal(knownBy(left, "friend", a.nowMs).length, 0);
-  }
-  if (change.causes || change.otherCause) {
-    const worldCause = (s: StoryState) => trace(s, s.facts.find((f) => f.tag === "room-changed")!.id, "causes").map((f) => f.tag);
-    assert.notDeepEqual(worldCause(left), worldCause(right));
-  }
-  if (change.kind || change.group) assert.notDeepEqual(left.facts, right.facts);
-});
-
-test("actor-scoped evidence survives save, replay and legitimate forwarding without renumbering the internal ledger", () => {
-  const { beforeMidnight, restore } = scenario();
-  const original = beforeMidnight({ privateObservation: true });
-  const savedBefore = original.snapshot();
-  const loaded = restore(savedBefore);
-  const recordedV1 = restore(savedBefore);
-  const tellAndClose = (engine: typeof original) => {
-    const source = knownBy(storyView(engine), "lead", engine.nowMs).find((o) => o.tag === "room-changed")!;
-    sendStoryInput(engine, { op: "tell", request: "tell-visible", actor: "lead", to: "friend", observation: source.id });
-    sendStoryInput(engine, { op: "tell", request: "tell-visible-again", actor: "lead", to: "friend", observation: source.id });
-    engine.advanceVirtual(midnight - engine.nowMs);
+for(const {name,change,sharedParent} of cases) test("隐藏世界的差异不会改变本人证据："+name,()=>{
+  const {beforeMidnight,restore}=scenario();
+  const project=(variation:Variation)=>{
+    const w=beforeMidnight(variation,sharedParent,change.group);
+    const source=knownBy(storyView(w),"lead",w.nowMs);
+    w.advanceVirtual(midnight-w.nowMs);
+    const state=storyView(restore(w.snapshot()));
+    const picked=state.reports[0]!.characters.lead!;
+    const ranked=sift({...state,limits:{...state.limits,dailyPicks:10}},day,["lead"],[]).characters.lead!;
+    assert.equal(picked.length,1);
+    assert.deepEqual(source,knownBy(state,"lead",w.nowMs));
+    assert.ok(ranked.every(r=>r.evidence.every(ref=>source.some(o=>o.id===ref))));
+    const changeOfRoom=state.facts.find(f=>f.tag==="room-changed")!;
+    return {visible:{source,picked,ranked},internal:state.observations.find(o=>o.tag===changeOfRoom.tag)!.id,
+      friend:knownBy(state,"friend",w.nowMs).map(o=>o.tag),
+      first:state.facts.find(f=>f.id===state.reports[0]!.world[0]!.anchor)?.tag,
+      causes:trace(state,changeOfRoom.id,"causes").map(f=>f.tag),facts:state.facts};
   };
-  tellAndClose(original);
-  tellAndClose(loaded);
-  assert.deepEqual(loaded.snapshot(), original.snapshot());
-  assert.deepEqual(restore(original.snapshot()).snapshot(), original.snapshot());
-  const state = storyView(loaded);
-  assert.equal(knownBy(state, "lead", savedBefore.world.nowMs)[0]!.id, "k-0");
-  assert.deepEqual(knownBy(state, "friend", loaded.nowMs).map((o) => [o.id, o.channel, o.tag]),
-    [["k-0", "notified", "staff-note"], ["k-1", "told", "room-changed"]]);
-  assert.equal(state.observations.find((o) => o.channel === "told")?.source, "o-1");
-  assert.throws(() => sendStoryInput(recordedV1, { op: "tell", request: "tell-not-owned", actor: "lead", to: "friend", observation: "o-0" }),
-    /发送者没有这条观察/);
-  sendStoryInput(recordedV1, { op: "tell", request: "old-tell", actor: "lead", to: "friend", observation: "o-1" });
-  sendStoryInput(recordedV1, { op: "tell", request: "new-tell", actor: "lead", to: "friend", observation: "k-0" });
-  assert.deepEqual(storyView(recordedV1).observations, state.observations);
+  const a=project({}), b=project(change);
+  assert.deepEqual(b.visible,a.visible);
+  if(change.importance) assert.deepEqual([a.first,b.first],["library-notice","room-changed"]);
+  if(change.causes||change.otherCause) assert.notDeepEqual(a.causes,b.causes);
+  if(change.group||change.kind) assert.notDeepEqual(a.facts,b.facts);
+  if(change.privateObservation) {
+    assert.notEqual(a.internal,b.internal);
+    assert.deepEqual([a.friend,b.friend],[[],["staff-note"]]);
+  }
 });
 
-test("older daily records are rejected, and later limit changes do not alter new reports", () => {
-  const { beforeMidnight, restore } = scenario();
-  const engine = beforeMidnight({ privateObservation: true, importance: true });
-  engine.advanceVirtual(midnight - engine.nowMs);
-  const clean = engine.snapshot();
-  const v1 = structuredClone(clean);
-  const legacy = v1.world.attributes[STORY] as StoryState;
-  const old = {
-    day, version: 1, lastOrder: legacy.reports[0]!.lastOrder, world: legacy.reports[0]!.world,
-    hooks: legacy.reports[0]!.hooks, generated: legacy.reports[0]!.generated,
-    characters: { lead: [{ version: 1, pattern: "turning-point", score: 19, reason: "turning-point:0",
-      anchor: "o-1", evidence: ["o-1"], unresolved: false }], friend: [] },
-  };
-  Object.assign(legacy.reports[0]!,old);
-  const original=structuredClone(v1);
-  assert.throws(()=>restore(v1),/日结|剧情/);
-  assert.deepEqual(v1,original);
-  const current = restore(clean);
-  const snap = current.snapshot();
-  const state = storyView(current);
-  assert.deepEqual(snap.journal, v1.journal);
-  assert.deepEqual(snap.world.events, v1.world.events);
-  assert.deepEqual(state.facts, legacy.facts);
-  assert.deepEqual(state.observations, legacy.observations);
-  assert.deepEqual(state.reports, (clean.world.attributes[STORY] as StoryState).reports);
-  sendStoryInput(current, { op: "limits", request: "change-cap", limits: { dailyPicks: 2 } });
-  assert.deepEqual(storyView(restore(current.snapshot())).reports, state.reports);
+test("每日选取数量只影响未来，缺字段和夹带内部证据的日结均拒绝",()=>{
+  const {beforeMidnight,restore}=scenario();
+  const w=beforeMidnight({importance:true});
+  sendStoryInput(w,{op:"tell",request:"share-room",actor:"lead",to:"friend",observation:"k-0"});
+  w.advanceVirtual(midnight-w.nowMs);
+  const saved=w.snapshot(), report=(s:typeof saved)=>(s.world.attributes[STORY] as StoryState).reports[0]!;
+  assert.deepEqual(restore(saved).snapshot(),saved);
+  // 同一条消息在两人各自的视角都是 k-0，但一人收到通知，另一人听到转述。
+  const {lead,friend}=report(saved).characters;
+  assert.deepEqual([lead,friend].map(rows=>rows?.map(r=>[r.anchor,r.reason])),
+    [[["k-0","observation:notified"]],[["k-0","observation:told"]]]);
+  rejectEdits(saved,restore,{
+    "缺少报告标识":s=>{Reflect.deleteProperty(report(s),"version");},
+    "后台证据":s=>{report(s).characters.lead![0]!.evidence[0]="o-0";},
+    "同学的日结":s=>{report(s).characters.lead=report(s).characters.friend!;},
+  },/日结|剧情/);
+  sendStoryInput(w,{op:"limits",request:"limit",limits:{dailyPicks:2}});
+  w.advanceVirtual(DAY_MS);
+  const [first,next]=storyView(restore(w.snapshot())).reports;
+  assert.deepEqual(first,report(saved));
+  assert.equal(next?.characterLimit,2);
 });

@@ -39,16 +39,19 @@ test("随骨骼变形的同伴按各镜头裁剪；混合权重、换位和非�
   const original=mesh.boundingSphere!.clone();
   castBounds(root);
   assert.equal(mesh.frustumCulled,true);
-  for(const angle of [.17,1.91,-2.77,.17]){
-    root.scale.set(1.2,.9,1.06);
+  for(const [angle,x,y,z] of [[.17,1.2,.9,1.06],[1.91,.73,1.3,1.12],[-2.77,1.2,.9,1.06],[.17,1,1,1]] as const){
+    root.scale.set(x,y,z);
     root.position.set(156+angle,3.6,-102);
     root.rotation.y=.63*angle;arm.rotation.z=angle;hand.rotation.x=angle*.73;
     root.updateMatrixWorld();
-    for(let i=0;i<3;i++){
-      const point=mesh.getVertexPosition(i,new Vector3()).applyMatrix4(mesh.matrixWorld);
-      assert.equal(mesh.intersectsFrustum(lens(new Vector3())),false);
-      assert.ok(mesh.intersectsFrustum(lens(point)));
-    }
+    const posed=Array.from({length:mesh.geometry.attributes.position!.count},
+      (_,i)=>mesh.getVertexPosition(i,new Vector3()).applyMatrix4(mesh.matrixWorld));
+    // The centre of a weighted triangle can hit a narrow lens even if all three corners miss.
+    const centre=posed.reduce((p,v)=>p.add(v),new Vector3()).divideScalar(posed.length);
+    const far=lens(new Vector3());
+    assert.equal(mesh.intersectsFrustum(far),false);
+    for(const point of [centre,...posed])assert.ok(mesh.intersectsFrustum(lens(point)));
+    assert.equal(mesh.intersectsFrustum(far),false);
   }
   assert.deepEqual(mesh.boundingSphere,original);
 });
@@ -60,13 +63,15 @@ test("近景首个骨骼包围盒中心已入镜时直接保留，不影响下�
   let probes=0;
   close.containsPoint=p=>{probes++;return Number.isFinite(p.y);};
   close.intersectsBox=()=>assert.fail("unnecessary union");
-  assert.ok(mesh.intersectsFrustum(close));
-  assert.equal(probes,1);
-  assert.equal(mesh.intersectsFrustum(lens(new Vector3(10,10,10))),false);
+  const miss=lens(new Vector3(10,10,10));
+  for(const view of [close,miss,close]){
+    assert.equal(mesh.intersectsFrustum(view),view===close);
+  }
+  assert.equal(probes,2);
 });
 
-test("带表情、额外位移、自定深度或非归一化权重的网格保留不裁剪路径",()=>{
-  for(const kind of ["face","coat","weights","displaced","depth"]){
+for(const kind of ["face","coat","weights","displaced","depth","ordinary"]){
+  test("骨骼包围盒只接管已知布局："+kind,()=>{
     const {root,mesh}=subject(),g=mesh.geometry;
     if(kind==="face")g.morphAttributes.position=[new Float32BufferAttribute([0,0,0,1,1,1,2,2,2],3)];
     if(kind==="coat")g.setAttribute("_mio_panel",new Float32BufferAttribute([0,0,1],1));
@@ -74,9 +79,9 @@ test("带表情、额外位移、自定深度或非归一化权重的网格保�
     if(kind==="displaced")mesh.material=new MeshLambertMaterial({displacementMap:new Texture()});
     if(kind==="depth")mesh.customDepthMaterial=new MeshDepthMaterial();
     castBounds(root);
-    assert.equal(mesh.frustumCulled,false);
-  }
-});
+    assert.equal(mesh.frustumCulled,kind==="ordinary");
+  });
+}
 
 test("澪的衣片保留桌边抬袖和坐垫回弹，镜头切换不复用剔除结果",()=>{
   const {root,mesh}=subject(),g=mesh.geometry;
@@ -86,7 +91,7 @@ test("澪的衣片保留桌边抬袖和坐垫回弹，镜头切换不复用剔�
   const rig=new LightRig(new Scene());
   rig.paint(root,true,false);
   assert.equal(mesh.frustumCulled,true);
-  for(const angle of [-1.3,0,.87]){
+  for(const angle of [-1.3,0,.87,0,-1.3]){
     root.rotation.z=angle;
     root.scale.set(.7,1.35,1.18);
     root.updateMatrixWorld();
@@ -94,9 +99,9 @@ test("澪的衣片保留桌边抬袖和坐垫回弹，镜头切换不复用剔�
     const seam=mesh.getVertexPosition(1,new Vector3()).add(new Vector3(0,.064,0)).applyMatrix4(mesh.matrixWorld);
     beginCastViews();
     try{
-      assert.equal(mesh.intersectsFrustum(lens(new Vector3(30,12,-7))),false);
-      assert.ok(mesh.intersectsFrustum(lens(sleeve)));
-      assert.ok(mesh.intersectsFrustum(lens(seam)));
+      const miss=new Vector3(30,12,-7);
+      const visible=[miss,sleeve,seam,miss,seam,sleeve].map(point=>mesh.intersectsFrustum(lens(point)));
+      assert.deepEqual(visible,[false,true,true,false,true,true]);
     }finally{endCastViews();}
   }
   rig.release();
@@ -114,17 +119,18 @@ test("复用衣片的探索角色按自己的关节、逆绑定和顶点版本�
   visit.root.updateMatrixWorld();
   rig.paint(visit.root,true,false);
   const hand=visit.mesh.getVertexPosition(2,new Vector3()).applyMatrix4(visit.mesh.matrixWorld);
-  assert.ok(visit.mesh.intersectsFrustum(lens(hand)));
-  assert.equal(first.mesh.intersectsFrustum(lens(hand)),false);
+  const inFrame=(point:Vector3,...cast:ReturnType<typeof subject>[])=>{
+    const f=lens(point);
+    return cast.map(actor=>actor.mesh.intersectsFrustum(f));
+  };
+  assert.deepEqual(inFrame(hand,first,visit),[false,true]);
 
   const next=subject(),pos=g.getAttribute("position");
   pos.setX(2,-12);pos.needsUpdate=true;
   next.mesh.geometry=g;
   rig.paint(next.root,true,false);
   const changed=next.mesh.getVertexPosition(2,new Vector3()).applyMatrix4(next.mesh.matrixWorld);
-  assert.ok(next.mesh.intersectsFrustum(lens(changed)));
-  // Already attached copies must not reject using the previous version.
-  assert.ok(first.mesh.intersectsFrustum(lens(changed)));
+  assert.deepEqual(inFrame(changed,next,first),[true,true],"新旧实例都不能按过期顶点剔除");
   rig.release();
 });
 
@@ -143,14 +149,13 @@ test("只有日光能略过屋顶下的投影；同一姿态的普通视图及�
   installShadowCover(scene,light,solidPanels);
   const view=light.shadow.getFrustum(),eye=view.clone();
   castBounds(root);
-  for(const raised of [false,true]){
+  for(const raised of [false,true,false,true,false]){
     hand.position.y=raised?1.6:.5;
     root.updateMatrixWorld();
     beginCastViews();
     try{
-      assert.ok(mesh.intersectsFrustum(eye));
-      assert.equal(mesh.intersectsFrustum(view),raised);
-      assert.ok(mesh.intersectsFrustum(eye));
+      const passes=[eye,view,eye,view].map(f=>mesh.intersectsFrustum(f));
+      assert.deepEqual(passes,[true,raised,true,raised]);
     }finally{endCastViews();}
   }
 });
@@ -163,26 +168,23 @@ test("同次姿态的各视图共用骨骼上传与世界包围盒，但分别�
   rig.computeBoneTexture();
   const upload=()=>{rig.update();return rig.boneTexture!.version;};
   let version=upload();
-  for(const x of [4,65,-71]){
+  for(const x of [4,65,-71,4]){
     root.position.x=x;
     hand.rotation.x=x*.03;
     root.updateMatrixWorld();
     const point=mesh.getVertexPosition(2,new Vector3()).applyMatrix4(mesh.matrixWorld);
     beginCastViews();
     try{
-      const outside=lens(new Vector3());
-      assert.equal(mesh.intersectsFrustum(outside),false);
-      assert.equal(upload(),++version);
-      const inside=lens(point);
+      const outside=lens(new Vector3()),inside=lens(point);
       inside.containsPoint=()=>assert.fail("rebuilding an unchanged world envelope");
-      assert.ok(mesh.intersectsFrustum(inside));
-      assert.equal(upload(),version);
+      const passes=[outside,inside,outside,inside].map(f=>[mesh.intersectsFrustum(f),upload()]);
+      version++;
+      assert.deepEqual(passes,[[false,version],[true,version],[false,version],[true,version]]);
       const matrix=new Matrix4().multiplyMatrices(hand.matrixWorld,rig.boneInverses[1]!);
       assert.deepEqual(rig.boneMatrices!.slice(16,32),Float32Array.from(matrix.elements));
     }finally{endCastViews();}
   }
-  assert.equal(upload(),++version);
-  assert.equal(upload(),++version);
+  assert.deepEqual([upload(),upload()],[version+1,version+2]);
   free();
   assert.equal(rig.update,Skeleton.prototype.update);
   rig.dispose();
@@ -199,9 +201,9 @@ test("仅同一角色中指向相同关节顺序和逆绑数据的空白克隆�
   fresh.skeleton.computeBoneTexture();
   root.add(same,other,reversed,fresh);
   const free=prepareCastViews(root);
-  assert.equal(same.skeleton,mesh.skeleton);
-  assert.equal(same.bindMatrix.elements[12],1);
-  for(const m of [other,reversed,fresh])assert.notEqual(m.skeleton,mesh.skeleton);
+  const sharing=[same,other,reversed,fresh].map(candidate=>candidate.skeleton===mesh.skeleton);
+  assert.deepEqual(sharing,[true,false,false,false]);
+  assert.equal(same.bindMatrix.elements[12],1,"局部偏移不可被共享骨架覆盖");
   free();fresh.skeleton.dispose();
 });
 
@@ -211,17 +213,19 @@ test("无挂件骨链仍更新矩阵，深层临时添加挂件立即恢复投�
   tip.position.x=.2;
   hand.add(tip);other.add(end);root.add(other);
   const free=prepareCastViews(root);
-  assert.ok(!arm.visible&&!other.visible);
-  root.position.x=12;
-  root.updateMatrixWorld();
-  assert.equal(tip.matrixWorld.elements[12],12.2);
+  const projection=()=>{
+    const visible=new Set<Group>();
+    root.traverseVisible(node=>{if(node instanceof Group)visible.add(node);});
+    return [arm.visible,other.visible,visible.has(held)];
+  };
+  assert.deepEqual(projection(),[false,false,false]);
+  for(const x of [0,-4,12]){
+    root.position.x=x;root.updateMatrixWorld();
+    assert.equal(tip.matrixWorld.elements[12],x+.2);
+  }
   tip.add(held);
-  assert.ok(arm.visible);
-  const visible:Group[]=[];
-  root.traverseVisible(o=>{if(o instanceof Group)visible.push(o);});
-  assert.ok(visible.includes(held));
-  free();
-  assert.ok(other.visible);
+  assert.deepEqual(projection(),[true,false,true]);
+  free();assert.deepEqual(projection(),[true,true,true]);
   other.visible=false;end.add(new Group());
-  assert.equal(other.visible,false);
+  assert.equal(other.visible,false,"卸载后不再监听新挂件");
 });

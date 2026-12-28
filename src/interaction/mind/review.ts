@@ -166,7 +166,7 @@ const routine=new Set(["idle","drink","cups","phone-time","wash","shower","sleep
 export function nightly(actor:PersonId,day:number,entries:Entry[],sources:Source[],since?:number){
   const at=(day+1)*DAY_MS-1,p=personal(entries,actor,at,since);
   const today=sources.filter(s=>{
-    if(Math.floor(s.at/DAY_MS)!==day||s.kind==="card"||s.kind==="diary")return false;
+    if(s.example||Math.floor(s.at/DAY_MS)!==day||s.kind==="card"||s.kind==="diary")return false;
     if(s.kind==="meal")return !/ · (开始|继续)/u.test(s.text);
     if(s.kind!=="activity")return true;
     if(routine.has(s.tag??"")||/ · (开始|继续|on-time)|暂时歇一会儿|喝水|烧水|翻一会儿手机|洗漱/u.test(s.text))return false;

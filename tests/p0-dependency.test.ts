@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DAY_MS } from "../src/core/clock.ts";
-import type { SimulationEngine } from "../src/core/engine.ts";
+import { SimulationEngine } from "../src/core/engine.ts";
 import type { Json } from "../src/core/json.ts";
 import { mechanismTown } from "./fixtures/mechanism-town.ts";
 import { bindMioSession } from "../src/app/mio-session.ts";
@@ -20,6 +20,8 @@ import { townInteractionMock } from "../src/model/town-mock.ts";
 import { mockSettings } from "../src/model/tasks.ts";
 import type { TaskPort } from "../src/model/tasks.ts";
 import { storyView } from "../src/story/runtime.ts";
+import { forkSave, rejectEdits } from "./fixtures/world-contract.ts";
+import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 
 const town = mechanismTown(), opening = town.start(20261206).snapshot();
 const beforeInitiative = (23 * 60 + 10) * MINUTE;
@@ -58,87 +60,109 @@ function lab(trust: number, dep: number, threshold = 14) {
   return {life,config,registry,engine:startInteractionWorld(registry,fixture)};
 }
 
-test("four independent relationship combinations reach actor-local expression and diary as two descriptions", async () => {
-  for (const trust of [5,75]) for (const dep of [5,75]) {
+function resume(engine:SimulationEngine) {
+  return forkSave(engine,snapshot=>town.restore(snapshot));
+}
+function axes(engine:SimulationEngine) {
+  const state=view(engine);
+  return [state.trust.lead,state.dependency.lead];
+}
+
+test("信任与依赖的四象限：只改变本人的语气和主动话题，日记与来信不得带内部数值和他人私事", async () => {
+  for (const [trust,dep] of [[5,5],[5,75],[75,5],[75,75]] as const) {
     const engine = await knownListener(trust,dep);
-    const intent = view(engine).intents.lead!;
-    assert.equal(intent.topic,dep === 75 ? confideTopic : shareTopic);
+    const topic = dep===75 ? confideTopic : shareTopic;
+    assert.equal(view(engine).intents.lead!.topic,topic);
     contact(engine);
-    const s = view(engine), turn = Object.values(s.turns).find(t => t.actor === "lead" && t.input===null)!;
-    assert.equal(turn.topic,intent.topic);
-    const expression = packet(s,town.options,s.jobs["v-"+turn.id]!);
-    const diary = Object.values(s.jobs).find(j => j.task === "daily" && j.actor === "lead")!;
-    for (const req of [expression,packet(s,town.options,diary)]) {
-      const relation = (req.data.profile as string[])[8]!;
-      assert.match(relation,trust === 75 ? /相信承诺/ : /还不太相信承诺/);
-      assert.match(relation,dep === 75 ? /向对方倾诉或求助/ : /先自己想想/);
+    const s = view(engine);
+    const turn = Object.values(s.turns).find(t=>t.actor==="lead" && t.input===null)!;
+    assert.equal(turn.topic,topic);
+    const diary = Object.values(s.jobs).find(j=>j.task==="daily" && j.actor==="lead")!;
+    for (const job of [s.jobs["v-"+turn.id]!,diary]) {
+      const {data} = packet(s,town.options,job);
+      const relation = (data.profile as string[])[8]!;
+      assert.match(relation,trust===75 ? /相信承诺/ : /还不太相信承诺/);
+      if (trust===75) assert.doesNotMatch(relation,/还不太相信承诺/);
+      assert.match(relation,dep===75 ? /向对方倾诉或求助/ : /先自己想想/);
       assert.doesNotMatch(relation,/\d/);
-      assert.doesNotMatch(JSON.stringify(req.data),/"dependency"|"trustChange"|"dependencyChange"|有件事只有千夏知道/u);
+      assert.doesNotMatch(JSON.stringify(data),/"dependency"|"trustChange"|"dependencyChange"|有件事只有千夏知道/u);
     }
     assert.equal(s.dependency.shiori,town.options.dependency.initial);
+    assert.deepEqual(axes(engine),[trust,dep]);
   }
 });
 
-test("plain chat leaves both axes alone, high dependency neither advances a busy reply nor grants a relay", async () => {
+test("高依赖不解锁忙时回复和转述，不奖励普通闲聊",async()=>{
   const e = townAxes(5,95);
   begin(e,"neutral","晚霞像一块草莓布丁。");
   assert.equal(view(e).jobs["u-neutral"]!.status,"waiting");
-  e.advanceVirtual(55*MINUTE); await deliver(e);
-  assert.equal(view(e).turns.neutral!.receipt!.trustChange,0);
-  assert.equal(view(e).turns.neutral!.receipt!.dependencyChange,0);
-  begin(e,"relay","请帮我转述原话。",{type:"relay",to:"shiori",observation:"k-0"});
-  const observations = storyView(e).nextObservation;
+  e.advanceVirtual(55*MINUTE);
   await deliver(e);
-  assert.match(view(e).turns.relay!.receipt!.disposition,/不愿转述/);
-  assert.equal(storyView(e).nextObservation,observations);
-  assert.equal(view(e).dependency.lead,95);
+  const {trustChange,dependencyChange} = view(e).turns.neutral!.receipt!;
+  assert.deepEqual([trustChange,dependencyChange],[0,0]);
+  assert.deepEqual(axes(e),[5,95]);
+  const branch = resume(e), observations=storyView(branch).nextObservation;
+  begin(branch,"relay","请帮我转述原话。",{type:"relay",to:"shiori",observation:"k-0"});
+  await deliver(branch);
+  assert.match(view(branch).turns.relay!.receipt!.disposition,/不愿转述/);
+  assert.equal(storyView(branch).nextObservation,observations);
+  assert.equal(view(branch).dependency.lead,95);
 });
 
-test("only the first grounded reply to a delivered, still-relevant confidence earns reliance, including across reloads", async () => {
-  const e = await knownListener(75,75); contact(e);
-  const pending = e.snapshot();
+test("倾诉在送达后才可承接，过期、占有式回复、拒答和重复回执不增加依赖",async()=>{
+  const e = await knownListener(75,75);
+  contact(e);
+  const pending = writeManualSave(e.snapshot());
+  const unread = () => town.restore(readManualSave(pending));
+  const early = unread();
+  begin(early,"too-early","我在听。");
+  await deliver(early);
+  assert.equal(view(early).turns["too-early"]!.receipt!.dependencyChange,0);
+  for (const closed of [{decline:"private"},{decline:"pass"},{unknown:true}]) {
+    const branch = unread();
+    await deliver(branch,town.options,{async respond(){return {text:JSON.stringify(closed)};}});
+    begin(branch,"answer","我在听。");
+    await deliver(branch);
+    assert.equal(view(branch).turns.answer!.listeningTo,undefined);
+    assert.equal(view(branch).dependency.lead,75);
+  }
   await deliver(e);
-  const snap = e.snapshot(), source = Object.values(view(e).turns).find(t=>t.actor==="lead"&&t.input===null&&t.topic===confideTopic)!.id;
+  const source = Object.values(view(e).turns).find(t=>t.actor==="lead"&&t.input===null&&t.topic===confideTopic)!.id;
   assert.match(view(e).turns[source]!.reply!.text,/心事/);
-  begin(e,"listen","好，慢慢说。"); await deliver(e);
-  const receipt = view(e).turns.listen!.receipt!;
-  assert.equal(view(e).turns.listen!.listeningTo,source);
-  assert.equal(receipt.dependencyChange,2); assert.equal(receipt.trustChange,0);
-  assert.equal(view(e).dependency.lead,77);
-  const after = town.restore(e.snapshot());
+  for (const [text,delay] of [["我在听。但你只许找我，不许和别人说。",0],["我在听。",241*MINUTE]] as const) {
+    const branch=resume(e);
+    branch.advanceVirtual(delay);
+    begin(branch,"answer",text);
+    await deliver(branch);
+    assert.equal(view(branch).turns.answer!.receipt!.dependencyChange,0);
+  }
+  begin(e,"listen","好，慢慢说。");
+  await deliver(e);
+  const listened = view(e).turns.listen!;
+  assert.equal(listened.listeningTo,source);
+  assert.deepEqual([listened.receipt!.trustChange,listened.receipt!.dependencyChange],[0,2]);
+  assert.deepEqual(axes(e),[75,77]);
+  const after = resume(e);
   begin(after,"listen","好，慢慢说。");
   command(after,WORK,{op:"result",timeline:view(e).timeline,id:"u-listen",task:"understand",attempt:1,mode:"mock",value:{items:[]}});
   begin(after,"again","我愿意听你说"); await deliver(after);
   assert.equal(view(after).dependency.lead,77); assert.equal(view(after).turns.again!.receipt!.dependencyChange,0);
-
-  for (const [text,elapsed] of [["我在听。但你只许找我，不许和别人说。",0],["我在听。",241*MINUTE]] as const) {
-    const branch = town.restore(snap); branch.advanceVirtual(elapsed);
-    begin(branch,"answer",text); await deliver(branch);
-    assert.equal(view(branch).turns.answer!.receipt!.dependencyChange,0);
-  }
-  for (const closed of [{decline:"private"},{decline:"pass"},{unknown:true}]) {
-    const branch = town.restore(pending);
-    await deliver(branch,town.options,{async respond() { return {text:JSON.stringify(closed)}; }});
-    begin(branch,"answer","我在听。"); await deliver(branch);
-    assert.equal(view(branch).turns.answer!.listeningTo,undefined);
-    assert.equal(view(branch).dependency.lead,75);
-  }
-  const notDelivered = town.restore(pending);
-  begin(notDelivered,"too-early","我在听。"); await deliver(notDelivered);
-  assert.equal(view(notDelivered).turns["too-early"]!.receipt!.dependencyChange,0);
 });
 
-test("real completion of a registered voluntary support offer grows reliance from zero and replays once", async () => {
+test("接受邀约不等于履约：依赖由唯一的行动凭据结算，读档重放和重复邀约不翻倍", async () => {
   const e = townAxes(75,0);
   begin(e,"support","我邀请你一起读书",{type:"offer",key:"read"}); await deliver(e);
   const before = view(e).turns.support!.receipt!;
   assert.equal(before.dependencyChange,0); assert.equal(view(e).dependency.lead,0);
   assert.match(before.disposition,/我接受/);
   assert.equal(view(e).turns.support!.completedSupport,undefined);
-  const split = town.restore(e.snapshot());
+  const split = resume(e);
   e.advanceVirtual(DAY_MS);
-  split.advanceVirtual(DAY_MS/2); split.advanceVirtual(DAY_MS/2);
-  assert.deepEqual(split.snapshot(),e.snapshot()); assert.deepEqual(town.restore(e.snapshot()).snapshot(),e.snapshot());
+  split.advanceVirtual(DAY_MS/2);
+  const continued = resume(split);
+  continued.advanceVirtual(DAY_MS/2);
+  assert.deepEqual(continued.snapshot(),e.snapshot());
+  resume(e);
   const t = view(e).turns.support!;
   assert.deepEqual(t.receipt,before);
   assert.equal(t.completedSupport!.dependencyChange,3); assert.equal(view(e).dependency.lead,3);
@@ -150,10 +174,11 @@ test("real completion of a registered voluntary support offer grows reliance fro
   assert.equal(evidence.length,1);
   begin(e,"support","我邀请你一起读书",{type:"offer",key:"read"}); await deliver(e);
   assert.equal(view(e).dependency.lead,3);
-  const wrong = e.snapshot();
-  (wrong.world.attributes[STATE] as InteractionState).turns.support!.completedSupport!.actionRef = "a-99999";
-  assert.throws(()=>town.restore(wrong));
-
+  rejectEdits(e.snapshot(),snap=>town.restore(snap),{
+    "伪造行动编号": snap => {
+      (snap.world.attributes[STATE] as InteractionState).turns.support!.completedSupport!.actionRef = "a-99999";
+    }
+  });
   const mixed = townAxes(75,1);
   begin(mixed,"mixed","只准找我；我邀请你一起读书。",{type:"offer",key:"read"}); await deliver(mixed);
   mixed.advanceVirtual(DAY_MS);
@@ -161,17 +186,20 @@ test("real completion of a registered voluntary support offer grows reliance fro
   assert.equal(view(mixed).dependency.lead,1);
 });
 
-test("trust can tip a marginal player's proposal, dependency cannot force it, and scores stay bounded", async () => {
-  for (const [trust,dep,accept] of [[5,99,false],[75,0,true]] as const) {
-    const {engine,config} = lab(trust,dep);
+test("建议采纳取决于信任而非依赖；承诺还需要可行的实际路线", async () => {
+  for (const [trust,dep,accept] of [[5,99,false],[75,0,true],[5,0,false],[75,99,true]] as const) {
+    const {engine,config,registry} = lab(trust,dep);
     begin(engine,"read","我建议一起看书。"); await deliver(engine,config,interactionMock);
     const t = view(engine).turns.read!;
     assert.match(t.receipt!.disposition,accept ? /我接受/ : /不接受/);
-    engine.advanceVirtual(8*60*MINUTE);
-    // Even the accepted Monday lab appointment is blocked later by travel.
-    assert.equal(storyView(engine).archive[t.receipt!.chain!]!.status,accept ? "failed" : "completed");
-    assert.equal(view(engine).dependency.lead,dep);
+    const restored = forkSave(engine,s=>new SimulationEngine(registry,s));
+    restored.advanceVirtual(8*60*MINUTE);
+    assert.equal(storyView(restored).archive[t.receipt!.chain!]!.status,accept ? "failed" : "completed");
+    assert.equal(view(restored).dependency.lead,dep);
   }
+});
+
+test("接近上限的依赖只记实际增量",async()=>{
   const engine = townAxes(75,99);
   begin(engine,"cap","我邀请你一起读书",{type:"offer",key:"read"}); await deliver(engine);
   engine.advanceVirtual(DAY_MS);
@@ -179,32 +207,39 @@ test("trust can tip a marginal player's proposal, dependency cannot force it, an
   assert.equal(view(engine).turns.cap!.completedSupport!.dependencyChange,1);
 });
 
-test("当前档拒绝旧交流状态、错误的依赖数值和私人文本污染", () => {
-  const modern = townAxes(75,5).snapshot();
-  const legacy = structuredClone(modern), legacyState = legacy.world.attributes[STATE] as Record<string,Json>;
-  legacyState.version = 1; delete legacyState.dependency;
-  assert.throws(()=>town.restore(legacy));
-  for (const v of [-1,101,"5",null,undefined]) {
-    const bad = structuredClone(modern), d = (bad.world.attributes[STATE] as InteractionState).dependency as Record<string,unknown>;
-    if (v === undefined) delete d.lead; else d.lead = v;
-    assert.throws(()=>town.restore(bad));
+test("恢复校验每位成员的关系值与日记来源，缺失关系表不能自动补值", () => {
+  const e = townAxes(75,5);
+  e.advanceVirtual(beforeInitiative);
+  const saved = e.snapshot();
+  rejectEdits(saved,s=>town.restore(s),{
+    "缺少关系表": s=>{
+      const state = s.world.attributes[STATE] as Record<string,Json>;
+      delete state.dependency;
+    },
+    "局外人": s=>{ (s.world.attributes[STATE] as InteractionState).dependency.stranger=22; },
+    "夹带私人事实": s=>{ (s.world.attributes[STATE] as InteractionState).dayProfiles.lead![8]+="；私人事实"; }
+  });
+  for (const value of [-1,101,"5",null,undefined]) {
+    const malformed = structuredClone(saved);
+    const dep = (malformed.world.attributes[STATE] as InteractionState).dependency as Record<string,unknown>;
+    if (value===undefined) delete dep.lead;
+    else dep.lead=value;
+    assert.throws(()=>town.restore(malformed));
   }
-  const extra = structuredClone(modern); (extra.world.attributes[STATE] as InteractionState).dependency.stranger = 22;
-  assert.throws(()=>town.restore(extra));
-  const neutral = townAxes(75,5); neutral.advanceVirtual(beforeInitiative);
-  const bad = neutral.snapshot(), state = bad.world.attributes[STATE] as InteractionState;
-  state.dayProfiles.lead![8] += "；私人事实";
-  assert.throws(()=>town.restore(bad));
 });
 
-test("offline time alone changes neither relationship and equal worlds have equal life and story outcomes", () => {
-  const two = [townAxes(5,0),townAxes(5,100)];
-  for (const engine of two) {
-    engine.setRate("offline",1); engine.catchUp(2*DAY_MS);
-    assert.equal(view(engine).trust.lead,5);
-    assert.equal(Object.keys(view(engine).turns).length,0);
+test("无人回复的两天不积累关系分，极端依赖值也不会改写客观世界", () => {
+  const objective = (engine:SimulationEngine) =>
+    Object.fromEntries(Object.entries(engine.snapshot().world.attributes).filter(([k])=>k!==STATE));
+  const low = townAxes(5,0), high = townAxes(5,100);
+  for (const engine of [low,high]) engine.setRate("offline",1);
+  for (let i=0;i<2;i++) {
+    for (const engine of [low,high]) {
+      engine.catchUp(DAY_MS);
+      assert.equal(Object.keys(view(engine).turns).length,0);
+    }
+    assert.deepEqual(axes(low),[5,0]);
+    assert.deepEqual(axes(high),[5,100]);
+    assert.deepEqual(objective(low),objective(high));
   }
-  assert.deepEqual(two.map(e=>view(e).dependency.lead),[0,100]);
-  const objective = (engine:SimulationEngine) => Object.fromEntries(Object.entries(engine.snapshot().world.attributes).filter(([k])=>k!==STATE));
-  assert.deepEqual(objective(two[0]!),objective(two[1]!));
 });

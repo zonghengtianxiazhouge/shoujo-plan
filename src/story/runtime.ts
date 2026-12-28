@@ -532,18 +532,17 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
     r.registerBehavior({ id: INIT, run(ctx, raw) {
       const state = get(ctx);
       if (state.day) throw new Error("剧情已初始化");
-      if (raw !== false) {
-        if (options.opening) {
-          state.relationships = json(options.opening.relationships) as StoryState["relationships"];
-          for (const f of options.opening.history) addWorldFact(state, life, ctx.nowMs - f.agoMinutes * MINUTE, f, "history");
-        }
-        for (const item of options.initial ?? []) register(life, ctx, state, identifier(item.id), item.definition,
-          (item.causes ?? []).map(tag => {
-            const f = state.facts.find(f => f.tag === tag);
-            if (!f) throw new Error(`缺少开局因果：${tag}`);
-            return f.id;
-          }), null);
+      if (raw !== true) throw new Error("剧情初始化参数无效");
+      if (options.opening) {
+        state.relationships = json(options.opening.relationships) as StoryState["relationships"];
+        for (const f of options.opening.history) addWorldFact(state, life, ctx.nowMs - f.agoMinutes * MINUTE, f, "history");
       }
+      for (const item of options.initial ?? []) register(life, ctx, state, identifier(item.id), item.definition,
+        (item.causes ?? []).map(tag => {
+          const f = state.facts.find(f => f.tag === tag);
+          if (!f) throw new Error(`缺少开局因果：${tag}`);
+          return f.id;
+        }), null);
       const at = nextVirtualMidnight(ctx.nowMs);
       state.day = { at, sequence: ctx.scheduleAt(at, STORY_DAY, null) };
       save(ctx, state);
@@ -598,9 +597,9 @@ export function createStoryRegistry(life: LifeConfig, options: StoryOptions = {}
     r.registerEvent({ id: STORY_DAY, handle(ctx) {
       const life = resolve(ctx.getAttribute);
       const state = get(ctx);
-      if (state.day?.at !== ctx.nowMs) return;
       const day = dayNumber(ctx.nowMs) - 1;
-      if (state.lastDay !== null && day <= state.lastDay) return;
+      if (state.day?.at !== ctx.nowMs || (state.lastDay !== null && day !== state.lastDay + 1))
+        throw new Error("日结事件不连续");
       const report = sift(state, day, Object.keys(life.actors), Object.values(state.active));
       const newDay = day + 1;
       const weekday = (newDay + 4) % 7;

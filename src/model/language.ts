@@ -1,6 +1,7 @@
 import { json } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
 import { row } from "../story/schema.ts";
+import { storyPlannerInstructions } from "./story-planner.ts";
 import type { ProgramVoiceReceipt } from "./program-voice.ts";
 
 export const kinds = ["chat", "greeting", "share", "ask", "care", "comfort", "praise", "criticize", "request",
@@ -61,13 +62,6 @@ export function diary(raw: Json, allowed: readonly string[], fullDay=false,group
   }) };
 }
 
-export function storyChoice(raw: Json, menu: readonly string[]): string | null {
-  const { candidate } = row(raw, "candidate", "故事候选");
-  if (candidate === null) return null;
-  if (typeof candidate !== "string" || !menu.includes(candidate)) throw new Error("未知故事候选");
-  return candidate;
-}
-
 export function modelJson(text: string): Json {
   if (typeof text !== "string" || text.length > 16_384) throw new Error("模型响应超限");
   try {
@@ -104,5 +98,5 @@ export const instructions: Record<Task, string> = {
   daily: '用角色本人的口吻写当天的私人日记，不向玩家汇报。平常一天写一两件小事即可，短句、平淡、戛然而止都可以，不必总结、升华或逐条点名。只用那天以前本人实际知道的事，经历少就少写。对话原话不等于事实。' +
     '行动记录的“完成了”只表示一段活动结束，例如“完成了读推理小说”只能写读了一会儿，不能写读完整本书。目标、邀约和计划不等于已经实现，进度与数量没有证据就不补充。' +
     '只返回 JSON {"diary":"日记","refs":[],"summaries":[{"text":"主观记忆摘要","refs":["已有证据引用"]}]}。可以没有摘要。不得引入新事实或修改记忆强度。',
-  story: '根据日结材料，只提出未来候选。只返回 JSON {"candidate":null}、{"candidate":"menu 中的标识"}，或 {"candidate":{"activity":"activities 中的标识","earliest":600,"latest":900}}。时间是次日当地分钟，角色会自行决定。不可写世界或回填历史。',
+  story: storyPlannerInstructions,
 };

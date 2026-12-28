@@ -45,11 +45,11 @@
 
 [小镇与制作方法](docs/research/walkable-town.md) · [地图操作](docs/architecture/town-map.md) · [游戏界面](docs/architecture/page-edge.md)
 
-**开发期间只支持当前格式。** 标题标注「进度 v3」的版本从独立的新槽开始，不读取、迁移或覆盖以前的进度、档案和时间线。「继续游戏」回到关窗时刻；手动读档另起时间线，旧时间线只供回顾。想保留能继续玩的分支，请先手动存档。
+**想保留一条还能继续玩的分支，先手动存档。**「继续游戏」回到上次保存的时刻；读取手动档会另起时间线，原分支只供回顾。如果提示切档前的历史尚未保存，请在「存读档」导出整条，或到「档案」逐日下载。
 
-如果本机进度无法读取，在标题页点「离线恢复」，选择当前版手动存档或备份。选档不会联网或走时。连接模型并验证成功后才能继续。原进度留在原处，这次退出前请手动保存到文件。
+如果本机进度无法读取，在标题页点「离线恢复」，选择手动存档或备份。选档不会联网或走时。连接模型并验证成功后才能继续。原进度留在原处，这次退出前请手动保存到文件。
 
-当前 Windows 客户端只提供 3D 观察，需要 WebGL 2。画面中断时可原地重新载入场景。对话、旁白、日记和手账照常阅读。网页版和独立文字版不再更新。详见 [3D 与动作检片说明](docs/architecture/life3d.md)。
+客户端需要 WebGL 2。画面中断时可原地重新载入场景，保留本局进度。详见 [3D 与动作检片](docs/architecture/life3d.md)。
 
 ### 开始前连接模型服务
 
@@ -85,7 +85,7 @@ Windows 可以勾选「在这台电脑上加密记住」。下次打开不用重
 
 ## 设计与开发文档
 
-**从最新 main 开发，只维护 Windows 3D。** 每次按要改的行为选一行。当前程序的规则和过去的实现不同，尤其是读档、跨日、模型连接和测试入口。
+**从最新 main 开发，只维护 Windows 3D。** 按要改的行为选一行。
 
 | 要改的行为 | 先看 | 核对结果 |
 | --- | --- | --- |
@@ -93,26 +93,27 @@ Windows 可以勾选「在这台电脑上加密记住」。下次打开不用重
 | 对话、旁白、人物成长 | [心智与初遇](docs/architecture/aoniwa-mind.md) | 四人共用一套规则；按本人、时刻和用途取材，区分听见、答应和履行 |
 | 连接、任务开关和计量 | [模型配置](docs/architecture/model-center.md) · [调试](docs/architecture/model-diagnostics.md) | 关闭不请求，实际用量不漏记、不重复 |
 | 3D 观察、探索与客户端 | [小镇地图](docs/architecture/town-map.md) · [桌面客户端](docs/architecture/g0-desktop.md) | 场景变化不改世界，能启动、存读、正常退出 |
-| 重构和清理 | [工程约定](AGENTS.md) · [现行与历史的边界](docs/architecture/retired-paths.md) | 更新依赖方和验证，不恢复旧版行为 |
-
-历史设计、阶段验收和独立研究用于追溯，不是当前客户端的兼容清单。
+| 重构和清理 | [工程约定](AGENTS.md) · [正式入口与独立诊断](docs/architecture/retired-paths.md) | 同步修改调用、测试、构建和文档 |
 
 ### 构建与测试
 
 Windows x64、Node.js 24、Git LFS。安装或打包前先用 `node desktop/storage.mjs` 核对容量。首次构建用 `./desktop/build-win.ps1` 恢复运行资源、安装锁定依赖并打包。依赖和资源已就绪时，`npm run desktop:dev` 启动开发客户端，`npm run desktop:win` 打包（`npm run build` 是同一命令）。构建入口为 `src/life3d/desktop.ts`。
 
-[Windows 发行](desktop/WINDOWS-DISTRIBUTIONS.md)只保留当前程序和同版 ZIP，验证通过才换包，失败回滚。标题右下角显示源码提交和进度代际；版本号 0.1.0 不能区分开发包。
+[Windows 发行](desktop/WINDOWS-DISTRIBUTIONS.md)只保留当前程序和同版 ZIP，验证通过才换包。按标题右下角的构建号核对程序。
 
 | 场景 | 执行 |
 | --- | --- |
-| 日常改动 | 集中修改后运行 `npm run typecheck` 和受影响的专项。界面与模型常用 `npm run check:pr`（含类型检查），桌面宿主用 `npm run test:desktop`。 |
+| 日常改动 | 集中修改后做 `npm run typecheck` 和相关专项。`npm run check:pr` 跑类型检查和全部正式单测；桌面宿主用 `npm run test:desktop`。 |
+| 界面与缓存 | `npm run test:ui` 串行检查正式菜单、六种尺寸、权能面板与实际结算、档案、玩家文案和双页并发写入。默认找 Edge，可用 `BROWSER_EXECUTABLE` 指定 Chromium。 |
 | 操作和恢复 | [Windows 专项](desktop/verify/README.md)使用隔离资料、本机模拟服务和本次 ZIP 解压出的程序。核对真实窗口、手动存读、重启和故障恢复。 |
 | 正式回归 | `npm test` 运行 `tests/*.test.ts`。需要基础模拟时用 `npm run check`，已含类型检查、正式单测和内核、生活、故事、P4 模拟；不含下两行。 |
 | 长模拟 | `npm run simulate:town` 从周日 18:45 初遇走到 90 日观察点或提前终局；`npm run simulate:p1` 对照目标与危机。核对干预的实际到账、赴约或落空，以及跨过的每个午夜。 |
-| [青庭回放](tools/town-replay.ts) | `npm run replay:town` 用四组初遇来话分别重开，并连续七天在午夜前写出手动档、读回再走。另跑一组短跨日：从周日到周二早晨，比较同学交谈、日结、次晨翻查、请求与最终快照。两组都用替身响应。 |
+| [青庭回放](tools/town-replay.ts) | `npm run replay:town` 用四组初遇来话各走七晚，比较连续运行与每晚午夜前存读的快照，逐人检查当天日记已完成且有正文。另从周日到周二早晨对照同学交谈、日结、次晨翻查和请求。均用替身服务。 |
+
+长模拟与回放按次写入 `dist/acceptance/{town,p1,replay,distance}/`。`latest-run.json` 指向最近尝试，进入该次目录看 `run.json` 的状态和提交；成功后才更新 `last-passed.json`。中断不能借用另一次的 `report.json`。
 
 草稿按影响范围快测。转 Ready 后，[模拟工作流](.github/workflows/ci.yml)对非文档改动跑正式单测，[核心变化](tools/ci-scope.mjs)另跑基础模拟、P5 联合检查、长模拟与回放。[Windows 工作流](.github/workflows/g0-windows.yml)按路径验收 ZIP 和实际启动。云端功能结果不代表实机性能。
 
 合并后只复用已成功的同仓非草稿 PR 证明，核对实际合并父提交、文件树、运行和尝试次数。代码改动缺证明时重跑正式单测。Codex 提交 PR，Dot 独立验收和合并。
 
-**按需诊断**：[P4 历史回执](research/p4/README.md)用 `npm run diagnose:p4`，[人格对照](research/persona/README.md)用 `npm run diagnose:persona`，独立 R 系列用 `npm run diagnose:r-series`。三者不随 `npm test` 或 `npm run check` 执行，不代表当前角色表现。[场景检片](docs/architecture/life3d.md#打开游戏)也不打包或替代 Windows 验收。
+**独立诊断**：`npm run test:research` 运行 `tests/research/*.test.ts`，不计入正式验收。按需用 `npm run diagnose:p4` 核对 [P4 回执](research/p4/README.md)，`npm run diagnose:persona` 验证[人格对照](research/persona/README.md)，`npm run diagnose:r-series` 跑 R 系列专项。[场景检片](docs/architecture/life3d.md#打开游戏)不替代 Windows 验收。

@@ -8,23 +8,27 @@ import type { reviewForDay } from "../../src/interaction/voice-review.ts";
 import { MINUTE,type Person } from "../../src/life/types.ts";
 import { flashSettings,mockSettings,type TaskRequest } from "../../src/model/tasks.ts";
 import { townInteractionMock } from "../../src/model/town-mock.ts";
-import { readManualSave,writeManualSave } from "../../src/storage/schemas.ts";
+import { delivered } from "./voice-contract.ts";
+import { forkSave } from "./world-contract.ts";
 import { evening,latest,voiceTown as town } from "./voice-line.ts";
 
 export type TownEngine=ReturnType<typeof evening>;
 export type Paper=NonNullable<ReturnType<typeof reviewForDay>>["packet"];
-export const reloaded=(e:TownEngine)=>town.restore(readManualSave(writeManualSave(e.snapshot())));
+export const reloaded=(e:TownEngine)=>forkSave(e,town.restore);
 export const view=(e:TownEngine)=>interactionView(e);
 export async function say(e:TownEngine,...words:string[]){
   const s=new InteractionRunner(e,town.options,{defaults:{...mockSettings,inputBudget:64000}},
     {mock:townInteractionMock},1,{contact:false,accepts:j=>j.task==="understand"||j.task==="express"});
   try{
     for(const line of words){
-      command(e,BEGIN,{id:"talk-"+e.historySize,actor:"lead",input:line,choice:null});
+      const id="talk-"+e.historySize;
+      command(e,BEGIN,{id,actor:"lead",input:line,choice:null});
       await s.run();
       const t=latest(e);
+      assert.equal(t.id,id);
       assert.equal(t.input,line);
-      assert.ok(t.reply||t.silence,"Missing turn: "+line);
+      assert.ok(t.receipt,line);
+      delivered(view(e),t);
     }
   }finally{s.close();}
 }

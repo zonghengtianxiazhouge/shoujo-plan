@@ -1,10 +1,10 @@
 // Review package runs directly from disk. No server, model endpoint or save access.
-import {build} from "esbuild";
+import {buildInspection} from "../inspection-build.mjs";
 import {writeTownPage} from './town-page.mjs';
 import {copyFile,writeFile} from "node:fs/promises";
 import {join} from "node:path";
 const output=process.argv[2]||'dist/青庭町',models=process.argv[3]||'assets/life3d';
-const code=await build({stdin:{contents:'import {openWalk} from "./src/life3d/walk/entry.ts";void openWalk(true);',resolveDir:process.cwd()},
+const code=await buildInspection({stdin:{contents:'import {openWalk} from "./src/life3d/walk/entry.ts";void openWalk(true);',resolveDir:process.cwd()},
  loader:{'.html':'text'},target:'es2022',charset:'utf8',bundle:true,write:false,minify:true,legalComments:'inline'});
 const file=join(output,'青庭町散步.html');
 await writeTownPage(file,models,code.outputFiles[0].text);
@@ -28,7 +28,7 @@ await writeFile(join(output,'先从这里出发.txt'),[
  '在地图上也可以直接点路面。电车和汽车是运行中的街景，不能乘坐。',
  '',
  '拖动地图，滚轮或双指缩放，点右下角「选区」直达街区。右键或 Esc 逐级返回。',
- '要看澪自己生活、上课或写字，请使用《少女计划》游戏版，画质选「青庭町」。',
- '项目内非商业试玩。Three.js 许可见 Three-LICENSE.txt。'
+ '本页仅供检查场景、路线和视角。人物生活、上课和写字请在 Windows 客户端中观察。',
+ '项目内非商业检片。Three.js 许可见 Three-LICENSE.txt。'
 ].join('\r\n'));
 console.log(file);

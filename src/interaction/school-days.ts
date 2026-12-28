@@ -1,4 +1,4 @@
-import { isCircle,heardBy } from "./school-hearing.ts";
+import { heardBy,portraitEdition } from "./school-hearing.ts";
 import { DAY_MS } from "../core/clock.ts";
 import type { SimulationContext } from "../core/registry.ts";
 import type { StoryState } from "../story/types.ts";
@@ -22,7 +22,7 @@ export type SchoolPolicy={
 };
 export type Slot={action:string;place:string;time:number};
 export type Cue={id:string;actor:string;at:number;place:string;peers:string[];why:"meet"|"quiet"|"reply"|"remind"|"listen";thread?:string;
-  reminder:string|null;also?:string[];reply:string|null;depth:number;version:string};
+  reminder:string|null;also?:string[];reply:string|null;depth:number;version:typeof portraitEdition};
 export type Edit={reason?:string;slot:string;before:string;after:string;refs:string[];version:number};
 export type Thought={
   mind:string;concern:string|null;remind:string|null;gesture:string|null;
@@ -92,7 +92,7 @@ export function scenes(rows:Entry[],life:LifeConfig,story:StoryState,at:number,r
       if(t.gesture)add(actor+t.gesture+"。","activity",d.at,e.place,e.id+"-move");
       if(t.say){
         const heard=heardBy(e);
-        const text=actor+(isCircle(e.version)?"对"+name(t.peer):"")+"：「"+t.say+"」";
+        const text=actor+"对"+name(t.peer)+"：「"+t.say+"」";
         if(!reader&&t.scope==="only")add(actor+"低声对"+name(t.peer)+"说了几句话。","activity");
         else {
           out.push({id:e.id,at:d.at,who:[e.actor,...heard],place:e.place,channel:"speech",speaker:e.actor,

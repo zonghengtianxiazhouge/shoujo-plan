@@ -9,7 +9,7 @@ import {dressWalker} from "../src/life3d/walk/stroll-pose.ts";
 import {seatDepth} from "../src/life3d/walk/surface.ts";
 import type {Daylight} from "../src/life3d/walk/daylight.ts";
 
-test("背景座位骨骼纹理在多视角和暂停时复用，动作或位置改变及时重传",()=>{
+function lesson(){
   const plan:Plan=JSON.parse(readFileSync(new URL("../assets/life3d/plan.json",import.meta.url),"utf8"));
   const scene=new Scene(),shapes=new Map<string,BufferGeometry>();
   for(const kind of ["pupil","packed","diner","hall","tray"])for(let i=0;i<8;i++){
@@ -33,9 +33,10 @@ test("背景座位骨骼纹理在多视角和暂停时复用，动作或位置�
   skin.computeBoneTexture();
   assert.ok(skin.boneMatrices);
   const upload=()=>{skin.update();return skin.boneTexture!.version;};
-  const version=upload(),before=skin.boneMatrices.slice();
-  const peers=scene.children.filter((m):m is SkinnedMesh=>m instanceof SkinnedMesh&&m.visible&&m.name.startsWith("pupil"));
-  assert.ok(new Set(peers.map(p=>p.skeleton)).size<peers.length);
+  return {scene,pupil,draw,skin,depth,upload};
+}
+
+function inspectSeat(depth:ReturnType<typeof seatDepth>){
   const camera=new OrthographicCamera(-.01,.01,.01,-.01,.1,1);
   const lens=(point:Vector3)=>{
     camera.position.copy(point);camera.position.z+=.5;
@@ -54,60 +55,74 @@ test("背景座位骨骼纹理在多视角和暂停时复用，动作或位置�
     assert.deepEqual(mask.getVertexPosition(index,new Vector3()).applyMatrix4(mask.matrixWorld),pos);
     assert.ok(mask.intersectsFrustum(lens(pos)));
   };
+  return {visible,lens};
+}
+
+test("在校每个座位的四点权重、变换和深度通道实测",t=>{
+  const {scene,pupil,skin,depth,upload}=lesson();
+  t.after(()=>{depth.dispose();skin.dispose();});
+  const {visible,lens}=inspectSeat(depth);
+  const version=upload();
+  const peers=scene.children.filter((m):m is SkinnedMesh=>m instanceof SkinnedMesh&&m.visible&&m.name.startsWith("pupil"));
+  assert.ok(new Set(peers.map(p=>p.skeleton)).size<peers.length);
   const below=lens(new Vector3(0,-.715,.186).applyMatrix4(pupil.matrixWorld));
   assert.ok(below.intersectsObject(pupil));
-  assert.equal(pupil.intersectsFrustum(below),false);
-  assert.equal(pupil.getObjectByName("seatDepth")!.intersectsFrustum(below),false);
-  for(const peer of peers){
-    const rig=peer.skeleton,indices=peer.geometry.getAttribute("skinIndex");
-    const first=rig.bones.findIndex(b=>b.parent===peer);
-    assert.ok(first>=0);
+  for(const object of [pupil,pupil.getObjectByName("seatDepth")!]){
+    assert.equal(object.intersectsFrustum(below),false);
+  }
+  for(const actor of peers){
+    const rig=actor.skeleton,weights=actor.geometry.getAttribute("skinIndex");
+    const seat=rig.bones.findIndex(bone=>bone.parent===actor);
+    assert.ok(seat>=0);
     rig.update();
-    assert.ok(rig.boneMatrices);
-    for(let j=0;j<4;j++){
-      const i=first+j;
-      assert.equal(indices.getX(j),i);
-      // The weighted sleeve blends toward the same pupil's stationary seat.
-      assert.equal(indices.getY(j),first);
-      const matrix=new Matrix4().multiplyMatrices(rig.bones[i]!.matrixWorld,rig.boneInverses[i]!);
-      assert.deepEqual(rig.boneMatrices.slice(16*i,16*i+16),Float32Array.from(matrix.elements));
-      visible(peer,j);
+    for(const row of [0,1,2,3]){
+      const channel=seat+row;
+      assert.deepEqual([weights.getX(row),weights.getY(row)],[channel,seat]);
+      const inverse=rig.boneInverses[channel]!;
+      const world=rig.bones[channel]!.matrixWorld.clone().multiply(inverse);
+      const actual=rig.boneMatrices!.slice(channel*16,(channel+1)*16);
+      assert.deepEqual(actual,Float32Array.from(world.elements));
+      visible(actor,row);
     }
   }
   assert.equal(upload(),version);
-  draw(0,9);assert.equal(upload(),version);
-  draw(.6,9);assert.equal(upload(),version+1);
-  assert.notDeepEqual(skin.boneMatrices,before);
-  scene.position.x+=1;draw(.6,9);assert.equal(upload(),version+2);
-  visible(pupil,3);
+});
+
+test("同一姿态多镜头只上传一次，动画、移位、课后离场再上课各自刷新",t=>{
+  const {scene,pupil,skin,depth,upload,draw}=lesson();
+  t.after(()=>{depth.dispose();skin.dispose();});
+  const {visible}=inspectSeat(depth);
+  const version=upload(),before=skin.boneMatrices!.slice();
+  for(const [time,x,revision] of [[0,0,0],[0,0,0],[.6,0,1],[.6,0,1],[.6,1,2]] as const){
+    scene.position.x=x;draw(time,9);
+    for(const vertex of [3,1,0,2]){
+      visible(pupil,vertex);
+      assert.equal(upload(),version+revision);
+    }
+    if(revision)assert.notDeepEqual(skin.boneMatrices,before);
+  }
   draw(.6,20);assert.equal(pupil.visible,false);
   draw(0,9);assert.equal(pupil.visible,true);
   assert.equal(upload(),version+3);
-  depth.dispose();skin.dispose();
 });
 
-test("同一帧的路人与跑者复用骨骼纹理，新步态和外部位移仍更新",()=>{
+for(const jog of [false,true])test("行人投影按姿态而非视图数更新：跑步="+jog,t=>{
   const shape=new BufferGeometry();
   shape.setAttribute("position",new Float32BufferAttribute([0,.4,0,0,.4,.1,0,.08,.16],3));
   shape.setAttribute("_surface",new Float32BufferAttribute([45,46,48],1));
-  for(const jog of [false,true]){
-    const {mesh,pose}=dressWalker(shape,new MeshLambertMaterial(),.95,.37,jog);
-    const indices=shape.getAttribute("skinIndex");
-    assert.ok(indices.array instanceof Uint8Array);
-    assert.equal(indices.getX(2),15);
-    const skin=mesh.skeleton;
-    skin.computeBoneTexture();
-    const draw=()=>{mesh.updateMatrixWorld();skin.update();return skin.boneTexture!.version;};
-    pose(.83,1/60,.019,.95,.16,true);
-    const version=draw();
-    assert.ok(skin.boneMatrices);
-    const before=skin.boneMatrices.slice();
-    assert.equal(draw(),version);
-    pose(.85,1/60,.021,.97,.14,false);
-    assert.equal(draw(),version+1);
-    assert.notDeepEqual(skin.boneMatrices,before);
-    mesh.position.x+=.1;
-    assert.equal(draw(),version+2);
-    skin.dispose();
+  const {mesh,pose}=dressWalker(shape,new MeshLambertMaterial(),.95,.37,jog);
+  const indices=shape.getAttribute("skinIndex"),skin=mesh.skeleton;
+  assert.ok(indices.array instanceof Uint8Array);
+  assert.equal(indices.getX(2),15);
+  skin.computeBoneTexture();t.after(()=>skin.dispose());
+  const project=()=>{mesh.updateMatrixWorld();skin.update();return skin.boneTexture!.version;};
+  pose(.83,1/60,.019,.95,.16,true);
+  const version=project(),initial=skin.boneMatrices!.slice();
+  assert.equal(project(),version);
+  pose(.85,1/60,.021,.97,.14,false);
+  for(const [x,revision] of [[0,1],[.1,2],[.1,2],[0,3],[0,3]] as const){
+    mesh.position.x=x;
+    assert.equal(project(),version+revision);
+    assert.notDeepEqual(skin.boneMatrices,initial);
   }
 });

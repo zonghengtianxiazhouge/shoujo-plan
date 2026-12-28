@@ -27,7 +27,9 @@ type Town=ReturnType<typeof town>;
 const review=(t:Town,e:SimulationEngine,scope=cut(e),registered:PracticeMethod=method)=>
   evaluatePractice({snapshot:e.snapshot(),timeline:line},scope,t.config.life,t.options,registered);
 
-test("本人第一次实际完成只有一根；日记、当事人叙述和转述不把它克隆成成长候选",()=>{
+import {knownBy} from "../../src/story/ledger.ts";
+
+test("读书记录被重复提及，转述与日记摘要不再给本人或旁人计一次练习",()=>{
   const t=town(),life=t.config.life, tag="practice-reading-account";
   t.options.claims[tag]="图书馆的阅读笔记";
   t.registry.registerBehavior({id:"test.reading-account",run(ctx){
@@ -40,8 +42,9 @@ test("本人第一次实际完成只有一根；日记、当事人叙述和转�
   assert.equal(first.candidate,null);
   assert.equal(first.attempts.filter(x=>x.outcome==="supports").length,1);
   e.runBehavior("test.reading-account",null);
-  const source=storyView(e).observations.find(x=>x.tag===tag)!;
-  sendStoryInput(e,{op:"tell",request:"repeat-the-reading-account",actor,to:"chinatsu",observation:source.id});
+  const heard=knownBy(storyView(e),actor,e.nowMs).find(o=>o.tag===tag)!;
+  sendStoryInput(e,{op:"tell",request:"repeat-the-reading-account",actor,to:"chinatsu",observation:heard.id});
+  assert.deepEqual(review(t,e),first);
   through(e,nextVirtualMidnight(e.nowMs));
   const s=interactionView(e),job=s.jobs["d-"+actor+"-"+(Math.floor(e.nowMs/DAY_MS)-1)]!;
   const ref=first.attempts.find(x=>x.outcome==="supports")!.memory!;
@@ -50,72 +53,64 @@ test("本人第一次实际完成只有一根；日记、当事人叙述和转�
   command(e,WORK,{...ticket,op:"claim",attempt:0,refs:[ref]});
   command(e,WORK,{...ticket,op:"result",attempt:1,mode:"model",value:{diary:"图书馆里抄下一段喜欢的文字。",refs:[ref],
     summaries:[{text:"在图书馆记了读书笔记",refs:[ref]}]}});
-  assert.ok(interactionView(e).memories[actor]!.some(x=>x.source==="summary"));
-  assert.ok(storyView(e).observations.some(x=>x.observer==="chinatsu"&&x.tag===tag&&x.channel==="told"));
-  assert.deepEqual(review(t,e),first);
-  assert.deepEqual(review(t,e,cut(e,"chinatsu")).attempts,[]);
+  const reopened=t.restore(readManualRecord(writeManualSave(e.snapshot(),line)).snapshot);
+  assert.ok(interactionView(reopened).memories[actor]!.some(m=>m.source==="summary"));
+  assert.ok(knownBy(storyView(reopened),"chinatsu",reopened.nowMs).some(o=>o.tag===tag&&o.channel==="told"));
+  assert.deepEqual(review(t,reopened),first);
+  assert.deepEqual(review(t,reopened,cut(reopened,"chinatsu")).attempts,[]);
 });
 
-test("另一天独立完成才提出候选；尚未完成不算反例，真实失败或达不到标准不能支持它",()=>{
-  const t=town(),e=t.start(19),close=at(8,16,40);
-  through(e,close-1);
-  const before=cut(e), during=review(t,e);
-  assert.ok(during.attempts.some(x=>x.outcome==="unobserved"));
-  assert.equal(during.reason,"fewer_than_two_days");
-  through(e,close);
-  assert.deepEqual(review(t,e,{...before,at:close}),during);
-  const after=review(t,e), proposed=after.candidate!;
-  assert.equal(after.reason,"candidate");
-  assert.equal(proposed.scope.actor,actor);
-  assert.equal(proposed.scope.branch,line.id);
-  assert.equal(proposed.method.place,"library");
-  assert.equal(proposed.evidence.length,2);
-  assert.equal(new Set(proposed.evidence.map(x=>x.root)).size,2);
-  assert.equal(after.attempts.filter(x=>x.outcome==="supports").length,2);
-  assert.ok(after.attempts.every(x=>x.outcome!=="supports"||x.workedMs===35*MINUTE));
-  const saved=readManualRecord(writeManualSave(e.snapshot(),line));
-  assert.deepEqual(review(t,t.restore(saved.snapshot)),after);
+test("第二次完成前后 1ms：只把不同天独立的根计入候选",()=>{
+  const t=town(),e=t.start(19),end=at(8,16,40);
+  through(e,end-1);
+  const cursor=cut(e),pending=review(t,e);
+  assert.ok(pending.attempts.some(a=>a.outcome==="unobserved"));
+  assert.equal(pending.reason,"fewer_than_two_days");
+  through(e,end);
+  assert.deepEqual(review(t,e,{...cursor,at:end}),pending);
+  const report=review(t,e),c=report.candidate!;
+  assert.deepEqual([report.reason,c.scope.actor,c.scope.branch,c.method.place],["candidate",actor,line.id,"library"]);
+  assert.equal(c.evidence.length,2);
+  assert.equal(new Set(c.evidence.map(a=>a.root)).size,2);
+  const support=report.attempts.filter(a=>a.outcome==="supports");
+  assert.deepEqual(support.map(a=>a.workedMs),[35*MINUTE,35*MINUTE]);
+  const restored=t.restore(readManualRecord(writeManualSave(e.snapshot(),line)).snapshot);
+  assert.deepEqual(review(t,restored),report);
   assert.equal(review(t,e,cut(e,"lead")).candidate,null);
-  assert.throws(()=>review(t,e,{...cut(e),branch:"life-"+"2".padStart(32,"0")}),/当前分支/u);
-  assert.throws(()=>review(t,e,{...cut(e),journalCursor:e.historySize+1}),/日志游标/u);
+  assert.throws(()=>review(t,e,{...cut(e),branch:"life-"+"2".repeat(32)}),/当前分支/);
+  assert.throws(()=>review(t,e,{...cut(e),journalCursor:e.historySize+1}),/日志游标/);
+  const strict=review(t,e,cut(e),{...method,minWorkedMinutes:36});
+  assert.equal(strict.reason,"contrary_evidence");
+  assert.equal(strict.attempts.filter(a=>a.outcome==="below_measure").length,2);
 
-  const below=review(t,e,cut(e),{...method,minWorkedMinutes:36});
-  assert.equal(below.reason,"contrary_evidence");
-  assert.equal(below.attempts.filter(x=>x.outcome==="below_measure").length,2);
   through(e,at(9,18,0));
-  const failed=review(t,e), miss=failed.attempts.find(x=>x.outcome==="incomplete")!;
-  assert.equal(failed.reason,"contrary_evidence");
-  assert.equal(failed.candidate,null);
-  assert.equal(miss.end?.phase,"fail");
-  assert.equal(miss.end?.reason,"closed");
-  const actual=e.historyBetween(miss.started,e.nowMs,new Set(["life.action"])).filter(row=>{
-    const f=row.payload as Fact;
-    return f.actor===actor&&f.action===method.action&&actor+"/a-"+f.serial===miss.root;
-  });
-  assert.deepEqual(actual.map(row=>(row.payload as Fact).phase),["start","fail"]);
-  const original=e.snapshot();
-  assert.deepEqual(review(t,e,proposed.scope),after);
-  assert.deepEqual(e.snapshot(),original);
+  const later=review(t,e),failure=later.attempts.find(x=>x.outcome==="incomplete")!;
+  assert.deepEqual([later.reason,later.candidate,failure.end?.phase,failure.end?.reason],["contrary_evidence",null,"fail","closed"]);
+  const phases=e.historyBetween(failure.started,e.nowMs,new Set(["life.action"])).map(row=>row.payload as Fact)
+    .filter(f=>f.actor===actor&&f.action===method.action&&actor+"/a-"+f.serial===failure.root).map(f=>f.phase);
+  assert.deepEqual(phases,["start","fail"]);
+  const unchanged=e.snapshot();
+  assert.deepEqual(review(t,e,c.scope),report);
+  assert.deepEqual(e.snapshot(),unchanged);
 });
 
-test("实际恢复只是一场练习的后段；停顿和在别处接着读不计入本地练习",()=>{
+test("卧室阅读恢复到图书馆：同一根只有前段在目标地点，暂停不计时",()=>{
   const t=town(),e=t.start(19);
   through(e,at(13,14,8));
   const inBedroom={id:"read-in-room",action:"read",place:"room",minWorkedMinutes:33,withinMinutes:90};
   const own=review(t,e,cut(e,"lead"),inBedroom);
-  const run=own.attempts.find(x=>x.root==="lead/a-220")!;
+  const records=own.attempts.filter(a=>a.root==="lead/a-220");
+  assert.equal(records.length,1);
+  const run=records[0]!;
   const phases=e.historyBetween(run.started,e.nowMs,new Set(["life.action"]))
-    .filter(row=>{const f=row.payload as Fact;return f.actor==="lead"&&f.serial===220;});
-  assert.deepEqual(phases.map(row=>(row.payload as Fact).phase),["start","interrupt","resume","complete"]);
-  assert.equal(run.workedMs,phases[1]!.atMs-phases[0]!.atMs);
-  assert.ok(run.workedMs>=24*MINUTE&&run.workedMs<25*MINUTE);
-  assert.equal(run.end?.phase,"complete");
-  assert.equal(run.end?.place,"library");
-  assert.equal(run.outcome,"below_measure");
-  assert.equal(own.attempts.filter(x=>x.root===run.root).length,1);
+    .map(row=>({time:row.atMs,f:row.payload as Fact})).filter(({f})=>f.actor==="lead"&&f.serial===220);
+  assert.deepEqual(phases.map(p=>p.f.phase),["start","interrupt","resume","complete"]);
+  assert.equal(run.workedMs,phases[1]!.time-phases[0]!.time);
+  assert.equal(Math.floor(run.workedMs/MINUTE),24);
+  assert.deepEqual([run.end?.phase,run.end?.place,run.outcome],["complete","library","below_measure"]);
 });
 
-test("候选以本人原根写进共用耐久检查点；错人、过时、失败和重复提交不改变世界",async()=>{
+test("登记候选：错人、过时、写失败不应改变现场；读档、换分支不重复提交",async()=>{
   const t=officialTown({rSeriesLife:localLifeMechanisms,rSeriesContext:{recentTurns:30},rSeriesPractice:true}), e=t.start(19);
   through(e,at(7,16,57));
   assert.equal(prepareTownPractice(t,e,line,actor,"libraryNotes","first-practice",e.nowMs+MINUTE),null);
@@ -128,33 +123,30 @@ test("候选以本人原根写进共用耐久检查点；错人、过时、失�
     if(refuse)throw Error("write refused");
     writes++; local=authority=next;
   }};
-  const swapped={...draft,ticket:{...draft.ticket,identity:{...draft.ticket.identity,actorId:"lead"}}};
-  await assert.rejects(commitTownPractice(t,store,swapped,272),/本人证据已不匹配/u);
-  const late={...draft,ticket:{...draft.ticket,basedOn:{...draft.ticket.basedOn,journalCursor:e.historySize-1}}};
-  assert.deepEqual(await commitTownPractice(t,store,late,272),{status:"stale"});
+  const submit=(ticket=draft.ticket,wall=272)=>commitTownPractice(t,store,{...draft,ticket},wall);
+  const ticket=draft.ticket;
+  await assert.rejects(submit({...ticket,identity:{...ticket.identity,actorId:"lead"}}),/本人证据已不匹配/);
+  assert.equal((await submit({...ticket,basedOn:{...ticket.basedOn,journalCursor:e.historySize-1}})).status,"stale");
   refuse=true;
-  await assert.rejects(commitTownPractice(t,store,draft,272),/write refused/u);
-  assert.equal(authority,original);
+  await assert.rejects(submit(),/write refused/);
+  assert.deepEqual([authority,local,writes],[original,original,0]);
   refuse=false;
-  const committed=await commitTownPractice(t,store,draft,272);
-  assert.equal(committed.status,"committed");
-  if(committed.status!=="committed")assert.fail("candidate did not commit");
-  const saved=readRuntimeCache(authority);
-  assert.deepEqual(saved.snapshot.world,before.world);
-  assert.deepEqual(saved.snapshot.clock,before.clock);
-  assert.deepEqual(saved.snapshot.journal.slice(0,before.journal.length),before.journal);
+  const answer=await submit();
+  assert.ok(answer.status==="committed");
+  const saved=readRuntimeCache(authority),snap=saved.snapshot;
+  assert.deepEqual({...snap,journal:snap.journal.slice(0,before.journal.length)},before);
   assert.deepEqual(e.snapshot(),before);
-  assert.deepEqual(t.restore(saved.snapshot).snapshot(),saved.snapshot);
+  const reopened=t.restore(snap);
+  assert.deepEqual(reopened.snapshot(),snap);
   assert.equal(saved.offline?.mode,"program");
-  assert.deepEqual(saved.snapshot.journal.filter(row=>row.id===RECEIPT).map(row=>row.payload),[committed.receipt]);
-  const retry={...draft,ticket:{...draft.ticket,attemptId:"reopen-same-candidate"}};
-  const reopened=t.restore(saved.snapshot);
+  assert.deepEqual(snap.journal.filter(h=>h.id===RECEIPT).map(h=>h.payload),[answer.receipt]);
   through(reopened,at(9,18,0));
   local=authority=writeRuntimeCache({...saved,snapshot:reopened.snapshot()});
-  assert.equal(prepareTownPractice(t,reopened,line,actor,"libraryNotes","seen-closure",reopened.nowMs+MINUTE),null);
-  assert.deepEqual(await commitTownPractice(t,store,retry,273),{status:"replayed",receipt:committed.receipt});
-  authority=writeRuntimeCache({...readRuntimeCache(local),timeline:{id:"life-"+"2".padStart(32,"0"),parent:line.id,forkAt:reopened.nowMs}});
-  assert.deepEqual(await commitTownPractice(t,store,retry,274),{status:"wrong_branch"});
+  assert.equal(prepareTownPractice(t,reopened,line,actor,"libraryNotes","after-failure",reopened.nowMs+MINUTE),null);
+  const retry={...ticket,attemptId:"reopen-same-candidate"};
+  assert.deepEqual(await submit(retry,273),{status:"replayed",receipt:answer.receipt});
+  authority=writeRuntimeCache({...readRuntimeCache(local),timeline:{id:"life-"+"2".repeat(32),parent:line.id,forkAt:reopened.nowMs}});
+  assert.equal((await submit(retry,274)).status,"wrong_branch");
   assert.equal(writes,1);
-  assert.throws(()=>town().restore(saved.snapshot),/从相应试验入口打开/u);
+  assert.throws(()=>town().restore(saved.snapshot),/存档/);
 });

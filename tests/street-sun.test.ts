@@ -71,9 +71,12 @@ function setup(){
 test("人物仍在同一灯光格内行走时，不白复制整张日光深度",()=>{
  const {run,prefix}=setup();
  try{
-  for(const x of [0,.008,.016,.024])assert.equal(run(x).copies,"");
-  assert.equal(run(.024).copies,"save");
-  assert.equal(run(.024).copies,"load");
+  const route=[0,.008,.016,.024,.024,.024,.016,.008,0,0,0];
+  const events=route.map((x,i)=>{
+   if(i===6)prefix.fixedChanged();
+   return run(x).copies;
+  });
+  assert.deepEqual(events,["","","","","save","load","","","","save","load"]);
  }finally{prefix.dispose();}
 });
 
@@ -81,10 +84,11 @@ test("日光只复用相同三批的深度，演员仍逐次覆盖或离开，�
  const {run,actor,a,eye,prefix}=setup();
  try{
   assert.deepEqual(run(),{pixels:[30,40,50,5],draws:"abcactor",copies:""});
-  actor.userData.cell=1;
-  assert.deepEqual(run(),{pixels:[30,5,50,100],draws:"abcactor",copies:"save"});
-  actor.userData.cell=3;
-  assert.deepEqual(run(),{pixels:[30,40,50,5],draws:"actor",copies:"load"});
+  for(const [i,cell] of [1,3,0,2,1,3].entries()){
+   actor.userData.cell=cell;
+   const pixels=[30,40,50,100];pixels[cell]=5;
+   assert.deepEqual(run(),{pixels,draws:i?"actor":"abcactor",copies:i?"load":"save"});
+  }
   assert.ok(a.intersectsFrustum(new T.Frustum()));
   actor.visible=false;eye.layers.enable(3);
   assert.deepEqual(run(),{pixels:[30,40,50,100],draws:"",copies:"load"});
@@ -96,18 +100,21 @@ test("日光只复用相同三批的深度，演员仍逐次覆盖或离开，�
 test("实际日光矩阵、投影、质量、换模、上下文和投影顺序改变时不得借旧图",()=>{
  const {run,a,b,c,light,prefix,canvas,change,released,scene}=setup();
  try{
-  const stable=()=>{
-   assert.equal(run().copies,"save");assert.equal(run().copies,"load");
-  };
-  run();stable();
-  light.position.x+=.001;assert.equal(run().copies,"");stable();
-  light.shadow.camera.left-=1;light.shadow.camera.updateProjectionMatrix();
-  assert.equal(run().copies,"");stable();
-  change();c.userData.depth=77;assert.equal(run().pixels![2],77);stable();
-  light.shadow.mapSize.set(2048,2048);
-  assert.equal(run().copies,"");assert.equal(released(),1);stable();
-  canvas.dispatchEvent(new Event("webglcontextlost"));
-  assert.equal(released(),2);assert.equal(run().copies,"");stable();
+  const edits:[string,()=>void,number,number][]=[
+   ["initial",()=>{},50,0],
+   ["view",()=>{light.position.x+=.001;},50,0],
+   ["projection",()=>{light.shadow.camera.left-=1;light.shadow.camera.updateProjectionMatrix();},50,0],
+   ["geometry",()=>{change();c.userData.depth=77;},77,0],
+   ["quality",()=>{light.shadow.mapSize.set(2048,2048);},77,1],
+   ["context",()=>{canvas.dispatchEvent(new Event("webglcontextlost"));},77,2],
+  ];
+  for(const [name,edit,depth,freed] of edits){
+   edit();
+   const frames=[run(),run(),run()];
+   assert.deepEqual(frames.map(f=>f.copies),["","save","load"],name);
+   for(const f of frames)assert.equal(f.pixels![2],depth,name);
+   assert.equal(released(),freed,name);
+  }
   b.visible=false;
   assert.deepEqual(run(),{pixels:[30,100,77,5],draws:"acactor",copies:""});
   b.visible=true;
@@ -141,17 +148,19 @@ test("日光复用固定件和成批课桌，跨过距离门槛、借还街景�
   const desks=scene.getObjectByName("townFittings")!;
   desks.userData={cell:1,depth:12};
   prefix.includeFixed(scene.children.slice(first));
-  assert.deepEqual(run().pixels,[19,12,50,5]);
-  assert.equal(run().copies,"save");
-  assert.deepEqual(run(),{pixels:[19,12,50,5],draws:"actor",copies:"load"});
+  const warm=[run(),run(),run()];
+  for(const frame of warm)assert.deepEqual(frame.pixels,[19,12,50,5]);
+  assert.deepEqual(warm.map(f=>f.copies),["","save","load"]);
+  assert.equal(warm.at(-1)!.draws,"actor");
   assert.equal(bench.parent?.visible,true);
   eye.layers.set(2);
   assert.deepEqual(run(),{pixels:[19,12,50,100],draws:"benchtownFittingsc",copies:""});
   eye.layers.set(0);
   gate.visible=false;prefix.fixedChanged();
-  assert.deepEqual(run(.008),{pixels:[19,40,50,5],draws:"abbenchcactor",copies:""});
-  assert.equal(run(.008).copies,"save");
-  assert.equal(run(.008).copies,"load");
+  const changed=[run(.008),run(.008),run(.008)];
+  assert.deepEqual(changed[0],{pixels:[19,40,50,5],draws:"abbenchcactor",copies:""});
+  assert.deepEqual(changed.map(f=>f.copies),["","save","load"]);
+  assert.deepEqual(changed[2]!.pixels,changed[0]!.pixels);
   new T.Group().add(a,b,c); // The visit borrows only the three batches.
   assert.equal(run(.008).draws,"benchactor");
   prefix.install(a,b,c,()=>0);
@@ -185,12 +194,14 @@ test("校舍不能证明遮挡时重画桌椅，动态投影、替换牌、形�
   for(const m of [sign,fan,linen,parent,child])m.userData={cell:3,depth:17};
   scene.add(...pieces);prefix.includeFixed(pieces);
   installShadowCover(scene,light,solidPanels);
-  assert.doesNotMatch(run().draws,/bench/);
-  assert.equal(run().copies,"save");
-  assert.deepEqual(run(),{pixels:[11,40,50,5],draws:"actorschoolWingrailNoteApproachclassFanlinenframeclock",copies:"load"});
-  wing.castShadow=false;
-  assert.match(run().draws,/bench/);
-  assert.equal(run().copies,"save");
-  assert.deepEqual(run().pixels,[19,40,50,5]);
+  for(const covered of [true,false,true]){
+   wing.castShadow=covered;
+   const cold=run(),saved=run(),cached=run();
+   assert.equal(cold.draws.includes("bench"),!covered);
+   assert.deepEqual([saved.copies,cached.copies],["save","load"]);
+   assert.deepEqual(cached.pixels,[covered?11:19,40,50,5]);
+   assert.deepEqual(cached.pixels,cold.pixels);
+   if(covered)assert.equal(cached.draws,"actorschoolWingrailNoteApproachclassFanlinenframeclock");
+  }
  }finally{prefix.dispose();}
 });

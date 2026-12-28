@@ -4,112 +4,97 @@ import { DAY_MS, OFFLINE_LIMIT_MS, VirtualClock } from "../src/core/clock.ts";
 import { SimulationEngine } from "../src/core/engine.ts";
 import { initialVirtualTime, OnlineSession, resumeCached } from "../src/app/session.ts";
 import { COUNTER, createDebugRegistry, DEBUG_DAY, startDebugWorld, TEST_EVENT } from "../src/debug/rules.ts";
+import { readRuntimeCache, writeRuntimeCache } from "../src/storage/schemas.ts";
 
-test("变速先以旧倍率结算，暂停和零倍速不推进也不积攒时间", () => {
-  const engine = new SimulationEngine(createDebugRegistry(), { seed: 1, startMs: 0 });
-  const session = new OnlineSession(engine, 100);
-  session.change(350, { type: "rate", channel: "online", rate: 30 });
-  assert.equal(engine.nowMs, 250);
-  session.change(351, { type: "rate", channel: "online", rate: 0 });
-  assert.equal(engine.nowMs, 280);
-  session.change(800, { type: "rate", channel: "online", rate: 2 });
-  assert.equal(engine.nowMs, 280);
-  session.change(900, { type: "pause", paused: true });
-  assert.equal(engine.nowMs, 480);
-  session.change(99_999, { type: "pause", paused: false });
-  assert.equal(engine.nowMs, 480);
-  session.pulse(100_000);
-  assert.equal(engine.nowMs, 482);
-});
+function persisted(engine: SimulationEngine, checkpointWallMs = 100) {
+  return readRuntimeCache(writeRuntimeCache({snapshot: engine.snapshot(), checkpointWallMs}));
+}
 
-test("小数倍率跨帧、切换和恢复保留不足一毫秒的余数", () => {
-  const a = new VirtualClock();
-  a.setRate("online", 0.333);
-  let chunked = 0;
-  for (let i = 0; i < 10; i++) chunked += a.advanceOnline(1);
-  const b = new VirtualClock();
-  b.setRate("online", 0.333);
-  assert.equal(b.advanceOnline(10), chunked);
-  assert.deepEqual(b.snapshot(), a.snapshot());
-  const restored = new VirtualClock(a.snapshot());
-  restored.setRate("online", 0.67);
-  assert.equal(restored.advanceOnline(1), 1);
-  assert.equal(restored.snapshot().remainder, 0);
-  for (const rate of [-1, 120.001, 0.0001, NaN, Infinity]) {
-    assert.throws(() => a.setRate("online", rate), RangeError);
+test("连续采样：变速按旧档结清；迟到、重发、暂停和零速均不挪动结算起点", () => {
+  const engine = new SimulationEngine(createDebugRegistry(), {seed:1,startMs:0});
+  const session = new OnlineSession(engine,100);
+  for (const [at, action, expected] of [
+    [350,30,250], [351,0,280], [800,2,280], [900,true,480],
+    [99_999,false,480], [100_000,0.333,482]
+  ] as const) {
+    session.change(at, typeof action === "boolean" ? {type:"pause",paused:action} : {type:"rate",channel:"online",rate:action});
+    assert.equal(engine.nowMs,expected);
   }
-  assert.throws(() => a.advanceOnline(-1), RangeError);
-});
-
-test("高速在线倍率和离线倍率限值独立，暂停、分步和存档不改变结算", () => {
-  const clock = new VirtualClock();
-  clock.setRate("online", 60);
-  clock.setRate("offline", 30);
-  assert.equal(clock.advanceOnline(100), 6000);
-  assert.equal(clock.catchUp(100).advancedMs, 3000);
-  assert.throws(() => clock.setRate("offline", 30.001), RangeError);
-  clock.setRate("online", 119.999);
-  clock.setPaused(true);
-  assert.equal(clock.advanceOnline(1000), 0);
-  const restored = new VirtualClock(clock.snapshot());
-  restored.setPaused(false);
-  assert.equal(restored.advanceOnline(1) + restored.advanceOnline(999), 119999);
-  assert.equal(restored.rate("offline"), 30);
-  restored.setRate("online", 120);
-  const atLimit = new VirtualClock(restored.snapshot());
-  assert.equal(atLimit.rate("online"), 120);
-  assert.equal(atLimit.advanceOnline(1000), 120000);
-  assert.throws(() => new VirtualClock({...clock.snapshot(), onlineRateUnits:120001}), RangeError);
-  assert.throws(() => new VirtualClock({...clock.snapshot(), offlineRateUnits:30001}), RangeError);
-});
-
-test("迟到的在线采样不停止世界，变速后只结算超过最近采样的时间", () => {
-  const engine = new SimulationEngine(createDebugRegistry(), { seed: 20261201, startMs: 0 });
-  const session = new OnlineSession(engine, 100);
-  engine.setRate("online", 0.333);
-  session.pulse(104);
+  session.pulse(100_004);
   const checkpoint = engine.snapshot();
-  session.pulse(103);
-  session.pulse(104);
-  assert.deepEqual(engine.snapshot(), checkpoint);
-  session.change(103, { type: "rate", channel: "online", rate: 2 });
-  session.pulse(105);
-  assert.equal(engine.nowMs, 3);
-  assert.equal(engine.snapshot().clock.remainder, checkpoint.clock.remainder);
-  assert.throws(() => session.pulse(-1), RangeError);
+  assert.equal(checkpoint.clock.remainder,332);
+  for (const at of [100_003,100_004]) {
+    session.pulse(at);
+    assert.deepEqual(engine.snapshot(),checkpoint);
+  }
+  session.change(100_003,{type:"rate",channel:"online",rate:2});
+  session.pulse(100_005);
+  assert.equal(engine.nowMs,485);
+  assert.equal(engine.snapshot().clock.remainder,332);
+  assert.throws(() => session.pulse(-1),RangeError);
 });
 
-test("离线按独立倍率结算并最多推进七个虚拟日，仍执行区间内事件", () => {
-  const registry = createDebugRegistry();
-  const engine = new SimulationEngine(registry, { seed: 2, startMs: 0 });
-  engine.setRate("online", 15);
-  assert.deepEqual(engine.catchUp(DAY_MS), { advancedMs: 0, capped: false });
-  engine.setRate("offline", 2);
-  assert.deepEqual(engine.catchUp(1), { advancedMs: 2, capped: false });
-  engine.scheduleAt(2 + OFFLINE_LIMIT_MS, TEST_EVENT, null);
-  engine.scheduleAt(3 + OFFLINE_LIMIT_MS, TEST_EVENT, null);
-  assert.deepEqual(engine.catchUp(9 * DAY_MS), { advancedMs: OFFLINE_LIMIT_MS, capped: true });
-  assert.equal(engine.nowMs, 2 + OFFLINE_LIMIT_MS);
-  assert.equal(engine.attribute(COUNTER), 1);
-  assert.equal(engine.snapshot().world.events.length, 1);
-  assert.deepEqual(new VirtualClock({ paused: false, onlineRateUnits: 0, offlineRateUnits: 1000, remainder: 0 })
-    .catchUp(OFFLINE_LIMIT_MS), { advancedMs: OFFLINE_LIMIT_MS, capped: false });
-  engine.setPaused(true);
-  assert.deepEqual(engine.catchUp(DAY_MS), { advancedMs: 0, capped: false });
+test("整毫秒结算等于千分单位的累积商，余数随暂停、读档、换速传递", () => {
+  let clock = new VirtualClock(), units=0, elapsed=0;
+  clock.setRate("offline",30);
+  for (const [rate, frames] of [[333,10],[670,1],[60_000,100],[119_999,1000],[120_000,1000]] as const) {
+    clock.setRate("online",rate/1000);
+    const direct = new VirtualClock(clock.snapshot());
+    const initial = elapsed;
+    for (let i=0; i<frames; i++) {
+      elapsed += clock.advanceOnline(1);
+      units += rate;
+      assert.equal(elapsed,Math.floor(units/1000));
+    }
+    assert.equal(direct.advanceOnline(frames),elapsed-initial);
+    assert.deepEqual(direct.snapshot(),clock.snapshot());
+    clock.setPaused(true);
+    const frozen = clock.snapshot();
+    assert.equal(clock.advanceOnline(1000),0);
+    assert.deepEqual(clock.catchUp(DAY_MS),{advancedMs:0,capped:false});
+    assert.deepEqual(clock.snapshot(),frozen);
+    clock = new VirtualClock(frozen);
+    clock.setPaused(false);
+    assert.equal(clock.snapshot().remainder,units%1000);
+    assert.equal(clock.rate("offline"),30);
+  }
+  assert.equal(clock.catchUp(100).advancedMs,3000);
 });
 
-test("缓存按设备时间差恢复，设备时间倒退时不回滚世界", () => {
-  const registry = createDebugRegistry();
-  const engine = new SimulationEngine(registry, { seed: 3, startMs: 0 });
-  engine.advanceVirtual(50);
-  engine.setRate("offline", 3);
-  const cache = { checkpointWallMs: 100, snapshot: engine.snapshot() };
-  assert.equal(resumeCached(registry, cache, 105).engine.nowMs, 65);
-  assert.equal(resumeCached(registry, cache, 90).engine.nowMs, 50);
-  assert.equal(engine.nowMs, 50);
+test("在线与离线限额各自生效，拒绝非法倍率或存档时钟", () => {
+  const clock = new VirtualClock();
+  for (const [channel,max] of [["online",120],["offline",30]] as const) {
+    clock.setRate(channel,max);
+    for (const value of [-1,max+0.001,0.0001,NaN,Infinity]) {
+      assert.throws(()=>clock.setRate(channel,value),RangeError);
+      assert.equal(clock.rate(channel),max);
+    }
+    assert.throws(()=>new VirtualClock({...clock.snapshot(),[channel+"RateUnits"]:max*1000+1}),RangeError);
+  }
+  assert.throws(()=>clock.advanceOnline(-1),RangeError);
+  assert.throws(()=>new VirtualClock({...clock.snapshot(),remainder:1000}),RangeError);
 });
 
-test("世界首次对齐本地墙钟，跨日队列逐日触发，恢复后没有重复跨日", () => {
+test("七日截止事件本次执行，截止后一毫秒仍排队；精确到限不算被截断", () => {
+  assert.equal(OFFLINE_LIMIT_MS,7*DAY_MS);
+  for (const extra of [0,1,9*DAY_MS]) {
+    const engine = new SimulationEngine(createDebugRegistry(),{seed:2,startMs:0});
+    engine.setRate("online",15);
+    assert.deepEqual(engine.catchUp(DAY_MS),{advancedMs:0,capped:false});
+    engine.setRate("offline",2);
+    assert.deepEqual(engine.catchUp(1),{advancedMs:2,capped:false});
+    const limit = engine.nowMs+OFFLINE_LIMIT_MS;
+    for (const at of [limit,limit+1]) engine.scheduleAt(at,TEST_EVENT,null);
+    assert.deepEqual(engine.catchUp(OFFLINE_LIMIT_MS/2+extra),{advancedMs:OFFLINE_LIMIT_MS,capped:extra>0});
+    assert.equal(engine.nowMs,limit);
+    assert.equal(engine.attribute(COUNTER),1);
+    assert.deepEqual(engine.snapshot().world.events.map(e=>e.atMs),[limit+1]);
+    engine.setPaused(true);
+    assert.deepEqual(engine.catchUp(DAY_MS),{advancedMs:0,capped:false});
+  }
+});
+
+test("首次墙钟按当地日历对齐，之后只计非负间隔；跨日重启不重复午夜事件", () => {
   const registry = createDebugRegistry();
   const wall = Date.UTC(2026, 11, 1, 15, 59, 59, 500);
   const start = initialVirtualTime(wall, 480);
@@ -120,16 +105,29 @@ test("世界首次对齐本地墙钟，跨日队列逐日触发，恢复后没�
   assert.deepEqual(world.historyTail(3), []);
   world.advanceOnline(1);
   const first = start + 500;
-  assert.equal(world.historyTail(1)[0]?.atMs, first);
-  const cache = { checkpointWallMs: wall, snapshot: world.snapshot() };
-  const { engine } = resumeCached(registry, cache, wall + 2 * DAY_MS);
-  assert.deepEqual(engine.historyTail(3).map(({ atMs, id }) => [atMs, id]), [
-    [first, DEBUG_DAY], [first + DAY_MS, DEBUG_DAY], [first + 2 * DAY_MS, DEBUG_DAY],
-  ]);
-  assert.equal(engine.snapshot().world.events[0]?.atMs, first + 3 * DAY_MS);
+  const cache = persisted(world,wall);
+  for (const now of [wall-10,wall,wall+1]) {
+    assert.equal(resumeCached(registry,cache,now).engine.nowMs,first+Math.max(0,now-wall));
+  }
+  const halfway = resumeCached(registry,cache,wall+DAY_MS).engine;
+  const engine = resumeCached(registry,persisted(halfway,wall+DAY_MS),wall+2*DAY_MS).engine;
+  assert.deepEqual(engine.snapshot(),resumeCached(registry,cache,wall+2*DAY_MS).engine.snapshot());
+  assert.equal(world.nowMs,first);
+  assert.deepEqual(engine.historyTail(3).map(({atMs,id})=>[atMs,id]),[0,1,2].map(index=>[first+index*DAY_MS,DEBUG_DAY]));
+  assert.equal(engine.snapshot().world.events[0]?.atMs,first+3*DAY_MS);
 });
 
-test("离线补算中断时交还最后成功的世界；原缓存和失败事件保持原样", () => {
+test("设备时间倒退不回滚，读回后的离线倍率仍独立", () => {
+  const registry = createDebugRegistry();
+  const e = new SimulationEngine(registry,{seed:3,startMs:50});
+  e.setRate("offline",3);
+  const cache = persisted(e);
+  for (const [at,expected] of [[90,50],[100,50],[105,65]] as const)
+    assert.equal(resumeCached(registry,cache,at).engine.nowMs,expected);
+  assert.equal(e.nowMs,50);
+});
+
+test("补算溢出仅保留成功前缀，重试不丢失败项、后续项或重复计账", () => {
   const registry = createDebugRegistry();
   const engine = new SimulationEngine(registry, { seed: 3, startMs: 0 });
   engine.setRate("offline", 1);
@@ -142,19 +140,20 @@ test("离线补算中断时交还最后成功的世界；原缓存和失败事�
   cached.scheduleAt(1, TEST_EVENT, "committed");
   cached.scheduleAt(2, TEST_EVENT, "failed");
   cached.scheduleAt(3, TEST_EVENT, "future");
-  const cache = { checkpointWallMs: 100, snapshot: cached.snapshot() };
+  const cache = persisted(cached);
   const original = structuredClone(cache);
-  const expected = new SimulationEngine(registry, original.snapshot);
+  const expected = new SimulationEngine(registry,cache.snapshot);
   expected.catchUp(1);
-
-  const resume = resumeCached(registry, cache, 103);
-  assert.equal(resume.status, "interrupted");
-  assert.match(resume.error.message, /debug\.tick.*2 ms/);
-  assert.deepEqual(resume.engine.snapshot(), expected.snapshot());
-  assert.equal(resume.engine.attribute(COUNTER), Number.MAX_SAFE_INTEGER);
-  assert.deepEqual(resume.engine.snapshot().world.events.map((entry) => entry.payload), ["failed", "future"]);
-  assert.deepEqual(cache, original);
-  assert.throws(() => resumeCached(createDebugRegistry(), {
-    ...cache, snapshot: { ...initial, world: { ...initial.world, ruleset: "unknown" } },
-  }, 103), /规则集不匹配/);
+  for (const at of [102,103,999]) {
+    const resumed = resumeCached(registry,cache,at);
+    assert.equal(resumed.status,"interrupted");
+    assert.match(resumed.error.message,/debug\.tick.*2 ms/);
+    assert.deepEqual(resumed.engine.snapshot(),expected.snapshot());
+    assert.equal(resumed.engine.attribute(COUNTER),Number.MAX_SAFE_INTEGER);
+    assert.deepEqual(resumed.engine.snapshot().world.events.map(e=>e.payload),["failed","future"]);
+    assert.deepEqual(cache,original);
+  }
+  assert.throws(()=>resumeCached(registry,{
+    ...cache, snapshot:{...initial,world:{...initial.world,ruleset:"unknown"}}
+  },103),/规则集不匹配/);
 });

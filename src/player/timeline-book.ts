@@ -10,7 +10,7 @@ import type { Timeline, TimelineOrigin } from "../storage/timeline.ts";
 import { townChronicle } from "./town-chronicle.ts";
 
 const maxBranches=12, maxShelfChars=8_000_000;
-// The browser uses a distinct IndexedDB key. Small in-memory/legacy adapters can commit synchronously.
+// The browser uses a distinct IndexedDB key. In-memory stores can commit synchronously.
 export type TimelineStore = Pick<RuntimeCacheStore,"read"> & {write(text:string):void | Promise<void>};
 const shelf = new VersionedCodec<Timeline[],string[]>("shoujo.town.timeline-shelf",1, raw => {
   const rows=array(raw,"历次时间线");
@@ -31,25 +31,30 @@ export function forkOrigin(at:number,source?:TimelineOrigin){
 }
 export function timelineBook(first:SimulationEngine, base:()=>LifeConfig, transparent:()=>boolean, restored?:TimelineOrigin, store?:TimelineStore) {
   let engine=first, current=restored??origin(null,null), reader=townChronicle(first,base);
-  let frozen:Timeline[]=[], overflow:Timeline|undefined, notice="", writeSequence=0;
+  let frozen:Timeline[]=[], overflow:Timeline|undefined, protection="", notice="";
+  // A checkpoint of the *new* life says nothing about the branch just left.
+  // Even after rotation, keep the sole copy reachable until written or exported.
+  const pending=new Map<string,{record:Timeline;days:Set<number>;writing:boolean}>();
   if (store) try {
     const source=store.read();
     if (source!==null) {
-      if (source.length>maxShelfChars) throw Error("时间线集合超限");
-      frozen=shelf.decode(JSON.parse(source));
-      if (new Set(frozen.map(recordKey)).size!==frozen.length) throw Error("时间线重复");
+      if (typeof source!=="string" || source.length>maxShelfChars) throw Error("时间线集合无效");
+      const rows=shelf.decode(JSON.parse(source));
+      if (new Set(rows.map(recordKey)).size!==rows.length) throw Error("时间线重复");
+      frozen=rows;
     }
   } catch {
-    notice="旧时间线暂时无法读取，原文件已保留。新分支可在本页下载。";
+    protection="本机时间线暂时无法读取，原文件已保留。";
     store=undefined;
   }
   let cached: {revision:number;day:number;transparent:boolean;entries:Timeline["entries"]}|undefined;
   function capture(show=true): Timeline {
     return {origin:{...current},from:reader.from,through:engine.nowMs,entries:reader.between(reader.from,engine.nowMs,show)};
   }
-  function retain(t:Timeline) {
+  function retain(t:Timeline,leaving=false) {
     const encoded=encodeTimeline(t);
     const key=recordKey(t);
+    if(leaving||pending.has(key)||store)pending.set(key,{record:t,days:new Set(),writing:false});
     if (overflow && recordKey(overflow)===key) overflow=undefined;
     // The shelf escapes each timeline again. Test the exact persisted envelope
     // before evicting anything, including a previously readable smaller branch.
@@ -65,26 +70,55 @@ export function timelineBook(first:SimulationEngine, base:()=>LifeConfig, transp
       next.shift();strings.shift();
       serialized=JSON.stringify(shelf.encode(strings));
     }
-    if (store) try {
-      const seq=++writeSequence;
-      const written=store.write(serialized);
-      notice=next.length<frozen.length+1 ? "早期分支已按本机容量轮换。下载的档案可以随时打开。" : "";
-      if (written) void written.catch(()=>{if(seq===writeSequence) notice="旧时间线没能保存在本机，请在离开前导出。";});
-    } catch { notice="旧时间线没能保存在本机，请在离开前导出。"; }
-    else if (!notice) notice="此页可以阅读旧时间线，关闭前可下载保留。";
+    notice=next.length<frozen.length+1 ? "早期分支已按本机容量轮换。下载的档案可以随时打开。" : "";
     frozen=next;
+    if(!store)return;
+    const saved=()=>{
+      for(const record of next){
+        const id=recordKey(record);
+        if(pending.get(id)?.record===record)pending.delete(id);
+      }
+    };
+    const item=pending.get(key)!;
+    const failed=()=>{
+      item.writing=false;
+      if(frozen===next)notice="这条时间线没能保存在本机。";
+    };
+    try {
+      const written=store.write(serialized);
+      if(written){item.writing=true;void written.then(saved,failed);}else saved();
+    } catch { failed(); }
   }
   function past(id:string) {
+    if(pending.has(id))return pending.get(id)!.record;
     if (overflow && recordKey(overflow)===id) return overflow;
     return frozen.find(t=>recordKey(t)===id);
   }
   function choices() {
-    return [{key:current.id,origin:{...current},from:reader.from,through:engine.nowMs,live:true},
-      ...[...(overflow ? [overflow] : []),...frozen.filter(t=>!overflow||recordKey(t)!==recordKey(overflow)).reverse()].map(t=>({key:recordKey(t),origin:{...t.origin},from:t.from,through:t.through,live:false}))];
+    const records=new Map(frozen.map(t=>[recordKey(t),t]));
+    if(overflow)records.set(recordKey(overflow),overflow);
+    for(const [id,{record}] of pending)records.set(id,record);
+    return [{key:current.id,origin:{...current},from:reader.from,through:engine.nowMs,live:true,unsaved:false},
+      ...Array.from(records,([key,t])=>({key,origin:{...t.origin},from:t.from,through:t.through,live:false,unsaved:pending.get(key)?.writing===false})).reverse()];
   }
   return {
     publicRange:(from:number,to:number)=>reader.between(from,to,false),
-    get origin(){return current;},get notice(){return notice;}, choices,
+    get origin(){return current;},get notice(){return protection+notice;}, choices,
+    get warning(){
+      let count=0;
+      for(const item of pending.values())if(!item.writing)count++;
+      return count ? protection+count+" 条历史时间线尚未保存，关闭后会丢失。请导出或在「档案」逐日下载。" : "";
+    },
+    async exportFile(id:string,day:number|undefined,download:(text:string)=>Promise<boolean>){
+      const item=pending.get(id);
+      if(!await download(this.file(id,day)))return false;
+      if(item&&pending.get(id)===item){
+        if(day!==undefined)item.days.add(day);
+        const {from,through}=item.record;
+        if(day===undefined||item.days.size===Math.floor(through/DAY_MS)-Math.floor(from/DAY_MS)+1)pending.delete(id);
+      }
+      return true;
+    },
     day(id:string,day:number) {
       if (!Number.isSafeInteger(day) || day<0) return [];
       const from=day*DAY_MS,to=from+DAY_MS-1;
@@ -95,6 +129,7 @@ export function timelineBook(first:SimulationEngine, base:()=>LifeConfig, transp
       return cached.entries;
     },
     file(id:string, day?:number) {
+      if(day!==undefined&&(!Number.isSafeInteger(day)||day<0))throw Error("导出日期无效");
       const show=transparent();
       const live=id===current.id, t=live?undefined:past(id);
       if (!live && !t) throw Error("找不到这条时间线");
@@ -122,7 +157,7 @@ export function timelineBook(first:SimulationEngine, base:()=>LifeConfig, transp
     },
     switchTo(next:SimulationEngine,branch:TimelineOrigin) {
       const nextReader=townChronicle(next,base);
-      retain(capture());
+      retain(capture(),true);
       engine=next;current=branch;reader=nextReader;cached=undefined;
     },
   };

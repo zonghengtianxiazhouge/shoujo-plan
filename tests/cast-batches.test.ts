@@ -28,8 +28,8 @@ function subject(names:string[],id="rina"){
   });
   const track=new T.VectorKeyframeTrack("head.position",[0,1],[0,0,0,0,1,0]);
   const data={scene,animations:[new T.AnimationClip("sit",1,[track])]} as GLTF;
-  function sample(){
-    head.position.y=.71;head.rotation.x=-.46;base.rotation.z=.2;
+  function sample(t:number){
+    head.position.y=.71*t;head.rotation.x=-.46*t;base.rotation.z=.2*t;
     scene.updateMatrixWorld(true);
     const values:number[]=[];
     scene.traverseVisible(m=>{
@@ -45,60 +45,70 @@ function subject(names:string[],id="rina"){
   return {rig,data,meshes,track,sample};
 }
 
-test("同一贴图的连续衣片保持蒙皮、三角顺序、人物接触光与换装挂点",()=>{
+for(const id of ["rina","chinatsu","new_friend"])test(id+"：合批后的连续蒙皮、换装与接触光对照独立原件",t=>{
   const names=["Face_Eyes","Face_Lashes","Face_Mouth","Hair","Hair_Accessory","Hair_Ponytail","Hands",
     "Head","Head_NeckInset","Shoes","Top","Top_Trim"];
   const lights=new LightRig(new T.Scene());
-  for(const id of ["rina","chinatsu","new_friend"]){
-    const before=subject(names,id),after=subject(names,id);
-    const {rig,data}=after;
-    compactCast(data);
-    assert.deepEqual(rig.children.map(o=>o.name),["spine","Face_Eyes","Hair","Head","Head_NeckInset","Shoes","Top"]);
-    assert.ok(after.meshes[0]!.geometry.index instanceof T.Uint16BufferAttribute);
-    assert.deepEqual(after.sample(),before.sample());
+  t.after(()=>lights.release());
+  const before=subject(names,id),after=subject(names,id);
+  const {rig,data}=after;
+  compactCast(data);
+  assert.deepEqual(rig.children.map(o=>o.name),["spine","Face_Eyes","Hair","Head","Head_NeckInset","Shoes","Top"]);
+  assert.ok(after.meshes[0]!.geometry.index instanceof T.Uint16BufferAttribute);
+  for(const equipped of [true,false,true]){
     for(const root of [before.rig,after.rig]){
-      root.getObjectByName("Top")!.visible=false;
-      const trim=root.getObjectByName("Top_Trim");
-      if(trim)trim.visible=false;
+      for(const name of ["Top","Top_Trim"]){
+        const piece=root.getObjectByName(name);
+        if(piece)piece.visible=equipped;
+      }
     }
-    assert.deepEqual(after.sample(),before.sample());
-    data.scene.userData.castAsset=id;
-    lights.paint(data.scene,true,false);
-    const profiles=rig.children.filter((o):o is T.SkinnedMesh=>o instanceof T.SkinnedMesh).map(mesh=>{
-      assert.ok(mesh.castShadow&&mesh.receiveShadow&&mesh.layers.isEnabled(2));
-      assert.ok(mesh.material instanceof T.MeshToonMaterial);
-      const shader={...T.ShaderLib.toon!,uniforms:{}} as T.WebGLProgramParametersWithUniforms;
-      mesh.material.onBeforeCompile(shader,{} as T.WebGLRenderer);
-      return shader.uniforms.contactProfile!.value.toArray();
-    });
-    assert.deepEqual(profiles,[[.9,-1],[0,-1],[.9,1],[.52,-1],[0,-1],[0,-1]]);
+    for(const frame of [0,.35,1,.35]){
+      const expected=before.sample(frame);
+      assert.deepEqual(after.sample(frame),expected,id+" "+equipped+" @ "+frame);
+    }
   }
-  lights.release();
+  data.scene.userData.castAsset=id;
+  lights.paint(data.scene,true,false);
+  const profiles=rig.children.filter((o):o is T.SkinnedMesh=>o instanceof T.SkinnedMesh).map(mesh=>{
+    assert.ok(mesh.castShadow&&mesh.receiveShadow&&mesh.layers.isEnabled(2));
+    assert.ok(mesh.material instanceof T.MeshToonMaterial);
+    const shader={...T.ShaderLib.toon!,uniforms:{}} as T.WebGLProgramParametersWithUniforms;
+    mesh.material.onBeforeCompile(shader,{} as T.WebGLRenderer);
+    return shader.uniforms.contactProfile!.value.toArray();
+  });
+  assert.deepEqual(profiles,[[.9,-1],[0,-1],[.9,1],[.52,-1],[0,-1],[0,-1]]);
 });
 
-test("衣片偏移越过 16 位保留索引时不截断后续三角形",()=>{
+// Last addressable 16-bit vertex, the restart marker and a larger mesh.
+for(const count of [65532,65533,65535])test("衣片拼接保留三角形与索引宽度："+count,()=>{
   const {meshes,data}=subject(["Top","Top_Trim"]);
   const first=meshes[0]!,g=first.geometry;
   for(const [name,a] of Object.entries(g.attributes)){
     const Type=a.array instanceof Uint8Array?Uint8Array:Float32Array;
-    g.setAttribute(name,new T.BufferAttribute(new Type(65535*a.itemSize),a.itemSize));
+    g.setAttribute(name,new T.BufferAttribute(new Type(count*a.itemSize),a.itemSize));
   }
   compactCast(data);
-  assert.ok(first.geometry.index!.array instanceof Uint32Array);
-  assert.deepEqual([...first.geometry.index!.array],[2,0,1,65537,65535,65536]);
+  assert.equal(first.geometry.index!.array.BYTES_PER_ELEMENT,count+2>=65535?4:2);
+  assert.deepEqual([...first.geometry.index!.array],[2,0,1,count+2,count,count+1]);
 });
 
-test("缺少切线的手单独保留；不越过其他绘制、身份不明的模型或非骨骼轨道",()=>{
-  const {meshes,data,rig}=subject(["Hair","Hair_Accessory","Hands","Top","Skirt","Top_Trim"]);
-  meshes[2]!.geometry.deleteAttribute("tangent");
-  compactCast(data);
-  assert.deepEqual(rig.children.map(o=>o.name),["spine","Hair","Hands","Top","Skirt","Top_Trim"]);
-  assert.equal(meshes[0]!.geometry.index!.count,6);
-  const other=subject(["Hair","Hair_Accessory"],"unknown");
-  compactCast(other.data);assert.equal(other.rig.children.length,3);
+test("连续性边界：布局、身份和轨道不明时不跨片压缩",()=>{
+  const split=subject(["Hair","Hair_Accessory","Hands","Top","Skirt","Top_Trim"]);
+  split.meshes[2]!.geometry.deleteAttribute("tangent");
+  const foreign=subject(["Hair","Hair_Accessory"],"unknown");
   const animated=subject(["Face_Eyes","Face_Lashes"]);
   animated.track.name="Face_Lashes.position";
-  compactCast(animated.data);assert.equal(animated.rig.children.length,3);
+  for(const [model,pieces,firstCount] of [
+    [split,["Hair","Hands","Top","Skirt","Top_Trim"],6],
+    [foreign,["Hair","Hair_Accessory"],3],
+    [animated,["Face_Eyes","Face_Lashes"],3],
+  ] as const){
+    const original=model.sample(.8);
+    compactCast(model.data);
+    assert.deepEqual(model.rig.children.map(o=>o.name),["spine",...pieces]);
+    assert.equal(model.meshes[0]!.geometry.index!.count,firstCount);
+    assert.deepEqual(model.sample(.8),original);
+  }
 });
 
 test("不同的层、骨架、材质、显隐、绑定、形变和裁段不能合并",()=>{
@@ -110,10 +120,15 @@ test("不同的层、骨架、材质、显隐、绑定、形变和裁段不能�
     o=>o.material.transparent=true,o=>o.material.map=new T.Texture(),o=>o.material.emissive.set(0xff0000),
     o=>o.geometry.morphAttributes.position=[o.geometry.attributes.position!],o=>o.geometry.setDrawRange(0,0),
   ];
-  for(const change of changes){
-    const {meshes,data,rig}=subject(["Top","Top_Trim"]);
-    change(meshes[1]!);compactCast(data);
-    assert.equal(rig.children.length,3,change.toString());
-    assert.equal(meshes[0]!.geometry.index!.count,3);
+  const reference=subject(["Top","Top_Trim"]);
+  compactCast(reference.data);
+  assert.equal(reference.meshes[0]!.geometry.index!.count,6);
+  for(const mutate of changes){
+    const probe=subject(["Top","Top_Trim"]);
+    mutate(probe.meshes[1]!);
+    const before=probe.rig.children.slice();
+    compactCast(probe.data);
+    assert.deepEqual(probe.rig.children,before,mutate.toString());
+    assert.deepEqual(probe.meshes.map(piece=>piece.geometry.index!.count),[3,3]);
   }
 });

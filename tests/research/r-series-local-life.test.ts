@@ -1,3 +1,4 @@
+import {knownBy} from "../../src/story/ledger.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { officialTown } from "../../src/app/town-session.ts";
@@ -20,99 +21,115 @@ const mind=(e:SimulationEngine,actor:string)=>e.attribute(localMindKey(actor)) a
 const townFor=(rSeriesLife?:readonly LocalLifeMechanism[])=>officialTown({rSeriesAppraisal:true,...(rSeriesLife?{rSeriesLife}:{})});
 const effects=new Set(["life.action","life.decision","life.schedule","life.wake","life.decide"]);
 
-test("不另唤醒；在原动作引擎同一次选择，四个本人确实开始、完成或放下各自的事",()=>{
-  const a=townFor().start(19), watch=townFor(["needs","attention"]).start(19), acting=townFor(localLifeMechanisms).start(19);
-  for(const e of [a,watch,acting])e.advanceVirtual(7*24*HOUR);
-  assert.deepEqual(watch.historyBetween(0,watch.nowMs,effects),a.historyBetween(0,a.nowMs,effects));
-  const facts=notes<Fact>(acting,"life.action"), decisions=notes<Decision>(acting,"life.decision"), control=notes<Decision>(watch,"life.decision");
-  const trace=notes<Transition>(acting,"r3.local-intention");
-  const first=decisions.find(n=>n.p.chosen.some(c=>c.source.startsWith("r3-intent:")))!;
-  const sameWake=control.find(n=>n.at===first.at&&n.p.actor===first.p.actor)!;
-  assert.deepEqual(sameWake.p.triggers,first.p.triggers);
-  assert.notDeepEqual(sameWake.p.chosen.map(c=>c.action),first.p.chosen.map(c=>c.action));
-  assert.equal(new Set(actors.map(id=>JSON.stringify(mind(acting,id).needs))).size,actors.length);
-  const outcomes=actors.map(actor=>{
-    const completed=facts.filter(n=>n.p.actor===actor&&n.p.intention&&n.p.phase==="complete");
-    assert.ok(completed.length);
-    for(const {at,p} of completed) {
-      assert.ok(facts.some(n=>n.at<at&&n.p.actor===actor&&n.p.serial===p.serial&&n.p.phase==="start"&&n.p.intention===p.intention));
-      assert.ok(trace.some(n=>n.at===at&&n.p.actor===actor&&n.p.id===p.intention&&n.p.to==="completed"&&n.p.serial===p.serial));
+const selected=(e:SimulationEngine)=>notes<Decision>(e,"life.decision");
+const pairedChoice=(main:SimulationEngine,control:SimulationEngine)=>{
+  const choice=selected(main).find(d=>d.p.chosen.some(c=>c.source.startsWith("r3-intent:")))!;
+  const sibling=selected(control).find(d=>d.at===choice.at&&d.p.actor===choice.p.actor)!;
+  assert.deepEqual(choice.p.triggers,sibling.p.triggers);
+  const alternatives=[choice,sibling].map(d=>d.p.chosen.map(c=>c.action));
+  assert.notDeepEqual(alternatives[0],alternatives[1]);
+  return {at:choice.at,actor:choice.p.actor,alternatives};
+};
+
+test("同种子三路七天：感知不额外唤醒，实际选择要有完整行动和本人流水",()=>{
+  const run=(rules?:readonly LocalLifeMechanism[])=>{
+    const e=townFor(rules).start(19);
+    e.advanceVirtual(7*24*HOUR);
+    return e;
+  };
+  const plain=run(),sensing=run(["needs","attention"]),life=run(localLifeMechanisms);
+  assert.deepEqual(plain.historyBetween(0,plain.nowMs,effects),sensing.historyBetween(0,sensing.nowMs,effects));
+  pairedChoice(life,sensing);
+  const facts=notes<Fact>(life,"life.action"),trace=notes<Transition>(life,"r3.local-intention");
+  const needs=new Set(actors.map(id=>JSON.stringify(mind(life,id).needs)));
+  assert.equal(needs.size,4);
+  for(const [who,required,blocked] of [["lead",["read"],null],["chinatsu",["homework","park-run"],null],
+    ["rina",["park-run"],"homework"],["shiori",["homework"],"park-run"]] as const){
+    const personal=facts.filter(n=>n.p.actor===who&&n.p.intention);
+    const done=personal.filter(n=>n.p.phase==="complete");
+    for(const action of required)assert.ok(done.some(d=>d.p.action===action),who+":"+action);
+    if(blocked)assert.ok(!done.some(d=>d.p.action===blocked));
+    for(const {at,p} of done){
+      assert.ok(personal.some(n=>n.at<at&&n.p.serial===p.serial&&n.p.phase==="start"&&n.p.intention===p.intention));
+      assert.ok(trace.some(n=>n.at===at&&n.p.actor===who&&n.p.id===p.intention&&n.p.to==="completed"&&n.p.serial===p.serial));
     }
-    return new Set(completed.map(n=>n.p.action));
-  });
-  assert.ok(outcomes[0]!.has("read")&&outcomes[1]!.has("homework")&&outcomes[1]!.has("park-run"));
-  assert.ok(outcomes[2]!.has("park-run")&&!outcomes[2]!.has("homework")&&outcomes[3]!.has("homework")&&!outcomes[3]!.has("park-run"));
-  const travel=trace.find(n=>n.p.to==="travelling")!;
-  assert.equal(travel.p.serial,null);
+  }
+  assert.equal(trace.find(n=>n.p.to==="travelling")?.p.serial,null);
   assert.ok(!facts.some(n=>n.p.intention&&n.p.action==="walk"));
   assert.ok(trace.some(n=>n.p.to==="waiting")&&trace.some(n=>n.p.to==="expired"||n.p.to==="failed"));
 });
 
-test("只观测本人意愿时保留感知和提议，不把提议加入原动作竞争",()=>{
+test("只观测：提议存在但不能抢走洗漱的机会",()=>{
   const config={rSeriesLife:localLifeMechanisms,rSeriesAppraisal:true,rSeriesSocial:"rebooking"} as const;
   const active=officialTown(config), observer=officialTown({...config,rSeriesLifeIntentions:"observe"});
   const normal=active.start(83,"aoniwa"), observed=observer.start(83,"aoniwa");
   for(const e of [normal,observed])e.advanceVirtual(3*HOUR);
-  const first=notes<Decision>(normal,"life.decision").find(n=>n.p.chosen.some(c=>c.source.startsWith("r3-intent:")))!;
-  const comparison=notes<Decision>(observed,"life.decision").find(n=>n.p.actor===first.p.actor&&n.at===first.at)!;
-  assert.deepEqual(comparison.p.triggers,first.p.triggers);
-  assert.deepEqual(first.p.chosen.map(c=>c.action),["homework"]);
-  assert.deepEqual(comparison.p.chosen.map(c=>c.action),["wash"]);
-  assert.ok(notes<Transition>(observed,"r3.local-intention").some(n=>n.at<=first.at&&n.p.actor===first.p.actor&&n.p.to==="considering"));
-  assert.ok(!notes<Fact>(observed,"life.action").some(n=>n.p.intention));
-  assert.deepEqual(observer.restore(readManualSave(writeManualSave(observed.snapshot()))).snapshot(),observed.snapshot());
-  assert.throws(()=>active.restore(observed.snapshot()),/存档|规则/u);
+  const {at,actor,alternatives}=pairedChoice(normal,observed);
+  assert.deepEqual(alternatives,[["homework"],["wash"]]);
+  const proposals=notes<Transition>(observed,"r3.local-intention");
+  assert.ok(proposals.some(n=>n.at<=at&&n.p.actor===actor&&n.p.to==="considering"));
+  assert.equal(notes<Fact>(observed,"life.action").filter(n=>n.p.intention).length,0);
+  const saved=readManualSave(writeManualSave(observed.snapshot()));
+  assert.deepEqual(observer.restore(saved).snapshot(),observed.snapshot());
+  assert.throws(()=>active.restore(saved),/存档|规则/);
 });
 
-test("本人心事有真实来源；同根两次只记一次，传闻不替听者造动机；移除注意后的实际动作变晚",()=>{
-  const build=(withAttention:boolean)=>{
-    const t=townFor(withAttention?localLifeMechanisms:["needs","intentions"]), life=t.config.life;
-    t.registry.registerBehavior({id:"test.school-lag",run(ctx){
-      publishWorldFact(ctx,life,{tag:"school-lag",actors:["shiori"],place:null,data:null,importance:3,observations:[
-        {actor:"shiori",tag:"school-lag",channel:"experienced"},
-        {actor:"shiori",tag:"school-lag",channel:"experienced"},
-      ]},(target,story,first)=>t.bridge.observed(target,life,story,first));
-    }});
-    const e=t.start(19);
-    e.advanceVirtual(HOUR);
-    e.runBehavior("test.school-lag",null);
-    const own=storyView(e).observations.filter(o=>o.observer==="shiori"&&o.tag==="school-lag");
-    assert.equal(own.length,2);
-    sendStoryInput(e,{op:"tell",request:"pass-study-note",actor:"shiori",to:"chinatsu",observation:own[0]!.id});
-    e.advanceVirtual(3*HOUR);
-    const homework=notes<Fact>(e,"life.action").find(n=>n.p.actor==="shiori"&&n.p.action==="homework"&&n.p.phase==="start")!;
-    return {t,e,own,homework};
-  };
-  const {t,e,own,homework}=build(true), without=build(false);
-  const root=own[0]!.fact, ref=own[0]!.id;
-  const told=storyView(e).observations.find(o=>o.observer==="chinatsu"&&o.source===ref)!;
-  assert.equal(told.channel,"told");
-  assert.deepEqual(mind(e,"shiori").concerns.filter(c=>c.root===root).map(c=>c.ref),[ref]);
-  for(const actor of actors.filter(a=>a!=="shiori"))assert.ok(!mind(e,actor).concerns.some(c=>c.root===root||c.ref===told.id));
-  assert.equal(mind(e,"shiori").focus,ref);
-  assert.equal(mind(without.e,"shiori").focus,null);
-  assert.ok(homework.at<without.homework.at);
-  const choice=notes<Transition>(e,"r3.local-intention").find(n=>n.at===homework.at&&n.p.id===homework.p.intention&&n.p.to==="doing")!;
-  assert.equal(choice.p.basis,ref);
-  const bank=notes<{actor:string;ref:string;stream:string}>(e,assessedEvent);
-  assert.equal(bank.filter(n=>n.p.stream==="experience"&&n.p.actor==="shiori").length,1);
-  const snapshot=e.snapshot(), foreign=mind(e,"shiori");
-  foreign.concerns[0]!.ref=told.id;
-  foreign.focus=told.id;
-  snapshot.world.attributes[localMindKey("shiori")]=json(foreign);
-  assert.throws(()=>t.restore(readManualSave(writeManualSave(snapshot))),/自主生活记录缺少本人依据：shiori/u);
+const build=(withAttention:boolean)=>{
+  const t=townFor(withAttention?localLifeMechanisms:["needs","intentions"]), life=t.config.life;
+  t.registry.registerBehavior({id:"test.school-lag",run(ctx){
+    publishWorldFact(ctx,life,{tag:"school-lag",actors:["shiori"],place:null,data:null,importance:3,observations:[
+      {actor:"shiori",tag:"school-lag",channel:"experienced"},
+      {actor:"shiori",tag:"school-lag",channel:"experienced"},
+    ]},(target,story,first)=>t.bridge.observed(target,life,story,first));
+  }});
+  const e=t.start(19);
+  e.advanceVirtual(HOUR);
+  e.runBehavior("test.school-lag",null);
+  const own=storyView(e).observations.filter(o=>o.observer==="shiori"&&o.tag==="school-lag");
+  assert.equal(own.length,2);
+  const ref=knownBy(storyView(e),"shiori",e.nowMs).find(o=>o.tag==="school-lag")!;
+  sendStoryInput(e,{op:"tell",request:"pass-study-note",actor:"shiori",to:"chinatsu",observation:ref.id});
+  e.advanceVirtual(3*HOUR);
+  const homework=notes<Fact>(e,"life.action").find(n=>n.p.actor==="shiori"&&n.p.action==="homework"&&n.p.phase==="start")!;
+  return {t,e,own,homework};
+};
+
+test("同根亲历和转述：只有本人聚焦于此并提前做作业",()=>{
+  const {e,t,own,homework}=build(true),baseline=build(false);
+  const {id:ref,fact:root}=own[0]!;
+  const report=storyView(e).observations.find(o=>o.observer==="chinatsu"&&o.source===ref)!;
+  assert.equal(report.channel,"told");
+  for(const actor of actors){
+    const concerns=mind(e,actor).concerns.filter(c=>c.root===root||c.ref===report.id);
+    assert.deepEqual(concerns.map(c=>c.ref),actor==="shiori"?[ref]:[]);
+  }
+  const focus=mind(e,"shiori");
+  assert.deepEqual([focus.focus,mind(baseline.e,"shiori").focus],[ref,null]);
+  assert.ok(homework.at<baseline.homework.at);
+  const doing=notes<Transition>(e,"r3.local-intention").filter(n=>n.at===homework.at&&n.p.id===homework.p.intention&&n.p.to==="doing");
+  assert.deepEqual(doing.map(r=>r.p.basis),[ref]);
+  const experience=notes<{actor:string;stream:string}>(e,assessedEvent);
+  assert.equal(experience.filter(n=>n.p.stream==="experience"&&n.p.actor==="shiori").length,1);
+  const bad=e.snapshot();
+  focus.concerns[0]!.ref=report.id;focus.focus=report.id;
+  bad.world.attributes[localMindKey("shiori")]=json(focus);
+  assert.throws(()=>t.restore(readManualSave(writeManualSave(bad))),/自主生活记录缺少本人依据：shiori/);
 });
 
-test("暂停不推进思考；跨日存读后意愿、活动和原世界结算完全等同",()=>{
-  const t=townFor(localLifeMechanisms), e=t.start(83);
-  e.advanceVirtual(46*HOUR);
-  e.setPaused(true);
-  const snapshot=e.snapshot();
-  assert.equal(e.advanceOnline(12*HOUR),0);
-  assert.deepEqual(e.snapshot(),snapshot);
-  const reopened=t.restore(readManualSave(writeManualSave(snapshot)));
-  assert.deepEqual(reopened.snapshot(),snapshot);
-  for(const active of [e,reopened]) {active.setPaused(false);active.advanceVirtual(36*HOUR);}
-  assert.deepEqual(reopened.snapshot(),e.snapshot());
-  assert.throws(()=>townFor().restore(e.snapshot()),/请选择当前正式小镇存档/u);
+test("暂停时刻落盘，恢复后分段跨日追到同一个动作",()=>{
+  const town=townFor(localLifeMechanisms),live=town.start(83);
+  live.advanceVirtual(46*HOUR);
+  live.setPaused(true);
+  const before=live.snapshot();
+  const restored=town.restore(readManualSave(writeManualSave(before)));
+  for(const e of [live,restored]){
+    assert.equal(e.advanceOnline(12*HOUR),0);
+    assert.deepEqual(e.snapshot(),before);
+    e.setPaused(false);
+  }
+  for(const n of [1,35]){
+    live.advanceVirtual(n*HOUR);restored.advanceVirtual(n*HOUR);
+    assert.deepEqual(restored.snapshot(),live.snapshot());
+  }
+  assert.throws(()=>townFor().restore(live.snapshot()),/存档/);
 });

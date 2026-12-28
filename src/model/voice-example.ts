@@ -50,7 +50,7 @@ export function voiceExample(data:ModelInput["data"]){
     if(phase==="M3")return choose(book.requestedName?book.requestedName+"？":"啊，又是你。");
     if(notes["还想留点距离"])return choose("嗯。你说吧。");
     if(phase==="M4")return choose("回来啦。今天过得怎么样？","nod");
-    return choose(phase==="M5"?"等一下啊，我把手头这点弄完。":"嗯，回来啦。",book.life?.sign??"wave");
+    return choose(phase==="M5"?"等一下啊，我把手头这点弄完。":"嗯，回来啦。",book.life.sign??"wave");
   }
   if(phase&&/^我.{0,4}(?:晚饭|午饭).{0,4}吃.{0,3}面[了啦。！!]*$/u.test(line)){
     if(phase==="M1")return choose("诶？……你是在跟我说你吃了什么吗？","look");

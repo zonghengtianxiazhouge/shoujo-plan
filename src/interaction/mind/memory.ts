@@ -42,11 +42,15 @@ export function ledger(r:View,life:LifeConfig,actor:PersonId,entries:Entry[],cut
   const started=new Map<string,Fact>(),lessons=new Set<number>();
   for(const [position,h] of r.historyBetween(s.since,through,ids).entries()){
     if(h.id===WORK){
-      const w=h.payload as {op:string;task:string;id:string;timeline:string;attempt:number};
+      const w=h.payload as {op:string;task:string;id:string;timeline:string;attempt:number;mode:string};
       const job=s.jobs[w.id];
       if(h.kind!=="behavior"||w.op!=="result"||w.timeline!==s.timeline||job?.actor!==actor||
         job.task!==w.task||job.attempt!==w.attempt||job.status!=="done")continue;
-      if(job.task==="daily")settled.add(job.owner);
+      if(job.task==="daily"){
+        // Model diaries enter only at the matching review below, never via
+        // an ignored or stale local response for the same task number.
+        if(w.mode==="mock"&&h.atMs>=job.created&&s.pages[job.owner]?.result?.mode==="mock")settled.add(job.owner);
+      }
       else if(job.task==="understand"||job.task==="express"){
         const t=s.turns[job.owner],incoming=job.task==="understand";
         if(h.atMs===(incoming?t?.receipt?.at:t?.reply?.at))order.set(job.owner+(incoming?"-in":"-out"),position);

@@ -1,7 +1,7 @@
 import { DAY_MS } from "../core/clock.ts";
 
-export type PowerAvailability = Readonly<{ rain:boolean; grantCoins:boolean; opportunity:boolean; oracle?:boolean|undefined; passage?:boolean; modern?:boolean }>;
-export const canUseOracle = (powers:PowerAvailability) => powers.oracle ?? (powers.rain || powers.grantCoins || powers.opportunity);
+export type PowerAvailability = Readonly<{ rain:boolean; grantCoins:boolean; passage:boolean; oracle:boolean }>;
+export const canUseOracle = (powers:PowerAvailability) => powers.oracle === true;
 export type DiscoveryFrame = Readonly<{
   lineage: string;
   guided: boolean;
@@ -32,14 +32,9 @@ export function createDiscovery() {
       if (next.diaryDates.some(date => !knownDates.has(date))) unread = true;
       for (const date of next.diaryDates) knownDates.add(date);
       const before = frame!.powers;
-      if (next.powers.modern) {
-        const names=[!before.rain&&next.powers.rain?"天象":"",!before.grantCoins&&next.powers.grantCoins?"赐予":"",
-          !before.passage&&next.powers.passage?"通行":"",!before.oracle&&next.powers.oracle?"神谕":""].filter(Boolean);
-        if (names.length) powerNotice=names.join("、")+"已觉醒。";
-      } else if (!before.rain && next.powers.rain && !before.grantCoins && next.powers.grantCoins)
-        powerNotice = "降雨和赠予金钱已可使用。";
-      else if (!before.rain && next.powers.rain) powerNotice = "现在可以降雨。";
-      else if (!before.grantCoins && next.powers.grantCoins) powerNotice = "现在可以赠予金钱。";
+      const names=[!before.rain&&next.powers.rain?"天象":"",!before.grantCoins&&next.powers.grantCoins?"赐予":"",
+        !before.passage&&next.powers.passage?"通行":"",!before.oracle&&next.powers.oracle?"神谕":""].filter(Boolean);
+      if (names.length) powerNotice=names.join("、")+"已觉醒。";
     }
     if (active === "diary") unread = false;
     if (active === "town" || crossed) foundMap = true;

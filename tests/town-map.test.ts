@@ -5,68 +5,66 @@ import { createOverview } from "../src/player/atlas-image.ts";
 import { TOWN_SITES } from "../src/player/town-map-layout.ts";
 import { TOWN_TERRAIN_SVG, TOWN_ROADS_SVG, TOWN_BUILDINGS_SVG } from "../src/player/town-map-art.ts";
 
-test("地图预热与观察、散步共用一次解码；最后关页后才计空闲释放", async t => {
+function bitmap(id:number,releases:number[]):ImageBitmap{
+  return {width:1600,height:900,close(){releases.push(id);}};
+}
+test("地图预热、观察、散步共享同一底图；空闲临界点重入取消释放",async t=>{
   t.mock.timers.enable({apis:["setTimeout"]});
-  let reads=0,closed=0;
-  const overview=createOverview(async () => {
-    reads++;return {close(){closed++;}} as ImageBitmap;
-  });
-  overview.prepare();
-  const observe=overview.open(),walk=overview.open();
-  observe.release();observe.release();
-  assert.equal(await walk.image,await observe.image);
-  t.mock.timers.tick(30_000);
-  assert.equal(closed,0);
+  const released:number[]=[];
+  let count=0;
+  const images=createOverview(async()=>bitmap(++count,released));
+  images.prepare();
+  const first=images.open(),walk=images.open(),plate=await first.image;
+  first.release();first.release();t.mock.timers.tick(30_000);
+  assert.equal(await walk.image,plate);
   walk.release();
-  t.mock.timers.tick(29_999);
-  const again=overview.open();
-  t.mock.timers.tick(2);
-  assert.equal(await again.image,await walk.image);
-  assert.equal(reads,1);
-  assert.equal(closed,0);
-  again.release();
-  t.mock.timers.tick(30_000);
-  await Promise.resolve();
-  assert.equal(closed,1);
-  const fresh=overview.open();
-  assert.notEqual(await fresh.image,await again.image);
-  fresh.release();
-  assert.equal(reads,2);
-});
-
-test("底图解码失败可重试；过期后迟到的结果只释放自己", async t => {
-  t.mock.timers.enable({apis:["setTimeout"]});
-  let finish!:(bitmap:ImageBitmap)=>void;
-  const late=new Promise<ImageBitmap>(resolve=>{finish=resolve;});
-  let reads=0,closed=0;
-  const live:ImageBitmap={width:1,height:1,close(){assert.fail("新地图仍在使用");}};
-  const overview=createOverview(()=>{
-    reads++;
-    if(reads===1)return Promise.reject(Error("decode"));
-    return reads===2?late:Promise.resolve(live);
-  });
-  overview.prepare();
-  const failed=overview.open();
-  await assert.rejects(failed.image,/decode/);
-  const retry=overview.open();
-  failed.release();
-  retry.release();
-  t.mock.timers.tick(30_000);
-  const next=overview.open();
-  finish({close(){closed++;}} as ImageBitmap);
-  assert.equal(await next.image,live);
-  assert.equal(closed,1);
-  next.release();
-  assert.equal(reads,3);
-});
-
-test("手账缺少照片时，地点能在静态插图上裁切；图层没有路线或交互控件", () => {
-  for(const id of Object.keys(places)){
-    const p=TOWN_SITES[id];
-    assert.ok(p&&p.x>=0&&p.x<=1600&&p.y>=0&&p.y<=900,id);
+  for(const elapsed of [1,15000,29999]){
+    t.mock.timers.tick(elapsed);
+    const visit=images.open();
+    t.mock.timers.tick(30_000);
+    assert.equal(await visit.image,plate);
+    assert.deepEqual(released,[]);
+    visit.release();
   }
-  for(const layer of [TOWN_TERRAIN_SVG,TOWN_ROADS_SVG,TOWN_BUILDINGS_SVG]){
-    assert.match(layer,/<path\b/);
-    assert.doesNotMatch(layer,/NaN|undefined|data-map-building|tabindex=|role="button"/);
+  t.mock.timers.tick(30_000);await Promise.resolve();
+  assert.deepEqual(released,[1]);
+  const fresh=images.open();assert.notEqual(await fresh.image,plate);
+  fresh.release();assert.equal(count,2);
+});
+
+test("解码失败重试后，已过期的异步解码即使更晚完成也只释放旧图",async t=>{
+  t.mock.timers.enable({apis:["setTimeout"]});
+  const released:number[]=[];
+  let settle!:(value:ImageBitmap)=>void,calls=0;
+  const delayed=new Promise<ImageBitmap>(resolve=>{settle=resolve;});
+  const images=createOverview(()=>{
+    switch(++calls){
+      case 1:return Promise.reject(Error("decode"));
+      case 2:return delayed;
+      default:return Promise.resolve(bitmap(3,released));
+    }
+  });
+  images.prepare();
+  const bad=images.open();await assert.rejects(bad.image,/decode/);
+  const retry=images.open();bad.release();retry.release();t.mock.timers.tick(30_000);
+  const newest=images.open(),plate=await newest.image;
+  settle(bitmap(2,released));await delayed;
+  const again=images.open();
+  assert.equal(await again.image,plate);
+  assert.deepEqual(released,[2]);assert.equal(calls,3);
+  newest.release();again.release();t.mock.timers.tick(30_000);await Promise.resolve();
+  assert.deepEqual(released,[2,3]);
+});
+
+test("手账明信片的地点全在静态画布内，图层不伪装成交互地图",()=>{
+  for(const site of Object.keys(places)){
+    const point=TOWN_SITES[site];assert.ok(point,site);
+    for(const [value,max] of [[point.x,1600],[point.y,900]] as const)
+      assert.ok(Number.isFinite(value)&&value>=0&&value<=max,site);
+  }
+  const layers={roads:TOWN_ROADS_SVG,terrain:TOWN_TERRAIN_SVG,buildings:TOWN_BUILDINGS_SVG};
+  for(const [name,markup] of Object.entries(layers)){
+    assert.match(markup,/<path\b/,name);
+    assert.doesNotMatch(markup,/NaN|undefined|data-map-building|tabindex=|role="button"/,name);
   }
 });

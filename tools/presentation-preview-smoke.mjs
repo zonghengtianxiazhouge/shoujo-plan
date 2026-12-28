@@ -26,6 +26,35 @@ const finish = (page, text) => page.waitForFunction(({selector,text})=>document.
 const done = (page, text) => page.waitForFunction(({selector,text})=>{
   const node=document.querySelector(selector); return node?.textContent===text && !node.hidden;
 },{selector:part("end"),text},timeout);
+async function verifyTranscript(page,scene,index){
+  const branch=page.locator(part("branches")),seek=page.locator(part("seek"));
+  if(await branch.inputValue()===String(index))await page.locator(open("restart")).click();
+  else await branch.selectOption(String(index));
+  const dialogue=scene.contentSnapshot.commands.filter(c=>c.kind==="line");
+  const expected=dialogue.map(line=>line.text);
+  assert.deepEqual(await seek.locator("option").evaluateAll(nodes=>nodes.map(n=>n.value)),dialogue.map(line=>line.id));
+  assert.equal(await seek.inputValue(),dialogue[0].id);
+  for(const {id,text} of dialogue){
+    await page.waitForFunction(id=>document.querySelector("[data-part=seek]")?.value===id,id,timeout);
+    // Complete and inspect the current line in one frame; a short line can
+    // finish between a remote text read and a Playwright click.
+    await page.evaluate(expected=>{
+      if(document.querySelector("[data-part=line]").textContent!==expected)document.querySelector("[data-act=next]").click();
+    },text);
+    await finish(page,text);
+    assert.equal(await seek.inputValue(),id);
+    await page.locator(open("next")).click();
+  }
+  await done(page,"这一幕结束了。");
+  await page.locator(open("history")).click();
+  const rows=page.locator(part("history")+" p");
+  // Speakers are separate markup; compare every text node in order, including author whitespace.
+  const heard=await rows.evaluateAll(list=>list.map(row=>row.lastChild?.textContent));
+  assert.deepEqual(heard,expected.map(text=>"　"+text));
+  await page.keyboard.press("Escape");
+  report.pages.push(scene.resolvedBranchId+": "+heard.length+" lines, ordered history, final cue");
+}
+
 function viewportProof(page) {
   return page.evaluate(() => {
     const deck=document.querySelector(".story-deck").getBoundingClientRect().toJSON();
@@ -255,25 +284,7 @@ try {
     checks.push("actual CG and branch switch: old images/audio do not cross");
   }
 
-  for (const [i, scene] of dataset.scenes.entries()) {
-    const branch=String(i), all=lines(scene);
-    if (await page.locator(part("branches")).inputValue()!==branch) await page.locator(part("branches")).selectOption(branch);
-    else await page.locator(open("restart")).click();
-    assert.equal(await page.locator(part("seek")).inputValue(),all[0].id);
-    for (const line of all) {
-      await page.waitForFunction(({selector,id})=>document.querySelector(selector)?.value===id,
-        {selector:part("seek"),id:line.id},timeout);
-      if (await page.locator(part("line")).innerText()!==line.text) await page.locator(open("next")).click();
-      await finish(page,line.text);
-      await page.locator(open("next")).click();
-    }
-    await done(page,"这一幕结束了。");
-    await page.locator(open("history")).click();
-    assert.equal(await page.locator(`${part("history")} p`).count(),all.length);
-    assert.ok((await page.locator(part("history")).innerText()).includes(all.at(-1).text));
-    await page.keyboard.press("Escape");
-    checks.push(`${scene.resolvedBranchId}: ${all.length} authored lines and final cue`);
-  }
+  for(const [i,scene] of dataset.scenes.entries())await verifyTranscript(page,scene,i);
 
   await page.locator(open("restart")).click();
   // An already-selected seek position must be replaced when the author requests restart.
@@ -302,6 +313,7 @@ try {
     const p=await viewportProof(page);
     assert.equal(p.noOverflow,true,`page width must fit at ${w}`);
     assert.ok(p.header.bottom<p.dialogue.top,`header must not collide with scene dialogue at ${w}`);
+    assert.ok(p.controls.length>0,"control strip missing");
     assert.ok(p.controls.every(c=>c.box.bottom<=p.deck.bottom&&c.box.top>=p.dialogue.bottom&&c.box.height>=32&&c.font>=12),`controls must fit at ${w}`);
     assert.ok(p.controls.every(c=>c.box.bottom<=p.height+2),`controls must be visible within the starting viewport at ${w}`);
     if(values["with-assets"]) assert.ok(p.stagePortraits.length===2&&p.stagePortraits.every(x=>x.visible&&x.width>0&&!x.mirrored));
@@ -311,11 +323,18 @@ try {
 
   const picker=page.locator("#author-file"), status=page.locator("#author-status");
   const upload=(name,bundle)=>picker.setInputFiles({name,mimeType:"application/json",buffer:Buffer.from(JSON.stringify(bundle))});
-  const bad={...A, scriptHash:"1".repeat(64)};
-  await upload("bad-hash.json",bad);
-  await page.waitForFunction(()=>document.querySelector("#author-status")?.textContent?.startsWith("未加载"),undefined,timeout);
-  assert.match(await status.innerText(),/scriptHash/u);
-  assert.equal(await page.locator(part("seek")).inputValue(),dialogue.id);
+  for(const [file,patch,message] of [
+    ["bad-hash.json",{scriptHash:"1".repeat(64)},/scriptHash/u],
+    ["formal.json",{mode:"live"},/独立预览剧本/u],
+    ["stale-assets.json",{assetsRevision:"stale"},/assetsRevision/u],
+  ]){
+    await upload(file,{...A,...patch});
+    await page.waitForFunction(()=>!document.querySelector("#author-file").value,undefined,timeout);
+    assert.match(await status.innerText(),/^未加载/u);
+    assert.match(await status.innerText(),message);
+    assert.equal(await page.locator(part("seek")).inputValue(),dialogue.id);
+    assert.equal(await page.locator(part("line")).textContent(),dialogue.text);
+  }
   await upload("valid-scene.json",B);
   await page.waitForFunction(()=>document.querySelector("#author-status")?.textContent?.startsWith("已加载"),undefined,timeout);
   assert.equal(await page.locator(part("branches")).locator("option").count(),1);

@@ -8,7 +8,6 @@ import { element, pageSection } from "./reading-elements.ts";
 export function createTownMap(world: Pick<PlayerRuntime,"holdMap"|"town">, view: () => Observation, close: () => void) {
   const node=pageSection("town");
   node.setAttribute("aria-label","小镇地图");
-  node.dataset.noSwipe="";
   let atlas:ReturnType<typeof mountAtlas>|undefined;
   let release:(()=>void)|undefined;
   function leave(){

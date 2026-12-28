@@ -4,70 +4,89 @@ import test from "node:test";
 import { officialTown } from "../src/app/town-session.ts";
 import { circulation, survey } from "../src/content/town/map.ts";
 import { footways } from "../src/content/town/footways.ts";
-import { open, passageCheckpoint, route } from "../src/life/places.ts";
+import { departure, open, passageCheckpoint, route } from "../src/life/places.ts";
 import { MINUTE, type Environment } from "../src/life/types.ts";
 import { lanes } from "../src/life3d/walk/lanes.ts";
 import { TownPath, type Plan } from "../src/life3d/walk/path.ts";
 
-const town=officialTown(),life=town.config.life,env:Environment={closed:[],circulation,survey};
-const noon=Date.UTC(2026,11,7,12);
-const at=(from:string,to:string,world=env)=>route(life,world,from,to,noon,"lead");
+const town=officialTown(), life=town.config.life, noon=Date.UTC(2026,11,7,12);
+const dry:Environment={circulation,survey,closed:[]};
+const wet:Environment={...dry,weather:{school:"rain"}};
+const walk=(a:string,b:string,env=dry)=>route(life,env,a,b,noon,"lead");
 
-test("双向走遍实景。时间、路程、楼层和门口坐标来自同一座镇子",()=>{
+test("逐段沿实景正走和逆走，门牌、高度、长度与设定的干路秒数一致",()=>{
   const plan:Plan=JSON.parse(readFileSync(new URL("../assets/life3d/plan.json",import.meta.url),"utf8"));
-  const nav=new TownPath(plan);
-  assert.equal(footways.length,Object.keys(lanes).length);
-  for(const [a,b,dry,wet,metres] of footways){
-    const path=lanes[a+">"+b]!;
-    assert.deepEqual(path[0]!.slice(0,3),plan.sites[a]!.slice(0,3));
-    assert.deepEqual(path.at(-1)!.slice(0,3),plan.sites[b]!.slice(0,3));
-    assert.ok(Math.abs(dry*60-path.at(-1)![3])<1.88&&wet>=dry);
-    for(const order of [path,[...path].reverse()]){
-      let floor=order[0]![1],length=0;
-      for(let i=1;i<order.length;i++){
-        const [x,,z]=order[i-1]!,[X,Y,Z]=order[i]!;
-        const distance=Math.hypot(X-x,Z-z),n=Math.ceil(distance/.085);
-        length+=distance;
-        for(let j=1;j<=n;j++){
-          floor=nav.elevation(x+(X-x)*j/n,z+(Z-z)*j/n,floor);
-          if(!Number.isFinite(floor))assert.fail([a,b,x,z,X,Z].join(" "));
+  const mesh=new TownPath(plan);
+  assert.deepEqual(Object.keys(lanes).sort(),footways.map(([a,b])=>a+">"+b).sort());
+  for(const [a,b,minutes,rain,distance] of footways){
+    const key=a+">"+b, lane=lanes[key]!;
+    assert.ok(rain>=minutes && Math.abs(lane.at(-1)![3]-60*minutes)<1.88,key);
+    for(const [start,end,waypoints] of [[a,b,lane],[b,a,[...lane].reverse()]] as const){
+      const origin=plan.sites[start]!, destination=plan.sites[end]!;
+      assert.deepEqual(waypoints[0]!.slice(0,3),origin.slice(0,3),key);
+      assert.deepEqual(waypoints.at(-1)!.slice(0,3),destination.slice(0,3),key);
+      let floor=origin[1],length=0;
+      for(const [i,point] of waypoints.entries()){
+        if(!i)continue;
+        const [x,,z]=waypoints[i-1]!,dx=point[0]-x,dz=point[2]-z;
+        const metres=Math.hypot(dx,dz), n=Math.max(1,Math.ceil(metres/.085));
+        length+=metres;
+        for(let sample=1;sample<=n;sample++){
+          floor=mesh.elevation(x+dx*sample/n,z+dz*sample/n,floor);
+          assert.ok(Number.isFinite(floor),key+" #"+i);
         }
-        assert.ok(Math.abs(floor-Y)<.27);
+        assert.ok(Math.abs(floor-point[1])<.27,key+" floor #"+i);
       }
-      assert.ok(Math.abs(metres-length)<.051);
+      assert.ok(Math.abs(length-distance)<.051,key);
     }
   }
-  for(const from of Object.keys(life.places))for(const to of Object.keys(life.places)){
-    if(!open(life,env,from,noon,"lead")||!open(life,env,to,noon,"lead"))continue;
-    const path=at(from,to);
-    assert.ok(path,from+" → "+to);
-    assert.ok(Number.isSafeInteger(path.travelMinutes*MINUTE));
-    assert.equal(path.legs!.reduce((n,l)=>n+l.minutes,0),path.travelMinutes);
+});
+
+test("午间所有可用目的地都可达，每条路线的起止、分段与毫秒一致",()=>{
+  const sites=Object.keys(life.places).filter(site=>open(life,dry,site,noon,"lead"));
+  assert.ok(sites.includes("classroom")&&sites.includes("room"));
+  for(const from of sites)for(const to of sites){
+    const path=walk(from,to);
+    assert.ok(path?.legs,from+" → "+to);
+    assert.equal(path.nodes[0],from);
+    assert.equal(path.nodes.at(-1),to);
+    assert.equal(path.legs.length+1,path.nodes.length);
+    const elapsed=path.legs.reduce((ms,leg)=>ms+leg.minutes*MINUTE,0);
+    assert.ok(Number.isSafeInteger(elapsed));
+    assert.equal(elapsed,path.travelMinutes*MINUTE);
   }
 });
 
-test("校内走楼梯，不绕校门；校外进校经过门禁，个人住址不借道",()=>{
-  assert.deepEqual(at("classroom","library")?.nodes,["classroom","library"]);
-  assert.equal(at("classroom","canteen")?.legs?.[0]?.metres,110.5);
-  assert.deepEqual(at("room","classroom")?.nodes,["room","school","classroom"]);
-  assert.equal(at("room","shiori-home"),null);
-  const closed={...env,closed:["school"]};
-  assert.equal(at("library","classroom",closed),null);
-  assert.equal(at("room","canteen",closed),null);
-  assert.ok(at("classroom","room",closed));
-  const rain={...env,weather:{school:"rain" as const}};
-  assert.deepEqual(at("classroom","library",rain),at("classroom","library"));
-  assert.ok(at("room","school",rain)!.travelMinutes>at("room","school")!.travelMinutes);
-  const trip=at("classroom","bookstore")!;
-  trip.passageChecked=true;
-  const atMs=noon+trip.travelMinutes*MINUTE;
-  assert.deepEqual(passageCheckpoint(life,{...rain,passages:{bookstore:{closed:true,start:noon+1,until:atMs+1,sequence:123}}},
-    trip,noon,noon+1,"lead"),{at:atMs,before:"school"});
+test("进校与离校是两种权限；雨天只改变室外出发时间",()=>{
+  const locked={...dry,closed:["school"]};
+  assert.deepEqual(walk("room","classroom")!.nodes,["room","school","classroom"]);
+  assert.deepEqual(walk("classroom","library")!.nodes,["classroom","library"]);
+  assert.equal(walk("classroom","canteen")!.legs![0]!.metres,110.5);
+  for(const from of ["room","library"])assert.equal(walk(from,"classroom",locked),null);
+  assert.ok(walk("classroom","room",locked));
+  assert.equal(walk("room","shiori-home"),null);
+  assert.deepEqual(walk("classroom","library",wet),walk("classroom","library"));
+  assert.ok(departure(life,wet,"room","school",noon,"lead")<departure(life,dry,"room","school",noon,"lead"));
+  assert.ok(walk("room","school",wet)!.travelMinutes>walk("room","school")!.travelMinutes);
 });
 
-test("开局与动线版本绑定。不接受缺失的动线标识",()=>{
-  const current=town.start(undefined,"aoniwa"),s=current.snapshot();
-  assert.equal((s.world.attributes["life.environment"] as Environment).circulation,circulation);
-  delete (s.world.attributes["life.environment"] as Environment).circulation;
-  assert.throws(()=>town.restore(s),/动线版本/);
+test("途中干预只在过门时生效，提前一毫秒结束和抵达后一毫秒结束结果相反",()=>{
+  const trip={...walk("classroom","bookstore")!,passageChecked:true as const};
+  const arrival=noon+trip.travelMinutes*MINUTE;
+  const checkpoint=(until:number,now=noon+1)=>passageCheckpoint(life,{...wet,passages:{
+    bookstore:{start:noon+1,until,sequence:1,closed:true},
+  }},trip,noon,now,"lead");
+  assert.equal(checkpoint(arrival-1),undefined);
+  assert.equal(checkpoint(arrival),undefined);
+  assert.deepEqual(checkpoint(arrival+1),{before:"school",at:arrival});
+  assert.equal(checkpoint(arrival+10,arrival+1),undefined);
+});
+
+test("当前地图可以读回，不用默认动线填补损坏的存档",()=>{
+  const snapshot=town.start(undefined,"aoniwa").snapshot();
+  const environment=snapshot.world.attributes["life.environment"] as Environment;
+  assert.equal(environment.circulation,circulation);
+  assert.equal(town.restore(snapshot).nowMs,snapshot.world.nowMs);
+  delete environment.circulation;
+  assert.throws(()=>town.restore(snapshot),/动线版本/);
 });

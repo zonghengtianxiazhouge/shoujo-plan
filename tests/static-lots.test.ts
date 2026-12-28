@@ -9,16 +9,19 @@ test('距离门槛在每一步生效，包括刚好压线、反向、斜移和�
  const rows=Array.from({length:127},(_,i)=>({
   mesh:{visible:i%2===1},x:(i%9-4)*19,z:Math.floor(i/9)*9,max:[36,44,109,138][i%4]!,
  }));
- rows.push({mesh:{visible:false},x:36,z:0,max:36});
+ for(const max of [36,44,109,138])for(const sign of [-1,1]){
+  rows.push({mesh:{visible:false},x:max*sign,z:0,max});
+  rows.push({mesh:{visible:true},x:0,z:max*sign,max});
+ }
  const move=distanceGates(rows);
  function check(x:number,z:number){
-  const expected=rows.map(b=>(b.x-x)**2+(b.z-z)**2<b.max*b.max);
-  const dirty=rows.some((b,i)=>expected[i]!==b.mesh.visible);
-  assert.equal(move(x,z),dirty);
-  assert.equal(move(x,z),false);
-  assert.deepEqual(rows.map(b=>b.mesh.visible),expected);
+  const expected=rows.map(item=>Math.hypot(item.x-x,item.z-z)<item.max);
+  const changed=rows.filter(({mesh},i)=>mesh.visible!==expected[i]).length;
+  const signals=[move(x,z),move(x,z)];
+  assert.deepEqual(signals,[changed>0,false],"gate movement at "+x+","+z);
+  assert.deepEqual(rows.map(({mesh})=>mesh.visible),expected);
  }
- check(0,0);check(.00001,0);check(0,0);check(-.00001,0);
+ for(const d of [0,.00001,0,-.00001,0]){check(d,0);check(0,d);}
  for(let i=0;i<600;i++)check(Math.sin(i*.004)*35,i*.131);
  check(12,-119);check(-106,38);check(0,0);
 });
@@ -76,16 +79,25 @@ test('固定座椅分段后与逐件选择一致：换区、反射插入、原�
  assert.equal(room.intersectsFrustum(view(camera(0,1))),false);
  check(room,wide,true);check(depth,eye);
  assert.ok(room.intersectsFrustum(view(eye)));
- check(room,mirror);hidden.fill(1,200);check(room,eye);
- hidden.fill(0);check(room,eye);
- gates[0]!.visible=false;
- assert.ok(!room.intersectsFrustum(view(eye))&&!depth.intersectsFrustum(view(eye)));
- assert.ok(room.getVisibleAt(0)); // render-list queries never edit commands
- check(room,mirror);check(depth,wide);
- near.update(mirror.position);check(depth,wide);
- for(const gate of gates)gate.visible=false;
- assert.ok(!room.intersectsFrustum(view(wide)));
- gates[0]!.visible=true;gates[2]!.visible=true;
- check(room,new T.ArrayCamera());check(room,camera(8,1));check(room,wide,true);
+ for(const cutoff of [200,270,0,269,270]){
+  hidden.fill(0);hidden.fill(1,cutoff);
+  check(room,mirror);check(room,eye);check(depth,eye);
+ }
+ const enabled=(...indices:number[])=>gates.forEach((gate,i)=>{gate.visible=indices.includes(i);});
+ enabled(1,2);
+ const untouched=room.getVisibleAt(0);
+ for(const batch of [room,depth])assert.equal(batch.intersectsFrustum(view(eye)),false);
+ assert.equal(room.getVisibleAt(0),untouched);assert.ok(untouched);
+ check(room,mirror);
+ for(const c of [eye,mirror]){
+  near.update(c.position);check(depth,wide);
+ }
+ enabled();
+ assert.equal(room.intersectsFrustum(view(wide)),false);
+ for(const activation of [[0,2],[2],[1,2],[0,1,2]]){
+  enabled(...activation);
+  for(const c of [new T.ArrayCamera(),camera(8,1),mirror])check(room,c);
+  check(room,wide,true);
+ }
  room.dispose();depth.dispose();g.dispose();m.dispose();
 });

@@ -1,6 +1,7 @@
 node_modules/
 .stage/
 .stage-inventory.json
+.stage-retiring/
 release/
 verify-output/
 .scratch/

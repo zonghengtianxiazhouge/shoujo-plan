@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { RECEIPT } from "../../src/adapters/r-series-commit.ts";
-import { commitPracticeChange,commitTownPractice,discoverTownPracticeSequences,preparePracticeChange,prepareTownPractice } from "../../src/app/town-practice.ts";
+import { discoverTownPracticeSequences,prepareTownPractice } from "../../src/app/town-practice.ts";
 import { officialTown } from "../../src/app/town-session.ts";
 import { DAY_MS } from "../../src/core/clock.ts";
 import { json } from "../../src/core/json.ts";
@@ -14,7 +14,7 @@ import { bindRecollectionBranch } from "../../src/interaction/recollection.ts";
 import { MINUTE } from "../../src/life/types.ts";
 import type { Fact,Person } from "../../src/life/types.ts";
 import { localLifeMechanisms } from "../../src/r3/local-life.ts";
-import { readManualRecord,writeManualSave,writeRuntimeCache } from "../../src/storage/schemas.ts";
+import { readManualRecord,writeManualSave } from "../../src/storage/schemas.ts";
 
 const line={id:"life-"+String(19).padStart(32,"0"),parent:null,forkAt:null};
 const date=(day:number,hour=22)=>Date.UTC(2026,11,day,hour);
@@ -30,34 +30,39 @@ const meal="seq:cook:eat-home", study="seq:rest:homework";
 const person=(s:EngineSnapshot,actor:string)=>s.world.attributes["life.person."+actor] as Person;
 const notes=(entries:readonly HistoryEntry[],id:string)=>entries.filter(r=>r.kind==="note"&&r.id===id);
 
-test("从真实本人行动组成两步候选；真吃到本次自己做的饭才支持，未跨日不登记",()=>{
-  const {t,e}=setup(), snapshot=e.snapshot(), lead=discoverTownPracticeSequences(t,e,line,"lead"),
-    shiori=discoverTownPracticeSequences(t,e,line,"shiori");
-  const food=lead.find(a=>a.key===meal)!, review=shiori.find(a=>a.key===study)!;
-  assert.equal(food.candidate?.evidence.length,2);
-  assert.equal(food.candidate?.counterEvidence?.length,1);
-  assert.equal(review.candidate?.evidence.length,2);
-  assert.equal(lead.find(a=>a.key===study)?.candidate,null);
-  for(const {root,attempt,actual,started,completed} of food.candidate!.evidence){
-    assert.ok(root.startsWith("lead/")&&attempt!==root&&started<completed&&actual?.kind==="sequence"&&actual.matchingConsumed===1);
-    assert.deepEqual(actual.preparation.root,root);
-    const receipt=notes(snapshot.journal,"life.resource").find(r=>{
-      const x=r.payload as ResourceReceipt;
-      return x.actor==="lead"&&x.action==="eat-home"&&x.delta===-1&&x.resource==="packed-meal"&&`lead/a-${x.serial}`===attempt;
-    });
-    assert.equal(receipt?.atMs,completed);
-    assert.deepEqual((receipt!.payload as ResourceReceipt).lots?.[0]?.maker,
-      {actor:"lead",serial:Number(root.split("a-")[1])});
+import {bench} from "./practice-bench.ts";
+
+test("不同天本人亲历组成两步：食用的是本人制作批，休息后作业要有净体力增量",()=>{
+  const {t,e}=setup();
+  const find=(actor:string,key:string)=>discoverTownPracticeSequences(t,e,line,actor).find(r=>r.key===key)!.candidate;
+  const cooking=find("lead",meal)!,reading=find("shiori",study)!;
+  assert.deepEqual([cooking.evidence.length,cooking.counterEvidence?.length,reading.evidence.length],[2,1,2]);
+  assert.equal(find("lead",study),null);
+  const receipts=notes(e.snapshot().journal,"life.resource");
+  const days=new Set<number>();
+  for(const {root,attempt,actual,started,completed} of cooking.evidence){
+    assert.ok(actual?.kind==="sequence"&&root.startsWith("lead/")&&attempt!==root&&started<completed);
+    assert.deepEqual([actual.matchingConsumed,actual.preparation.root],[1,root]);
+    days.add(Math.floor(started/DAY_MS));
+    const mealReceipt=receipts.find(({payload})=>{
+      const {actor,action,resource,serial,delta}=payload as ResourceReceipt;
+      return actor==="lead"&&action==="eat-home"&&resource==="packed-meal"&&delta===-1&&actor+"/a-"+serial===attempt;
+    })!;
+    const maker=(mealReceipt.payload as ResourceReceipt).lots?.[0]?.maker;
+    assert.deepEqual([mealReceipt.atMs,maker],[completed,{actor:"lead",serial:Number(root.split("a-")[1])}]);
   }
-  assert.equal(new Set(food.candidate!.evidence.map(r=>Math.floor(r.started/DAY_MS))).size,2);
-  assert.ok(review.candidate!.evidence.every(r=>r.root.startsWith("shiori/")&&r.actual?.kind==="sequence"&&
-    r.actual.preparation.proof.kind==="energy"&&r.actual.preparation.proof.gain>=2));
+  assert.equal(days.size,2);
+  for(const {actual,root} of reading.evidence){
+    assert.ok(root.startsWith("shiori/")&&actual?.kind==="sequence");
+    const {proof}=actual.preparation;
+    assert.ok(proof.kind==="energy"&&proof.gain>=2);
+  }
   assert.equal(prepareTownPractice(t,e,line,"lead",study,"not-yet",e.nowMs+MINUTE),null);
   assert.throws(()=>prepareTownPractice(t,e,line,"lead","seq:cook:homework","not-a-method",e.nowMs+MINUTE),/没有绑定/u);
   assert.throws(()=>discoverTownPracticeSequences(t,e,{...line,id:"life-"+"2".repeat(32)},"lead"),/活动时间线/u);
 });
 
-test("同刻要有真实原制作流水；别人的饭、换掉的批次及同根再试都不能补算",()=>{
+test("开始吃饭时保存：同一制作记录只用一次，错人或换批次都拒绝",()=>{
   const {t,e}=setup(), snapshot=e.snapshot();
   const method=sequenceMethod(t.config.life,meal)!.outcome!;
   if(method.kind!=="sequence")assert.fail("sequence not enabled");
@@ -72,71 +77,58 @@ test("同刻要有真实原制作流水；别人的饭、换掉的批次及同�
     return x.actor===maker.actor&&x.serial===maker.serial&&x.resource===item;
   })!;
   assert.ok(tracked);
-  assert.equal(inspectSequenceStart(before.filter(r=>r!==tracked),fact,row.atMs,method).excludedBy,"missing-start-proof");
-  assert.equal(inspectSequenceStart(before,{...fact,practice:{kind:"batch",item,until,maker:{...maker,actor:"shiori"}}},row.atMs,method).excludedBy,"not-own-batch");
-  const retry:Fact={...fact,serial:fact.serial+1};
-  assert.equal(inspectSequenceStart([...before,row],retry,row.atMs+MINUTE,method).excludedBy,"preparation-already-tried");
-  const consumed={...(tracked.payload as ResourceReceipt),action:"eat-home",delta:-1};
-  assert.equal(matchingConsumption(consumed,proof.proof),1);
-  assert.equal(matchingConsumption({...consumed,lots:[{units:1,until,maker:{...maker,serial:maker.serial+1}}]},proof.proof),0);
-  const {e:preview}=setup(row.atMs), saved=preview.snapshot(), food=person(saved,"lead").supplies!.held[item]![0]!;
-  assert.deepEqual(food.maker,maker);
-  const reopened=t.restore(readManualRecord(writeManualSave(saved,line)).snapshot);
-  reopened.advanceVirtual(17*MINUTE);
-  preview.advanceVirtual(17*MINUTE);
-  assert.deepEqual(reopened.snapshot(),preview.snapshot());
-  delete food.maker;
-  assert.throws(()=>t.restore(readManualRecord(writeManualSave(saved,line)).snapshot),/成品批次/u);
+  const different={...fact,practice:{kind:"batch" as const,item,until,maker:{...maker,actor:"shiori"}}};
+  const invalid=[
+    inspectSequenceStart(before.filter(x=>x!==tracked),fact,row.atMs,method),
+    inspectSequenceStart(before,different,row.atMs,method),
+    inspectSequenceStart([...before,row],fact,row.atMs+MINUTE,method)
+  ];
+  assert.deepEqual(invalid.map(x=>x.excludedBy),["missing-start-proof","not-own-batch","preparation-already-tried"]);
+  const eaten={...(tracked.payload as ResourceReceipt),action:"eat-home",delta:-1};
+  const swapped={...eaten,lots:[{units:1,until,maker:{...maker,serial:maker.serial+1}}]};
+  assert.deepEqual([matchingConsumption(eaten,proof.proof),matchingConsumption(swapped,proof.proof)],[1,0]);
+  const {e:live}=setup(row.atMs),save=live.snapshot(),held=person(save,"lead").supplies!.held[item]![0]!;
+  const resume=()=>t.restore(readManualRecord(writeManualSave(save,line)).snapshot);
+  assert.deepEqual(held.maker,maker);
+  const restored=resume();
+  for(const active of [restored,live])active.advanceVirtual(17*MINUTE);
+  assert.deepEqual(restored.snapshot(),live.snapshot());
+  delete held.maker;
+  assert.throws(resume,/成品批次/);
 });
 
-test("两个新组合走同一检查点，先于动作冻结；读档、撤回、同一世界对照",async()=>{
-  const {t,e}=setup(), initial=e.snapshot(), control=t.restore(initial);
-  let next=writeRuntimeCache({snapshot:initial,timeline:line,checkpointWallMs:0,offline:{mode:"program"}}), run=e;
-  const store={read:()=>next,readAuthority:async()=>next,async compareAndWrite(expected:string|null,value:string){
-    assert.equal(expected,next);next=value;
-  }};
-  const actorMethods=[["lead",meal],["shiori",study]] as const;
-  for(const [actor,method] of actorMethods){
-    const prep=prepareTownPractice(t,run,line,actor,method,method+"-propose",run.nowMs+MINUTE)!;
-    assert.ok(prep);
-    const commit=await commitTownPractice(t,store,prep,1);
-    if(commit.status!=="committed")assert.fail("candidate was not committed");
-    const request=preparePracticeChange(t,commit.engine,line,actor,method,"shadow",method+"-arm",run.nowMs+MINUTE);
-    const shadow=await commitPracticeChange(t,store,request,2);
-    if(shadow.status!=="committed")assert.fail("shadow was not committed");
-    run=shadow.engine;
-  }
+const remove=new Set([evolutionCommand,evolutionNote,predictionNote,"r-series.commit",RECEIPT]);
+const physical=(s:EngineSnapshot)=>({...s,world:{...s.world,attributes:Object.fromEntries(Object.entries(s.world.attributes)
+  .filter(([key])=>!key.startsWith("r6.evolution.")))},journal:s.journal.filter(r=>!remove.has(r.id))});
+test("两种前瞻先登记再观察，撤回只改变将来的预测，不改变世界",async()=>{
+  const {t,e}=setup(),control=t.restore(e.snapshot()),trial=bench(t,e,line);
+  await trial.shadow("lead",meal);
+  await trial.shadow("shiori",study);
   const stop=date(13);
-  run.advanceVirtual(stop-run.nowMs);control.advanceVirtual(stop-control.nowMs);
-  const snapshot=t.restore(run.snapshot()).snapshot(), score=readPracticeShadows(snapshot);
-  assert.ok(score.records.some(r=>r.result==="supports"&&r.forecast.method.id===meal));
-  assert.ok(score.records.some(r=>r.result==="supports"&&r.forecast.method.id===study));
-  assert.ok(score.records.some(r=>r.result==="excluded"&&r.forecast.method.id===meal));
-  for(const {forecast,outcomeAfter} of score.records.filter(r=>r.forecast.predictedBefore)){
-    assert.ok(forecast.preparation&&forecast.preparation.root.startsWith(forecast.actor+"/")&&outcomeAfter&&
-      forecast.preparation.completed<=forecast.frozenContext.at&&forecast.frozenContext.at<outcomeAfter.at);
+  for(const sim of [trial.engine,control])sim.advanceVirtual(stop-sim.nowMs);
+  const snapshot=t.restore(trial.engine.snapshot()).snapshot(),score=readPracticeShadows(snapshot);
+  for(const [method,result] of [[meal,"supports"],[study,"supports"],[meal,"excluded"]] as const)
+    assert.ok(score.records.some(r=>r.forecast.method.id===method&&r.result===result));
+  for(const {forecast:f,outcomeAfter} of score.records){
+    if(!f.predictedBefore)continue;
+    assert.ok(f.preparation&&f.preparation.root.startsWith(f.actor+"/"));
+    assert.ok(f.preparation.completed<=f.frozenContext.at&&f.frozenContext.at<outcomeAfter!.at);
   }
-  const remove=new Set([evolutionCommand,evolutionNote,predictionNote,"r-series.commit",RECEIPT]);
-  const physical=(s:EngineSnapshot)=>({...s,world:{...s.world,attributes:Object.fromEntries(Object.entries(s.world.attributes)
-    .filter(([key])=>!key.startsWith("r6.evolution.")))},journal:s.journal.filter(r=>!remove.has(r.id))});
   assert.deepEqual(physical(snapshot),physical(control.snapshot()));
   const misplaced=snapshot.journal.find(r=>r.id===predictionNote&&(r.payload as {preparation?:unknown}).preparation)!;
   const savedNote=misplaced.payload as {preparation:{root:string}};
   const mixed=writeManualSave({...snapshot,journal:snapshot.journal.map(row=>row===misplaced?
     {...row,payload:json({...savedNote,preparation:{...savedNote.preparation,root:"rina/a-1"}})}:row)},line);
   assert.throws(()=>t.restore(readManualRecord(mixed).snapshot),/影子预测/u);
-  next=writeRuntimeCache({snapshot,timeline:line,checkpointWallMs:3,offline:{mode:"program"}});
-  const cancel=preparePracticeChange(t,run,line,"lead",meal,"withdraw","later",run.nowMs+MINUTE);
-  const withdrawn=await commitPracticeChange(t,store,cancel,4);
-  if(withdrawn.status!=="committed")assert.fail("not withdrawn");
-  assert.deepEqual(readPracticeShadows(withdrawn.engine.snapshot()),score);
-  const future=date(15), unwithdrawn=t.restore(snapshot);
-  for(const branch of [withdrawn.engine,unwithdrawn])branch.advanceVirtual(future-branch.nowMs);
-  const revoked=readPracticeShadows(t.restore(withdrawn.engine.snapshot()).snapshot());
-  assert.ok(readPracticeShadows(unwithdrawn.snapshot()).records.some(r=>r.forecast.method.id===meal&&r.forecast.predictedBefore&&
-    r.forecast.frozenContext.at>stop&&r.result==="counterexample"));
-  assert.ok(!revoked.records.some(r=>r.forecast.method.id===meal&&r.forecast.frozenContext.at>stop));
-  assert.deepEqual(physical(withdrawn.engine.snapshot()),physical(unwithdrawn.snapshot()));
-  const old=officialTown(options);
-  assert.throws(()=>old.restore(snapshot),/试验存档/u);
+  trial.sync();
+  await trial.change("lead",meal,"withdraw");
+  const off=trial.engine,on=t.restore(snapshot);
+  assert.deepEqual(readPracticeShadows(off.snapshot()),score);
+  for(const sim of [off,on])sim.advanceVirtual(date(15)-sim.nowMs);
+  const future=(snap:EngineSnapshot)=>readPracticeShadows(t.restore(snap).snapshot()).records
+    .filter(r=>r.forecast.method.id===meal&&r.forecast.frozenContext.at>stop);
+  assert.deepEqual(future(off.snapshot()),[]);
+  assert.ok(future(on.snapshot()).some(r=>r.forecast.predictedBefore&&r.result==="counterexample"));
+  assert.deepEqual(physical(off.snapshot()),physical(on.snapshot()));
+  assert.throws(()=>officialTown(options).restore(snapshot),/存档/);
 });

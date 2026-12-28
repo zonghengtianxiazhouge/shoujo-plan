@@ -7,18 +7,23 @@ import { DAY_MS } from "../src/core/clock.ts";
 import type { InteractionState } from "../src/interaction/types.ts";
 import { offlineReviewBook } from "../src/player/offline-review.ts";
 import { diaryPapers, notePoint, publicBeats } from "../src/player/town-moments.ts";
-import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { musicGraph } from "./fixtures/linked-stories.ts";
 import { at, latestTurn, meetVoice, moment, errands as town } from "./fixtures/lived-stories.ts";
+import { exchange,delivered } from "./fixtures/voice-contract.ts";
+import { forkSave,rejectEdits } from "./fixtures/world-contract.ts";
 
-test("点到哪一幕就从那一幕聊，给模型的原话不拼旁白，只能接一个自己知道的话题",async()=>{
+async function study() {
   const e=town.start(20261206,"aoniwa"),s=bindMioSession(e,town);
   await s.advance(at(7,19,20)-e.nowMs);
-  const study=moment(e,"study-outline")!.id,book=moment(e,"book-bought")!.id;
-  const words="诶？";
-  await s.say("那是什么呀？",book);
-  assert.equal(latestTurn(e).receipt?.scene?.fact,book);
+  return {e,s,study:moment(e,"study-outline")!.id};
+}
+
+test("从小说切到习题：只给一个本人话题，保存原始来话，篡改指向不能恢复",async ctx=>{
+  const {e,s,study:target}=await study();
+  ctx.after(()=>s.close());
+  const book=moment(e,"book-bought")!.id,words="诶？";
+  assert.equal((await exchange(s,"那是什么呀？",book)).receipt.scene?.fact,book);
   let topics:Record<string,string>={},view="",explicit=false;
   s.ordinary({async respond(r){
     if(r.task==="understand"){
@@ -29,11 +34,8 @@ test("点到哪一幕就从那一幕聊，给模型的原话不拼旁白，只�
     view=JSON.stringify(r.data.episode);
     return {text:JSON.stringify({say:"我把那道题圈起来了。",refs:[]})};
   }});
-  await s.say(words,study);
-  const t=latestTurn(e);
-  assert.equal(t.input,words);
-  assert.equal(t.pointedAt,study);
-  assert.equal(t.receipt?.scene?.fact,study);
+  const t=await exchange(s,words,target);
+  assert.equal(t.receipt.scene?.fact,target);
   assert.ok(explicit);
   assert.equal(Object.keys(topics).length,1);
   assert.match(view,/askedAboutThis.*true/);
@@ -41,15 +43,16 @@ test("点到哪一幕就从那一幕聊，给模型的原话不拼旁白，只�
   assert.doesNotMatch(JSON.stringify([topics,view]),/f-\d|小说|莉奈|score/);
   assert.equal(t.reply?.mode,"model");
   assert.ok(!t.reply.takeIdea);
-  const snapshot=readManualSave(writeManualSave(e.snapshot()));
-  assert.equal(latestTurn(town.restore(snapshot)).pointedAt,study);
-  (snapshot.world.attributes[STATE] as InteractionState).turns[t.id]!.pointedAt=book;
-  assert.throws(()=>town.restore(snapshot),/原记录不符|指出的那一幕/);
-  s.close();
+  const restored=forkSave(e,town.restore);
+  assert.equal(latestTurn(restored).pointedAt,target);
+  rejectEdits(e.snapshot(),town.restore,{
+    "换成小说": snapshot=>{(snapshot.world.attributes[STATE] as InteractionState).turns[t.id]!.pointedAt=book;}
+  },/原记录不符|指出的那一幕/);
 });
 
-test("打字时生活还在继续，同一次没去成的约定会更新；离开回顾后不留第二套记录",async()=>{
+test("选中旧现场再过数小时：回顾指向最新结果，关闭即清，原话仍指向当初所选",async ctx=>{
   const {town,e,s,until}=musicGraph();
+  ctx.after(()=>s.close());
   const from=at(7,16);
   await until(at(7,16,11));
   const chosen=publicBeats(e,from,e.nowMs).find(b=>b.thread==="life:listen-music")!.point!;
@@ -57,7 +60,7 @@ test("打字时生活还在继续，同一次没去成的约定会更新；离�
   await until(at(7,19,2));
   const last=publicBeats(e,from,e.nowMs).filter(b=>b.thread==="life:listen-music").at(-1)!;
   assert.notEqual(chosen,last.point);
-  const review=offlineReviewBook(),size=e.historySize;
+  const review=offlineReviewBook(),before=e.snapshot();
   review.begin(from,()=>[]);
   review.complete(e.nowMs,()=>[],()=>[],(a,b)=>publicBeats(e,a,b),true);
   const line=review.card!.moments.find(m=>m.includes("挪过"))!;
@@ -65,18 +68,16 @@ test("打字时生活还在继续，同一次没去成的约定会更新；离�
   assert.doesNotMatch(JSON.stringify(review.card),/f-\d|mono|totally-new/);
   review.dismiss();
   assert.equal(review.point(line),undefined);
-  assert.equal(e.historySize,size);
-  await s.say("后来呢？",chosen);
-  const t=latestTurn(e);
-  assert.equal(t.pointedAt,chosen);
-  assert.equal(t.receipt?.scene?.fact,last.point);
-  assert.match(t.reply!.text,/没能|没听/);
-  town.restore(e.snapshot());
-  s.close();
+  assert.deepEqual(e.snapshot(),before);
+  const t=await exchange(s,"后来呢？",chosen);
+  assert.equal(t.receipt.scene?.fact,last.point);
+  assert.match(t.reply.text,/没能|没听/);
+  forkSave(e,town.restore);
 });
 
-test("离开几天，后来的另一次中断不盖掉便签的回音；能翻到当时那一页，也能问那道题",async()=>{
+test("离开三日仍可追问便签原事；上课时排队，送达后才能答",async ctx=>{
   const e=town.start(20261206,"aoniwa"),s=bindMioSession(e,town),review=offlineReviewBook();
+  ctx.after(()=>s.close());
   const written=()=>Object.values(interactionView(e).pages).filter(p=>p.actor==="lead"&&p.result)
     .map(p=>new Date(p.day*DAY_MS).toISOString().slice(0,10));
   await meetVoice(e,s);
@@ -97,44 +98,46 @@ test("离开几天，后来的另一次中断不盖掉便签的回音；能翻�
   assert.equal(review.point(line),result.id);
   assert.doesNotMatch(card.moments.join(""),/别急着翻答案/);
   await s.say("后来用上了吗？",review.point(line));
-  // It's still morning class. Pointing at a moment doesn't interrupt her.
-  assert.equal(interactionView(e).jobs["u-"+latestTurn(e).id]!.status,"waiting");
+  const pending=latestTurn(e);
+  assert.equal(interactionView(e).jobs["u-"+pending.id]!.status,"waiting");
+  assert.equal(pending.reply,null);
   await s.advance(at(11,12,30)-e.nowMs);
-  assert.equal(latestTurn(e).receipt?.scene?.fact,result.id);
-  assert.match(latestTurn(e).reply!.text,/自己算|盖住解法/);
-  s.close();
+  const state=interactionView(e),replied=state.turns[pending.id]!;
+  delivered(state,replied);
+  assert.equal(replied.receipt?.scene?.fact,result.id);
+  assert.match(replied.reply!.text,/自己算|盖住解法/);
 });
 
-test("没有露面的心事、其他人的见闻和还没发生的事都不能当作现场指给她看",async()=>{
+test("不可指出未公开的心事、他人的见闻和未来事件；拒绝来话不新增回执",async ctx=>{
   const e=town.start(20261206,"aoniwa"),s=bindMioSession(e,town);
   await s.advance(at(9,17,40)-e.nowMs);
+  ctx.after(()=>s.close());
   const read=e.attribute.bind(e);
   const privateFact=storyView(e).facts.find(f=>f.kind==="personal"&&f.actors.includes("lead"))!;
   const seen=moment(e,"book-bought")!;
-  assert.ok(townScenes.canPoint(read,"lead",seen.id,seen.at));
-  assert.ok(!townScenes.canPoint(read,"lead",seen.id,seen.at-1));
-  assert.ok(!townScenes.canPoint(read,"rina",seen.id,e.nowMs));
-  assert.ok(!townScenes.canPoint(read,"lead",privateFact.id,e.nowMs));
+  for(const [actor,fact,when,allowed] of [
+    ["lead",seen.id,seen.at,true],["lead",seen.id,seen.at-1,false],
+    ["rina",seen.id,e.nowMs,false],["lead",privateFact.id,e.nowMs,false]
+  ] as const) assert.equal(!!townScenes.canPoint(read,actor,fact,when),allowed);
+  const before=interactionView(e).turns;
   assert.equal(notePoint(e,{id:privateFact.id}),undefined);
   await assert.rejects(s.say("什么？",privateFact.id),/当时公开/);
-  s.close();
+  assert.deepEqual(interactionView(e).turns,before);
 });
 
-test("拿起笔不会替玩家开口；递出的字只写一次，引号里的不准不是拒绝写便签",async()=>{
-  const e=town.start(20261206,"aoniwa"),s=bindMioSession(e,town);
-  await s.advance(at(7,19,20)-e.nowMs);
-  await s.say("那道题怎么了？");
-  const turn=latestTurn(e).id,id=moment(e,"study-outline")!.id,before=e.historySize;
+test("拿笔只预览，实际同意后才写一次，引号里的不准是纸条原文",async ctx=>{
+  const {e,s,study:id}=await study();
+  ctx.after(()=>s.close());
+  const turn=(await exchange(s,"那道题怎么了？")).id,before=e.historySize;
   const selected=notePoint(e,{turn});
   assert.equal(selected?.id,id);
   assert.deepEqual(notePoint(e,{id}),selected);
   assert.equal(e.historySize,before);
   const yourWords="不准偷看答案";
-  await s.say("给下次留张便签「"+yourWords+"」",id);
-  assert.equal(latestTurn(e).reply?.takeIdea,true);
+  const written=await exchange(s,"给下次留张便签「"+yourWords+"」",id);
+  assert.equal(written.reply.takeIdea,true);
   assert.equal(notePoint(e,{turn}),undefined);
-  const restored=town.restore(e.snapshot());
+  const restored=forkSave(e,town.restore);
   assert.equal(notePoint(restored,{id}),undefined);
   assert.deepEqual(diaryPapers(restored,at(7,0)),[{yourWords}]);
-  s.close();
 });

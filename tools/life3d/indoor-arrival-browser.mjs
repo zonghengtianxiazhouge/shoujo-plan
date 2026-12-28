@@ -1,34 +1,24 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { browserRun,out } from "./harness.mjs";
+import { inApartment,homePoint } from "../../src/life3d/walk/survey.ts";
+import { indoorTimings } from "./indoor-timing-proof.ts";
+import { officialTown } from "../../src/app/town-session.ts";
+import { writeManualSave } from "../../src/storage/schemas.ts";
 import { mkdir,readFile,writeFile } from "node:fs/promises";
-import { chromium } from "playwright-core";
 import { go,loadFile,startTown } from "../frontend-browser.mjs";
 import { chooseQuality } from "./camera-controls.mjs";
-import { canStandInRoom,clearRoomEdge,doorOutside } from "../../src/life3d/indoor-route.ts";
+import { canStandInRoom,doorOutside } from "../../src/life3d/indoor-route.ts";
 
-const fixtures="dist/life-evidence/indoor-arrival";
+const fixtures=out+"/indoor-arrival";
 const hudOnly=process.env.HUD_ONLY==="1";
 const path=hudOnly?fixtures+(process.env.HUD_EVIDENCE??"-hud"):fixtures;
 const capture=process.env.CAPTURE!=="0";
 const screenshot=process.env.SCREENSHOT!=="0";
-const port=process.env.TEST_PORT||"45261",site="http://127.0.0.1:"+port+"/";
-const server=spawn(process.execPath,["tools/serve-town-model.mjs"],{
-  env:{...process.env,SHOUJO_TOWN_PORT:port},stdio:["ignore","pipe","inherit"],
-});
-const errors=[],unexpected=[];
-let browser;
-try{
-  await new Promise((ok,bad)=>{server.stdout.once("data",ok);server.once("exit",bad);});
-  console.log("loopback player ready");
-  browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE,args:[
-    "--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--disable-dev-shm-usage",
-  ]});
-  const context=await browser.newContext({viewport:capture?{width:820,height:540}:{width:640,height:440}, acceptDownloads:true,timezoneId:"Asia/Shanghai"});
-  await context.route(/^https?:/,r=>{
-    if(r.request().url().startsWith(site)&&!new URL(r.request().url()).pathname.startsWith("/model/"))return r.continue();
-    unexpected.push(r.request().url());return r.abort();
-  });
-  await context.addInitScript(()=>{
+const plan=JSON.parse(await readFile("assets/life3d/plan.json","utf8"));
+const town=officialTown(),timing=indoorTimings(town);
+const toRoom=p=>inApartment(plan,p);
+await browserRun(async(page,site,context)=>{
+  await page.addInitScript(()=>{
     window.actualFrames=[];
     window.actualHudChanges=[];
     document.addEventListener("life-frame",e=>{
@@ -55,10 +45,7 @@ try{
       }
     }).observe(document,{subtree:true,characterData:true,childList:true});
   });
-  const page=await context.newPage();
-  page.on("pageerror",e=>errors.push(e.message));
-  page.on("console",m=>{if(m.type()==="error"&&!m.text().includes("'http://[::1]:*'")) errors.push(m.text());});
-  page.setDefaultTimeout(26000);
+  page.setDefaultTimeout(60000);
   await mkdir(path,{recursive:true});
   await page.goto(site+"life.html?meter");console.log("3D entry loaded");
   await startTown(page);console.log("started original town");
@@ -66,13 +53,16 @@ try{
   const last=()=>page.evaluate(()=>window.current);
   const wait=(f,args)=>page.waitForFunction(f,args,{timeout:35000});
   const near=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]));
-  const data={origin:site+"life.html?meter",browser:browser.version(),externalRequests:"blocked",capture,timelines:{}};
-  for(const [name,source,target,serial,end] of [
-    ["tidy","tidy","bedding",5,[.66,0,-1.4]],
-    ["wash","bedding","privacy",6,doorOutside],
+  const data={origin:site+"life.html?meter",browser:context.browser().version(),externalRequests:"blocked",capture,timelines:{}};
+  for(const [name,source,target,destination] of [
+    ["tidy","tidy","bedding",[.66,0,-1.4]],
+    ["wash","bedding","privacy",doorOutside],
   ]){
     const still=capture&&(process.env.CAPTURE!=="wash"||name==="wash");
-    await loadFile(page,await readFile(fixtures+"/fixture-"+name+".json","utf8"));console.log("Loaded original natural save:",name);
+    const {open,serial,variant}=timing[name],world=open(),end=homePoint(plan,destination);
+    world.setRate("online",1);world.setPaused(true);
+    await loadFile(page,writeManualSave(world.snapshot()));
+    await page.evaluate(()=>{window.current=null;});
     await go(page,"observe");
     await wait(s=>window.current?.anchor===s && window.current.paused && window.current.rate===1,source);
     if(screenshot&&still&&!hudOnly)await page.screenshot({path:path+"/"+name+"-01-source.png",scale:"css"});
@@ -96,7 +86,7 @@ try{
       window.recording=false;return {all:window.actualFrames,hudChanges:window.actualHudChanges};
     });
     const walking=all.filter(f=>f.arrival?.target===target&&!f.paused);
-    await writeFile(path+"/"+name+"-rendered-"+(still?"raw":"continuous")+".json",JSON.stringify({first,moving,arrived,all,hudChanges,errors,unexpected},null,2)+"\n");
+    await writeFile(path+"/"+name+"-rendered-"+(still?"raw":"continuous")+".json",JSON.stringify({variant,first,moving,arrived,all,hudChanges},null,2)+"\n");
     assert.ok(walking.length>=(hudOnly?3:4),JSON.stringify({name,frames:walking.length}));
     const inBetween=walking.filter(f=>f.arrival.metres>.12&&f.arrival.metres<f.arrival.length-.12);
     assert.ok(new Set(inBetween.map(f=>f.position.join())).size>=(hudOnly?1:2),"must render interior feet");
@@ -104,7 +94,7 @@ try{
       const held=all.filter(f=>f.paused&&f.arrival);
       assert.ok(held.length>1&&held.every(f=>near(f.position,moving.position)<.001&&f.time===moving.time));
     }
-    assert.ok(walking.every((f,i)=>f.rate===1 && !f.paused && f.visible && f.position && canStandInRoom(f.position) &&
+    assert.ok(walking.every((f,i)=>f.rate===1 && !f.paused && f.visible && f.position && canStandInRoom(toRoom(f.position)) &&
       (!i || f.arrival.metres>=walking[i-1].arrival.metres-1e-6)));
     assert.ok(walking.every(f=>f.hud===hudMoving),"visible #hud-action must match every 3D approach frame");
     assert.ok(near(first.position,walking[0].position)<.01);
@@ -114,23 +104,23 @@ try{
     if(name==="wash") {
       assert.equal(firstFinal.visible,false);assert.equal(firstFinal.clip,"");assert.equal(firstFinal.position,null);
       assert.equal(firstFinal.camera.mode,"privacy");
+      assert.deepEqual(firstFinal.props,[]);assert.deepEqual(firstFinal.ink,[]);
       assert.equal(firstFinal.hud,"浴室门关着");
       assert.ok(!hudChanges.some(h=>h.text==="浴室门关着"&&h.renderedAnchor!=="privacy"),
         JSON.stringify(hudChanges));
       assert.deepEqual(firstFinal.doorOutside,doorOutside);
-      assert.ok(walking.every(f=>f.position[2]<=doorOutside[2]+.001&&f.clip!=="wash"&&f.clip!=="shower"));
+      assert.ok(walking.every(f=>toRoom(f.position)[2]<=doorOutside[2]+.001&&f.clip!=="wash"&&f.clip!=="shower"));
     } else {
       assert.equal(firstFinal.visible,true);assert.match(firstFinal.clip,/^make_bed/);
       assert.ok(near(firstFinal.position,end)<1e-6);
       assert.equal(firstFinal.hud,first.hud);
     }
     const gaps=walking.slice(1).map((f,i)=>near(f.position,walking[i].position));
-    data.timelines[name]={first,moving:moving??inBetween[0],arrived,walkFrames:walking.length,distinctPositions:new Set(walking.map(f=>f.position.join())).size,
+    data.timelines[name]={variant,first,moving:moving??inBetween[0],arrived,walkFrames:walking.length,distinctPositions:new Set(walking.map(f=>f.position.join())).size,
       biggestWalkDelta:Math.max(...gaps),firstFinal,frames:all,hudChanges};
     console.log(name,walking.length,"真实 1× 过路帧",first.position,"→",walking.at(-1).position,
       "行动首帧",firstFinal.anchor,firstFinal.clip,firstFinal.visible, "HUD",hudMoving,"→",firstFinal.hud,"最大相邻位移",Math.max(...gaps));
   }
-  assert.deepEqual(errors,[]); assert.deepEqual(unexpected,[]);
-  await writeFile(path+"/chromium-real-1x.json",JSON.stringify({...data,errors,unexpected},null,2)+"\n");
-  console.log("真实 WebGL；正式自然档；两个 1× 片段；0 外网请求、0 页面异常。");
-}finally{await browser?.close();server.kill();}
+  await writeFile(path+"/chromium-real-1x.json",JSON.stringify(data,null,2)+"\n");
+},capture?{width:820,height:540}:{width:640,height:440});
+console.log("当前城镇：自然整理床铺与受控床边至浴室片段，1× WebGL、过路 HUD、暂停及隐私通过。");

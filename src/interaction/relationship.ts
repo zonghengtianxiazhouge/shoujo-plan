@@ -69,7 +69,7 @@ export function offeredConfidence(s:InteractionState,turn:Turn,windowMin:number,
 export function listeningSource(s:InteractionState,config:InteractionOptions,turn:Turn,a:Association,model:boolean,log:Log) {
   const source=offeredConfidence(s,turn,config.replyWindowMin,log);
   if(!model||!source)throw Error("没有对应的倾听机会");
-  if(a.listening!==turn.input||a.signals?.some(x=>["press","quiet","stop"].includes(x.kind)))return;
+  if(a.listening!==turn.input||a.signals.some(x=>["press","quiet","stop"].includes(x.kind)))return;
   return source;
 }
 

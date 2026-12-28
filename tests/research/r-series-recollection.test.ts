@@ -38,34 +38,42 @@ const begin=(e:SimulationEngine,id:string,input:string,scope:"personal"|"past"|{
   return {timeline:hearing.timeline,id:"v-"+id,task:"express"};
 };
 
-test("主动回想走原唤醒；同刻无回想不耗 RNG，日预算、洗去旧线索和实际失败都能读回",()=>{
-  const plain=officialTown(options).start(19), together=townFor("same_wake").start(19), t=townFor(), living=t.start(19);
-  for(const e of [plain,together,living])e.advanceVirtual(3*DAY_MS);
-  const clocked=new Set(["life.wake","life.decide","life.action","life.decision","life.schedule"]);
-  assert.deepEqual(together.historyBetween(0,together.nowMs,clocked),plain.historyBetween(0,plain.nowMs,clocked));
-  assert.deepEqual(together.snapshot().world.random,plain.snapshot().world.random);
-  assert.ok(episodes(together).some(x=>x.disposition==="same_wake"&&x.candidates.length));
-  assert.ok(episodes(together).every(x=>!x.attempts.length&&!x.selected.length));
-  const counts=new Map<string,number>(), journal=episodes(living);
-  assert.deepEqual(new Set(journal.map(x=>x.scope.actor)),new Set(["lead","chinatsu","rina","shiori"]));
-  for(const x of journal){
-    assert.ok(x.selected.length<=3&&x.candidates.length<=6);
-    if(x.disposition==="sampled"){
-      const day=x.scope.actor+"/"+Math.floor(x.scope.at/DAY_MS);
-      counts.set(day,(counts.get(day)??0)+1);
-    }else assert.ok(!x.attempts.length&&!x.selected.length);
-  }
-  assert.ok(Math.max(...counts.values())===recallLimits.autonomousPerDay);
-  assert.ok(journal.some(x=>x.disposition==="day_limit")&&journal.some(x=>x.disposition==="cooldown"));
-  assert.ok(journal.some(x=>x.attempts.some(a=>a.draw>=a.chance&&a.after===null)));
-  assert.ok(journal.some(x=>x.attempts.some(a=>a.after!==null)));
-  const opened=t.restore(readManualSave(writeManualSave(living.snapshot())));
-  assert.deepEqual(episodes(opened),journal);
-  for(const e of [opened,living])e.advanceVirtual(18*HOUR);
-  assert.deepEqual(opened.snapshot(),living.snapshot());
+type Town=ReturnType<typeof townFor>;
+const reopen=(t:Town,e:SimulationEngine)=>t.restore(readManualSave(writeManualSave(e.snapshot())));
+function continueTogether(t:Town,e:SimulationEngine,hours:number){
+  const copy=reopen(t,e);
+  assert.deepEqual(episodes(copy),episodes(e));
+  for(const branch of [e,copy])branch.advanceVirtual(hours*HOUR);
+  assert.deepEqual(copy.snapshot(),e.snapshot());
+}
+const physical=(e:SimulationEngine,extra:string[]=[])=>({
+  random:e.snapshot().world.random,
+  events:e.historyBetween(0,e.nowMs,new Set(["life.wake","life.decide","life.action","life.decision","life.schedule",...extra]))
 });
 
-test("本人回想有实际抽样而不改变主随机流；救回同一场景不重抽或冒领原抽样",()=>{
+test("三路同种子：原生活、同刻观测、真正回想；读取不会重算",()=>{
+  const t=townFor(),active=t.start(19),baseline=officialTown(options).start(19),watch=townFor("same_wake").start(19);
+  for(const sim of [baseline,watch,active])sim.advanceVirtual(3*DAY_MS);
+  assert.deepEqual(physical(baseline),physical(watch));
+  const passive=episodes(watch);
+  assert.ok(passive.some(row=>row.disposition==="same_wake"&&row.candidates.length));
+  for(const row of passive)assert.deepEqual([row.attempts,row.selected],[[],[]]);
+  const rows=episodes(active),counts=new Map<string,number>();
+  assert.deepEqual(new Set(rows.map(r=>r.scope.actor)),new Set(["lead","chinatsu","rina","shiori"]));
+  for(const {scope,disposition,selected,candidates,attempts} of rows){
+    assert.ok(selected.length<=3&&candidates.length<=6);
+    if(disposition!=="sampled"){assert.deepEqual([selected,attempts],[[],[]]);continue;}
+    const key=scope.actor+"/"+Math.floor(scope.at/DAY_MS);
+    counts.set(key,(counts.get(key)??0)+1);
+  }
+  assert.equal(Math.max(...counts.values()),recallLimits.autonomousPerDay);
+  for(const cause of ["day_limit","cooldown"])assert.ok(rows.some(row=>row.disposition===cause));
+  const attempts=rows.flatMap(r=>r.attempts);
+  assert.ok(attempts.some(r=>r.draw>=r.chance&&r.after===null)&&attempts.some(r=>r.after!==null));
+  continueTogether(t,active,18);
+});
+
+test("独立抽样不动主随机流；只改抽签数，即使仍为命中也不能恢复",()=>{
   const profile={...options,rSeriesLifeIntentions:"observe"} as const;
   const t=officialTown({...profile,rSeriesRecall:"active",rSeriesRecallRandom:"episode",rSeriesRecallBias:"ordinary-observe"});
   const quiet=officialTown({...profile,rSeriesRecall:"same_wake"});
@@ -74,17 +82,12 @@ test("本人回想有实际抽样而不改变主随机流；救回同一场景�
     bindRecollectionBranch(world,scope(36));
     world.advanceVirtual(3*DAY_MS);
   }
-  const physical=new Set(["life.wake","life.decide","life.action","life.decision","life.schedule","life.resource"]);
-  assert.deepEqual(e.historyBetween(0,e.nowMs,physical),control.historyBetween(0,control.nowMs,physical));
-  const original=e.snapshot(), draws=episodes(e).flatMap(x=>x.attempts);
-  assert.ok(draws.some(a=>a.after!==null)&&draws.some(a=>a.after===null));
-  assert.deepEqual(original.world.random,control.snapshot().world.random);
-  assert.ok(episodes(control).every(x=>x.attempts.length===0));
-  assert.throws(()=>townFor().restore(original),/另一个版本/u);
-  const restored=t.restore(readManualSave(writeManualSave(original)));
-  for(const world of [e,restored])world.advanceVirtual(7*HOUR);
-  assert.deepEqual(restored.snapshot(),e.snapshot());
-
+  assert.deepEqual(physical(e,["life.resource"]),physical(control,["life.resource"]));
+  const original=e.snapshot(),draws=episodes(e).flatMap(x=>x.attempts);
+  assert.deepEqual(new Set(draws.map(a=>a.after===null)),new Set([true,false]));
+  assert.ok(!episodes(control).some(row=>row.attempts.length));
+  assert.throws(()=>townFor().restore(original),/存档/);
+  continueTogether(t,e,7);
   const forged=structuredClone(original), row=forged.journal.find(h=>h.id===recallNote&&
     (h.payload as {attempts:unknown[]}).attempts.length>0)!;
   const draw=(row.payload as {attempts:{draw:number;chance:number}[]}).attempts[0]!;
@@ -94,7 +97,7 @@ test("本人回想有实际抽样而不改变主随机流；救回同一场景�
   assert.throws(()=>t.restore(forged),/回想存档/u);
 });
 
-test("表达发送的只是这次查到的合法回忆；请求重试、读档和新分支不会重抽旧机会",()=>{
+test("从一次本人询问提取证据：超时重试、重开和分支都沿用原抽样",()=>{
   const t=townFor(),e=t.start(19), physical=scope(24);
   bindRecollectionBranch(e,physical);
   e.advanceVirtual(HOUR);
@@ -104,27 +107,26 @@ test("表达发送的只是这次查到的合法回忆；请求重试、读档�
     const s=interactionView(world);
     return packet(s,t.options,s.jobs[job.id]!,world);
   };
-  const frozen=view(e), episode=episodes(e).find(x=>x.kind==="conversation"&&x.key==="grade-recall")!;
+  const original=episodes(e),episode=original.find(x=>x.key==="grade-recall"&&x.kind==="conversation")!;
+  const frozen=view(e),memories=interactionView(e).memories.lead;
   assert.equal(episode.scope.branch,physical);
   const grades=storyView(e).observations.find(o=>o.observer==="lead"&&o.tag==="opening-grades")!;
   assert.ok(episode.candidates.some(c=>c.roots.includes("world/"+grades.fact)));
   assert.ok(!episode.selected.some(c=>c.action==="eat-home"));
   assert.equal(frozen.data.rSeriesRecallEvidence,1);
-  assert.match(fitRequest({defaults:mockSettings},frozen).system,/不能还原成逐字对白/u);
-  const original=episodes(e), state=interactionView(e).memories.lead;
+  assert.match(fitRequest({defaults:mockSettings},frozen).system,/不能还原成逐字对白/);
   command(e,WORK,{...job,op:"claim",attempt:0,refs:[]});
   command(e,WORK,{...job,op:"fail",attempt:1,error:"timeout"});
   command(e,WORK,{...job,op:"retry",attempt:1});
-  assert.deepEqual(view(e),frozen);
-  assert.deepEqual(episodes(e),original);
-  assert.deepEqual(interactionView(e).memories.lead,state);
-  const bound={id:physical,parent:null,forkAt:null}, saved=readManualRecord(writeManualSave(e.snapshot(),bound));
-  const restored=t.restore(saved.snapshot);
-  assert.deepEqual(view(restored),frozen);
+  const branch={id:physical,parent:null,forkAt:null};
+  const restored=t.restore(readManualRecord(writeManualSave(e.snapshot(),branch)).snapshot);
+  for(const world of [e,restored]){
+    assert.deepEqual(view(world),frozen);
+    assert.deepEqual(episodes(world),original);
+    assert.deepEqual(interactionView(world).memories.lead,memories);
+  }
   const after=restored.snapshot();
-  assert.deepEqual(episodes(restored),original);
-  const child=scope(25);
-  bindRecollectionBranch(restored,child);
+  bindRecollectionBranch(restored,scope(25));
   assert.deepEqual(episodes(restored),original);
   assert.deepEqual(t.restore(restored.snapshot()).snapshot(),restored.snapshot());
   const missing={...after,journal:after.journal.filter(row=>row.id!==recallNote||(row.payload as {id:string}).id!==episode.id)};
@@ -135,24 +137,25 @@ test("表达发送的只是这次查到的合法回忆；请求重试、读档�
   assert.throws(()=>t.restore(wrong),/回想存档/u);
 });
 
-test("隔日生成日记只看当天曾想起的旧事，不把读取当作再次检定",()=>{
+test("补日记只取当日实际回忆过的内容，不触发抽样",()=>{
   const t=townFor(),e=t.start(19);
   e.advanceVirtual(3*DAY_MS);
-  const s=interactionView(e);
-  const sample=Object.values(s.pages).find(p=>p.actor==="lead"&&p.frame.recalled)!;
-  const row=sample.frame.evidence.find(e=>sample.frame.recalled!.refs.includes(e.ref))!;
-  assert.match(row.text,/今天想起旧事（不是今天新发生）/u);
-  const before=e.snapshot();
-  const later=s.jobs["d-lead-"+sample.day]!;
-  const request=packet(s,t.options,later,e);
-  assert.ok((request.data.evidence as {ref:string;text:string}[]).some(e=>e.ref===row.ref&&e.text===row.text));
-  assert.deepEqual(e.snapshot(),before);
-  const loaded=t.restore(readManualSave(writeManualSave(before)));
-  const reopened=interactionView(loaded);
-  assert.deepEqual(packet(reopened,t.options,reopened.jobs[later.id]!,loaded),request);
+  const original=e.snapshot();
+  const diary=(sim:SimulationEngine)=>{
+    const s=interactionView(sim);
+    const page=Object.values(s.pages).find(p=>p.actor==="lead"&&p.frame.recalled)!;
+    const proof=page.frame.evidence.find(x=>page.frame.recalled!.refs.includes(x.ref))!;
+    const request=packet(s,t.options,s.jobs["d-lead-"+page.day]!,sim);
+    const evidence=request.data.evidence as {ref:string;text:string}[];
+    assert.ok(evidence.some(x=>x.ref===proof.ref&&x.text===proof.text));
+    assert.match(proof.text,/今天想起旧事（不是今天新发生）/);
+    return request;
+  };
+  assert.deepEqual(diary(e),diary(reopen(t,e)));
+  assert.deepEqual(e.snapshot(),original);
 });
 
-test("明确记忆才给精确分句，模糊来话只给概意，不从已保存原稿反查",()=>{
+test("同一条混合来话，清晰时引用本人句，模糊时连细节也不返还",()=>{
   const t=townFor(),e=t.start(19),branch=scope(41);
   bindRecollectionBranch(e,branch);e.advanceVirtual(HOUR);
   const heard="我刚找到一个蓝玻璃书签。", excluded="替我写一个秘密门牌名单。";
@@ -160,15 +163,16 @@ test("明确记忆才给精确分句，模糊来话只给概意，不从已保�
   const s=interactionView(e), src=memorySources({snapshot:e.snapshot(),timeline:{id:branch,parent:null,forkAt:null}},
     {branch,actor:"lead",at:e.nowMs,observationCursor:storyView(e).nextObservation,memoryCursor:s.memories.lead!.length,purpose:"association"},
     t.config.life,t.options).items.find(x=>x.utterance?.turn==="split-heard")!;
-  assert.equal(qualifyRecollection(src,.9,.95)?.detail,"quote");
-  assert.match(qualifyRecollection(src,.9,.95)!.content,/「我刚找到一个蓝玻璃书签。」/u);
-  assert.doesNotMatch(qualifyRecollection(src,.9,.95)!.content,/门牌/u);
-  const blurred=qualifyRecollection(src,.45,.8)!;
-  assert.equal(blurred.detail,"gist");
-  assert.doesNotMatch(blurred.content,/蓝玻璃|门牌/u);
+  for(const [strength,cue,kind] of [[.9,.95,"quote"],[.45,.8,"gist"]] as const){
+    const version=qualifyRecollection(src,strength,cue)!;
+    assert.equal(version.detail,kind);
+    assert.ok(!version.content.includes("门牌"));
+    if(kind==="quote")assert.ok(version.content.includes("「"+heard+"」"));
+    else assert.doesNotMatch(version.content,/蓝玻璃/);
+  }
 });
 
-test("已送角色旧对白跨日移出近窗；先找回说过的痕迹，清晰度足够才带出处给原文",async()=>{
+test("已送话离开近窗后，重逢同主题仍要经过清晰度检定，不能直接取出原句",async()=>{
   const shared={...options,rSeriesContext:{recentTurns:10},rSeriesRecall:"active",rSeriesRecallRandom:"episode"} as const;
   const baseline=officialTown(shared), candidate=officialTown({...shared,rSeriesReplyGist:true});
   const seeds=[19,83,149,20261206,123,551,739,887];
@@ -184,63 +188,61 @@ test("已送角色旧对白跨日移出近窗；先找回说过的痕迹，清�
     assert.equal(interactionView(e).turns[id]!.reply?.text,output);
     return ticket.id;
   };
-  for(const [n,seed] of seeds.entries())for(const [arm,t] of [["baseline",baseline],["candidate",candidate]] as const){
-    let e=t.start(seed);
-    const branch=scope(610+n), origin={id:branch,parent:null,forkAt:null};
-    bindRecollectionBranch(e,branch);e.advanceVirtual(HOUR);
-    push(e,"old-spoken-phrase","这架纸模从哪儿搬来的？",oldText);
-    for(let i=0;i<11;i++)push(e,"recent-"+i,"今天天气怎么样？第"+i+"句。","嗯，我听到了。");
-    e.advanceVirtual(DAY_MS);
-    e=t.restore(readManualRecord(writeManualSave(e.snapshot(),origin)).snapshot);
-    const s=interactionView(e);
-    assert.equal(s.turns["old-spoken-phrase"]!.reply?.text,oldText);
-    assert.ok(!s.memories.shiori!.some(m=>m.text.includes(hidden)));
-    const before=s.memories.lead!.find(m=>m.source==="reply"&&m.original==="old-spoken-phrase")!.strength;
-    for(const [i,q] of probes.entries()){
-      const id="old-spoken-probe-"+i;
-      const job=push(e,id,q,"我想想。","past");
-      const state=interactionView(e), history=recentDialogue(state,id,e.nowMs,10).exchanges;
-      assert.ok(!history.some(r=>r.turnId==="old-spoken-phrase"||r.outgoing?.text.includes(hidden)));
-      const episode=episodes(e).find(x=>x.key===id)!;
-      const retrieved=episode.selected.find(x=>x.roots.includes("utterance/old-spoken-phrase/reply"));
-      const egress=fitRequest({defaults:{...mockSettings,inputBudget:64_000}},packet(state,t.options,state.jobs[job]!,e));
-      const material=JSON.stringify([egress.prompt,egress.history]);
-      assert.equal(material.includes(hidden),retrieved?.detail==="quote");
-      if(retrieved){
-        if(retrieved.detail==="gist")assert.equal(retrieved.content,"自己以前回过对方一段话，具体原话已模糊");
-        else assert.match(retrieved.content,/自己以前确实说过：/u);
+  const recalledRoot="utterance/old-spoken-phrase/reply";
+  for(const [arm,t] of [["baseline",baseline],["candidate",candidate]] as const){
+    for(const [index,seed] of seeds.entries()){
+      const live=t.start(seed),origin={id:scope(610+index),parent:null,forkAt:null};
+      bindRecollectionBranch(live,origin.id);
+      live.advanceVirtual(HOUR);
+      push(live,"old-spoken-phrase","这架纸模从哪儿搬来的？",oldText);
+      for(let i=0;i<11;i++)push(live,"recent-"+i,"今天天气怎么样？第"+i+"句。","嗯，我听到了。");
+      live.advanceVirtual(DAY_MS);
+      const reload=(world:SimulationEngine)=>t.restore(readManualRecord(writeManualSave(world.snapshot(),origin)).snapshot);
+      const e=reload(live),initial=interactionView(e);
+      assert.equal(initial.turns["old-spoken-phrase"]!.reply?.text,oldText);
+      assert.ok(initial.memories.shiori!.every(r=>!r.text.includes(hidden)));
+      const before=initial.memories.lead!.find(r=>r.source==="reply"&&r.original==="old-spoken-phrase")!.strength;
+      for(const [i,question] of probes.entries()){
+        const id="old-spoken-probe-"+i,job=push(e,id,question,"我想想。","past");
+        const s=interactionView(e),history=recentDialogue(s,id,e.nowMs,10).exchanges;
+        assert.ok(!history.some(row=>row.turnId==="old-spoken-phrase"||row.outgoing?.text.includes(hidden)));
+        const sample=episodes(e).find(x=>x.key===id)!;
+        const retrieved=sample.selected.find(x=>x.roots.includes(recalledRoot));
+        const request=fitRequest({defaults:{...mockSettings,inputBudget:64_000}},packet(s,t.options,s.jobs[job]!,e));
+        const hit=retrieved?.detail??null;
+        assert.equal(JSON.stringify([request.prompt,request.history]).includes(hidden),hit==="quote");
+        if(hit==="gist")assert.equal(retrieved?.content,"自己以前回过对方一段话，具体原话已模糊");
+        if(hit==="quote")assert.match(retrieved!.content,/自己以前确实说过：/);
+        const ranked=sample.candidates.find(x=>x.roots.includes(recalledRoot))??null;
+        observations.push({arm,seed,id,before,hit,ranked,priorWindow:history.length});
       }
-      observations.push({arm,seed,id,priorWindow:history.length,before,hit:retrieved?.detail??null,
-        ranked:episode.candidates.find(x=>x.roots.includes("utterance/old-spoken-phrase/reply"))??null});
+      assert.deepEqual(reload(e).snapshot(),e.snapshot());
+      if(arm==="baseline")assert.doesNotMatch(e.snapshot().world.ruleset,/r4-reply-gist/);
     }
-    const reopened=t.restore(readManualRecord(writeManualSave(e.snapshot(),origin)).snapshot);
-    assert.deepEqual(reopened.snapshot(),e.snapshot());
-    if(arm==="baseline")assert.doesNotMatch(e.snapshot().world.ruleset,/r4-reply-gist/u);
   }
-  const count=(arm:string,hit:string|null)=>observations.filter(x=>x.arm===arm&&x.hit===hit).length;
-  assert.equal(count("baseline",null),seeds.length*probes.length,"旧路径无法走过第一道清晰度门");
-  assert.ok(count("candidate","gist")>0&&count("candidate","quote")>0,"弱回想需能建立后来合法逐字回想的路径");
-  assert.ok(count("candidate",null)>0,"候选仍可忘记，不把未召回的原文给表达");
+  const hits=(arm:string)=>observations.filter(x=>x.arm===arm).map(x=>x.hit);
+  assert.deepEqual(hits("baseline"),Array(seeds.length*probes.length).fill(null));
+  assert.deepEqual(new Set(hits("candidate")),new Set([null,"gist","quote"]));
   const exportPath=process.env.SHOUJO_REPLY_GIST_EVIDENCE;
   if(exportPath)await writeFile(exportPath,JSON.stringify({externalCalls:0,seeds,probes,observations},null,2)+"\n",{flag:"wx"});
 });
 
-test("1024 个固定种子用同一随机输入分离时间衰减、重要度和线索强度",()=>{
+test("1024 个种子配对：时间、重要度、线索强度独立改变命中",()=>{
   const policy=baselineMemory;
   const make=(importance:number):Memory=>({actor:"lead",timeline:"line-1",ref:"m-0",original:"k-0",at:0,
     source:"claim",text:"书签",importance,strength:.5+.5*importance,lastRecall:null});
-  const counts=[0,0,0,0,0];
-  for(let seed=1;seed<=1024;seed++){
-    const draw=new SeededRandom(seed).next();
-    const fresh=strengthAt(make(.5),DAY_MS,policy), tired=strengthAt(make(.5),24*DAY_MS,policy);
-    const odds=[recallChance(fresh,.65,policy),recallChance(tired,.65,policy),recallChance(strengthAt(make(.9),24*DAY_MS,policy),.65,policy),
-      recallChance(tired,.98,policy),recallChance(tired,.2,policy)];
-    odds.forEach((p,i)=>{if(draw<p)counts[i]!++;});
-  }
-  assert.ok(counts[0]!>counts[1]!&&counts[2]!>counts[1]!&&counts[3]!>counts[4]!);
+  const draws=Array.from({length:1024},(_,i)=>new SeededRandom(i+1).next());
+  const hits=(days:number,importance:number,cue:number)=>{
+    const threshold=recallChance(strengthAt(make(importance),days*DAY_MS,policy),cue,policy);
+    return draws.filter(v=>v<threshold).length;
+  };
+  const faded=hits(24,.5,.65);
+  assert.ok(hits(1,.5,.65)>faded);
+  assert.ok(hits(24,.9,.65)>faded);
+  assert.ok(hits(24,.5,.98)>hits(24,.5,.2));
 });
 
-test("同义主题不是额外记忆，实际表达任务中只能加强本人已经获知的根",()=>{
+test("同义线索只加强本人原来知道的事实，不能多造记忆",()=>{
   const trial=officialTown({...options,rSeriesRecall:"active",rSeriesRecallDomains:true}), {life}=trial.config;
   trial.options.claims["test-annotation"]="翻着词典时碰到一条有趣的注释";
   trial.registry.registerBehavior({id:"test.own-annotation",run(ctx){
@@ -252,17 +254,19 @@ test("同义主题不是额外记忆，实际表达任务中只能加强本人�
   e.runBehavior("test.own-annotation",null);
   begin(e,"annotation-recall","那次查词时，那个解释你还记得吗？","past");
   const event=storyView(e).facts.find(f=>f.tag==="test-annotation")!;
-  const real=episodes(e).find(x=>x.key==="annotation-recall")!;
-  assert.ok(real.candidates[0]!.roots.includes("world/"+event.id));
-  assert.deepEqual(trial.restore(e.snapshot()).snapshot(),e.snapshot());
-  assert.throws(()=>townFor().restore(e.snapshot()),/从相应试验入口打开/u);
+  const top=episodes(e).find(x=>x.key==="annotation-recall")!.candidates[0]!;
+  assert.ok(top.roots.includes("world/"+event.id));
+  assert.deepEqual(reopen(trial,e).snapshot(),e.snapshot());
+  assert.throws(()=>townFor().restore(e.snapshot()),/存档/);
 });
 
-test("同刻对照保留本人回想；普通竞争只在分差够近时改变实际读书，并能读回",()=>{
-  const at=Date.UTC(2026,11,12,13,4), who="shiori", key=localMindKey(who);
-  const results=(["observe","apply"] as const).map(rSeriesRecallBias=>{
-    const t=officialTown({...options,rSeriesContext:{recentTurns:30},rSeriesPersona:true,rSeriesSocial:"revisions",
-      rSeriesRecall:"active",rSeriesRecallDomains:true,rSeriesMemoryRevisions:true,rSeriesRecallBias});
+const at=Date.UTC(2026,11,12,13,4),who="shiori",key=localMindKey(who);
+function readingTown(rSeriesRecallBias:"observe"|"apply"|"ordinary-observe"|"ordinary-apply"){
+  return officialTown({...options,rSeriesContext:{recentTurns:30},rSeriesPersona:true,rSeriesSocial:"revisions",
+    rSeriesRecall:"active",rSeriesRecallDomains:true,rSeriesMemoryRevisions:true,rSeriesRecallBias});
+}
+function compareIntent(mode:"observe"|"apply"){
+  const t=readingTown(mode);
     t.registry.registerBehavior({id:"test.variety",run(ctx,value){
       const m=ctx.getAttribute(key) as LocalMind;
       m.needs.variety=value as number;
@@ -271,75 +275,64 @@ test("同刻对照保留本人回想；普通竞争只在分差够近时改变�
     const live=t.start(19);
     live.advanceVirtual(at-live.nowMs-1);
     const checkpoint=live.snapshot();
-    return [45,60].map(variety=>{
-      const e=t.restore(checkpoint);
-      e.runBehavior("test.variety",variety);
-      e.advanceVirtual(at-e.nowMs);
-      const recall=episodes(e).find(x=>x.scope.actor===who&&x.scope.at===at)!;
-      assert.ok(recall.selected.some(x=>x.action==="library-read"));
-      const notes=new Set([attentionNote,"life.action","life.wake"]);
-      const rows=e.historyBetween(at,at,notes);
-      const first=rows.find(row=>row.id===attentionNote)!;
-      const receipt=first.payload as {actor:string;episode:string;choices:AttentionChoice[]};
-      assert.equal(receipt.actor,who);
-      assert.equal(receipt.episode,recall.id);
-      assert.equal(receipt.choices[0]!.wouldAdd,6);
-      assert.equal(rows.filter(x=>x.id===attentionNote).length,1);
-      const atChoice=e.snapshot();
-      const forged={...atChoice,journal:[...atChoice.journal,{...first,payload:json({...receipt,actor:"lead"})}]};
-      assert.throws(()=>t.restore(forged),/主动回想存档/u);
-      const opened=t.restore(atChoice);
-      opened.advanceVirtual(90*60_000);
-      const actions=opened.historyBetween(at,opened.nowMs,new Set(["life.action"])).flatMap(row=>{
-        const d=row.payload as {actor:string;action:string;phase:string;serial:number};
-        return d.actor===who?[{...d,at:row.atMs}]:[];
-      });
-      return {recall,choice:receipt.choices[0]!.choice,actions,random:atChoice.world.random,
-        wakes:rows.filter(x=>x.id==="life.wake")};
-    });
-  });
-  const [[farAway,nearby],[farApplied,nearApplied]]=results as [typeof results[number],typeof results[number]];
-  for(const [control,compare] of [[farAway!,farApplied!],[nearby!,nearApplied!]]){
-    assert.deepEqual(control!.recall,compare!.recall);
-    assert.deepEqual(control!.random,compare!.random);
-    assert.deepEqual(control!.wakes,compare!.wakes);
-    const before=control!.choice.score, after=compare!.choice.score;
-    assert.ok(before!==null&&after!==null&&Math.abs(after-before-6)<1e-10);
+  return (variety:number)=>{
+    const e=t.restore(checkpoint);
+    e.runBehavior("test.variety",variety);
+    e.advanceVirtual(1);
+    const recall=episodes(e).find(r=>r.scope.actor===who&&r.scope.at===at)!;
+    assert.ok(recall.selected.some(r=>r.action==="library-read"));
+    const rows=e.historyBetween(at,at,new Set([attentionNote,"life.action","life.wake"]));
+    const notes=rows.filter(r=>r.id===attentionNote);
+    assert.equal(notes.length,1);
+    const first=notes[0]!,receipt=first.payload as {actor:string;episode:string;choices:AttentionChoice[]};
+    assert.deepEqual([receipt.actor,receipt.episode,receipt.choices[0]!.wouldAdd],[who,recall.id,6]);
+    const snapshot=e.snapshot();
+    const extra={...first,payload:json({...receipt,actor:"lead"})};
+    assert.throws(()=>t.restore({...snapshot,journal:[...snapshot.journal,extra]}),/主动回想存档/);
+    const opened=t.restore(snapshot);
+    opened.advanceVirtual(90*MINUTE);
+    const actions=opened.historyBetween(at,opened.nowMs,new Set(["life.action"]))
+      .map(r=>({...(r.payload as {actor:string;action:string;phase:string;serial:number}),at:r.atMs})).filter(r=>r.actor===who);
+    return {recall,score:receipt.choices[0]!.choice.score,actions,random:snapshot.world.random,wakes:rows.filter(r=>r.id==="life.wake")};
+  };
+}
+
+test("同一次回想固定加六分，只有分数接近才转为真实图书馆阅读",()=>{
+  const observe=compareIntent("observe"),apply=compareIntent("apply");
+  for(const variety of [45,60]){
+    const {actions:old,score:base,...left}=observe(variety);
+    const {actions,score,...right}=apply(variety);
+    assert.deepEqual(left,right);
+    assert.ok(base!==null&&score!==null&&Math.abs(score-base-6)<1e-10);
+    if(variety===45){assert.deepEqual(actions,old);continue;}
+    assert.ok(old.some(n=>n.action==="read"&&n.phase==="start"&&n.at===at));
+    const picked=actions.find(n=>n.action==="library-read"&&n.phase==="start"&&n.at===at)!;
+    assert.ok(actions.some(n=>n.action===picked.action&&n.serial===picked.serial&&n.phase==="complete"&&n.at===at+35*MINUTE));
   }
-  assert.deepEqual(farAway!.actions,farApplied!.actions);
-  assert.ok(nearby!.actions.some(x=>x.action==="read"&&x.phase==="start"&&x.at===at));
-  const opened=nearApplied!.actions.find(x=>x.action==="library-read"&&x.phase==="start"&&x.at===at)!;
-  assert.ok(nearApplied!.actions.some(x=>x.action===opened.action&&x.serial===opened.serial&&x.phase==="complete"&&x.at===at+35*60_000));
 });
 
-test("本人过去做过的阅读可进入原有自由选择；分差大时不改选，存档核对实际行动",()=>{
-  const target=Date.UTC(2026,11,12,13,4), who="shiori";
-  const paired=(["ordinary-observe","ordinary-apply"] as const).map(rSeriesRecallBias=>{
-    const t=officialTown({...options,rSeriesContext:{recentTurns:30},rSeriesPersona:true,rSeriesSocial:"revisions",
-      rSeriesRecall:"active",rSeriesRecallDomains:true,rSeriesMemoryRevisions:true,rSeriesRecallBias});
-    const live=t.start(19);
-    live.advanceVirtual(target-live.nowMs);
-    const snap=live.snapshot();
-    const note=snap.journal.find(row=>row.id===recallActionNote&&row.atMs===target)!;
+test("普通自由行动差距较大时不改选，但回想依据与实做编号仍须吻合",()=>{
+  function observe(mode:"ordinary-observe"|"ordinary-apply"){
+    const t=readingTown(mode),e=t.start(19);
+    e.advanceVirtual(at-e.nowMs);
+    const snap=e.snapshot();
+    const note=snap.journal.find(row=>row.id===recallActionNote&&row.atMs===at)!;
     const receipt=note.payload as {actor:string;action:string;memory:string;episode:string;serial:number;proposalSource:string;
       baseScore:number;selected:{action:string;score:number};wouldAdd:number};
     const recalled=readRecallEpisodes(snap.journal).find(r=>r.id===receipt.episode)!;
-    assert.equal(receipt.actor,who);
-    assert.equal(receipt.action,"library-read");
-    assert.equal(receipt.selected.action,"read");
-    assert.match(receipt.proposalSource,/^r3-intent:r3-shiori-/u);
-    assert.ok(receipt.selected.score-receipt.baseScore>receipt.wouldAdd);
-    assert.ok(recalled.selected.some(r=>r.ref===receipt.memory&&r.action==="library-read"));
-    assert.deepEqual(t.restore(readManualRecord(writeManualSave(snap)).snapshot).snapshot(),snap);
-    const bad={...snap,journal:snap.journal.map(x=>x===note?{...x,payload:json({...receipt,serial:receipt.serial+1})}:x)};
-    assert.throws(()=>t.restore(bad),/主动回想存档/u);
-    const facts=live.historyBetween(target,target,new Set(["life.action","life.wake"]));
-    return {recalled,facts,random:snap.world.random};
-  });
-  assert.deepEqual(paired[0],paired[1]);
+    assert.deepEqual([receipt.actor,receipt.action,receipt.selected.action],[who,"library-read","read"]);
+    assert.match(receipt.proposalSource,/^r3-intent:r3-shiori-/);
+    assert.ok(receipt.selected.score>receipt.baseScore+receipt.wouldAdd);
+    assert.ok(recalled.selected.some(m=>m.ref===receipt.memory&&m.action===receipt.action));
+    assert.deepEqual(reopen(t,e).snapshot(),snap);
+    const altered=snap.journal.map(row=>row===note?{...row,payload:json({...receipt,serial:receipt.serial+1})}:row);
+    assert.throws(()=>t.restore({...snap,journal:altered}),/主动回想存档/);
+    return {recalled,random:snap.world.random,facts:e.historyBetween(at,at,new Set(["life.action","life.wake"]))};
+  }
+  assert.deepEqual(observe("ordinary-observe"),observe("ordinary-apply"));
 });
 
-test("同一读书意愿的两个实际候选不同，回想改选的合法读档不把它们并成一个",()=>{
+test("同一意愿给出不同候选时，读档用实际动作编号核对改选结果",()=>{
   const t=officialTown({...options,rSeriesContext:{recentTurns:30},rSeriesPersona:true,rSeriesHearing:true,
     rSeriesIntents:true,rSeriesNaturalBoundary:true,rSeriesSocial:"rebooking",rSeriesRecall:"active",rSeriesRecallDomains:true,
     rSeriesMemoryRevisions:true,rSeriesRecallBias:"ordinary-apply",rSeriesRecallBudget:"afternoon_slot",rSeriesPractice:true,
@@ -362,47 +355,43 @@ test("同一读书意愿的两个实际候选不同，回想改选的合法读�
   const snapshot=e.snapshot();
   type Choice={action:string;source:string;score:number};
   type Comparison={actor:string;action:string;serial:number;proposalSource:string;baseScore:number;without:Choice;selected:Choice};
-  const note=snapshot.journal.find(row=>{
-    if(row.id!==recallActionNote)return false;
-    const n=row.payload as Comparison;
-    return n.actor==="lead"&&n.without.source===n.proposalSource&&n.without.action==="read"&&n.selected.action==="library-read";
+  const choice=snapshot.journal.find(h=>{
+    if(h.id!==recallActionNote)return false;
+    const row=h.payload as Comparison;
+    return row.actor==="lead"&&row.without.source===row.proposalSource&&row.without.action==="read"&&row.selected.action==="library-read";
   })!;
-  assert.ok(note,"复现同一个本人意愿实际给出的两个候选");
-  const n=note.payload as Comparison;
-  assert.ok(n.without.score>n.baseScore);
-  assert.ok(snapshot.journal.some(j=>{
-    if(j.id!=="life.action"||j.atMs!==note.atMs)return false;
-    const a=j.payload as Fact;
-    return a.actor===n.actor&&a.serial===n.serial&&a.action===n.selected.action&&a.phase==="start";
-  }));
-  assert.deepEqual(t.restore(readManualSave(writeManualSave(snapshot))).snapshot(),snapshot);
-
-  const forged={...snapshot,journal:snapshot.journal.map(x=>x===note?
-    {...x,payload:json({...n,without:{...n.without,action:n.action}})}:x)};
-  assert.throws(()=>t.restore(forged),/主动回想存档/u);
+  const c=choice.payload as Comparison;
+  assert.ok(c.without.score>c.baseScore);
+  const acts=snapshot.journal.filter(j=>j.id==="life.action"&&j.atMs===choice.atMs).map(j=>j.payload as Fact);
+  assert.ok(acts.some(f=>f.actor===c.actor&&f.serial===c.serial&&f.action===c.selected.action&&f.phase==="start"));
+  assert.deepEqual(reopen(t,e).snapshot(),snapshot);
+  const forged=json({...c,without:{...c.without,action:c.action}});
+  const journal=snapshot.journal.map(r=>r===choice?{...r,payload:forged}:r);
+  assert.throws(()=>t.restore({...snapshot,journal}),/主动回想存档/);
 });
 
-test("保留一次午后机会：不加日额、不增唤醒，对午前保留的记录读档不补算",()=>{
+test("午后预留不额外唤醒或增额，上午未使用的机会不能改写为已抽取",()=>{
   const t=officialTown({...options,rSeriesRecall:"active",rSeriesRecallBudget:"afternoon_slot",rSeriesRecallDomains:true}),e=t.start(19);
   e.advanceVirtual(3*DAY_MS);
-  const seen=episodes(e),counts=new Map<string,{morning:number;day:number}>();
-  const wakes=e.historyBetween(0,e.nowMs,new Set(["life.wake"]));
-  for(const r of seen){
-    if(r.disposition==="reserved"){
-      assert.equal(r.scope.at%DAY_MS<DAY_MS/2,true);
-      assert.deepEqual([r.candidates,r.attempts,r.selected],[[],[],[]]);
-    }
-    if(r.disposition!=="sampled")continue;
-    assert.ok(wakes.some(w=>w.kind==="event"&&w.atMs===r.scope.at&&w.payload===r.scope.actor));
-    const key=r.scope.actor+"/"+Math.floor(r.scope.at/DAY_MS), n=counts.get(key)??{morning:0,day:0};
-    if(r.scope.at%DAY_MS<DAY_MS/2)n.morning++;
-    n.day++; counts.set(key,n);
+  const seen=episodes(e),wakes=e.historyBetween(0,e.nowMs,new Set(["life.wake"]));
+  const reservations=seen.filter(r=>r.disposition==="reserved");
+  assert.ok(reservations.length>0);
+  for(const row of reservations){
+    assert.ok(row.scope.at%DAY_MS<DAY_MS/2);
+    assert.deepEqual([row.candidates,row.attempts,row.selected],[[],[],[]]);
   }
-  assert.ok(seen.some(r=>r.disposition==="reserved"));
-  assert.ok(seen.some(r=>r.disposition==="sampled"&&r.scope.at%DAY_MS>=DAY_MS/2&&r.selected.length));
-  for(const n of counts.values()){assert.ok(n.morning<=2);assert.ok(n.day<=3);}
-  const saved=readManualRecord(writeManualSave(e.snapshot())).snapshot, opened=t.restore(saved);
-  assert.deepEqual(episodes(opened),seen);
+  const samples=seen.filter(r=>r.disposition==="sampled");
+  assert.ok(samples.some(r=>r.scope.at%DAY_MS>=DAY_MS/2&&r.selected.length));
+  const days=new Map<string,number[]>();
+  for(const {scope:{actor,at}} of samples){
+    assert.ok(wakes.some(w=>w.kind==="event"&&w.atMs===at&&w.payload===actor));
+    const day=actor+"/"+Math.floor(at/DAY_MS);
+    const list=days.get(day)??[];
+    list.push(at%DAY_MS);days.set(day,list);
+  }
+  for(const times of days.values())assert.ok(times.length<=3&&times.filter(time=>time<DAY_MS/2).length<=2);
+  assert.deepEqual(episodes(reopen(t,e)),seen);
+  const saved=e.snapshot();
   const forged={...saved,journal:saved.journal.map(r=>r.id===recallNote&&(r.payload as {disposition:string}).disposition==="reserved"?
     {...r,payload:json({...r.payload as Record<string,unknown>,disposition:"sampled"})}:r)};
   assert.throws(()=>t.restore(forged),/主动回想存档/u);

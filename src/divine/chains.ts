@@ -51,15 +51,14 @@ function witnesses(life: LifeConfig, effects: DeclaredEffect[]): ObservationRule
   return [...new Map(result.map((o) => [JSON.stringify(o), o])).values()];
 }
 
-// A divine timing edit of an existing P3 graph retains all authored choices and references.
-export function reviseFutureWindow(raw: Json, life: LifeConfig, chain: Chain, old: Definition, now: number, limits: Limit,
+// Both execution and journal validation must reconstruct the same static graph.
+// Only live edits can consult the current visit, slot and pause state.
+export function compileWindow(raw: Json, life: LifeConfig, old: Definition, limits: Limit,
   rules: OpportunityRules, entries: Json[], require: (op: string) => void): Definition {
   const d = row(raw, "op target node version start end", "调整未来窗口");
   const name = ref(d.node, old.nodes);
   const start = minute(d.start, 0, old.deadline - 1), end = minute(d.end, start + 1, old.deadline);
-  if (chain.definition.startsWith("divine.") || old.traits.length || chain.visits[name] ||
-      chain.node === name && (chain.entered || chain.slot) || chain.windowOrigin + start * 60_000 < (chain.frozenAt ?? now))
-    throw new Error("仅可调整合法、未运行的外部未来节点");
+  if (old.id.startsWith("divine.") || old.traits.length) throw new Error("仅可调整合法、未运行的外部未来节点");
   for (const n of Object.values(old.nodes)) {
     if (n.offer) activityAllowed(n.offer.action, entries, rules, require, true);
     for (const b of n.branches) {
@@ -71,8 +70,18 @@ export function reviseFutureWindow(raw: Json, life: LifeConfig, chain: Chain, ol
       }
     }
   }
-  return definition({ ...old, version: integer(d.version, "修订版本", chain.version + 1, chain.version + 1),
+  return definition({ ...old, version: integer(d.version, "修订版本", old.version + 1, old.version + 1),
     nodes: { ...old.nodes, [name]: { ...old.nodes[name]!, start, end } } }, life, limits);
+}
+
+export function reviseFutureWindow(raw: Json, life: LifeConfig, chain: Chain, old: Definition, now: number, limits: Limit,
+  rules: OpportunityRules, entries: Json[], require: (op: string) => void): Definition {
+  const next = compileWindow(raw, life, old, limits, rules, entries, require);
+  const name = id((raw as Record<string, Json>).node);
+  if (chain.visits[name] || chain.node === name && (chain.entered || chain.slot) ||
+      chain.windowOrigin + next.nodes[name]!.start * 60_000 < (chain.frozenAt ?? now))
+    throw new Error("仅可调整合法、未运行的外部未来节点");
+  return next;
 }
 
 // Compile a restricted authoring format into normal P3 graphs. Branch outcomes, willingness,

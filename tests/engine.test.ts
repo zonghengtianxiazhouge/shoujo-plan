@@ -7,8 +7,82 @@ import { json } from "../src/core/json.ts";
 import { SeededRandom } from "../src/core/random.ts";
 import { SimulationRegistry } from "../src/core/registry.ts";
 import { createDebugRegistry, ENQUEUE_TEST, TEST_EVENT } from "../src/debug/rules.ts";
+import { advanceTogether, forkSave, rejectAtomic } from "./fixtures/world-contract.ts";
 
-test("终局后真实时钟不能消耗、积攒或预订世界时间", () => {
+function fresh(registry: SimulationRegistry, seed = 0) {
+  return new SimulationEngine(registry,{startMs:0,seed});
+}
+function restart(engine: SimulationEngine, registry: SimulationRegistry) {
+  return forkSave(engine,snapshot => new SimulationEngine(registry,snapshot));
+}
+
+test("交易预演、失败、重试与直达成功的提交量一样", () => {
+  const registry = new SimulationRegistry("payments");
+  let fail = true;
+  registry.registerAttribute({id:"balance",initial:10,accepts:v=>typeof v==="number"});
+  registry.registerEvent({id:"receipt",handle(){}});
+  registry.registerEvent({id:"pay",handle(ctx) {
+    ctx.setAttribute("balance",5);
+    assert.equal(ctx.getAttribute("balance"),5);
+    ctx.note("deducted",ctx.random());
+    ctx.scheduleAt(20,"receipt",5);
+    if (fail) throw Error("无效的交易");
+  }});
+  registry.registerBehavior({id:"update",run(ctx,invalid) {
+    ctx.setAttribute("balance",1);
+    ctx.note("updated",ctx.random());
+    ctx.scheduleAt(20,"receipt",1);
+    if (invalid) throw Error("无效的操作");
+  }});
+  const world = fresh(registry,4);
+  world.scheduleAt(10,"pay",null);
+  world.setRate("online",1.25);
+  const control = restart(world,registry);
+  world.inspectBehavior("update",false);
+  assert.deepEqual(world.snapshot(),control.snapshot());
+  rejectAtomic(world,()=>world.runBehavior("update",true),/无效的操作/);
+  rejectAtomic(world,()=>world.advanceOnline(9),/事件 pay（10 ms）结算失败：无效的交易/);
+  fail = false;
+  for (const engine of [world,control]) engine.advanceOnline(9);
+  assert.equal(world.attribute("balance"),5);
+  advanceTogether(world,control,9);
+  assert.equal(world.historyTail(1)[0]?.id,"receipt");
+});
+
+test("同刻追加排在兄弟后，读档也不能插队或安排过去的事件", () => {
+  const registry = new SimulationRegistry("fixture");
+  registry.registerEvent({
+    id: "tick",
+    handle(ctx, payload) {
+      assert.equal(ctx.nowMs, payload === "first" ? 2 : 12);
+      if (payload === "parent") ctx.scheduleAt(ctx.nowMs, "tick", "child");
+    },
+  });
+  const engine = fresh(registry);
+  engine.scheduleAt(12,"tick","parent");
+  engine.scheduleAt(2,"tick","first");
+  engine.scheduleAt(12,"tick","sibling");
+  engine.advanceVirtual(11);
+  assert.deepEqual(engine.historyTail(10).map(e=>e.payload),["first"]);
+  advanceTogether(engine,restart(engine,registry),1,0);
+  assert.deepEqual(engine.historyTail(10).map(e=>e.payload),["first","parent","sibling","child"]);
+  rejectAtomic(engine,()=>engine.scheduleAt(11,"tick",null));
+  assert.equal(engine.nowMs,12);
+});
+
+test("同刻死循环的保护只阻断超额项，不吞掉待处理事件", () => {
+  const registry = new SimulationRegistry("loop-test");
+  registry.registerEvent({id:"loop",handle(ctx){ctx.scheduleAt(ctx.nowMs,"loop",null);}});
+  const engine = fresh(registry);
+  engine.scheduleAt(10,"loop",null);
+  assert.throws(()=>engine.advanceVirtual(100),/10000 条：10 ms/);
+  const {world,journal} = engine.snapshot();
+  assert.equal(world.nowMs,10);
+  assert.equal(journal.length,10_000);
+  assert.deepEqual(world.events.map(e=>[e.id,e.atMs]),[["loop",10]]);
+});
+
+test("终局与读回的终局都冻结虚拟时间、余数、预约额度和行为", () => {
   const registry = new SimulationRegistry("terminal");
   registry.registerAttribute({id:"ended", initial:false, accepts:v => typeof v === "boolean"});
   registry.registerBehavior({id:"finish", run(ctx){ctx.setAttribute("ended",true);}});
@@ -20,72 +94,19 @@ test("终局后真实时钟不能消耗、积攒或预订世界时间", () => {
   engine.runBehavior("finish",null);
   const ended=engine.snapshot();
   assert.equal(ended.clock.remainder,500);
-  for (const elapsed of [1,10_000_000_000]) {
-    assert.deepEqual(engine.catchUp(elapsed),{advancedMs:0,capped:false});
-    assert.deepEqual(engine.reserveOffline(elapsed),{advancedMs:0,capped:false});
-    assert.equal(engine.advanceOnline(elapsed),0);
-    assert.deepEqual(engine.snapshot(),ended);
+  for (const world of [engine,restart(engine,registry)]) {
+    for (const elapsed of [1,10_000_000_000]) {
+      assert.deepEqual(world.catchUp(elapsed),{advancedMs:0,capped:false});
+      assert.deepEqual(world.reserveOffline(elapsed),{advancedMs:0,capped:false});
+      assert.equal(world.advanceOnline(elapsed),0);
+      world.advanceVirtual(elapsed);
+      assert.deepEqual(world.snapshot(),ended);
+    }
+    rejectAtomic(world,()=>world.runBehavior("finish",null),/已经结束/);
   }
 });
 
-test("JSON copies preserve own keys and nested isolation, and reject non-JSON values", () => {
-  const data = JSON.parse('{"__proto__":{"label":"saved"},"items":[{"count":1}]}');
-  const copy = json(data);
-  assert.deepEqual(copy, data);
-  assert.equal(Object.getPrototypeOf(copy), Object.prototype);
-  data.items[0].count++;
-  assert.notDeepEqual(copy, data);
-  assert.equal(json(-0), 0);
-  for (const invalid of [undefined, NaN, new Date(), Array(1), { nested: [Infinity] }]) {
-    assert.throws(() => json(invalid), TypeError);
-  }
-});
-
-test("attribute validation and handler-owned values cannot mutate committed state", () => {
-  const registry = new SimulationRegistry("validate");
-  const next = { count: 1 };
-  registry.registerAttribute({ id: "value", initial: { count: 0 }, accepts(value) {
-    (value as typeof next).count++;
-    return true;
-  } });
-  registry.registerBehavior({ id: "update", run(ctx) { ctx.setAttribute("value", next); } });
-  const engine = new SimulationEngine(registry, { seed: 0, startMs: 0 });
-  engine.runBehavior("update", null);
-  assert.equal(next.count, 1);
-  next.count++;
-  assert.deepEqual(engine.attribute("value"), { count: 1 });
-});
-
-test("随机流有固定向量，恢复内部状态后接续产生同一个随机数", () => {
-  const random = new SeededRandom(0);
-  assert.deepEqual(Array.from({ length: 5 }, () => random.nextUint32()),
-    [129708002, 582399676, 1006035121, 1462727737, 2264681948]);
-  const { seed, state } = random.snapshot();
-  assert.equal(random.next(), new SeededRandom(seed, state).next());
-});
-
-test("队列先按时间再按入队顺序，同刻新事件排在已入队事件之后", () => {
-  const registry = new SimulationRegistry("fixture");
-  registry.registerEvent({
-    id: "tick",
-    handle(ctx, payload) {
-      assert.equal(ctx.nowMs, payload === "first" ? 2 : 12);
-      if (payload === "parent") ctx.scheduleAt(ctx.nowMs, "tick", "child");
-    },
-  });
-  const engine = new SimulationEngine(registry, { seed: 0, startMs: 0 });
-  engine.scheduleAt(12, "tick", "parent");
-  engine.scheduleAt(2, "tick", "first");
-  engine.scheduleAt(12, "tick", "sibling");
-  engine.advanceVirtual(11);
-  assert.deepEqual(engine.historyTail(10).map((entry) => entry.payload), ["first"]);
-  engine.advanceVirtual(1);
-  assert.deepEqual(engine.historyTail(10).map((entry) => entry.payload), ["first", "parent", "sibling", "child"]);
-  assert.throws(() => engine.scheduleAt(11, "tick", null), RangeError);
-  assert.equal(engine.nowMs, 12);
-});
-
-test("同一初始快照、种子和输入记录重放得到同一完整快照", () => {
+test("各输入后都可换进程重放，只有换种子才改变抽签历史", () => {
   const registry = createDebugRegistry();
   const initial = new SimulationEngine(registry, { seed: 101, startMs: 0 }).snapshot();
   const inputs: SimulationInput[] = [
@@ -100,75 +121,71 @@ test("同一初始快照、种子和输入记录重放得到同一完整快照",
     { type: "offline", elapsedMs: 1000 },
     { type: "virtual", elapsedMs: 14 },
   ];
-  const a = new SimulationEngine(registry, initial);
-  const b = new SimulationEngine(registry, initial);
+  const direct = new SimulationEngine(registry,initial), different = fresh(registry,102);
+  let replay = new SimulationEngine(registry,initial);
   for (const input of inputs) {
-    applyInput(a, input);
-    applyInput(b, JSON.parse(JSON.stringify(input)) as SimulationInput);
+    for (const engine of [direct,different]) applyInput(engine,input);
+    replay = restart(replay,registry);
+    applyInput(replay,JSON.parse(JSON.stringify(input)));
+    assert.deepEqual(replay.snapshot(),direct.snapshot(),input.type);
   }
-  const end = a.snapshot();
-  assert.deepEqual(end, b.snapshot());
-  assert.equal(end.world.nowMs, 2385);
-  assert.deepEqual(end.journal.filter((entry) => entry.kind === "event").map((entry) => entry.payload),
-    ["alpha", "beta"]);
-  const differentSeed = new SimulationEngine(registry, { seed: 102, startMs: 0 });
-  for (const input of inputs) applyInput(differentSeed, input);
-  assert.notDeepEqual(end.journal, differentSeed.snapshot().journal);
+  const end = direct.snapshot();
+  assert.equal(end.world.nowMs,2385);
+  assert.deepEqual(end.journal.filter(e=>e.kind==="event").map(e=>e.payload),["alpha","beta"]);
+  assert.notDeepEqual(end.journal,different.snapshot().journal);
 });
 
-test("注册检查重复、冻结与属性有效性，快照不能改写引擎", () => {
-  const registry = new SimulationRegistry("fixture");
-  registry.registerSystem({
-    id: "test",
-    register(registrations) {
-      registrations.registerAttribute({ id: "key", initial: { value: 1 }, accepts: (value) => typeof value === "object" });
-      registrations.registerBehavior({ id: "broken", run(ctx) { ctx.setAttribute("key", 1); } });
-    },
-  });
-  assert.throws(() => registry.registerSystem({ id: "test", register() {} }), /重复注册/);
-  const engine = new SimulationEngine(registry, { seed: 0, startMs: 0 });
-  assert.throws(() => registry.registerEvent({ id: "late", handle() {} }), /不能继续注册/);
-  assert.throws(() => engine.runBehavior("broken", null), /属性值无效/);
-  assert.throws(() => engine.scheduleAt(0, "missing", null), /未注册的事件/);
-  const snapshot = engine.snapshot();
-  Object.assign(snapshot.world.attributes.key as object, { value: 99 });
-  assert.deepEqual(engine.attribute("key"), { value: 1 });
+test("随机流的每个前缀都能用 seed 和内部状态独立接续", () => {
+  const random = new SeededRandom(0);
+  for (const word of [129708002,582399676,1006035121,1462727737,2264681948]) {
+    const {seed,state} = random.snapshot();
+    assert.equal(random.nextUint32(),word);
+    assert.equal(new SeededRandom(seed,state).nextUint32(),word);
+    const next = random.snapshot();
+    assert.equal(new SeededRandom(next.seed,next.state).next(),new SeededRandom(next.seed,next.state).nextUint32()/2**32);
+  }
 });
 
-test("同刻无限重排时停止并报告出错时刻", () => {
-  const registry = new SimulationRegistry("fixture");
-  registry.registerEvent({ id: "loop", handle(ctx) { ctx.scheduleAt(ctx.nowMs, "loop", null); } });
-  const engine = new SimulationEngine(registry, { seed: 0, startMs: 0 });
-  engine.scheduleAt(10, "loop", null);
-  assert.throws(() => engine.advanceVirtual(100), /10000 条：10 ms/);
-  assert.equal(engine.nowMs, 10);
+test("JSON 在入队和提交时隔离引用，保留自有 __proto__，非 JSON 输入整笔拒绝", () => {
+  const registry = new SimulationRegistry("isolation");
+  registry.registerEvent({id:"echo",handle(){}});
+  const engine = fresh(registry);
+  const data = JSON.parse('{"__proto__":{"label":"saved"},"items":[{"count":1}]}');
+  const copy = json(data);
+  assert.deepEqual(copy, data);
+  assert.equal(Object.getPrototypeOf(copy), Object.prototype);
+  engine.scheduleAt(1,"echo",data);
+  data.items[0].count++;
+  assert.notDeepEqual(copy,data);
+  engine.advanceVirtual(1);
+  assert.deepEqual(engine.historyTail(1)[0]?.payload,copy);
+  assert.equal(json(-0),0);
+  for (const invalid of [undefined,NaN,new Date(),Array(1),{nested:[Infinity]}]) {
+    assert.throws(()=>json(invalid),TypeError);
+    rejectAtomic(engine,()=>engine.scheduleAt(2,"echo",invalid as never));
+  }
 });
 
-test("失败的事件或行为不会留下半笔属性、随机数、日志或后续事件", () => {
-  const registry = new SimulationRegistry("fixture");
-  registry.registerAttribute({ id: "balance", initial: 10, accepts: (value) => typeof value === "number" });
-  registry.registerEvent({ id: "future", handle() {} });
-  registry.registerEvent({
-    id: "broken",
-    handle(ctx) {
-      ctx.setAttribute("balance", 5);
-      assert.equal(ctx.getAttribute("balance"), 5);
-      ctx.random();
-      ctx.note("deducted", 5);
-      ctx.scheduleAt(20, "future", null);
-      throw new Error("无效的交易");
-    },
-  });
-  registry.registerBehavior({
-    id: "broken",
-    run(ctx) { ctx.setAttribute("balance", 1); throw new Error("无效的操作"); },
-  });
-  const engine = new SimulationEngine(registry, { seed: 4, startMs: 0 });
-  engine.scheduleAt(10, "broken", null);
-  engine.setRate("online", 1.25);
-  const before = engine.snapshot();
-  assert.throws(() => engine.runBehavior("broken", null), /无效的操作/);
-  assert.deepEqual(engine.snapshot(), before);
-  assert.throws(() => engine.advanceOnline(9), /事件 broken（10 ms）结算失败：无效的交易/);
-  assert.deepEqual(engine.snapshot(), before);
+test("注册期查重、运行期冻结，验证器和调用方都不持有已提交属性的写权限", () => {
+  const registry = new SimulationRegistry("validate");
+  const next = {count:1};
+  registry.registerSystem({id:"test",register(defs) {
+    defs.registerAttribute({id:"value",initial:{count:0},accepts(value) {
+      if (!value || typeof value !== "object") return false;
+      (value as typeof next).count++;
+      return true;
+    }});
+    defs.registerBehavior({id:"update",run(ctx) {ctx.setAttribute("value",next);}});
+    defs.registerBehavior({id:"broken",run(ctx) {ctx.setAttribute("value",1);}});
+  }});
+  assert.throws(()=>registry.registerSystem({id:"test",register(){}}),/重复注册/);
+  const engine = fresh(registry);
+  assert.throws(()=>registry.registerEvent({id:"late",handle(){}}),/不能继续注册/);
+  rejectAtomic(engine,()=>engine.runBehavior("broken",null),/属性值无效/);
+  rejectAtomic(engine,()=>engine.scheduleAt(0,"missing",null),/未注册的事件/);
+  engine.runBehavior("update",null);
+  assert.equal(next.count,1);
+  next.count++;
+  Object.assign(engine.snapshot().world.attributes.value as object,{count:99});
+  assert.deepEqual(engine.attribute("value"),{count:1});
 });

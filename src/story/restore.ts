@@ -1,4 +1,4 @@
-import { DAY_MS } from "../core/clock.ts";
+import { DAY_MS, nextVirtualMidnight } from "../core/clock.ts";
 import { addTime, identifier, integer, json, record, sameJson } from "../core/json.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import type { LifeConfig, Person } from "../life/types.ts";
@@ -20,7 +20,32 @@ export function assertStoryRestore(snapshot: EngineSnapshot, state: StoryState, 
       return fail(`${kind}/${id} 队列引用不匹配`);
     referenced.add(e.sequence);
   };
-  if (!state.day || state.day.at % DAY_MS !== 0 || state.day.at - now > DAY_MS) fail("日结未对齐下一虚拟零点");
+  // Rebuild the consumed midnight cursor. At exactly midnight the next event
+  // may already have run, or it may still be queued; the clock alone cannot tell.
+  const opening = snapshot.journal.find(e => e.kind === "behavior" && e.id === "life.boot")?.atMs;
+  let due: number | undefined;
+  let count = 0;
+  let noted = false;
+  for (const entry of snapshot.journal) {
+    if (entry.id === "story.init") {
+      if (due !== undefined || entry.kind !== "behavior" || entry.payload !== true || entry.atMs !== opening || entry.atMs > now) fail("日结起点无效");
+      due = nextVirtualMidnight(entry.atMs);
+    } else if (entry.id === "story.daily") {
+      const receipt = record(entry.payload, "日结记录");
+      const report = state.reports[count];
+      if (noted || entry.kind !== "note" || entry.atMs !== due || !report ||
+          report.day !== entry.atMs / DAY_MS - 1 || receipt.day !== report.day ||
+          receipt.selected !== report.world.length) fail("日结报告与结算记录不符");
+      noted = true;
+    } else if (entry.id === "story.day") {
+      if (!noted || entry.kind !== "event" || entry.atMs !== due || entry.atMs > now || entry.payload !== null) fail("日结事件不连续");
+      noted = false;
+      count++;
+      due = nextVirtualMidnight(entry.atMs);
+    }
+  }
+  if (noted || count !== state.reports.length || (state.reports.at(-1)?.day ?? null) !== state.lastDay ||
+      due === undefined || state.day?.at !== due) fail("日结检查点与下一次日界不符");
   timer(state.day, "story.day", null);
   for (const [key, value] of Object.entries(record(state.definitions, "图定义"))) {
     // Existing definitions remain loadable if the author subsequently reduces a creation limit.
@@ -134,21 +159,17 @@ export function assertStoryRestore(snapshot: EngineSnapshot, state: StoryState, 
       fail(`人物所知：${i}`);
     observations.set(o.id, o);
   }
-  let last = -1;
   const dayPicks = dailyObservations(state, Object.keys(life.actors));
   for (const report of state.reports) {
-    if (!Number.isSafeInteger(report.day) || report.day <= last || (report.day + 1) * DAY_MS > now) fail("日结时间错误");
     const before = (report.day + 1) * DAY_MS;
     for (const c of report.world) for (const id of c.evidence) {
       const f = factIndex.get(id);
       if (!f || f.at >= before) fail("全知日结引用了未知或未来事实");
     }
-    last = report.day;
     if (report.version !== 2) return fail("日结版本未知");
     const limit = limits({ dailyPicks: report.characterLimit }).dailyPicks;
     if (limit !== report.characterLimit) return fail("人物日结条数配置无效");
     const expected = dayPicks(report.day, limit);
     if (!sameJson(report.characters, expected)) fail("人物日结与可知证据不匹配");
   }
-  if ((last === -1 ? null : last) !== state.lastDay) fail("日结检查点错误");
 }

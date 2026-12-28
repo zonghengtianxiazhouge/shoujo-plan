@@ -1,36 +1,63 @@
-import {chromium} from 'playwright-core';import {pathToFileURL} from 'node:url';
-import {resolve} from 'node:path';
-const browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE,args:['--enable-unsafe-swiftshader']});
-const p=await browser.newPage({viewport:{width:768,height:432},offline:true});
-p.on('pageerror',e=>console.error('PAGE',e.message.slice(0,510)));
-p.on('console',e=>{if(['error','warning'].includes(e.type())&&!/GPU stall/.test(e.text()))console.log(e.type(),e.text().slice(0,380))});
+// Offline workshop only: this command never starts the player or opens a save.
+import assert from "node:assert/strict";
+import {chromium} from "playwright-core";
+import {pathToFileURL} from "node:url";
+import {resolve} from "node:path";
 
-p.setDefaultTimeout(45000);
+const entry=pathToFileURL(resolve(process.argv[2]||"dist/汐风日记/看场景.html"));
+entry.search="?meter";
+const browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE,args:["--enable-unsafe-swiftshader"]});
 try{
-await p.addInitScript(()=>{document.addEventListener('life-frame',e=>window.live=e.detail,true)});
-const see=async(q,fn)=>{
- await p.waitForFunction(fn,null,{timeout:45000});
- const info=await p.evaluate(()=>{const {place,anchor,renderQuality,at,clip,visible}=live;return [place,anchor,renderQuality,at,clip,visible]});
- if(!info[5])throw Error('演员不可见: '+q);
- console.log(q,...info);
-};
-await p.goto(pathToFileURL(resolve(process.argv[2]||'dist/汐风日记/看场景.html')).href+'?meter');
-await see('start',()=>window.live?.atelier&&live.clip==='write'&&live.elapsed>2.27);
-await p.click('#play');await see('pause',()=>live.paused);
-const cursor=await p.evaluate(()=>live.at);
-await p.click('#grade');await see('before',()=>live.renderQuality==='high'&&!live.atelier);
-
-await p.click('#grade');await see('after',()=>live.renderQuality==='enhanced'&&live.atelier);
-await p.selectOption('#hour','21');await see('night',()=>live.time===75600000);
-if(Math.abs((await p.evaluate(()=>live.at))-cursor)>.001)throw Error("paused pose changed");
-await p.click('#rain');await see('wet',()=>live.rain);
-await p.selectOption('#scene','left');await see('west',()=>live.anchor==='view-left'&&live.place==='room'&&live.atelier);
-await p.click('#next');await see('east',()=>live.anchor==='view-right'&&live.place==='room'&&live.atelier);
-await p.selectOption('#scene','studio2');await see('studio',()=>live.anchor==='view-studio2'&&live.place==='commerce');
-await p.selectOption('#scene','class');await see('school',()=>live.place==='classroom'&&live.clip==='lesson');
-await p.click('#hide');await p.waitForSelector('#show');
-await p.click('#show');await p.selectOption('#scene','roof');await see('roof',()=>live.place==='rooftop');
-await p.selectOption('#scene','sunset');await see('return',()=>live.place==='room'&&live.anchor==='desk');
-await p.click('#play');await see('replay',()=>!live.paused&&live.at>2.18);
-console.log('OK');
-}finally{await browser.close()}
+  const page=await browser.newPage({viewport:{width:768,height:432},offline:true});
+  const errors=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  page.on("console",e=>{if(e.type()==="error")errors.push(e.text());});
+  page.setDefaultTimeout(45000);
+  await page.addInitScript(()=>{
+    document.addEventListener("life-frame",e=>{window.lastShot=e.detail;},true);
+  });
+  async function frame(wanted,minimum=0){
+    const match=await page.waitForFunction(({wanted,minimum})=>{
+      const f=window.lastShot;
+      if(f&&f.elapsed>=minimum&&Object.entries(wanted).every(([key,v])=>f[key]===v))return f;
+    },{wanted,minimum});
+    const f=await match.jsonValue();await match.dispose();
+    assert.ok(f.visible&&f.drawCalls>0&&f.triangles>0,JSON.stringify(wanted));
+    assert.deepEqual(f.relight?.issues??[],[]);
+    return f;
+  }
+  await page.goto(entry.href);
+  await frame({atelier:true,clip:"write"},2.27);
+  await page.click("#play");
+  const still=await frame({paused:true});
+  for(const [id,value,wanted] of [
+    ["grade",null,{renderQuality:"high",atelier:false}],
+    ["grade",null,{renderQuality:"enhanced",atelier:true}],
+    ["hour","21",{time:75600000}],
+    ["rain",null,{rain:true}],
+    ["rain",null,{rain:false}],
+  ]){
+    if(value)await page.selectOption("#"+id,value);else await page.click("#"+id);
+    const changed=await frame({...wanted,paused:true,clip:still.clip});
+    assert.ok(Math.abs(changed.at-still.at)<.001,"换光或天气改变了暂停姿态");
+  }
+  for(const [id,wanted] of [
+    ["left",{anchor:"view-left",place:"room",atelier:true}],
+    [null,{anchor:"view-right",place:"room",atelier:true}],
+    ["studio2",{anchor:"view-studio2",place:"commerce"}],
+    ["class",{place:"classroom",clip:"lesson"}],
+    ["roof",{place:"rooftop"}],
+    ["sunset",{place:"room",anchor:"desk"}],
+  ]){
+    if(id)await page.selectOption("#scene",id);else await page.click("#next");
+    await frame({...wanted,paused:true});
+    if(id==="class"){
+      await page.click("#hide");await page.locator("#show").waitFor();
+      await page.click("#show");await page.locator("#scene").waitFor();
+    }
+  }
+  await page.click("#play");
+  await page.waitForFunction(()=>!window.lastShot.paused&&window.lastShot.at>2.18);
+  assert.deepEqual(errors,[]);
+  console.log("工坊检片：暂停换光、天气、镜头、清屏和恢复播放通过。");
+}finally{await browser.close();}

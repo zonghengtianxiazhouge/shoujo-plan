@@ -1,6 +1,6 @@
 // QA views use the production GLB loader, shaders, camera collisions and actor.
 import {writeTownPage} from './town-page.mjs';
-import {build} from 'esbuild';
+import {buildInspection} from '../inspection-build.mjs';
 import {chromium} from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -59,7 +59,7 @@ const stamps={
 };
 for(const k of ['studio','bookstore','cafe','convenience','supermarket','tea','flower'])
  stamps[k]=at(k,-1,9,.205,-.14);
-const live=await build({stdin:{contents:`import {loadWorld} from './src/life3d/walk/world.ts';
+const live=await buildInspection({stdin:{contents:`import {loadWorld} from './src/life3d/walk/world.ts';
 import {fetchGameAsset} from './src/adapters/game-assets.ts';
 window.ready=fetchGameAsset('life3d/plan.json').then(r=>r.json()).then(p=>loadWorld(document.querySelector('canvas'),p)).then(x=>window.w=x);`,resolveDir:process.cwd()},bundle:true,write:false,minify:true});
 const browser=await chromium.launch({args:['--enable-gpu','--use-angle=d3d11']});

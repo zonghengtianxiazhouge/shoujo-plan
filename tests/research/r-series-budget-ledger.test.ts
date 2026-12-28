@@ -20,104 +20,93 @@ function fixture() {
   },loseAcknowledgement(){loss=true;}};
 }
 
-test("真实总账的最后一项只能由一个客户端取得；另一个分支重开仍沿用同一波次",async()=>{
-  const store=fixture(), p=wave("race",{...grant,maxCostMicros:50}), a=budgetLedger(store,p), b=budgetLedger(store,p);
-  const roots=[root("first"),root("second",{branch:"life-y",purpose:"confirmation"})];
-  const settled=await Promise.allSettled(roots.map((r,i)=>(i===0?a:b).reserve(r,"express",t,cap)));
-  const i=settled.findIndex(x=>x.status==="fulfilled");
-  assert.ok(i>=0);
-  const accepted=settled[i] as PromiseFulfilledResult<Awaited<ReturnType<typeof a.reserve>>>;
-  assert.ok(accepted.value.ok);
-  assert.ok(settled[1-i]?.status==="rejected"&&(settled[1-i] as PromiseRejectedResult).reason instanceof TownCacheConflict);
-  const reopened=budgetLedger(store,p);
-  const spent=await reopened.read();
-  assert.deepEqual(spent.used,{requests:1,inputTokens:120,outputTokens:30,costMicros:30,unknownReceipts:1});
-  // The known CAS loser isn't a new request and hasn't used the funds.
-  await reopened.close(roots[1-i]!,t+1,"storage_conflict");
-  const next=root("third",{branch:"life-third",purpose:"confirmation"});
-  assert.deepEqual(await reopened.reserve(next,"express",t+2,cap),{ok:false,reason:"cost_limit"});
-  assert.deepEqual(await reopened.settle(roots[i]!,accepted.value.attempt.id,t+3,"success",known),{recorded:true,usable:true});
-  const state=await budgetLedger(store,p).read();
-  assert.equal(state.used.requests,1);
-  assert.equal(state.used.costMicros,20);
-  assert.equal(state.budget.opportunities.length,3);
-  assert.deepEqual(state.budget.opportunities.slice(1).map(o=>o.terminal?.outcome),["storage_conflict","budget_cost_limit"]);
-  await assert.rejects(()=>budgetLedger(store,{...p,closesAt:p.closesAt+1}).read(),/不能更换/u);
+function bank(p:BudgetWave){
+  const store=fixture(),open=()=>budgetLedger(store,p);
+  return {open,store,read:()=>open().read(),request:(r:BudgetRoot,at=t)=>open().reserve(r,"express",at,cap)};
+}
+
+test("两个客户端竞争最后一次许可：先占估算上限，结算后才释放差额",async()=>{
+  const policy=wave("race",{...grant,maxCostMicros:50});
+  const {open,read,request,store}=bank(policy);
+  const contenders=[root("a"),root("b",{branch:"life-y",purpose:"confirmation"})];
+  const results=await Promise.all(contenders.map(async client=>{
+    try{return {client,permit:await request(client)};}
+    catch(error){assert.ok(error instanceof TownCacheConflict);return {client};}
+  }));
+  const winner=results.find(x=>x.permit),loser=results.find(x=>!x.permit);
+  assert.ok(winner?.permit?.ok&&loser);
+  assert.deepEqual((await read()).used,{...cap,requests:1,unknownReceipts:1});
+  await open().close(loser.client,t+1,"storage_conflict");
+  assert.deepEqual(await request(root("c",{branch:"life-z",purpose:"confirmation"}),t+2),{ok:false,reason:"cost_limit"});
+  const paid=await open().settle(winner.client,winner.permit.attempt.id,t+3,"success",known);
+  assert.deepEqual(paid,{recorded:true,usable:true});
+  const {used,budget}=await read();
+  assert.deepEqual(used,{...known,requests:1,unknownReceipts:0});
+  assert.deepEqual(budget.opportunities.map(o=>o.terminal?.outcome),[undefined,"storage_conflict","budget_cost_limit"]);
+  await assert.rejects(budgetLedger(store,{...policy,closesAt:policy.closesAt+1}).read(),/不能更换/);
 });
 
-test("写成却未确认不会发给提供商；重启不重新领同一许可，保留未知费用",async()=>{
-  const store=fixture(), p=wave("recover"), r=root("cannot-recover-permit");
+test("落盘后丢确认：跨客户端重领、跨线结算都不允许",async()=>{
+  const {open,store,request,read}=bank(wave("lost")),r=root("pending");
   store.loseAcknowledgement();
-  await assert.rejects(()=>budgetLedger(store,p).reserve(r,"express",t,cap),/lost acknowledgement/u);
-  const reopened=budgetLedger(store,p);
-  assert.deepEqual(await reopened.reserve(r,"express",t+1,cap),{ok:false,reason:"attempt_in_flight"});
-  const past=await reopened.read();
-  assert.equal(past.used.requests,1);
-  assert.equal(past.used.unknownReceipts,1);
-  const late=t+45_000;
-  assert.deepEqual(await reopened.reserve(r,"express",late,cap),{ok:false,reason:"deadline"});
-  const second=budgetLedger(store,p);
-  assert.deepEqual(await second.reserve(r,"transport_retry",late+1,cap),{ok:false,reason:"closed"});
-  await assert.rejects(()=>second.settle({...r,branch:"life-y"},past.budget.opportunities[0]!.attempts[0]!.id,late+1,"success",known),
-    /另一分支/u);
-  assert.equal((await second.read()).used.unknownReceipts,1);
+  await assert.rejects(request(r),/lost acknowledgement/);
+  const saved=await read();
+  assert.deepEqual(saved.used,{requests:1,...cap,unknownReceipts:1});
+  for(const [offset,reason] of [[1,"attempt_in_flight"],[45000,"deadline"]] as const)
+    assert.deepEqual(await request(r,t+offset),{ok:false,reason});
+  const late=t+45001,id=saved.budget.opportunities[0]!.attempts[0]!.id;
+  assert.deepEqual(await open().reserve(r,"transport_retry",late,cap),{ok:false,reason:"closed"});
+  await assert.rejects(open().settle({...r,branch:"other"},id,late,"success",known),/另一分支/);
+  assert.deepEqual((await read()).used,saved.used);
 });
 
-test("限额围绕原根，不随新进程、传输重试、核对和修复重开；晚到仍记实耗",async()=>{
-  const store=fixture(), p=wave("semantics"), r=root("one-promise");
-  const ok=async(kind:Parameters<ReturnType<typeof budgetLedger>["reserve"]>[1],at:number)=>{
-    const result=await budgetLedger(store,p).reserve(r,kind,at,cap);
-    assert.ok(result.ok);
-    return result;
-  };
-  const res=(attempt:string,at:number,verdict:Parameters<ReturnType<typeof budgetLedger>["settle"]>[3],conflict?:string)=>
-    budgetLedger(store,p).settle(r,attempt,at,verdict,known,conflict);
-  assert.deepEqual(await budgetLedger(store,p).reserve(r,"repair",t,cap),{ok:false,reason:"repair_not_allowed"});
-  const hearing=await ok("understand",t);
-  await res(hearing.attempt.id,t+1,"success");
-  const draft=await ok("express",t+2);
-  await res(draft.attempt.id,t+3,"success");
-  const verdict=await ok("verify",t+4);
-  await res(verdict.attempt.id,t+5,"semantic_conflict","原稿声称了没有的安排");
-  const repair=await ok("repair",t+6);
-  await res(repair.attempt.id,t+7,"transport_failure");
-  const retry=await ok("transport_retry",t+8);
-  assert.equal(retry.attempt.retryOf,repair.attempt.id);
-  assert.deepEqual(await res(retry.attempt.id,t+45_000,"success"),{recorded:true,usable:false});
-  assert.deepEqual(await res(retry.attempt.id,t+45_001,"success"),{recorded:false,usable:false});
-  const read=await budgetLedger(store,p).read();
-  assert.equal(read.used.requests,5);
-  assert.equal(read.used.costMicros,100);
-  assert.deepEqual(await budgetLedger(store,p).reserve(r,"repair_verify",t+45_002,cap),{ok:false,reason:"deadline"});
-});
-
-test("L1/L2/L3/日记按世界、角色和虚拟日分享限额；快进的真实时间不会送来多份日配额",async()=>{
-  const store=fixture(), p=wave("autonomy"), combinations=[["proactive",4],["plan",2],["reflection",1],["diary",1]] as const;
-  for(const [lane,limit] of combinations) {
-    for(let n=0;n<=limit;n++){
-      const r=root(lane+"-"+n,{lane,branch:"life-"+n});
-      const got=await budgetLedger(store,p).reserve(r,"express",t,cap);
-      if(n<limit)assert.ok(got.ok);
-      else assert.deepEqual(got,{ok:false,reason:"day_limit"});
-    }
+test("每次核对都重开账本：冲突后修复断线，重试迟到仍计入五次",async()=>{
+  const {open,read}=bank(wave("verify")),r=root("promise");
+  assert.deepEqual(await open().reserve(r,"repair",t,cap),{ok:false,reason:"repair_not_allowed"});
+  let at=t,previous="";
+  for(const [phase,verdict] of [["understand","success"],["express","success"],["verify","semantic_conflict"],
+    ["repair","transport_failure"],["transport_retry","success"]] as const){
+    const next=await open().reserve(r,phase,at++,cap);
+    assert.ok(next.ok);
+    const {id,retryOf}=next.attempt;
+    if(phase==="transport_retry"){
+      assert.equal(retryOf,previous);
+      at=t+45000;
+      for(const recorded of [true,false])
+        assert.deepEqual(await open().settle(r,id,at++,verdict,known),{recorded,usable:false});
+    }else await open().settle(r,id,at++,verdict,known,phase==="verify"?"没有安排":undefined);
+    previous=id;
   }
-  const another=root("another-actor",{lane:"plan",actor:"shiori"});
-  assert.ok((await budgetLedger(store,p).reserve(another,"express",t,cap)).ok);
-  const following=root("next-day",{lane:"plan",virtualAt:DAY_MS*6,openedAt:t+1});
-  assert.ok((await budgetLedger(store,p).reserve(following,"express",t+1,cap)).ok);
-  const read=await budgetLedger(store,p).read();
-  assert.equal(read.used.requests,10);
-  assert.equal(read.budget.opportunities.filter(o=>o.terminal?.outcome==="budget_day_limit").length,4);
+  const {used}=await read();
+  assert.deepEqual([used.requests,used.costMicros],[5,100]);
+  assert.deepEqual(await open().reserve(r,"repair_verify",at,cap),{ok:false,reason:"deadline"});
 });
 
-test("无既有费用授权不发许可；提供商报告超出已留天花板后，停波并保留实耗",async()=>{
-  const notAllowed=budgetLedger(fixture(),wave("not-authorized",null)), r=root("no-real-grant");
-  assert.deepEqual(await notAllowed.reserve(r,"express",t,cap),{ok:false,reason:"authorization_missing"});
-  assert.equal((await notAllowed.read()).used.requests,0);
-  const store=fixture(), p=wave("estimate"), a=budgetLedger(store,p);
-  const shot=await a.reserve(r,"express",t,cap);
-  assert.ok(shot.ok);
-  assert.deepEqual(await a.settle(r,shot.attempt.id,t+1,"success",{...known,outputTokens:cap.outputTokens+1}),{recorded:true,usable:false});
-  assert.deepEqual(await budgetLedger(store,p).reserve(root("next"),"express",t+2,cap),{ok:false,reason:"estimate_overrun"});
-  assert.equal((await a.read()).used.outputTokens,31);
+test("同一世界换分支不重置四条日上限，换本人或虚拟日则可另领",async()=>{
+  const {read,request}=bank(wave("per-day"));
+  for(const [lane,limit] of [["proactive",4],["plan",2],["reflection",1],["diary",1]] as const){
+    const before=(await read()).used.requests;
+    for(let i=0;i<limit;i++)
+      assert.ok((await request(root(lane+i,{lane,branch:"branch-"+i}))).ok);
+    assert.deepEqual(await request(root(lane+"excess",{lane})),{ok:false,reason:"day_limit"});
+    assert.equal((await read()).used.requests-before,limit);
+  }
+  for(const client of [root("peer",{lane:"plan",actor:"shiori"}),root("tomorrow",{lane:"plan",virtualAt:6*DAY_MS,openedAt:t+1})])
+    assert.ok((await request(client,client.openedAt)).ok);
+  const {budget,used}=await read();
+  assert.equal(used.requests,10);
+  assert.equal(budget.opportunities.filter(o=>o.terminal?.outcome==="budget_day_limit").length,4);
+});
+
+test("未授权零请求；已授权超估算则保存实际开销并停止整波",async()=>{
+  const r=root("check"),off=bank(wave("off",null));
+  assert.deepEqual(await off.request(r),{ok:false,reason:"authorization_missing"});
+  assert.equal((await off.read()).used.requests,0);
+  const {open,request,read}=bank(wave("over"));
+  const permit=await request(r);assert.ok(permit.ok);
+  const actual={...known,outputTokens:cap.outputTokens+1};
+  const receipt=await open().settle(r,permit.attempt.id,t+1,"success",actual);
+  assert.deepEqual(receipt,{recorded:true,usable:false});
+  assert.deepEqual(await request(root("next"),t+2),{ok:false,reason:"estimate_overrun"});
+  assert.equal((await read()).used.outputTokens,actual.outputTokens);
 });

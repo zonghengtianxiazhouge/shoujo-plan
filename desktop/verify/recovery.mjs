@@ -7,6 +7,7 @@ import {pathToFileURL} from "node:url";
 import {parseArgs} from "node:util";
 import {setTimeout as sleep} from "node:timers/promises";
 import {launch,processInfo,ps} from "./process.mjs";
+import {cleanGameExit} from "./functional-plan.mjs";
 import {fixture,hash,openGame,requireScene,requireBenchmarkProfile} from "./game.mjs";
 import {entryServer} from "../../tools/model-entry-fixture.mjs";
 import {go,settings,checkpoint,hitClick} from "../../tools/frontend-browser.mjs";
@@ -61,7 +62,7 @@ async function assertManualFiles(root){
       if(e.isDirectory())await visit(child,name+"/");
       else if(e.isFile()&&/\.json$/i.test(e.name)&&(await stat(child)).size<=64*1024*1024){
         const text=await readFile(child,"utf8");
-        if(!text.includes(TOWN_SAVE.kind)&&!text.includes("shoujo.debug.save"))continue;
+        if(!text.includes(TOWN_SAVE.kind))continue;
         try{readManualSave(text);saves.push([name,hash(text)]);}catch{/* not a valid manual save */}
       }
     }
@@ -206,7 +207,6 @@ async function main(){
     const manual=join(tmp,"manual");await mkdir(manual);await writeFile(join(manual,"unopened-manual-canary.json"),canary,{flag:"wx"});
     app=await launch("electron",{exe,graphics,width:1000,height:720,quality:"low",nativeAccessibility:true},profile);
     requireBenchmarkProfile(app,tmp);
-    requireBenchmarkProfile(app,tmp);
     await app.session.send("Network.enable");
     await app.session.send("Network.setBlockedURLs",{urls:["http://*","https://*","ws://*","wss://*"]});
     service=await entryServer();
@@ -243,8 +243,13 @@ async function main(){
     report.error=e.message.replaceAll(tmp,"[isolated profile]").replaceAll(os.homedir(),"[home]").slice(0,1200);
     process.exitCode=e.unsupported?2:1;
   }finally{
-    await service?.close();
-    if(app)report.cleanup=await app.close().catch(error=>({error:error.message.slice(0,120)}));
+    try{await service?.close();}
+    finally{
+      if(app){
+        report.cleanup=await app.close().catch(error=>({error:error.message.slice(0,120)}));
+        if(!cleanGameExit(report.cleanup)){report.status="fail";process.exitCode=1;}
+      }
+    }
     report.finishedAt=new Date().toISOString();
     await writeFile(join(out,"recovery.json"),JSON.stringify(report,null,2)+"\n");
     console.log(JSON.stringify(report,null,2));

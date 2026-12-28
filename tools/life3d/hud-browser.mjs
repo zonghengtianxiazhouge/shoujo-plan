@@ -28,22 +28,34 @@ await browserRun(async(page,base)=>{
     rows.push({action,site,activity,anchor:f.anchor,clip:f.clip,visible:f.visible,peers:f.peers});
     return f;
   }
-  await check("prepare",{family:"write"});
-  await clickLens(page,"hands");
-  await wait(page,{frame:"hands"});
-  for(const id of ["shower","wash"]){
-    const f=await check(id,{anchor:"privacy",visible:false});
-    assert.equal(samples[id].activity,"浴室门关着");
-    assert.deepEqual(f.props,[]);assert.deepEqual(f.ink,[]);
-    assert.ok(await withCameraControls(page,()=>el(".scene-lenses").isHidden()));
+  for(const [key,expected] of [
+    ["prepare",{family:"write"}],
+    ["shower",{anchor:"privacy",visible:false}],
+    ["wash",{anchor:"privacy",visible:false}],
+    ["walk",{family:"walk"}],
+    ["morning-class",{place:"classroom"}],
+    ["classDrink",{family:"drink_sit",place:"classroom"}],
+    ["prepare",{family:"write"}],
+  ]){
+    const shot=await check(key,expected);
+    const screen=el("#life-canvas");
+    if(expected.anchor==="privacy"){
+      assert.equal(samples[key].activity,"浴室门关着");
+      assert.deepEqual(shot.props,[]);assert.deepEqual(shot.ink,[]);
+      assert.equal(shot.position,null);
+      assert.ok(await withCameraControls(page,()=>el(".scene-lenses").isHidden()));
+      assert.equal(await screen.getAttribute("data-life-ready"),null);
+    }else{
+      assert.notEqual(await screen.getAttribute("data-life-ready"),null);
+      if(key==="prepare"){
+        await clickLens(page,"hands");await wait(page,{frame:"hands"});
+      }else if(key==="walk")assert.match(samples.walk.activity,/^前往/);
+      else if(key==="morning-class"){
+        await page.waitForFunction(()=>window.current?.peers>0);
+        await page.screenshot({path:out+"/hud-classroom.png"});
+      }else assert.equal(samples.classDrink.activity,"上课");
+    }
   }
-  await check("walk",{family:"walk"});
-  assert.match(samples.walk.activity,/^前往/);
-  await check("morning-class",{place:"classroom"});
-  await page.waitForFunction(()=>window.current?.peers>0);
-  await page.screenshot({path:out+"/hud-classroom.png"});
-  await check("classDrink",{family:"drink_sit",place:"classroom"});
-  assert.equal(samples.classDrink.activity,"上课");
   await report("hud",{entry:"life.html",rows});
   console.log("本机 3D 检片：开局、浴室隐私、步行、同学在场和上课时喝水。");
 },{width:1280,height:800});

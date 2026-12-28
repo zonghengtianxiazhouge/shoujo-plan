@@ -3,7 +3,7 @@ import { scripts } from "../../tests/fixtures/first-meeting.ts";
 import { chooseFrameRate,chooseQuality } from "../../tools/life3d/camera-controls.mjs";
 import assert from "node:assert/strict";
 import {createHash,randomUUID} from "node:crypto";
-import {writeFile,readFile} from "node:fs/promises";
+import {writeFile} from "node:fs/promises";
 import {join,relative,isAbsolute,sep} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {officialTown} from "../../src/app/town-session.ts";
@@ -17,6 +17,15 @@ import {frameMetrics,counterSummary,processCpu,rendererProblem} from "./metrics.
 import {sampleWindows,processInfo} from "./process.mjs";
 import {activateGameLoad,ownedDialog} from "./native-ui.mjs";
 import os from "node:os";
+import {cleanGameExit} from "./functional-plan.mjs";
+export {exportedNative as exported} from "./manual-json-observation.mjs";
+
+// Standalone diagnostics have no windows.mjs report to collect cleanup errors.
+export async function closeGame(app){
+  const exit=await app.close();
+  assert.ok(cleanGameExit(exit),"Expected normal process-tree shutdown: "+JSON.stringify(exit));
+  return exit;
+}
 
 export const hash=x=>createHash("sha256").update(x).digest("hex");
 export function fixture(rate=1,minutes=865){
@@ -76,37 +85,47 @@ export async function waitForSubmission(p){
   await p.waitForFunction(()=>document.querySelector("#words")?.value===""&&
     document.querySelector("#dialogue .send-button:enabled")?.title==="发送");
 }
+async function enterEvening(p,service,onScreen){
+  const start=p.locator("#town-start");
+  assert.equal(await start.innerText(),"开始","Expected a fresh, isolated town");
+  assert.equal(await checkpoint(p),undefined,"Unexpected preexisting progress");
+  await enterTestTown(p,{service});
+  for(const [index,text] of eveningPages.entries()){
+    const page=p.locator('.evening-page[data-screen="'+(index+1)+'"]');
+    await page.waitFor();
+    assert.equal(await page.locator(".evening-words").innerText(),text);
+    assert.equal(await p.locator("#time,#life-canvas").count(),0);
+    if(onScreen)await onScreen(index+1);
+    if(index===0)await page.press("Enter");else await page.click();
+  }
+  await p.locator("#page-heading").waitFor();
+  assert.equal(await p.locator("#player[data-first-meeting]").count(),1);
+}
+async function offlineOpening(p){
+  assert.equal(await p.locator(".opening-model").innerText(),"连接模型");
+  const input=p.locator("#words");
+  for(const [index,line] of scripts.H1.entries()){
+    await input.fill(line);await input.press("Enter");
+    if(index===0)await p.locator(".slip-send").click();
+    await waitForSubmission(p);
+    assert.equal(await input.getAttribute("placeholder"),"和澪说点什么…");
+  }
+  await p.locator("#wind-time").waitFor();
+  await p.locator("#fold-chat").click();
+  await expectNavigation(p);
+}
+
 export async function openGame(app,{meter=true,onScreen,meeting=false,service,connected=false}={}){
   const p=app.page;
   await p.locator("#town-start:enabled").waitFor({state:"visible",timeout:90_000});
   const firstInteractiveMs=performance.now()-app.startMono;
   if(meter){
-    await p.evaluate(()=>{const u=new URL(location.href);u.searchParams.set("meter","");history.replaceState(null,"",u.href.replace("?meter=","?meter"));});
+    await p.evaluate(()=>{const u=new URL(location.href);u.search="?meter";history.replaceState(null,"",u.href);});
     await p.evaluate(tap);
   }
-  assert.equal(await p.locator("#town-start").innerText(),"开始","Expected a fresh, isolated town");
-  await enterTestTown(p,{service});
-  for(const [index,text] of eveningPages.entries()){
-    const next=p.locator(".evening-page[data-screen=\""+(index+1)+"\"]");
-    await next.waitFor();
-    assert.equal(await next.locator(".evening-words").innerText(),text);
-    if(onScreen)await onScreen(index+1);
-    if(index===0)await next.press("Enter");else await next.click();
-  }
-  await p.locator("#page-heading").waitFor();
-  assert.equal(await p.locator("#player[data-first-meeting]").count(),1);
+  await enterEvening(p,service,onScreen);
   if(!connected)await disconnectFixture(p);
-  if(!meeting){
-    // Normal smoke fixtures have no model connection. Never drive a paid profile.
-    assert.equal(await p.locator(".opening-model").innerText(),"连接模型");
-    for(const [i,text] of scripts.H1.entries()){
-      await p.locator("#words").fill(text);await p.locator("#words").press("Enter");
-      if(!i)await p.locator(".slip-send").click();
-      await waitForSubmission(p);
-      assert.equal(await p.locator("#words").getAttribute("placeholder"),"和澪说点什么…");
-    }
-    await p.locator("#fold-chat").click();
-  }
+  if(!meeting)await offlineOpening(p);
   const gameReadyMs=performance.now()-app.startMono;
   if(!meter)return {firstInteractiveMs,gameReadyMs};
   try{
@@ -140,10 +159,10 @@ export async function openGame(app,{meter=true,onScreen,meeting=false,service,co
     firstDraw:first.draw,processToFirstRenderSubmitMs:first.epoch-app.spawnAt,processToFirstGpuReadyMs:first.ready-app.spawnAt,firstScene:first.place,firstAction:first.action};
 }
 export async function assertSceneOnly(p){
-  assert.equal(await p.locator('#text-view,#text-place,#text-person,#prose,#pair-notes,#scene-render-mode,.life-modes,[data-mode="text"],#wallpaper-file').count(),0,
-    "Desktop renderer contains a legacy text observer");
-  assert.equal(await p.locator("#life-canvas").count(),1);
-  assert.equal(await p.locator("#scene-camera-toggle").count(),1);
+  // One game canvas and one set of controls, all on the actual playable shell.
+  for(const selector of ["#life-canvas","#scene-camera-toggle","#wind-nav","#wind-time","#scene-sheet","#wind-nav #folio-saves"])
+    assert.equal(await p.locator(selector).count(),1,"Expected a single "+selector);
+  assert.equal(await p.locator("#wind-time").getAttribute("aria-controls"),"scene-sheet");
 }
 
 export async function requireScene(p){
@@ -155,9 +174,15 @@ export async function requireScene(p){
 }
 // Check the real 3D rail, including the two shortcuts without data-leaf.
 export async function expectNavigation(p,{records=false,power=false}={}){
-  const visible=await p.locator("#wind-nav button:visible").evaluateAll(list=>list.map(b=>b.id||b.dataset.leaf));
-  assert.deepEqual(visible,["ask-narrator","town",...records?["diary","scrapbook","archive"]:[],
-    ...power?["power"]:[],"folio-saves","settings"]);
+  const entries=await p.locator("#wind-nav button:visible").evaluateAll(buttons=>buttons.map(button=>({
+    id:button.id||button.dataset.leaf,enabled:!button.disabled
+  })));
+  const expected=["ask-narrator","town"];
+  if(records)expected.push("diary","scrapbook","archive");
+  if(power)expected.push("power");
+  expected.push("folio-saves","settings");
+  assert.deepEqual(entries.map(item=>item.id),expected);
+  assert.ok(entries.find(item=>item.id==="town")?.enabled);
   assert.ok(await p.locator("#place-map").isEnabled());
 }
 export async function openNativeSave(app,source,tmp,activate){
@@ -169,13 +194,6 @@ export async function restore(app,source,tmp,{reject=false}={}){
   await recordAction(p,"load");
   await openNativeSave(app,source,tmp,()=>activateGameLoad(p));
   await p.locator("#settings-note").filter({hasText:reject?/未能读取文件.*当前进度已保留/:"读档成功"}).waitFor();
-}
-export async function exported(app,tmp){
-  const p=app.page;await recordAction(p,"save");
-  const path=join(tmp,"save-"+randomUUID()+".json");
-  await ownedDialog(app,"save",path,()=>p.locator("#save-file").click());
-  for(let i=0;i<100;i++){try{const v=await readFile(path,"utf8");readManualSave(v);return v;}catch{await sleep(60);}}
-  throw Error("Native export did not write a valid manual save");
 }
 export async function returnToScene(p,timeout,paused){
   const generation=await p.evaluate(()=>window.g0Bench.generation);
@@ -324,6 +342,8 @@ export async function measure(app,opts,fx,seconds,tmp){
   };
   const acquisition=await Promise.race([record(),new Promise((_,reject)=>{watchdog=setTimeout(()=>reject(Error("No bounded renderer response at end of timed window")),seconds*1000+30_000);})]).finally(()=>clearTimeout(watchdog));
   const wall=performance.now()-t,after=await processInfo(app.cdp),counters=await samples;
+  assert.ok(Number.isFinite(acquisition?.worldAt),"No completed game frame at the sampling boundary");
+  assert.ok(acquisition.end-acquisition.start>=seconds*1000-2,"Truncated renderer sampling window");
   const {submissions,gpuCompletions}=frameMetrics(acquisition.ts,acquisition.start,acquisition.end);
   const r={durationRequestedSeconds:seconds,conditions:baseline,submissions,gpuCompletions,cpu:processCpu(before,after,wall,os.cpus().length),
     counters: Object.fromEntries(["workingSetBytes","privateBytes","gpu3dBusiestEnginePct","gpuDedicatedBytes","gpuSharedBytes"].map(k=>[k,counterSummary(counters.samples,k)])),

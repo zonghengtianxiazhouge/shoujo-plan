@@ -3,48 +3,47 @@ import test from "node:test";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { experiences } from "../src/content/town/experiences.ts";
 import { storyView } from "../src/story/runtime.ts";
-import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 import { aftertalkFixture,worldFor } from "./fixtures/aftertalk.ts";
-import { latestTurn,moment,scenarioTown as town } from "./fixtures/lived-stories.ts";
+import { moment } from "./fixtures/lived-stories.ts";
+import { exchange,voiceArchive } from "./fixtures/voice-contract.ts";
 
-async function open(which:string){
-  const e=worldFor(which).restore(await aftertalkFixture(which)),s=bindMioSession(e,worldFor(which));
-  const ask=async(text:string,tag?:string)=>{
-    await s.say(text,tag?moment(e,tag)!.id:undefined);
-    const t=latestTurn(e);
-    assert.equal(t.input,text);assert.ok(t.reply);
-    return t.reply.text;
-  };
-  return {e,s,ask};
+async function opening(which:string) {
+  const town=worldFor(which);
+  const engine=town.restore(await aftertalkFixture(which));
+  return {town,engine,session:bindMioSession(engine,town)};
 }
 
-test("问的是谁、吃的什么：别人的进度和没见过的布丁都不拿这顿饭作答",async()=>{
-  const {e,s,ask}=await open("supper");
-  const cook=experiences(storyView(e),e.nowMs).filter(r=>r.action==="cook").at(-1)!;
-  assert.match(await ask("还在吃吗？"),/还没吃完/);
+test("指向自己的饭只能选页，不能替同学交代进度或把饭写成布丁",async t=>{
+  const {town,engine,session}=await opening("supper");
+  t.after(()=>session.close());
+  const cook=experiences(storyView(engine),engine.nowMs).filter(r=>r.action==="cook").at(-1)!;
+  const own=await exchange(session,"还在吃吗？");
+  assert.match(own.reply.text,/还没吃完/);
   for(const words of ["她吃完了吗？","那她呢，吃完了吗？","莉奈还在吃么","千夏也吃完了？","诗织吃饭了没？"]){
-    assert.match(await ask(words),/不知道|不清楚/);
-    assert.equal(latestTurn(e).receipt?.scene,undefined);
+    const {reply,receipt}=await exchange(session,words);
+    assert.match(reply.text,/不知道|不清楚/);
+    assert.equal(receipt.scene,undefined);
   }
-  // Pointing chooses a page; it doesn't make her a witness to somebody else's meal.
-  await s.say("那她吃完了吗？",cook.fact.id);
-  assert.match(latestTurn(e).reply!.text,/不知道|不清楚/);
-  assert.equal(latestTurn(e).receipt?.scene?.fact,cook.fact.id);
-  assert.doesNotMatch(await ask("那你吃完了布丁没有？"),/我做了|还没吃完|正吃着|自己做的饭/);
-  assert.equal(latestTurn(e).receipt?.scene,undefined);
-  town.restore(readManualSave(writeManualSave(e.snapshot())));
-  s.close();
+  const pointed=await exchange(session,"那她吃完了吗？",cook.fact.id);
+  assert.match(pointed.reply.text,/不知道|不清楚/);
+  assert.equal(pointed.receipt.scene?.fact,cook.fact.id);
+  const dessert=await exchange(session,"那你吃完了布丁没有？");
+  assert.doesNotMatch(dessert.reply.text,/我做了|还没吃完|正吃着|自己做的饭/);
+  assert.equal(dessert.receipt.scene,undefined);
+  town.restore(voiceArchive(engine));
 });
 
-test("同一张旧便签追问，只有她亲自重算之后才接到那次答疑的下文",async()=>{
-  for(const which of ["help","alone"]){
-    const {e,s,ask}=await open(which);
-    const answer=await ask("那你不看答案自己算呢？","study-help");
-    if(which==="help"){
-      assert.match(answer,/才知道/);assert.doesNotMatch(answer,/盖住|找到卡住/);
-    }else assert.match(answer,/盖住.*别急着翻答案.*自己算.*卡住/);
-    assert.equal(latestTurn(e).receipt?.scene?.fact,moment(e,"study-help")!.id);
-    assert.ok(!latestTurn(e).reply?.takeIdea);
-    worldFor(which).restore(e.snapshot());s.close();
-  }
+for(const which of ["help","alone"])test("同一张答疑便签的下文取决于是否亲手重算：" +which,async t=>{
+  const {town,engine,session}=await opening(which);
+  t.after(()=>session.close());
+  const id=moment(engine,"study-help")!.id;
+  assert.equal(!!moment(engine,"study-retried"),which==="alone");
+  const {reply,receipt}=await exchange(session,"那你不看答案自己算呢？",id);
+  assert.equal(receipt.scene?.fact,id);
+  assert.ok(!reply.takeIdea);
+  if (which==="help") {
+    assert.match(reply.text,/才知道/);
+    assert.doesNotMatch(reply.text,/盖住|找到卡住/);
+  } else assert.match(reply.text,/盖住.*别急着翻答案.*自己算.*卡住/);
+  town.restore(voiceArchive(engine));
 });

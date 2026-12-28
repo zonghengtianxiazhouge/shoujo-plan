@@ -9,86 +9,73 @@ import { encodeArchive, encodeTimeline, maxImportChars, readArchive, readTimelin
 import { writeManualSave } from "../src/storage/schemas.ts";
 import type { ArchiveEntry } from "../src/core/world.ts";
 
-test("结局档案在导入上限自动改用紧凑 JSON，临界值仍可读回，超限不能交付坏档",()=>{
-  const row={atMs:1,kind:"note" as const,id:"life.diary",payload:"。"};
-  const ending={...row,id:"life.ending",payload:endingHeading("good")};
-  const entries=[...Array.from({length:1500},()=>({...row})),ending];
-  const archive={ruleset:"asakura-town.v1",endedAtMs:1,entries};
-  const left=maxImportChars-encodeArchive(archive,false).trimEnd().length;
-  for(let i=0;i<entries.length-1;i++)
-    entries[i]!.payload+="。".repeat(Math.floor(left/1500)+(i<left%1500?1:0));
-  const file=encodeArchive(archive);
-  assert.equal(file.length,maxImportChars);
-  assert.deepEqual(readArchive(file),archive);
-  assert.throws(()=>readArchive(file+"\n"),/文件太大/);
+test("紧凑结局可精确填满文件上限，再多一个字符在写入和读回两端都拒绝",()=>{
+  const row={kind:"note" as const,atMs:1,id:"life.diary",payload:"。"};
+  const entries=Array.from({length:1500},()=>({...row}));
+  entries.push({...row,id:"life.ending",payload:endingHeading("good")});
+  const file={ruleset:"asakura-town.v1",endedAtMs:1,entries};
+  const extra=maxImportChars-encodeArchive(file,false).trimEnd().length;
+  entries.slice(0,-1).forEach((x,i)=>{x.payload+="。".repeat(Math.trunc(extra/1500)+Number(i<extra%1500));});
+  const exact=encodeArchive(file);
+  assert.equal(exact.length,maxImportChars);assert.deepEqual(readArchive(exact),file);
   entries[0]!.payload+="。";
-  assert.throws(()=>encodeArchive(archive),/文件太大/);
-  assert.throws(()=>encodeArchive({...archive,entries:[row]}),/缺少结局/);
+  for(const invalid of [()=>encodeArchive(file),()=>readArchive(exact+"\n")])assert.throws(invalid,/文件太大/);
+  assert.throws(()=>encodeArchive({...file,entries:[row]}),/缺少结局/);
 });
 
-test("玩家施加天象与通行：两种视角和重开档案都按实际干预记述",()=>{
-  const town=officialTown(),e=town.start(undefined,"aoniwa"),w=playerRuntime(new Date(),()=>0,undefined,false,true);
+test("天象、通行和赠予实操后导出：不隐瞒干预，不泄露赠予金额，不重复改写对话",()=>{
+  const town=officialTown(),e=town.start(),w=playerRuntime(new Date(),()=>0,undefined,false,true);
   try{
-    e.advanceVirtual(5*DAY_MS+8*3600000);
+    e.advanceVirtual(5*DAY_MS+8*3600_000);
     w.load(writeManualSave(e.snapshot()));
     const game=w.game!,place=game.powerOptions().weatherTarget;
     assert.ok(place);
-    for(const weather of ["rain","clear","release"] as const)
-      assert.ok(game.performPower({kind:"weather",weather}).accepted);
+    for(const weather of ["rain","clear","release"] as const)assert.ok(game.performPower({kind:"weather",weather}).accepted);
     assert.equal(game.powerOptions().manualWeather,false);
-    for(const closed of [true,false])
-      assert.ok(game.performPower({kind:"passage",place:"park",closed,durationMinutes:closed?60:180}).accepted);
-    const before=w.save(),book=w.timelines!,id=book.choices()[0]!.key;
-    for(const full of [false,true]){
-      w.setTransparent(full);
-      const rows=readTimeline(book.file(id)).entries.filter(e=>e.id==="life.intervention");
-      assert.deepEqual(rows.map(e=>e.payload),["你把"+place+"的天气改为阵雨。","你把"+place+"的天气改为晴天。",
-        "你在"+place+"解除了人工天气。","你临时关闭了小镇公园（60 分钟）。","你临时开放了小镇公园（180 分钟）。"]);
-      assert.deepEqual(playerEntries(rows,false),rows);
+    for(const closed of [true,false])assert.ok(game.performPower({kind:"passage",place:"park",closed,durationMinutes:closed?60:180}).accepted);
+    const book=w.timelines!;
+    const read=(key:string,all:boolean)=>{w.setTransparent(all);return readTimeline(book.file(key));};
+    const first=book.choices()[0]!.key,before=w.save();
+    for(const mode of [false,true]){
+      const interventions=read(first,mode).entries.filter(x=>x.id==="life.intervention");
+      assert.deepEqual(interventions.map(x=>x.payload),[
+        "你把"+place+"的天气改为阵雨。","你把"+place+"的天气改为晴天。","你在"+place+"解除了人工天气。",
+        "你临时关闭了小镇公园（60 分钟）。","你临时开放了小镇公园（180 分钟）。"]);
+      assert.deepEqual(playerEntries(interventions,false),interventions);
     }
     assert.equal(w.save(),before);
+    const other=town.start(19);other.advanceVirtual(4*DAY_MS);
+    directPower(other,"gift",{operations:[{op:"gift",actor:"lead",key:"cny",quantity:91}]});
+    w.load(writeManualSave(other.snapshot()));
+    const key=book.choices()[0]!.key,saved=w.save(),full=read(key,true),pub=read(key,false);
+    assert.ok(pub.entries.every(x=>!x.visibility&&!["life.action","life.change","life.portrait"].includes(x.id)));
+    assert.ok(pub.entries.some(x=>x.id==="life.intervention"&&x.payload==="你给澪送去了一些钱。"));
+    for(const id of ["life.change","life.portrait"])assert.ok(full.entries.some(x=>x.id===id));
+    assert.equal(full.entries.some(x=>x.id==="life.action"),false);assert.match(JSON.stringify(full.entries),/91元/);
+    const phrase="你说：给澪91元，别把原话改了。";
+    const rows:ArchiveEntry[]=[...full.entries,{kind:"note",atMs:full.through,id:"life.action",payload:"开始行动。"},
+      {kind:"note",atMs:full.through,id:"life.conversation",payload:phrase}];
+    const imported=w.openArchiveFile(encodeTimeline({...full,entries:rows}))!;
+    for(const mode of [true,false]){
+      const record=read(imported,mode);
+      assert.deepEqual(record.entries,playerEntries(rows,mode));
+      assert.equal(record.entries.at(-1)?.payload,phrase);
+      if(!mode)assert.equal(w.openArchiveFile(encodeTimeline(record)),imported);
+    }
+    assert.equal(w.save(),saved);
   }finally{w.close();}
 });
 
-test("两种玩家档案都不呈现逐条行动；现金干预在普通阅读与旧档重开时不泄露金额，对话仍逐字保留",()=>{
-  const t=officialTown(),engine=t.start(19);engine.advanceVirtual(4*DAY_MS);
-  directPower(engine,"record-gift",{operations:[{op:"gift",actor:"lead",key:"cny",quantity:91}]});
-  const w=playerRuntime(new Date(engine.nowMs),()=>0,undefined,false,true);
-  try {
-    w.load(writeManualSave(engine.snapshot()));const before=w.save(),book=w.timelines!,id=book.choices()[0]!.key;
-    const pub=readTimeline(book.file(id));
-    assert.ok(pub.entries.some(e=>e.id==="life.intervention" && e.payload==="你给澪送去了一些钱。"));
-    assert.ok(pub.entries.every(e=>!e.visibility&&!["life.action","life.portrait","life.change"].includes(e.id)));
-    w.setTransparent(true);const full=readTimeline(book.file(id));
-    assert.ok(full.entries.some(e=>String(e.payload).includes("91元")));
-    assert.ok(full.entries.some(e=>e.id==="life.change"));
-    assert.ok(full.entries.some(e=>e.id==="life.portrait"));
-    assert.ok(!full.entries.some(e=>e.id==="life.action"));
-    w.setTransparent(false);
-    const add=(id:string,payload:string):ArchiveEntry=>({id,kind:"note",atMs:pub.through,payload});
-    const old={...full,entries:[...full.entries,add("life.action","开始行动旧行。"),add("life.conversation","你说：给澪91元，别把原话改了。")]};
-    const file=encodeTimeline(old),key=w.openArchiveFile(file)!;
-    const ordinary=readTimeline(book.file(key));assert.deepEqual(ordinary.entries,playerEntries(old.entries,false));
-    assert.equal(ordinary.entries.at(-1)!.payload,old.entries.at(-1)!.payload);
-    assert.equal(w.openArchiveFile(encodeTimeline(ordinary)),key);
-    w.setTransparent(true);assert.deepEqual(readTimeline(book.file(key)).entries,playerEntries(old.entries,true));
-    assert.equal(w.save(),before);
-  }finally{w.close();}
-});
-test("新结局使用定稿诗句；旧只读档案的结局和原话不改写",()=>{
-  assert.equal(endingHeading("good"),"GOOD END · 柳暗花明又一村");
-  assert.equal(endingHeading("bad"),"BAD END · 当时只道是寻常");
-  const e:ArchiveEntry={kind:"note",atMs:1,id:"life.ending",payload:"BAD END · 旧题词"};
-  assert.equal(playerEntries([e],false)[0],e);
-});
-test("动态物品及未知格式的干预只作安全投影，双重投影不影响已导出的公共副本",()=>{
+test("结局标题和对话不是干预文案；未知干预仅公开安全摘要，二次投影不变",()=>{
+  assert.deepEqual([endingHeading("good"),endingHeading("bad")],["GOOD END · 柳暗花明又一村","BAD END · 当时只道是寻常"]);
   for(const payload of ["你的愿望为朝仓澪增加了61元。","你的神谕：为扩展角色123减少了2份物品内部值87。","你修改了hidden.metric+95。",
     "你把临时点余额37的天气改为阵雨。","你的神谕：在hidden.metric+95解除了人工天气。","你临时关闭了小镇公园（98 分钟）。"]){
-    const entry:ArchiveEntry={kind:"note",id:"life.intervention",atMs:1,payload};
-    const publicRows=playerEntries([entry],false);
-    assert.doesNotMatch(String(publicRows[0]!.payload),/\d|hidden|内部/);
-    assert.deepEqual(playerEntries(publicRows,false),publicRows);
-    assert.equal(playerEntries([entry],true)[0],entry);
-    assert.equal(playerEntries([{...entry,id:"life.conversation"}],false)[0]!.payload,payload);
+    const row:ArchiveEntry={atMs:1,id:"life.intervention",kind:"note",payload};
+    const visible=playerEntries([row],false);
+    assert.doesNotMatch(String(visible[0]!.payload),/\d|hidden|内部/);
+    assert.deepEqual(playerEntries(visible,false),visible);
+    assert.deepEqual(playerEntries([row],true),[row]);
+    for(const id of ["life.ending","life.conversation"])
+      assert.equal(playerEntries([{...row,id}],false)[0]?.payload,payload);
   }
 });

@@ -4,9 +4,10 @@ import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {createHash} from "node:crypto";
 import {createReadStream,constants} from "node:fs";
-import {access,copyFile,lstat,mkdir,mkdtemp,open,readFile,readdir,realpath,rm,writeFile} from "node:fs/promises";
+import {access,copyFile,lstat,mkdir,open,readFile,readdir,realpath,writeFile} from "node:fs/promises";
 import {basename,isAbsolute,join,resolve} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
+import {temporary} from "../storage.mjs";
 import {parseArgs} from "node:util";
 
 export function hostedWindows(platform,env){
@@ -56,6 +57,35 @@ export async function copyExactTree(src,dst){
  }}await copyAt(src,dst);return {files:count,bytes,inventorySha256:h.digest("hex")};
 }
 
+// Consume the actual observation, not a child process's exit status alone.
+// Warm-up blanks are acceptable; the final uninterrupted responsive interval
+// and the HWND image must both belong to the completed launch.
+export function verifiedLaunch(observed,seconds){
+  assert.equal(observed?.status,"pass");
+  assert.equal(observed.phase,"complete");
+  assert.equal(observed.launchMethod,"Windows ShellExecuteEx open verb, no arguments");
+  for(const key of ["ordinaryGraphics","cwdDifferent","unicodeSpacePath","openedWindow","closeDelivered"])
+    assert.equal(observed[key],true,key);
+  assert.equal(observed.startupError,null);
+  assert.equal(observed.screenshot,"game.png");
+  assert.ok(observed.contentEvidence?.captured&&observed.contentEvidence.content);
+  assert.ok(observed.holdObservedMs>=seconds*1000,"Window hold did not meet requested duration");
+  const frames=observed.captures;
+  let count=0;
+  for(const frame of frames){
+    if(!frame.content||!frame.responsiveAfter||frame.timedOut)count=0;
+    else count++;
+  }
+  assert.ok(count>=2,"No responsive capture pair");
+  for(const role of ["launcher","owner"]){
+    const exit=observed.exits[role];
+    assert.equal(exit.exited,true);assert.equal(exit.exitCode,0);
+  }
+  assert.ok(observed.processes.length>0&&observed.processes.every(p=>p.exited));
+  assert.equal(observed.forcedCleanupCount,0);
+  return {holdObservedMs:observed.holdObservedMs,verifiedSamples:count,exits:observed.exits};
+}
+
 export async function main(arg=process.argv.slice(2)){
  const opts=parseArgs({args:arg,options:Object.fromEntries(["out","folder","folder-exe-sha256","hold-seconds","label"].map(k=>[k,{type:"string"}]))}).values;
  const out=resolve(opts.out??"dist/ordinary-launch"),hold=Number(opts["hold-seconds"]??10);
@@ -64,18 +94,21 @@ export async function main(arg=process.argv.slice(2)){
    workingDirectoryDifferent:true,markOfWeb:"zone stream presence only, never cleared; if absent, no evidence for SmartScreen or security software on a user download",source:"hosted Windows QA account; visibility and shell launch, not the user's driver, hardware, download reputation, or a 3D benchmark"}};
  const emit=()=>writeFile(join(out,"ordinary-launch-report.json"),JSON.stringify(report,null,2)+"\n");
  if(!hostedWindows(process.platform,process.env)){report.status="unavailable-not-ephemeral-hosted-windows";await emit();return 2;}
- let temp,cwd;
+
  async function step(name,fn){const s={name,status:"incomplete",startedUtc:new Date().toISOString()};report.checks.push(s);await emit();
   try{s.detail=await fn();s.status="pass";}catch(e){s.error=safeError(e);s.status="failed-or-unverified";}
   finally{s.endedUtc=new Date().toISOString();await emit();}return s;}
- async function launch(exe,tag){
+ async function launch(exe,tag,cwd){
   const d=join(out,tag);await mkdir(d,{recursive:true});const json=join(d,"launch-observation.json");
   assert.ok(!await exists(json),"Use a fresh --out: refusing to reuse old observations");
   let failed;try{await child("powershell.exe",["-NoProfile","-STA","-NonInteractive","-File",childFile,exe,cwd,d,String(hold)],{limit:150000});}catch(e){failed=safeError(e);}
   const observation=await readFile(json,"utf8").then(s=>JSON.parse(s.replace(/^\uFEFF/,""))).catch(()=>null);
   report.observations??={};report.observations[tag]={report:observation?tag+"/launch-observation.json":null,status:observation?.status??"missing",helperFailure:failed??null};
-  await emit();assert.ok(!failed&&observation?.status==="pass",failed??"No verified ordinary game launch");
-  return {report:tag+"/launch-observation.json",holdObservedMs:observation.holdObservedMs,exits:observation.exits};
+  await emit();assert.ok(!failed,failed);
+  const proof=verifiedLaunch(observation,hold);
+  const frame=await lstat(join(d,"game.png"));
+  assert.ok(frame.isFile()&&frame.size>0,"Missing ordinary-window capture");
+  return {report:tag+"/launch-observation.json",...proof};
  }
  try{
    assert.ok(opts.folder,"Pass --folder with the extracted ZIP");
@@ -83,18 +116,18 @@ export async function main(arg=process.argv.slice(2)){
    requirePlainEnvironment(process.env);
    // Same regular Windows user/profile as a double click, but only in a clean disposable runner.
    for(const name of ["少女计划","shoujo-plan"])assert.ok(!await exists(join(process.env.APPDATA,name)),"Existing game profile; use a fresh hosted worker");
-   temp=await mkdtemp(join(await realpath(process.env.RUNNER_TEMP),"g0-ordinary-"));cwd=join(temp,"独立 工作目录");await mkdir(cwd);
+   await using job=await temporary("g0-ordinary-",await realpath(process.env.RUNNER_TEMP));
+   const cwd=join(job.path,"独立 工作目录");await mkdir(cwd);
    report.freshHostedProfile=true;report.binaries={};await emit();
    await step("expanded-folder-ordinary-shell-open",async()=>{
       const base=await findFolderEntry(resolve(opts.folder)),exe=join(base,"少女计划.exe"),original=await fileProof(exe,opts["folder-exe-sha256"]);
-      const copy=join(temp,"正式 解压目录");const tree=await copyExactTree(base,copy),copied=await fileProof(join(copy,"少女计划.exe"),original.sha256);
+      const copy=join(job.path,"正式 解压目录");const tree=await copyExactTree(base,copy),copied=await fileProof(join(copy,"少女计划.exe"),original.sha256);
       assert.deepEqual(copied.markOfWeb,original.markOfWeb,"Security-zone marker not preserved");report.binaries.folder={source:original,executed:copied,...tree};await emit();
-      return launch(join(copy,"少女计划.exe"),"folder");
+      return launch(join(copy,"少女计划.exe"),"folder",cwd);
    });
    report.status=report.checks.length&&report.checks.every(s=>s.status==="pass")?"pass":"failed-or-unverified";
  }catch(e){report.status="failed-or-unverified";report.error=safeError(e);}
- finally{report.endedUtc=new Date().toISOString();await emit();
-   if(temp)await rm(temp,{recursive:true,force:true,maxRetries:2,retryDelay:350}).catch(()=>{});}
+ finally{report.endedUtc=new Date().toISOString();await emit();}
  return report.status==="pass"?0:1;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href)process.exitCode=await main();

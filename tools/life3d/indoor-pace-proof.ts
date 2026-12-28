@@ -1,3 +1,4 @@
+import {indoorTimings,preRoll} from "./indoor-timing-proof.ts";
 import assert from "node:assert/strict";
 import {mkdir,writeFile} from "node:fs/promises";
 import { Playback,type Frame } from "../../src/life3d/playback.ts";
@@ -14,7 +15,7 @@ import type { Clips,Locations } from "../../src/life3d/catalog.ts";
 const places=manifest.places as unknown as Locations, clips=library.clips as unknown as Clips;
 places.room!.anchors[indoorAnchor]=indoorFrame;
 const town=officialTown();
-const day=(h:number,m:number,s:number)=>Date.UTC(2026,11,6,h,m,s);
+const {tidy,wash}=indoorTimings(town);
 const t=(w:ReturnType<typeof town.start>,memory:PlaybackMemory,rate=1):Frame=>{
   const v=observeWorld(w,town.config.life);return {...v,town:v.town!,shot:shotFor(v.town!),memory,rate};
 };
@@ -29,17 +30,18 @@ function pose(p:Playback,v:Frame,dt=.016) {
     metres:q.arrival?.metres??null,phase:q.arrival?.phase??null,seconds:q.seconds};
 }
 const evidence:Record<string,unknown>={};
-for(const [name,fixture,from,to] of [
-  ["bed",day(19,56,18),"tidy","bedding"],["bath",day(20,5,57),"bedding","privacy"],
+for(const [name,source,from,to] of [
+  ["bed",tidy,"tidy","bedding"],["bath",wash,"bedding","privacy"],
 ] as const) {
-  const w=at(town.start(),fixture), memory:PlaybackMemory={}, p=new Playback(clips,places);
+  const w=source.open(), memory:PlaybackMemory={}, p=new Playback(clips,places);
   const start=pose(p,t(w,memory)), frames=[start];
-  for(let i=1;i<550;i++){
-    at(w,fixture+i*16);frames.push(pose(p,t(w,memory)));
+  for(let i=1;i<625;i++){
+    at(w,source.at+i*16);frames.push(pose(p,t(w,memory)));
     if(frames.at(-1)!.anchor===to)break;
   }
   assert.equal(start.anchor,from);
   const phase=frames.filter(r=>r.phase);
+  assert.equal(phase[0]?.time,source.at+preRoll);
   assert.equal(phase[0]?.phase,"turn");
   assert.ok(gap(start.point,phase[0]!.point)<1e-8&&yawGap(start.yaw,phase[0]!.yaw)<1e-8);
   const firstSteps=phase.findIndex(f=>f.phase==="walk")!;
@@ -60,11 +62,11 @@ for(const [name,fixture,from,to] of [
   assert.ok(phase.every(f=>canStandInRoom(f.point)&&!f.private));
   if(name==="bath"){assert.equal(last.clip,"");assert.ok(last.private);assert.ok(phase.every(f=>f.point[2]<=doorOutside[2]+1e-8));}
   else assert.match(last.clip,/^make_bed/);
-  evidence[name]={frames,turnTimeMs:pivot.length*16,maxDegreesSecond:Math.max(...rotation),
+  evidence[name]={variant:source.variant,frames,turnTimeMs:pivot.length*16,maxDegreesSecond:Math.max(...rotation),
     initialSpeed:moving[0],finalSpeed:moving.at(-1),walkSpeed:Math.max(...moving),settledMs:settled.length*16};
   console.log(name,pivot.length*16,"ms planted start",Math.max(...rotation).toFixed(1),"deg/s max",settled.length*16,"ms settled →",last.clip||"closed door");
 }
-// Find a real navigable corner instead of relying on the two straight natural cases.
+// Find a real navigable corner in addition to the straight crossings.
 const grids:Vec3[]=[];
 for(let i=-18;i<16;i+=2)for(let j=-26;j<21;j+=3){const p:Vec3=[i/10,0,j/10]; if(canStandInRoom(p))grids.push(p);}
 const corner=grids.flatMap(a=>grids.filter(b=>gap(a,b)>.65&&!clearRoomEdge(a,b)).slice(0,1).map(b=>[a,b] as const))
@@ -72,9 +74,18 @@ const corner=grids.flatMap(a=>grids.filter(b=>gap(a,b)>.65&&!clearRoomEdge(a,b))
 assert.ok(corner);
 const scored=indoorPace(corner,0,0,.94);
 assert.ok(scored.beats.some(b=>b.kind==="turn"&&b.metres>0&&b.metres<corner.length&&b.from!==b.to));
-for(let ms=0;ms<=scored.duration;ms+=16)assert.ok(canStandInRoom(sampleIndoorPace(scored,ms,0).position));
+for(const interval of [16,33,125]){
+  let last=0;
+  for(let ms=0;ms<=scored.duration;ms+=interval){
+    const sample=sampleIndoorPace(scored,ms,0);
+    assert.ok(canStandInRoom(sample.position));
+    assert.ok(sample.metres+1e-9>=last&&sample.metres<=corner.length+1e-9);
+    last=sample.metres;
+  }
+  assert.ok(gap(sampleIndoorPace(scored,scored.duration+interval,0).position,corner.points.at(-1)!)<1e-8);
+}
 
-const w=at(town.start(),day(19,56,18)), mem:PlaybackMemory={}, p=new Playback(clips,places);
+const w=tidy.open(), mem:PlaybackMemory={}, p=new Playback(clips,places);
 let before=pose(p,t(w,mem));
 for(let i=0;i<300;i++){
   at(w,w.nowMs+16);before=pose(p,t(w,mem));
@@ -86,8 +97,9 @@ assert.deepEqual(w.snapshot(),precise.snapshot);
 const loaded=town.restore(precise.snapshot);
 const reopened=pose(new Playback(clips,places),t(loaded,precise),0);
 assert.ok(gap(reopened.point,before.point)<1e-8&&yawGap(reopened.yaw,before.yaw)<1e-8);
-const legacy={...mem.arrival,key:mem.arrival.key.replace(/:indoor-pace-1$/,""),elapsed:850};
-assert.throws(()=>writeManualSave(w.snapshot(),undefined,undefined,legacy),/室内移动记录版本不匹配/);
+for(const bad of [{key:"unversioned"},{elapsed:-1},{elapsed:25001},{at:w.nowMs+1}]){
+  assert.throws(()=>writeManualSave(w.snapshot(),undefined,undefined,{...mem.arrival!,...bad}),/室内移动记录/);
+}
 
 w.setPaused(false);
 const f=t(w,mem),back={...f,shot:{...f.shot,anchor:"tidy",sequence:["tidy"]}};
@@ -97,6 +109,7 @@ const switchStart=frames.findIndex(f=>f.phase==="walk");
 assert.ok(switchStart>18&&frames.slice(0,switchStart).every(f=>gap(f.point,before.point)<1e-8&&f.phase==="turn"));
 assert.ok(frames.some(f=>f.anchor==="tidy"&&f.phase===null));
 evidence.retarget={before,frames};evidence.corner={points:corner.points,beats:scored.beats};
-await mkdir("polish-evidence",{recursive:true});
-await writeFile("polish-evidence/pace-trace.json",JSON.stringify(evidence,null,2));
+const out=process.env.SHOUJO_LIFE_OUT??"dist/life-evidence";
+await mkdir(out,{recursive:true});
+await writeFile(out+"/pace-trace.json",JSON.stringify(evidence,null,2));
 console.log("corner, re-target 180°, same-foot pause/read, obsolete cursor rejection and inner snapshot verified");

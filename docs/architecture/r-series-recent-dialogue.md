@@ -2,7 +2,7 @@
 
 > `research/r-integrated` 命令和证据只对应原研究环境，不随仓库提供。[独立诊断](retired-paths.md#哪些结果可以相互比较)用 `npm run diagnose:r-series`。
 
-长对话试验版曾在「设置 → 模型」中默认保留 30 轮，可逐轮调到 10–100。运行记录与正式世界隔离；旧网页路径、旧档和迁移计划不适用于当前 Windows 客户端。
+独立诊断按 10、30、50、100 轮比较近期原话窗口。该设置不进入 Windows 客户端。
 
 ## 送到角色手里的内容
 
@@ -15,7 +15,7 @@
 | 100 轮跨过两个虚拟日界线，锚点在 1、5、15、30、50、80 | 10、30、50、100 各取本人最后的整轮；早期锚点出窗口不删原件。文字玩家入口在有足够容量的夹具下，四档都实送对应数量的原生消息。 |
 | 已获知的往事资料不足以证实混合问句 | 当前两条获准分句都仍能读到，同时提示未证实的过去。 |
 
-出站历史用提供商原生 `user` / `assistant` 消息，最后才是本轮；OpenAI Responses、Chat Completions 与 Anthropic Messages 不复用假会话。仅存程序同意的活动、收听与送达；带有历史角色的说法不是事实。有早期存档片段的普通路径仍走原协议。
+出站历史用提供商原生 `user` / `assistant` 消息，最后才是本轮；OpenAI Responses、Chat Completions 与 Anthropic Messages 不复用假会话。仅存程序同意的活动、收听与送达；带有历史角色的说法不是事实。
 
 ## 容量如何使用
 
@@ -27,6 +27,6 @@
 
 ## 复验
 
-- `node --test tests/r-series-recent-dialogue.test.ts tests/desktop-renderer.test.ts`：实跑世界引擎的 100 轮、重开、权限与出站请求；额外做 `node --test desktop/test/host-model.test.cjs`。
-- `node tools/build.mjs --3d` 后 `node research/r-integrated/recent-dialogue-browser.mjs`：实际 Edge 玩家入口，核对文字/3D、设定、快进、更换观察方式、读档和换服务。出站四档分别为 10/30/50/100；小容量路径只送 6 轮，未知路径 9 轮，六处原始锚点仍在存档。服务元数据和 Token 回包由本地夹具提供。截图在 `dist/r-integrated/`。
+- `node --test tests/research/r-series-recent-dialogue.test.ts tests/desktop-renderer.test.ts`：实跑世界引擎的 100 轮、重开、权限与出站请求；额外做 `node --test desktop/test/host-model.test.cjs`。
+- 原研究的浏览器对照曾覆盖文字与 3D、设定、快进、切换观察方式、读档及换服务。出站四档分别为 10/30/50/100；小容量路径只送 6 轮，未知路径 9 轮，六处原始锚点仍在存档。服务元数据和 Token 回包由本地夹具提供。截图在 `dist/r-integrated/`。
 - 此处只有工程回包。真实模型的承接、窗口外召回、越权率、Token/延迟，及所有者 24 个配对体验，仍待各自验收。

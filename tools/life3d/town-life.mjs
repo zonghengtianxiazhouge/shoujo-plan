@@ -2,7 +2,7 @@
 // claim that a particular activity happened in a naturally simulated day.
 import {pathToFileURL} from 'node:url';
 import {writeTownPage} from './town-page.mjs';
-import {build} from 'esbuild';
+import {buildInspection} from '../inspection-build.mjs';
 import {chromium} from 'playwright-core';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -25,7 +25,7 @@ const set=arrival||passes?[]:linen?keys.filter(k=>k.endsWith('.bedding')).flatMa
  const id=k.split('.')[0];
  return [k+'.12.make_bed.dry.life.raise',k+'.12.make_bed.dry.life.smooth',k+'.12.make_bed.dry.life.rest',id+'.laundry.13.laundry.dry.life.peg'];
 }):seats?keys.filter(k=>/\.(desk|table|living-room|vanity|reading-chair|bench|screen|screen-view)$/.test(k)):which.length?which.flatMap(s=>s.endsWith('.*')?keys.filter(t=>t.startsWith(s.slice(0,-1))):s):keys;
-const live=await build({stdin:{contents:`import {createStage} from './src/life3d/stage.ts';
+const live=await buildInspection({stdin:{contents:`import {createStage} from './src/life3d/stage.ts';
 import {Vector3,Raycaster} from 'three';
 // The seated rig's shin starts at 176 mm forward and the sitting bones
 // land at 419 mm. Probe the rendered upholstery, not the navigation box.

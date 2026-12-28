@@ -29,9 +29,8 @@ function observationsBy(state: ObservationLog, actor: string, at: number): Obser
 }
 
 export function tell(state: StoryState, at: number, from: string, to: string, source: string): Observation | null {
-  // A role reference is local to the sender. Recorded v1 inputs can still use
-  // that sender's internal ID; stored lineage always uses the internal ID.
-  const heard = observationsBy(state, from, at).find((o, index) => observationRef(index) === source || o.id === source);
+  // k-* belongs to the speaker's own view. Raw o-* identifiers only link stored evidence.
+  const heard = observationsBy(state, from, at).find((_, index) => observationRef(index) === source);
   if (!heard) throw new Error("发送者没有这条观察");
   let root = heard;
   while (root.source) root = state.observations.find((o) => o.id === root.source)!;

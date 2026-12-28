@@ -7,7 +7,8 @@ import { applyInput } from "../src/core/input.ts";
 import type { SimulationInput } from "../src/core/input.ts";
 import { integer } from "../src/core/json.ts";
 import { SimulationRegistry } from "../src/core/registry.ts";
-import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
+import { SeededRandom } from "../src/core/random.ts";
+import { playback, reload } from "./simulation-contract.ts";
 
 const QUARTER_DAY = DAY_MS / 4;
 const SEED = 0x5a0c2026;
@@ -48,38 +49,42 @@ const totalMs = days * DAY_MS;
 
 const startedAt = performance.now();
 const initial = start().snapshot();
-const continuous = new SimulationEngine(registry, initial);
-const direct: SimulationInput = { type: "virtual", elapsedMs: totalMs };
-applyInput(continuous, direct);
-let chunked = new SimulationEngine(registry, initial);
-const split: SimulationInput[] = [];
-let checkpointAfterInputs: number | null = null;
-for (let day = 1; day <= days; day++) {
-  for (const elapsedMs of [3 * QUARTER_DAY, QUARTER_DAY]) {
-    const input: SimulationInput = { type: "virtual", elapsedMs };
-    split.push(input);
-    applyInput(chunked, input);
+const continuous = new SimulationEngine(registry,initial);
+const direct:SimulationInput={type:"virtual",elapsedMs:totalMs};
+applyInput(continuous,direct);
+
+// Straddle the first and last event of every day, including the millisecond
+// immediately before each one. The mid-run save has a pending roll.
+const split:SimulationInput[]=[];
+const random=new SeededRandom(SEED);
+let chunked=new SimulationEngine(registry,initial);
+let checkpointAfterInputs:number|null=null;
+let total=0;
+for (let day=0;day<days;day++) {
+  const first=day*DAY_MS+QUARTER_DAY;
+  const last=first+2*QUARTER_DAY;
+  for (const [target,count] of [[first-1,0],[first,3],[last-1,3],[last,4],[(day+1)*DAY_MS,4]] as const) {
+    playback(chunked,split).send({type:"virtual",elapsedMs:target-chunked.nowMs});
+    assert.equal(chunked.historySize,4*day+count);
+    if (target===first && day===Math.floor(days/2)) {
+      checkpointAfterInputs=split.length;
+      chunked=reload(chunked,s=>new SimulationEngine(registry,s));
+    }
   }
-  if (day === Math.floor(days / 2)) {
-    chunked = new SimulationEngine(registry, readManualSave(writeManualSave(chunked.snapshot())));
-    checkpointAfterInputs = split.length;
-  }
-}
-const snapshot = continuous.snapshot();
-assert.deepEqual(chunked.snapshot(), snapshot);
-assert.equal(snapshot.world.nowMs, totalMs);
-assert.equal(snapshot.journal.length, 4 * days);
-assert.equal(snapshot.world.events.length, 1);
-assert.equal(snapshot.world.events[0]?.atMs, totalMs + QUARTER_DAY);
-for (let day = 0; day < days; day++) {
-  const atMs = day * DAY_MS + QUARTER_DAY;
-  assert.deepEqual(snapshot.journal.slice(day * 4, day * 4 + 4).map(({ id, payload, atMs }) => [id, payload, atMs]), [
-    ["day.start", null, atMs],
-    ["roll", "first", atMs],
-    ["roll", "second", atMs],
-    ["roll", "later", atMs + 2 * QUARTER_DAY],
+  assert.deepEqual(chunked.historyTail(4).map(e=>[e.id,e.payload,e.atMs]),[
+    ["day.start",null,first],["roll","first",first],["roll","second",first],["roll","later",last]
   ]);
+  for (let roll=0;roll<3;roll++) total+=Math.floor(random.next()*100);
+  assert.equal(chunked.attribute("roll-total"),total);
+  assert.equal(chunked.pendingEventCount,1);
 }
+assert.notEqual(checkpointAfterInputs,null);
+const snapshot=continuous.snapshot();
+assert.deepEqual(chunked.snapshot(),snapshot);
+assert.equal(snapshot.world.nowMs,totalMs);
+assert.equal(snapshot.journal.length,4*days);
+assert.deepEqual(snapshot.world.random,random.snapshot());
+assert.deepEqual(snapshot.world.events.map(e=>[e.id,e.atMs]),[["day.start",totalMs+QUARTER_DAY]]);
 const result = {
   virtualDays: days,
   virtualMs: totalMs,

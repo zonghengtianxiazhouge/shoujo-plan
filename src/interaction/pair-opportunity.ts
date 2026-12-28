@@ -3,7 +3,7 @@ import { project } from "../life/attributes.ts";
 import { minuteOfDay } from "../life/places.ts";
 import { lifeActor } from "../life/runtime.ts";
 import { MINUTE,type LifeConfig,type Person,type Fact } from "../life/types.ts";
-import { isCircle,portraitEdition,heardBy,threadOf,turnedAway } from "./school-hearing.ts";
+import { portraitEdition,heardBy,threadOf,turnedAway } from "./school-hearing.ts";
 import { contact,concerns,dateOf,records,type Cue,type Entry,type SchoolPolicy } from "./school-days.ts";
 import type { SimulationContext } from "../core/registry.ts";
 import type { Reader } from "./school-days.ts";
@@ -91,7 +91,7 @@ export function opportunity(r:View,life:LifeConfig,policy:SchoolPolicy):Cue|unde
     // The intended party gets the opening and any invitation first. A real
     // listener can take the floor after a reply, but only once per encounter.
     // Listening quietly does not swallow the question addressed to a peer.
-    const open=isCircle(e.version)&&e.depth>0&&!children.length&&
+    const open=e.depth>0&&!children.length&&
       e.thought?.scope==="near"&&e.thought.choice==="talk";
     const side=open&&available.find(x=>x!==me&&heardBy(e).includes(x.actor)&&ready(x)&&
       !today.some(c=>threadOf(c)===root&&c.actor===x.actor));

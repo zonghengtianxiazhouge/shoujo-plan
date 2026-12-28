@@ -3,35 +3,37 @@ import assert from 'node:assert/strict';
 import { LightCadence } from '../src/life3d/walk/light-cadence.ts';
 import { townQuality } from '../src/life3d/quality.ts';
 
-test("晴天固定镜头：首帧完整，之后错开太阳与近灯/静止窗的重绘",()=>{
- const clock=new LightCadence(),sun:number[]=[],local:number[]=[];
- for(let i=0;i<=12;i++){
-  clock.step(i*1000/120,30,false);
-  if(clock.sun)sun.push(i);
-  if(clock.local)local.push(i);
- }
- assert.deepEqual(sun,[0,4,8,12]);
- assert.deepEqual(local,[0,2,6,10]);
- clock.step(103,30,true);
- assert.ok(clock.sun&&clock.local);
- clock.reset();
- clock.step(105,60,false);
- assert.ok(clock.sun&&clock.local);
-});
+for(const [name,{shadowHz:hz}] of Object.entries(townQuality)){
+ test(name+"：连续 3 个周期内固定机位的日光、近灯交错；切镜和复位都要立即刷新",()=>{
+  const clock=new LightCadence(),sun:number[]=[],local:number[]=[];
+  const step=1000/(hz*4);
+  for(let i=0;i<=12;i++){
+   clock.step(i*step,hz,false);
+   if(clock.sun)sun.push(i);
+   if(clock.local)local.push(i);
+  }
+  assert.deepEqual(sun,[0,4,8,12]);
+  assert.deepEqual(local,[0,2,6,10]);
+  for(const cut of [true,false]){
+   if(!cut)clock.reset();
+   clock.step(12*step+1,hz,cut);
+   assert.ok(clock.sun&&clock.local);
+  }
+ });
 
-test("任意档位的变帧率与停顿：每一路到原间隔的第一帧必须刷新，不能拿延迟换低帧",()=>{
- for(const {shadowHz:hz} of Object.values(townQuality)){
-  const clock=new LightCadence();
-  const period=1000/hz-1;
+ test(name+"：卡顿和切镜不会拖过任一刷新截止时间",()=>{
+  const clock=new LightCadence(),period=1000/hz-1;
   let sun=-Infinity,local=-Infinity,now=0;
+  let sunFrames=0,localFrames=0;
   for(let i=0;i<3000;i++){
    const cut=i%251===0;
    now+=i%199===0?200:1+(i*13%31)*.43;
    clock.step(now,hz,cut);
-   assert.equal(clock.sun,cut||now-sun>=period);
-   if(cut||now>=local+period)assert.ok(clock.local);
-   if(clock.sun)sun=now;
-   if(clock.local)local=now;
+   assert.equal(clock.sun,cut||now-sun>=period,"sun @ "+i);
+   if(cut||now>=local+period)assert.ok(clock.local,"local @ "+i);
+   if(clock.sun){sun=now;sunFrames++;}
+   if(clock.local){local=now;localFrames++;}
   }
- }
-});
+  assert.ok(sunFrames>0&&localFrames>0&&sunFrames<3000&&localFrames<3000);
+ });
+}

@@ -27,7 +27,7 @@ function inspectSave(source:string,manual:boolean) {
     readManualRecord(source,true) : readRuntimeCache(source,true);
   const town=officialTown(), engine=town.restore(snapshot);
   const watch=schoolWatch(engine,town.config.life,town.options.schoolPair!,sight);
-  return {source,manual,town,engine,watch,transfer,arrival,timeline,
+  return {source,manual,town,engine,watch,sight,transfer,arrival,timeline,
     school:snapshot.journal.some(h=>h.atMs<=engine.nowMs&&enrollment(h))};
 }
 
@@ -49,9 +49,9 @@ export class TownResume {
 }
 
 function checked(state:EntryState) {
-  if(state.fresh&&state.source===null)
+  if(state.fresh===true&&state.source===null)
     return {state,scope:{at:firstEvening,actors:castIds,canEnablePairs:true,school:false,aoniwa:true}};
-  if(state.fresh||typeof state.source!=="string")throw Error("无法确认本机进度。");
+  if(state.fresh!==false||typeof state.source!=="string")throw Error("无法确认本机进度。");
   const resume=new TownResume(state.source,!!state.manual);
   return {state,scope:resume.scope,resume};
 }
@@ -70,19 +70,15 @@ export async function confirmProgress(state:EntryState,refresh:()=>Promise<Entry
 // A manual save at the checkpoint, not a resume: no live clock, catch-up,
 // model connection or writes to the source. Never substitute an empty world.
 export async function backupTownProgress(read:ReadProgress|undefined) {
-  if(!read)return "暂时读不到本机进度，请重新打开游戏后再试。";
-  let source:string|null;
-  try{source=await read();}
-  catch{return "读取本机进度失败，请稍后再试。";}
-  if(source===null)return "没有可备份的本机进度。";
+  const unavailable="本机进度无法读取，未备份。原件已保留。";
+  if(!read)return unavailable;
   let file:string;
   try{
-    const {snapshot,timeline,transfer,arrival,sight}=readRuntimeCache(source,true);
-    // Check what manual loading checks, including the witnessed event references.
-    const town=officialTown(),loaded=town.restore(snapshot),policy=town.options.schoolPair;
-    if(sight&&policy?.supports(loaded.attribute.bind(loaded)))schoolWatch(loaded,town.config.life,policy,sight);
-    file=writeManualSave(snapshot,timeline,transfer,arrival,sight);
-  }catch{return "无法识别这份进度，未备份。原件已保留。";}
+    const source=await read();
+    if(source===null)return "没有可备份的本机进度。";
+    const {engine,timeline,transfer,arrival,sight}=inspectSave(source,false);
+    file=writeManualSave(engine.snapshot(),timeline,transfer,arrival,sight);
+  }catch{return unavailable;}
   try{
     return await downloadFile("少女计划-本机进度.json",file)?"已备份，可在游戏内读档。":"已取消备份。";
   }catch{return "备份未能写入，请换个位置再试。";}
@@ -113,7 +109,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
   }
   if(!progress){
     // No connection controls, running world or ticking clock exist in recovery.
-    setText(backupStatus,"本机进度无法读取，原件已保留。请选择当前版手动存档。");
+    setText(backupStatus,"本机进度无法读取，原件已保留。请选择手动存档。");
     setText(start,"离线恢复");
     if(walk&&visit)walk.onclick=()=>visit();
     backup.onclick=async()=>setText(backupStatus,await backupTownProgress(readProgress));
@@ -125,7 +121,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
           const source=await bridge!.importJson();
           if(source===null){setText(backupStatus,"已取消，原件已保留。");return;}
           resolve(checked({fresh:false,source,manual:true}));
-        }catch{setText(backupStatus,"无法读取这份存档，原件已保留。请另选当前版手动存档。");}
+        }catch{setText(backupStatus,"无法读取这份存档，原件已保留。请另选手动存档。");}
         finally{card.inert=start.disabled=false;}
       };
     });

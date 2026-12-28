@@ -16,11 +16,9 @@ export {scripts};
 
 export async function trial24(out,send,cap,group,joinLast=false){
   assert(Number.isSafeInteger(cap)&&cap>0&&cap<=30);
-  // Keep the old H2 CLI spelling for explicit cadence probes and archives.
-  const choices={...scripts,H2:scripts["H2-privacy"]};
-  if(joinLast)assert(group==="H2-privacy"||group==="H2");
+  if(joinLast)assert.equal(group,"H2-privacy");
   const ids=group?group.split(","):Object.keys(scripts);
-  assert(ids.every(id=>Object.hasOwn(choices,id))&&new Set(ids).size===ids.length);
+  assert(ids.every(id=>Object.hasOwn(scripts,id))&&new Set(ids).size===ids.length);
   let count=0,slots=0;
   const town=officialTown();
   for(const id of ids){
@@ -49,7 +47,7 @@ export async function trial24(out,send,cap,group,joinLast=false){
           return result;
         }catch(error){failure=error;throw error;}
       }});
-      const script=choices[id];
+      const script=scripts[id];
       const batches=joinLast?[[script[0]],script.slice(1)]:script.map(text=>[text]);
       for(const lines of batches){
         const input=lines.join("\n");

@@ -22,7 +22,8 @@ import { contactReady, eligible } from "../interaction/work.ts";
 import type { Job,Sent } from "../interaction/types.ts";
 import { mayRevise,revisions } from "../interaction/delivery.ts";
 import { interactionMock } from "../model/interaction-mock.ts";
-import { townInteractionMock, townProgramDiary, townOffline } from "../model/town-mock.ts";
+import { townInteractionMock } from "../model/town-mock.ts";
+import { townProgramDiary, townOffline } from "../model/town-offline.ts";
 import { exactLabIntent, mockWishPlanner } from "../model/wish-mock.ts";
 import { exactTownIntent, supportIdea, supportPlan } from "../content/town/interventions.ts";
 import type { WishFrame } from "../divine/wish-contract.ts";
@@ -174,31 +175,29 @@ export function bindMioSession(engine: SimulationEngine, { config, options, brid
     const clockedScope={...scope,...mind.aoniwa?{contact:false}:{},...holdGeneration?{holdGeneration}:{}};
     const tracedScope:WorkScope=trace?{...clockedScope,beginDiagnostic:trace}:clockedScope;
     if (lifetime.signal.aborted) throw Error("这一局已关闭。");
-    // A disconnected town still owns the same rules. Only a local page
-    // or the literal response to a new local message can go through WORK.
-    if((typeof __SHOUJO_DESKTOP__!=="undefined"&&__SHOUJO_DESKTOP__)||mind.aoniwa){
-      return new InteractionRunner(engine,options,{defaults:{...mockSettings,inputBudget:64_000}},
-        {mock:localDiary?townProgramDiary:townOffline},concurrency,tracedScope);
+    if((typeof __SHOUJO_DESKTOP__==="undefined"||!__SHOUJO_DESKTOP__)&&!mind.aoniwa){
+      const port=localDiary?undefined:ordinaryPort;
+      const fixture=town?(localDiary?townProgramDiary:townInteractionMock):interactionMock;
+      if(trial&&!localDiary) {
+        const mock:TaskPort={respond:r=>r.task==="understand"||r.task==="express"||Array.isArray(r.data.reflectionOptions)||Array.isArray(r.data.planningOptions)?
+          trial.service.respond(r):fixture.respond(r)};
+        return new InteractionRunner(engine,options,{defaults:{...mockSettings,inputBudget:64_000,timeoutMs:45_000}},
+          {mock},1,trial.review?{...tracedScope,foreground}:tracedScope,trial.port,trial.semantic);
+      }
+      const defaults = port ? { ...flashSettings, timeoutMs: 45_000 } :
+        trial&&localDiary ? {...mockSettings,inputBudget:64_000} : mockSettings;
+      return new InteractionRunner(engine, options, { defaults, tasks: { story: onlineStory ? {maxOutput:1536} : mockSettings,
+        ...(port?.voiceAssociations&&options.voiceBook?{understand:{inputBudget:48_000,maxOutput:1536}}:{}),
+        ...(options.voiceBook?{express:{inputBudget:64_000}}:{}) },
+        ...(port?.voiceAssociations&&options.voiceBook?{voiceAssociations:true}:{}),
+        ...(port&&options.voiceBook?{voiceReviewBudget:{inputBudget:64_000,maxOutput:1536}}:{}),
+        ...(port&&historyRoute?{historyRoute}:{}) },
+        { mock: fixture, deepseek: port ?? fixture }, concurrency, tracedScope);
     }
-    const port=localDiary?undefined:ordinaryPort;
-    const fixture=town?(localDiary?townProgramDiary:townInteractionMock):interactionMock;
-    if(trial&&!localDiary) {
-      const mock:TaskPort={respond:r=>r.task==="understand"||r.task==="express"||Array.isArray(r.data.reflectionOptions)||Array.isArray(r.data.planningOptions)?
-        trial.service.respond(r):fixture.respond(r)};
-      return new InteractionRunner(engine,options,{defaults:{...mockSettings,inputBudget:64_000,timeoutMs:45_000}},
-        {mock},1,trial.review?{...tracedScope,foreground}:tracedScope,trial.port,trial.semantic);
-    }
-    // Older local diaries fit the legacy prompt limit. The explicitly
-    // isolated persona fixture carries its full dossier even in program mode.
-    const defaults = port ? { ...flashSettings, timeoutMs: 45_000 } :
-      trial&&localDiary ? {...mockSettings,inputBudget:64_000} : mockSettings;
-    return new InteractionRunner(engine, options, { defaults, tasks: { story: onlineStory ? {maxOutput:1536} : mockSettings,
-      ...(port?.voiceAssociations&&options.voiceBook?{understand:{inputBudget:48_000,maxOutput:1536}}:{}),
-      ...(options.voiceBook?{express:{inputBudget:64_000}}:{}) },
-      ...(port?.voiceAssociations&&options.voiceBook?{voiceAssociations:true}:{}),
-      ...(port&&options.voiceBook?{voiceReviewBudget:{inputBudget:64_000,maxOutput:1536}}:{}),
-      ...(port&&historyRoute?{historyRoute}:{}) },
-      { mock: fixture, deepseek: port ?? fixture }, concurrency, tracedScope);
+    // The player runner handles only program pages and local literal receipts.
+    // All online decisions, including classmates, go through the mind runner.
+    return new InteractionRunner(engine,options,{defaults:{...mockSettings,inputBudget:64_000}},
+      {mock:localDiary?townProgramDiary:townOffline},concurrency,tracedScope);
   }
   function work(scope = liveWork) {
     if (runner) return runner;

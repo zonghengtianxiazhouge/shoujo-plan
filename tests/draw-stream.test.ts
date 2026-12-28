@@ -19,52 +19,68 @@ function read(batch:T.BatchedMesh){
  return {texture:t,packet:[data.slice(0,n),b._multiDrawStarts.slice(0,n),b._multiDrawCounts.slice(0,n)]};
 }
 
-for(const width of [128,65536])test(`稀疏街景：原字节偏移、实例顺序、视角切换与细节档（顶点容量 ${width}）`,()=>{
- const count=737;
- const build=()=>{
-  const batch=new T.BatchedMesh(count,width,144,material);
-  batch.perObjectFrustumCulled=batch.sortObjects=false;
-  const a=batch.addGeometry(new T.BoxGeometry()),b=batch.addGeometry(new T.PlaneGeometry(2,2,2,2));
-  for(let id=0;id<count;id++){
-   batch.addInstance(id%2?a:b);
-   batch.setVisibleAt(id,false);
+const capacity = 737;
+const visible = [0,1,31,32,63,64,255,256,736];
+function street(width:number) {
+  const batch = new T.BatchedMesh(capacity,width,144,material);
+  batch.perObjectFrustumCulled = batch.sortObjects = false;
+  const tower = batch.addGeometry(new T.BoxGeometry());
+  const ground = batch.addGeometry(new T.PlaneGeometry(2,2,2,2));
+  for (let i=0; i<capacity; i++) {
+    batch.addInstance(i%2 ? tower : ground);
+    batch.setVisibleAt(i,false);
   }
   return batch;
- };
- const stock=build(),fast=build();
- let keep=new Set([0,1,31,32,63,64,255,256,736]);
- drawStream(fast,(_,set)=>{
-  for(let i=0;i<count;i++)if(keep.has(i)!==fast.getVisibleAt(i))set(i,keep.has(i));
- });
- function pass(cam:T.Camera,renderer=webgl){
-  for(let i=0;i<count;i++)stock.setVisibleAt(i,keep.has(i));
-  for(const batch of [stock,fast]){
-   if(cam===sun)batch.onBeforeShadow(renderer,scene,eye,cam,batch.geometry,material,group);
-   else batch.onBeforeRender(renderer,scene,cam,batch.geometry,material,group);
+}
+
+function compare(width:number) {
+  const native = street(width), sparse = street(width);
+  let selection = new Set<number>();
+  drawStream(sparse,(_,set) => {
+    for (let i=0; i<capacity; i++) if (selection.has(i)!==sparse.getVisibleAt(i)) set(i,selection.has(i));
+  });
+  function draw(camera:T.Camera, ids:number[], renderer=webgl) {
+    selection = new Set(ids);
+    for (let i=0; i<capacity; i++) native.setVisibleAt(i,selection.has(i));
+    for (const mesh of [native,sparse]) {
+      if (camera===sun) mesh.onBeforeShadow(renderer,scene,eye,camera,mesh.geometry,material,group);
+      else mesh.onBeforeRender(renderer,scene,camera,mesh.geometry,material,group);
+    }
+    const {packet,texture} = read(sparse);
+    assert.deepEqual(packet,read(native).packet);
+    assert.deepEqual(Array.from(packet[0]!),Array.from(selection).sort((a,b)=>a-b));
+    return texture;
   }
-  const result=read(fast);
-  assert.deepEqual(result.packet,read(stock).packet);
-  return result.texture;
- }
- const small=pass(eye),version=small.version,first=keep;
- assert.ok(small.image.width*small.image.height<count);
- keep=new Set([3,36,141]);const reflected=pass(glass);
- keep=new Set([0,17,31,732]);const projected=pass(sun);
- assert.notEqual(reflected,small);
- assert.notEqual(projected,small);
- keep=first;assert.equal(pass(eye),small);assert.equal(small.version,version);
- for(const batch of [stock,fast])batch.setGeometryIdAt(31,1);
- assert.equal(pass(eye).version,version); // Ranges change, IDs do not.
- keep=new Set();pass(eye);
- let released=0;
- const dispose=()=>{released++;};
- for(const t of [small,reflected,projected])t.addEventListener('dispose',dispose);
- keep=new Set(Array.from({length:count},(_,i)=>i));
- const grown=pass(eye);assert.notEqual(grown,small);assert.equal(released,1);
- assert.equal(grown.image.width,read(stock).texture.image.width);
- grown.addEventListener('dispose',dispose);
- pass(eye,original); // Non-WebGL clients get the full native stream.
- keep=first;pass(eye);
- fast.dispose();stock.dispose();
- assert.equal(released,4);
-});
+  return {draw,native,sparse};
+}
+
+for (const width of [128,65536]) {
+  test("街景跨视角复用实例纹理，换几何时只重排原始字节范围："+width, () => {
+    const {draw,native,sparse} = compare(width);
+    const initial = draw(eye,visible);
+    const stamp = initial.version;
+    assert.ok(initial.image.width*initial.image.height<capacity);
+    const mirror = draw(glass,[141,36,3]);
+    const shadow = draw(sun,[0,17,31,732]);
+    assert.equal(new Set([mirror,shadow,initial]).size,3);
+    assert.equal(draw(eye,[...visible].reverse()),initial);
+    assert.equal(initial.version,stamp);
+    for (const mesh of [native,sparse]) mesh.setGeometryIdAt(31,1);
+    assert.equal(draw(eye,visible).version,stamp);
+    draw(eye,[]);
+    const released:T.DataTexture[] = [];
+    const watch = (texture:T.DataTexture) => texture.addEventListener("dispose",()=>{released.push(texture);});
+    for (const texture of [initial,mirror,shadow]) watch(texture);
+    const grown = draw(eye,Array.from({length:capacity},(_,i)=>i));
+    assert.notEqual(grown,initial);
+    assert.deepEqual(released,[initial]);
+    assert.equal(grown.image.width,read(native).texture.image.width);
+    watch(grown);
+    draw(eye,visible,original);
+    draw(eye,visible);
+    sparse.dispose();
+    native.dispose();
+    assert.equal(released.length,4);
+    assert.equal(new Set(released).size,4);
+  });
+}

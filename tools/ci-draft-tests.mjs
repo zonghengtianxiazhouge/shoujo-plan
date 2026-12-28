@@ -1,99 +1,89 @@
-// Draft PRs select tests from the changed paths and their reverse import graph.
-// Final acceptance is intentionally independent of this optimization.
+// Only an optimization for draft PRs. Fail closed for deletions, configuration
+// changes and code with no known reader. Ready checks do not use this filter.
 import { execFileSync, spawnSync } from "node:child_process";
-import fs from "node:fs";
-import path from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { posix as path, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-const renderTest = /^(?:cast-|contact-kernel\.|desktop-renderer\.|draw-stream\.|horizon-cull\.|life3d|light-cadence\.|observation-camera\.|paint-layout\.|pose-sampling\.|rig-tracks\.|road-weather\.|school-runs\.|shadow-cover\.|shopglass\.|static-lots\.|static-town\.|street-sun\.|town-(?:hands|lamp-grid|normals|quality|seats|sight|worker)\.|tree-line\.|window-cover\.)/;
-const uiTest = /^(?:player-|model-|offline-|aoniwa-player\.|observation(?:-|\.)|desktop-renderer\.|presentation-)/;
-const uiPath = /^(?:src\/.*\.css$|src\/player\/.*\.(?:woff2|png|jpg|svg)$|tools\/player-theme\.mjs$)/;
-const nativePath = /^desktop\/(?!package(?:-lock)?\.json$)/;
-const nativeTest = /^(?:desktop-renderer\.|storage\.|model-|provider-api\.|player-|life3d-startup\.)/;
-const renderPath = /^(?:src\/life3d\/|tools\/life3d\/|assets\/life3d\/)/;
-const isDoc = name => name.startsWith("docs/") || name.endsWith(".md") || name === ".gitignore";
-const diagnostic = name => name.startsWith("tests/research/") || name.startsWith("research/");
-const isTest = name => /^tests\/[a-zA-Z0-9_-]+\.test\.ts$/.test(name);
-const isCode = name => /^(?:src|tools|research|tests)\/.*\.(?:[cm]?[jt]s|tsx|jsx|json)$/.test(name);
+const formal = /^tests\/[^/]+\.test\.ts$/;
+const docs = /^(?:docs\/|\.gitignore$)|\.md$/;
+const research = /^(?:tests\/)?research\//;
+const code = /\.(?:[cm]?[jt]s|tsx|jsx)$/;
+const families = [
+  // Shaders, worker entry points and asset names may be chosen at runtime.
+  { change:/^(?:src|tools|assets)\/life3d\//, reader:/^(?:src|tools|assets)\/life3d\// },
+  { change:/^src\/.*\.css$|^src\/player\/.*\.(?:woff2|png|jpg|svg|html)$|^tools\/player-theme\.mjs$/,
+    reader:/^src\/player\/|^tools\/(?:player-|frontend-browser)/ },
+  { change:/^desktop\/(?!package(?:-lock)?\.json$)/,
+    reader:/^desktop\/|^src\/(?:adapters|storage|player|life3d|model)\// }
+];
 
-// Only tracked, existing test files are candidates: no untracked local diagnostics.
-export function planDraftTests(root, changedPaths, trackedPaths) {
-  const tracked = new Set(trackedPaths);
-  const tests = trackedPaths.filter(isTest).filter(name => fs.existsSync(path.join(root, name))).sort();
-  if (!tests.length) throw new Error("No tracked tests");
-  const changes = [...new Set(changedPaths.filter(name => name && !isDoc(name)))];
-  if (!changes.length) return { mode: "none", tests: [] };
-  const full = () => ({ mode: "fallback", tests });
-  // Configuration, unclassified assets and deletions are deliberately conservative.
-  if (changes.some(name => !tracked.has(name) || !fs.existsSync(path.join(root,name)) ||
-      !diagnostic(name) &&
-      (!isCode(name) && !renderPath.test(name) && !uiPath.test(name) && !nativePath.test(name)))) return full();
-
-  const imports = new Map();
-  function dependencies(name) {
-    if (imports.has(name)) return imports.get(name);
-    const ext = /\.(?:[cm]?[jt]s|tsx|jsx)$/.test(name);
-    const result = [];
-    if (ext) {
-      const abs = path.join(root, name);
-      const text = fs.readFileSync(abs, "utf8");
-      const info = ts.preProcessFile(text, true, true);
-      // Runtime assets read via new URL(relative, import.meta.url) are not imports.
-      // Traverse them from tests and helpers alike, in addition to the render suite.
-      const urls=Array.from(text.matchAll(/\bnew\s+URL\(\s*["'](\.[^"']+)["']\s*,\s*import\.meta\.url\s*\)/g),
-        match=>({fileName:match[1]}));
-      for (const {fileName} of [...info.importedFiles, ...info.referencedFiles, ...urls]) {
-        // Never scan dependencies outside the tracked project.
-        if (!fileName.startsWith(".")) continue;
-        const base = path.resolve(path.dirname(abs), fileName);
-        const candidates = [base, base.replace(/\.m?js$/, ".ts"), base+".ts", base+".mjs", path.join(base,"index.ts")];
-        for (const candidate of candidates) {
-          const rel = path.relative(root,candidate).split(path.sep).join("/");
-          if (tracked.has(rel) && fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-            result.push(rel); break;
-          }
-        }
-      }
-    }
-    imports.set(name,result);
-    return result;
+function imports(name,read,present) {
+  if (!code.test(name)) return [];
+  const source=read(name), info=ts.preProcessFile(source,true,true);
+  const linked=[...info.importedFiles,...info.referencedFiles].map(item=>item.fileName);
+  // Include literal runtime assets both in tests and in their helper modules.
+  for (const match of source.matchAll(/\bnew\s+URL\(\s*["'](\.[^"']+)["']\s*,\s*import\.meta\.url\s*\)/g))
+    linked.push(match[1]);
+  const deps=[];
+  for (const relative of linked) {
+    if (!relative.startsWith(".")) continue;
+    const base=path.join(path.dirname(name),relative);
+    const dep=[base,base.replace(/\.m?js$/,".ts"),base+".ts",base+".mjs",path.join(base,"index.ts")].find(present);
+    if(dep) deps.push(dep);
   }
-  const matched = new Set();
-  const selected = tests.filter(test => {
-    const seen = new Set();
-    const pending = [test];
-    while (pending.length) {
-      const name = pending.pop();
-      if (seen.has(name)) continue;
-      seen.add(name);
-      pending.push(...dependencies(name));
-    }
-    const hits = changes.filter(name => seen.has(name));
-    hits.forEach(name => matched.add(name));
-    return hits.length ||
-      (changes.some(name => renderPath.test(name)) && renderTest.test(path.basename(test))) ||
-      (changes.some(name => uiPath.test(name)) && uiTest.test(path.basename(test))) ||
-      (changes.some(name => nativePath.test(name)) && nativeTest.test(path.basename(test)));
-  });
-  // Render assets and runtime shader/worker entry points can be read indirectly.
-  // Always include their established specialist group; otherwise no silent holes.
-  if (changes.some(name => !matched.has(name) && !diagnostic(name) && !renderPath.test(name) && !uiPath.test(name) && !nativePath.test(name))) return full();
-  if (!selected.length && changes.every(diagnostic)) return { mode:"none", tests:[] };
-  return selected.length ? { mode: "focused", tests: selected } : full();
+  return deps;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const root = process.cwd();
-  const changed = fs.readFileSync(process.argv[2],"utf8").split("\0").filter(Boolean);
-  const tracked = execFileSync("git",["ls-files","-z"],{encoding:"utf8",maxBuffer:16*1024*1024}).split("\0").filter(Boolean);
-  const plan = planDraftTests(root, changed, tracked);
-  console.log("Draft regression: "+plan.mode+" ("+plan.tests.length+" test files)");
-  if (plan.tests.length) {
-    console.log(plan.tests.join("\n"));
-    const result = spawnSync(process.execPath,["--test",...plan.tests],{stdio:"inherit"});
-    if (result.error) throw result.error;
-    process.exitCode = result.status ?? 1;
+export function planDraftTests(root,changedPaths,trackedPaths) {
+  const tracked=new Set(trackedPaths);
+  const present=name=>tracked.has(name)&&existsSync(resolve(root,name));
+  const all=trackedPaths.filter(name=>formal.test(name)&&present(name)).sort();
+  if(!all.length) throw Error("No tracked formal tests");
+  const fallback={mode:"fallback",tests:all};
+  const changes=new Set(changedPaths.filter(name=>name&&!docs.test(name)&&!research.test(name)));
+  if(!changes.size)return {mode:"none",tests:[]};
+  for(const name of changes)if(!present(name)||!(/^(?:src|tools|tests)\//.test(name)&&code.test(name)||
+    families.some(f=>f.change.test(name))))return fallback;
+
+  const readers=new Map(),read=name=>readFileSync(resolve(root,name),"utf8");
+  const discover=name=>{
+    if(readers.has(name))return;
+    readers.set(name,new Set());
+    for(const dependency of imports(name,read,present)){
+      discover(dependency);
+      readers.get(dependency).add(name);
+    }
+  };
+  all.forEach(discover);
+  const affected=new Set();
+  for(const name of changes){
+    if(readers.has(name))affected.add(name);
+    const family=families.find(item=>item.change.test(name));
+    if(!family){
+      if(!readers.has(name))return fallback;
+      continue;
+    }
+    const entryPoints=[...readers.keys()].filter(file=>family.reader.test(file));
+    if(!entryPoints.length)return fallback;
+    entryPoints.forEach(file=>affected.add(file));
   }
+  // Set iteration visits newly added transitive readers exactly once, even
+  // when the source graph contains cycles. No test filename has special status.
+  for(const file of affected)for(const reader of readers.get(file))affected.add(reader);
+  const tests=all.filter(name=>affected.has(name));
+  return tests.length?{mode:"focused",tests}:fallback;
 }
 
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+  const paths=text=>text.split("\0").filter(Boolean);
+  const tracked=execFileSync("git",["ls-files","-z"],{encoding:"utf8",maxBuffer:16*1024*1024});
+  const {mode,tests}=planDraftTests(process.cwd(),paths(readFileSync(process.argv[2],"utf8")),paths(tracked));
+  console.log("Draft regression:",mode,tests.length,...tests);
+  if(tests.length){
+    const result=spawnSync(process.execPath,["--test",...tests],{stdio:"inherit"});
+    if(result.error)throw result.error;
+    process.exitCode=result.status??1;
+  }
+}

@@ -270,7 +270,7 @@ export async function providerCompletion(config:ProviderConnection,model:string,
   return sendCompletion(config.protocol,url,key,body,signal,transport,diagnostic,record);
 }
 
-// Direct task ports provide their own URL (including a pinned relay if any)
+// Independent task ports provide their own URL
 // and response budget. All transports share cancellation, counting, diagnostics
 // and the same text-only parser; the host uses that parser for echo checks.
 type DirectChat = {timeoutMs:number};

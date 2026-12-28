@@ -25,26 +25,31 @@ test("远景片区累计移动按原距离换档，切镜和借还保持原型�
     return [0,1,2].map(id=>far.getVisibleAt(id));
   };
   const expected=(d:number)=>[d>=77&&d<354,d>=121&&d<460,d>=83&&d<460];
-  for(const d of [0,16,32,48,64,76.5,77,82.5,83,119,120.5,121,221,353.5,354,459.5,460,900,120]){
-    streets.update(d,0);
-    assert.deepEqual(visible(front),expected(d));
-    assert.deepEqual(visible(front.clone()),expected(d)); // same clip, independent camera
-    assert.deepEqual(visible(back),[false,false,false]);
-    assert.deepEqual(visible(front),expected(d));
+  const boundaries=[0,16,32,48,64,76.5,77,82.5,83,119,120.5,121,221,353.5,354,459.5,460,900,120];
+  for(const direction of [1,-1])for(const d of boundaries){
+    streets.update(direction*d,0);
+    const route=[front,front.clone(),back,front];
+    const passes=route.map(visible);
+    const normal=expected(d);
+    assert.deepEqual(passes,[normal,normal,[false,false,false],normal],"distance "+direction*d);
   }
-  const visit=streets.visit(walk,away,new MeshLambertMaterial());
-  visit.update(0,355);
-  assert.equal(far.parent,walk);assert.equal(far.material,away);
-  assert.deepEqual(visible(front),expected(355));
-  visit.dispose();
-  assert.equal(far.parent,scene);assert.equal(far.material,material);
-  assert.deepEqual(visible(front),expected(120));
+  for(const d of [355,120,0,460]){
+    const visit=streets.visit(walk,away,new MeshLambertMaterial());
+    visit.update(0,d);
+    assert.equal(far.parent,walk);
+    assert.equal(far.material,away);
+    assert.deepEqual(visible(front),expected(d));
+    visit.dispose();
+    assert.equal(far.parent,scene);
+    assert.equal(far.material,material);
+    assert.deepEqual(visible(front),expected(120));
+  }
   assert.equal(rewrites,0);
 });
 
 test("树列两个矩阵列可还原远近批次完整放置，不重算旋转角",()=>{
   const items:Plan["items"]=[["meadow",0,0,0,0],["house1",31,0,12,.4]];
-  for(const [i,angle] of [0,.33,-2.4,Math.PI,Math.PI/2,4.33].entries())
+  for(const [i,angle] of [0,.33,-2.4,Math.PI,Math.PI/2,4.33,-Math.PI/2,Math.PI*2].entries())
     items.push(["tree1",12.34-i,1.23+i,-9.3*i,angle]);
   const shapes=new Map(["tree1","mid_tree1","distantTree1","meadow","house1","distantHome1"].map(k=>{
     const g=new BoxGeometry();
@@ -53,15 +58,21 @@ test("树列两个矩阵列可还原远近批次完整放置，不重算旋转�
   }));
   const scene=new Scene(),canopy=new MeshLambertMaterial();
   streetscape(scene,{items} as Plan,shapes,new MeshLambertMaterial(),canopy);
-  const m=new Matrix4();
   for(const name of ["avenue","treeLine"]){
     const batch=scene.getObjectByName(name);
     assert.ok(batch instanceof BatchedMesh);
     assert.equal(batch.material,canopy);
+    const measured=new Matrix4();
     for(let i=0;i<batch.instanceCount;i++){
-      batch.getMatrixAt(i,m);
-      const e=m.elements;
-      assert.deepEqual(e.slice(4,12).map(v=>v+0),[0,1,0,0,-e[2]+0,0,e[0]+0,0]);
+      batch.getMatrixAt(i,measured);
+      const e=measured.elements;
+      const expected=new Matrix4().set(
+        e[0],0,-e[2],e[12],
+        0,1,0,e[13],
+        e[2],0,e[0],e[14],
+        0,0,0,1,
+      );
+      assert.deepEqual(e.map(v=>v+0),expected.elements.map(v=>v+0),name+" #"+i);
     }
   }
 });

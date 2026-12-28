@@ -7,7 +7,7 @@ import type { Turn } from "./types.ts";
 // past. This does NOT turn the whole question into a game or a new memory.
 export function separateStatement(t:Turn){
   const r=t.receipt,scope=r?.scope;
-  if(!t.input||t.pointedAt||t.choice||r?.scene||r?.chain||!r?.association?.signals?.length||
+  if(!t.input||t.pointedAt||t.choice||r?.scene||r?.chain||!r?.association?.signals.length||
       typeof scope!=="object"||!scope.past?.length)return;
   return scope.personal.join("\n");
 }
@@ -15,7 +15,7 @@ export function separateStatement(t:Turn){
 // One interpretation per heard line, shared by the book, the calendar,
 // memory and initiative. [] is an abstention, not a keyword fallback.
 // A complete, explicit "leave me alone" is a stop even if omitted by the
-// model. A legacy recording keeps the literal rules it originally used.
+// model. The adapter marks a literal reading with null.
 export function speech(book:VoiceBook,t:Turn,line:string){
   const listener=t.receipt?.association,hints=listener?.signals,w=book.life,l=book.literal;
   const local=listener===null;
@@ -54,8 +54,8 @@ export function speech(book:VoiceBook,t:Turn,line:string){
 // listener result cannot transfer "tonight" onto tomorrow's reservation.
 export function cancelsVisit(book:VoiceBook,t:Turn,line:string,after:number){
   const a=t.receipt?.association;
-  if(a!==null&&!a?.signals)return book.life.cancel.test(line);
-  const quote=a===null?book.literal.cancel.exec(line)?.[0]:a.signals?.find(s=>s.kind==="cancel")?.quote;
+  if(a===undefined)return book.life.cancel.test(line);
+  const quote=a===null?book.literal.cancel.exec(line)?.[0]:a.signals.find(s=>s.kind==="cancel")?.quote;
   if(!quote)return false;
   const days=Math.floor(after/DAY_MS)-Math.floor(t.at/DAY_MS);
   return (!book.literal.today.test(quote)||days===0)&&(!book.literal.tomorrow.test(quote)||days===1);

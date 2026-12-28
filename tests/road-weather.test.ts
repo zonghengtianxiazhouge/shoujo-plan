@@ -3,52 +3,55 @@ import test from "node:test";
 import {RoadWeather} from "../src/life3d/road-weather.ts";
 
 const exampleTime=1_796_646_360_000;
-test("rain reaches its physical road and persists before draining when weather changes",()=>{
+const street="street.glb",field="field.glb";
+
+test("两片街区共用一份路面；雨停后按经过的秒数排水，不按绘制帧数",()=>{
  const w=new RoadWeather();
- assert.equal(w.update("street.glb",exampleTime,false),0);
- assert.equal(w.update("street.glb",exampleTime,true),0);
- const charged=w.update("street.glb",exampleTime+18_000,true);
- assert.ok(charged>.97);
- assert.equal(w.update("street.glb",exampleTime+18_000,false),charged);
- assert.ok(w.update("street.glb",exampleTime+21_000,false)>.8);
- assert.ok(w.update("street.glb",exampleTime+108_000,false)<.015);
+ const neighbourhood=street,commerce=street;
+ assert.equal(w.update(neighbourhood,exampleTime,false),0);
+ assert.equal(w.update(commerce,exampleTime,true),0);
+ const rain=w.update(commerce,exampleTime+18_000,true);
+ assert.ok(rain>.97);
+ assert.equal(w.value(neighbourhood),rain);
+ assert.equal(w.value(field),0);
+ for(const seconds of [0,3,3,15,90]){
+  const actual=w.update(neighbourhood,exampleTime+18_000+seconds*1000,false);
+  assert.ok(Math.abs(actual-rain*Math.exp(-seconds/20))<1e-12);
+  assert.equal(w.value(commerce),actual);
+ }
 });
-test("logical neighbourhood and commerce use a shared physical road",()=>{
+
+for(const [imported,elapsed,rain,expected] of [
+ [false,260_000,false,"continuous"],
+ [true,0,true,"load-continuous"],
+ [true,120_000,false,"load-continuous"],
+ [true,120_001,false,"load-detached"],
+ [true,86_400_000,false,"load-detached"],
+ [true,86_400_000,true,"load-continuous"],
+] as const)test("路面记忆："+expected+"，间隔 "+elapsed+"ms",()=>{
  const w=new RoadWeather();
- const neighbourhood="street.glb",commerce="street.glb";
- const wet=w.update(neighbourhood,exampleTime,true);
- assert.equal(wet,.89);assert.equal(w.value(commerce),wet);
- w.update(commerce,exampleTime+5_000,true);
- assert.ok(w.value(neighbourhood)>.89);
- assert.equal(w.value("field.glb"),0);
+ assert.equal(w.update(field,exampleTime,true),.89);
+ const start=exampleTime+(imported?5100:60_000);
+ const wet=w.update(field,start,true);
+ assert.ok(wet>(imported?.89:.99));
+ if(imported)w.loaded();
+ const time=start+elapsed;
+ assert.equal(w.update(undefined,time,rain),0);
+ const value=w.update(field,time,rain);
+ assert.equal(w.entry,expected);
+ if(expected==="load-detached")assert.equal(value,0);
+ else if(!elapsed)assert.equal(value,wet);
+ else assert.ok(value>.99);
 });
-test("archived clear save may not inherit active rain, even via a room with no asphalt",()=>{
+
+test("倒退和退出都要清空所有路面，重新进入按当前天气初始化",()=>{
  const w=new RoadWeather();
- assert.equal(w.update("field.glb",exampleTime,true),.89);
- w.loaded();
- assert.equal(w.update(undefined,exampleTime+86_400_000,false),0);
- assert.equal(w.update("field.glb",exampleTime+86_400_000,false),0);
- assert.equal(w.entry,"load-detached");
-});
-test("same timestamp same weather import never restarts wetness",()=>{
- const w=new RoadWeather();
- w.update("field.glb",exampleTime,true);
- const original=w.update("field.glb",exampleTime+5_100,true);
- w.loaded();
- assert.equal(w.update("field.glb",exampleTime+5_100,true),original);
- assert.equal(w.entry,"load-continuous");
-});
-test("actual play at fast rate does not trigger archived-load rules",()=>{
- const w=new RoadWeather();
- w.update("street.glb",exampleTime,true);
- const wet=w.update("street.glb",exampleTime+60_000,true);
- assert.ok(wet>.99);
- assert.ok(w.update("street.glb",exampleTime+260_000,false)>.99);
- assert.equal(w.entry,"continuous");
-});
-test("rewinding timeline clears stale road state",()=>{
- const w=new RoadWeather();
- w.update("street.glb",exampleTime,true);
- w.update("street.glb",exampleTime+5_000,true);
- assert.equal(w.update("street.glb",exampleTime-5_000,false),0);
+ for(const map of [field,street])w.update(map,exampleTime,true);
+ assert.equal(w.update(street,exampleTime-5_000,false),0);
+ assert.equal(w.value(field),0);
+ w.update(field,exampleTime,true);w.loaded();w.clear();
+ assert.equal(w.entry,"new");
+ assert.equal(w.value(field),0);
+ assert.equal(w.update(street,exampleTime,true),.89);
+ assert.equal(w.entry,"initial");
 });

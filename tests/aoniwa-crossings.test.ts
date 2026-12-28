@@ -15,13 +15,13 @@ import type { Plan } from "../src/life3d/walk/path.ts";
 import { Traffic } from "../src/life3d/walk/traffic.ts";
 import { observeWorld } from "../src/observation/adapter.ts";
 import { passage, type Journey } from "../src/observation/town.ts";
-import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
+import { advanceTogether, forkSave, rejectEdits } from "./fixtures/world-contract.ts";
 
 const game=officialTown(),life=game.config.life,env={closed:[],circulation,survey};
 const monday=Date.UTC(2026,11,7);
 const plan:Plan=JSON.parse(readFileSync(new URL("../assets/life3d/plan.json",import.meta.url),"utf8"));
 
-test("一声警铃，两侧不同的等候点。电车、栏杆、人和路时只用一张时刻表",()=>{
+test("铁路设施：面包店九条通路、其他六十三条，站停与时刻表相符",()=>{
   const bakery=crossings.filter(([a,b])=>a==="bakery"||b==="bakery");
   assert.equal(crossings.length-bakery.length,63);
   assert.deepEqual(bakery.map(([a,b])=>a==="bakery"?b:a).sort(),
@@ -29,19 +29,28 @@ test("一声警铃，两侧不同的等候点。电车、栏杆、人和路时�
   assert.equal(atStation(monday).speed,0);
   assert.equal(atStation(monday+calls[1]!+1999).x,-5);
   assert.equal(Math.round(atStation(monday+calls[1]!+1999).stopped*1000),7001);
+});
+
+for(const wet of [false,true]) test("所有道口双向按毫秒检查起止：等候不计入路程，解禁后才能上轨，雨天："+wet,()=>{
   for(const [a,b,axis] of crossings){
     const [,u,v,angle]=plan.railStops.find(([s])=>s===axis)!;
     const [,,minutes,wetMinutes,metres]=footways.find(([u,v])=>u===a&&v===b)!;
     for(const [from,to] of [[a,b],[b,a]] as const){
       const line=itinerary(from,to),signal=signals[from+">"+to]!;
       const [warning,open]=signal.windows[6]!;
-      for(const wet of [false,true])for(const slack of [-1,0,6514,open-warning-1,open-warning]){
+      for(const slack of [-1,0,6514,open-warning-1,open-warning]){
         const toSignal=Math.round((wet?wetMinutes:minutes)*MINUTE*signal.progress);
         const start=monday+warning+slack-toSignal;
         const leg=budget({from,to,metres,minutes,wetMinutes,signal},()=>wet,start);
         const legMs=leg.minutes*MINUTE;
         const at=(ms:number)=>passage({...leg,legMs,legProgress:ms/legMs,nodes:[from,to],labels:[from,to],leg:0,progress:ms/legMs});
         assert.equal(!!leg.wait,slack>=0&&slack<open-warning);
+        if (leg.wait) {
+          const begin=leg.wait.atMs,end=begin+leg.wait.ms;
+          assert.deepEqual([begin-1,begin,end-1,end].map(ms=>at(ms).waiting),[false,true,true,false]);
+          assert.equal(at(begin).progress,at(end).progress);
+          assert.ok(at(end+1).progress>at(begin).progress);
+        }
         for(let ms=toSignal-625;ms<toSignal+10600+(leg.wait?.ms??0);ms+=181){
           const {progress,waiting}=at(ms);
           const [x,,z]=line.place(line.duration*progress);
@@ -56,7 +65,7 @@ test("一声警铃，两侧不同的等候点。电车、栏杆、人和路时�
   }
 });
 
-test("从约定时间逆推，赶不上开杆就提前过；不会把路上的等候算成已走距离",()=>{
+test("按赴约时间反求过道口的最晚出发时刻，等待时间被篡改就拒绝行程",()=>{
   const a="room",b="supermarket";
   const signal=signals[a+">"+b]!;
   const edge=footways.find(([s,t])=>s===a&&t===b)!;
@@ -69,11 +78,14 @@ test("从约定时间逆推，赶不上开杆就提前过；不会把路上的�
   assert.ok(early+earlier.travelMinutes*MINUTE<=by);
   assert.equal(earlier.legs![0]!.wait,undefined);
   assert.ok(validTravel(life,env,direct,start));
-  leg.wait.ms+=1875;
-  assert.ok(!validTravel(life,env,direct,start));
+  for (const shift of [-1,1,1875]) {
+    const altered=structuredClone(direct);
+    altered.legs![0]!.wait!.ms+=shift;
+    assert.ok(!validTravel(life,env,altered,start));
+  }
 });
 
-test("正常开局真实到达道口，存读不重等、不偷跑，等候结束后走完原路线",()=>{
+test("开局自然遇到列车，等候中途重启不重等、不偷走，放行后按原路线抵达",()=>{
   // A real evening return from the supermarket, without intervention.
   const e=game.start(19,"aoniwa"),before=e.snapshot();
   e.advanceVirtual(3*86400000);
@@ -95,19 +107,21 @@ test("正常开局真实到达道口，存读不重等、不偷跑，等候结�
   assert.equal(frame.people[0]!.activity,"在道口等电车");
   const start=passage(frame.town!.journey!);
   assert.equal(start.waiting,true);
-  const save=readManualSave(writeManualSave(actual.snapshot()));
-  const loaded=game.restore(save);
-  const p=save.world.attributes["life.person."+run.actor] as Person;
-  p.active.find(r=>r.route)!.route!.legs!.find(l=>l.wait)!.wait!.atMs+=800;
-  assert.throws(()=>game.restore(save),/出发路程/);
-  loaded.advanceVirtual(3100);
+  const loaded=forkSave(actual,game.restore);
+  rejectEdits(actual.snapshot(),game.restore,{
+    "移动等候点": s=>{
+      const person=s.world.attributes["life.person."+run.actor] as Person;
+      person.active.find(r=>r.route)!.route!.legs!.find(l=>l.wait)!.wait!.atMs+=800;
+    }
+  },/出发路程/);
+  advanceTogether(actual,loaded,3100);
   assert.equal(passage(observeWorld(loaded,life,run.actor).town!.journey!).progress,start.progress);
-  loaded.advanceVirtual(frame.town!.action!.due-loaded.nowMs);
+  advanceTogether(actual,loaded,frame.town!.action!.due-loaded.nowMs);
   assert.equal(observeWorld(loaded,life,run.actor).town!.location,run.destination);
 });
 
-test("校门和居民街的拐弯车不能把人压在斑马线上，读档到道口时汽车也要等",()=>{
-  for(const [a,b] of [["room","school"],["school","river"],["leisure","room"],["cafe","residential"]] as const){
+for(const [a,b] of [["room","school"],["school","river"],["leisure","room"],["cafe","residential"]] as const){
+  test("实景交通让行：斑马线不压人，道口不撞车 "+a+" → "+b,()=>{
     const i=footways.findIndex(([s,t])=>a===s&&t===b||a===t&&b===s);
     const [,,minutes,wetMinutes,metres]=footways[i]!;
     const t=monday+961*MINUTE+5000+i*17000;
@@ -124,5 +138,5 @@ test("校门和居民街的拐弯车不能把人压在斑马线上，读档到�
         return rail&&Math.abs(rail.offset)<3.75&&Math.abs(rail.s-road.train)<20.66;
       }),"列车与车辆过道口 "+a+" "+dt);
     }
-  }
-});
+  });
+}

@@ -56,8 +56,8 @@ function container(json:unknown,data:ArrayBuffer,pad=0){
   return bytes.buffer;
 }
 
-test("packed rig matches stock binding names, timings, values and interpolation; other clips go through Three",async()=>{
-  const source=fixture();
+for(const linear of [true,false])test("打包骨架对照标准 GLTFLoader，全线性："+linear,async()=>{
+  const source=fixture(linear);
   const reference=await new GLTFLoader().parseAsync(source,"");
   const fallback:number[]=[];
   const result=await new GLTFLoader().register(parser=>{
@@ -65,31 +65,33 @@ test("packed rig matches stock binding names, timings, values and interpolation;
     parser.loadAnimation=index=>{fallback.push(index);return original(index);};
     return rigTracks(parser);
   }).parseAsync(source,"");
-  assert.deepEqual(fallback.sort(),[2,3,4,5]);
+  assert.deepEqual(fallback.sort(),linear?[]:[2,3,4,5]);
   sameTracks(result,reference);
 });
 
+function timeline({animations}:GLTF){
+  return animations.map(({name,duration,userData,tracks})=>({
+    name,duration,userData,
+    tracks:tracks.map(track=>({
+      name:track.name,component:track.constructor,interpolate:track.getInterpolation(),
+      times:track.times,values:track.values,
+    })),
+  }));
+}
+
 function sameTracks(result:GLTF,reference:GLTF){
-  assert.equal(result.animations.length,reference.animations.length);
-  for(const [index,clip] of result.animations.entries()){
-    const expected=reference.animations[index]!;
-    assert.equal(clip.name,expected.name);
-    assert.equal(clip.duration,expected.duration);
-    assert.deepEqual(clip.userData,expected.userData);
-    assert.equal(clip.tracks.length,expected.tracks.length);
-    for(const [j,t] of clip.tracks.entries()){
-      const old=expected.tracks[j]!;
-      assert.equal(t.name,old.name);
-      assert.equal(t.constructor,old.constructor);
-      assert.equal(t.getInterpolation(),old.getInterpolation());
-      assert.deepEqual(t.times,old.times);
-      assert.deepEqual(t.values,old.values);
-    }
+  assert.deepEqual(timeline(result),timeline(reference));
+  const [move,duplicate]=result.animations;
+  const [translation,turn,scale]=move!.tracks;
+  // The two channels of the unnamed clip reuse the rotation and translation
+  // in reverse order. Equal contents alone do not establish zero-copy loading.
+  for(const [source,index] of [[translation!,1],[turn!,0]] as const){
+    const twin=duplicate!.tracks[index]!;
+    assert.equal(twin.times,source.times);
+    assert.equal(twin.values,source.values);
+    assert.equal(source.values.buffer,source.times.buffer);
   }
-  const a=result.animations[0]!.tracks[0]!,b=result.animations[1]!.tracks[1]!;
-  assert.equal(a.times,b.times);
-  assert.equal(a.values,b.values);
-  assert.equal(a.values.buffer,a.times.buffer);
+  assert.equal(scale!.values,translation!.values);
 }
 
 test("动作索引保留共用的形变和独立几何视图；跨缓冲或未知扩展交回普通加载",()=>{
@@ -106,8 +108,11 @@ test("动作索引保留共用的形变和独立几何视图；跨缓冲或未�
   json.bufferViews[3].buffer=1;
   assert.equal(index(),undefined);
   json.bufferViews[3].buffer=0;
+  assert.deepEqual(JSON.parse(index()!.text),kept);
   json.extensionsUsed=["CUSTOM_animation"];
   assert.equal(index(),undefined);
+  delete json.extensionsUsed;
+  assert.deepEqual(JSON.parse(index()!.text),kept);
 });
 
 test("动作索引与模型流并行，分块、异常、取消和重试都只读一次，非线性动作回到原解析器",async t=>{
@@ -145,36 +150,36 @@ test("动作索引与模型流并行，分块、异常、取消和重试都只�
     return new Response(body,mode==="unknown-size"?{}:{headers:{"Content-Length":String(bytes.length)}});
   });
 
-  const first=await loadMio();
-  sameTracks(first,reference);
-  assert.equal(first.parser.json.animations[0].first,0);
-  mode="unknown-size";
-  sameTracks(await loadMio(),reference);
-  assert.equal(headers.length,1);
-  for(mode of ["failed","unavailable"]){
-    const fallback=await loadMio();
-    assert.ok(fallback.parser.json.animations[0].samplers);
-    sameTracks(fallback,reference);
+  const accounting=()=>({requests,stopped,warnings,cancelled,headers:headers.length});
+  for(const kind of ["index","unknown-size","failed","unavailable","truncated","trailing","blocked","reading","retry","mixed"]){
+    file=kind==="mixed"?fixture(false,pad):source;
+    mode=kind==="retry"||kind==="mixed"?"index":kind;
+    const before=accounting(),read=new AbortController(),pending=loadMio(read.signal);
+    switch(kind){
+      case "truncated":await assert.rejects(pending,/模型读取不完整/);break;
+      case "trailing":await assert.rejects(pending,/模型长度与文件不符/);break;
+      case "blocked":case "reading":
+        await new Promise<void>(resolve=>setImmediate(resolve));
+        read.abort();await assert.rejects(pending,{name:"AbortError"});
+        break;
+      default:{
+        const avatar=await pending;
+        sameTracks(avatar,kind==="mixed"?await new GLTFLoader().parseAsync(file,""):reference);
+        const first=avatar.parser.json.animations[0];
+        if(kind==="index"||kind==="retry")assert.equal(first.first,0);
+        else assert.ok(first.samplers,kind);
+      }
+    }
+    const indexed=kind!=="unknown-size"&&kind!=="unavailable";
+    if(indexed)assert.equal(headers.at(-1),pad,kind);
+    assert.deepEqual(accounting(),{
+      requests:before.requests+1,
+      headers:before.headers+Number(indexed),
+      stopped:before.stopped+Number(indexed),
+      warnings:before.warnings+Number(kind==="failed"||kind==="unavailable"),
+      cancelled:before.cancelled+Number(kind==="reading"),
+    },kind);
   }
-  mode="truncated";
-  await assert.rejects(loadMio(),/模型读取不完整/);
-  mode="trailing";
-  await assert.rejects(loadMio(),/模型长度与文件不符/);
-  for(mode of ["blocked","reading"]){
-    const read=new AbortController(),pending=loadMio(read.signal);
-    await new Promise<void>(resolve=>setImmediate(resolve));
-    read.abort();
-    await assert.rejects(pending,{name:"AbortError"});
-  }
-  mode="index";
-  sameTracks(await loadMio(),reference);
-  file=fixture(false,pad);
-  sameTracks(await loadMio(),await new GLTFLoader().parseAsync(file,""));
-  assert.equal(requests,10);
-  assert.deepEqual(headers,Array(8).fill(pad));
-  assert.equal(stopped,8);
-  assert.equal(cancelled,1);
-  assert.equal(warnings,2);
 });
 
 test("预载：新场景的几何共用原文件，不串用并行读取；共享索引、归一化颜色与 Three 一致",async t=>{
@@ -200,18 +205,23 @@ test("预载：新场景的几何共用原文件，不串用并行读取；共�
   const [a,b,stock]=await Promise.all([
     loadPlace("new.glb"),loadPlace("other.glb"),new GLTFLoader().parseAsync(first,""),
   ]);
-  const [left,right]=a.scene.children,original=stock.scene.children[0],peer=b.scene.children[0];
-  assert.ok(left instanceof Mesh&&right instanceof Mesh&&original instanceof Mesh&&peer instanceof Mesh);
-  assert.equal(left.geometry.index,right.geometry.index);
-  assert.equal(peer.geometry.index!.array.buffer,second);
-  for(const key of ["position","color","index"]){
-    const attr=(m:Mesh)=>key==="index"?m.geometry.index!:m.geometry.getAttribute(key);
-    assert.equal(attr(left).array.buffer,first);
-    assert.equal(attr(left).normalized,attr(original).normalized);
-    assert.deepEqual(attr(left).array,attr(original).array);
+  const original=stock.scene.children[0];
+  assert.ok(original instanceof Mesh);
+  for(const [scene,file] of [[a.scene,first],[b.scene,second]] as const){
+    const [left,right]=scene.children;
+    assert.ok(left instanceof Mesh&&right instanceof Mesh);
+    assert.equal(left.geometry.index,right.geometry.index);
+    for(const mesh of [left,right]){
+      for(const key of ["position","color","index"]){
+        const read=(m:Mesh)=>key==="index"?m.geometry.index!:m.geometry.getAttribute(key);
+        const attr=read(mesh),expected=read(original);
+        assert.equal(attr.array.buffer,file);
+        assert.equal(attr.normalized,expected.normalized);
+        assert.deepEqual(attr.array,expected.array);
+      }
+    }
   }
-  assert.equal(embeddedScene(first.slice(0,-1),""),undefined);
-  assert.equal(embeddedScene(fixture(),""),undefined);
+  for(const invalid of [first.slice(0,-1),fixture()])assert.equal(embeddedScene(invalid,""),undefined);
   json.bufferViews[1]!.byteOffset=32; // Overlap would couple otherwise independent attributes.
   files.push(container(json,data));
   const scene=(await loadPlace("overlap.glb")).scene;

@@ -1,4 +1,4 @@
-import test from "node:test";
+import test,{type TestContext} from "node:test";
 import assert from "node:assert/strict";
 import {BatchedMesh,DirectionalLight,Group,HemisphereLight,InstancedMesh,Mesh,MeshBasicMaterial,MeshDepthMaterial,Scene,SkinnedMesh,type Object3D,type WebGLRenderer} from "three";
 import type {Plan} from "../src/life3d/walk/path.ts";
@@ -11,7 +11,7 @@ import {enterWalk} from "../src/life3d/walk/world.ts";
 import {linkPropLayouts} from "../src/life3d/walk/opening-programs.ts";
 import type {LifeStage} from "../src/life3d/stage.ts";
 
-test("首帧：城镇与角色共用镇上灯光和线性目标，两个程序同时发出且都要就绪",async()=>{
+for(const first of [0,1])test("首帧屏障："+(first?"人物":"城镇")+"先就绪仍须等另一程序，共用灯光与线性目标",async()=>{
   const scene=new Scene(),actor=new Group(),parent=new Group(),contact=new Contact();
   parent.add(actor);
   const previous={},calls:{root:Object3D;lighting?:Scene;target:unknown}[]=[];
@@ -50,38 +50,29 @@ test("首帧：城镇与角色共用镇上灯光和线性目标，两个程序�
     assert.equal(calls[1]!.lighting,scene);assert.equal(actor.parent,parent);
     assert.notEqual(calls[0]!.target,previous);assert.equal(calls[0]!.target,calls[1]!.target);
     assert.equal(target,previous);
-    completions[0]!();await new Promise<void>(resolve=>setImmediate(resolve));assert.equal(done,false);
+    completions[first]!();await new Promise<void>(resolve=>setImmediate(resolve));assert.equal(done,false);
     assert.equal(draws,0);
-    completions[1]!();await ready;assert.equal(done,true);
+    completions[1-first]!();await ready;assert.equal(done,true);
     assert.equal(draws,1);assert.equal(target,previous);
     parallel=false;await prepareDistrict(renderer,scene,contact,actor);
     assert.equal(calls.length,2);assert.equal(draws,1);
   }finally{contact.dispose();}
 });
 
-test("首帧：地图和城镇请求并行；销毁后不再接管，读取失败不冒充可用",async t=>{
-  const location=Object.getOwnPropertyDescriptor(globalThis,"location");
-  Object.defineProperty(globalThis,"location",{value:new URL("https://fixture.invalid/"),configurable:true});
-  t.after(()=>{if(location)Object.defineProperty(globalThis,"location",location);else Reflect.deleteProperty(globalThis,"location");});
-  const calls:string[]=[];
-  t.mock.method(globalThis,"fetch",async (url:string)=>{
-    calls.push(url);
-    return url.endsWith("plan.json")?Response.json({}):new Response(null,{status:404});
+function locationAt(t:TestContext,source="shoujo://game/"){
+  const before=Object.getOwnPropertyDescriptor(globalThis,"location");
+  Object.defineProperty(globalThis,"location",{value:new URL(source),configurable:true});
+  t.after(()=>{
+    if(before)Object.defineProperty(globalThis,"location",before);
+    else Reflect.deleteProperty(globalThis,"location");
   });
-  const warm=warmTown();
-  assert.deepEqual(calls,["./life3d/plan.json","./life3d/town.glb"]);
-  warm.dispose();warm.dispose();
-  await assert.rejects(warm.take(),/already consumed/);
-  await assert.rejects(warmTown().take(),/town\.glb.*404/);
-});
+}
 
-test("标题只预链接一次；未进入即取消不再创建光照，进入才读模型，失败释放一次",async t=>{
-  const location=Object.getOwnPropertyDescriptor(globalThis,"location");
-  Object.defineProperty(globalThis,"location",{value:new URL("https://fixture.invalid/"),configurable:true});
-  t.after(()=>{if(location)Object.defineProperty(globalThis,"location",location);else Reflect.deleteProperty(globalThis,"location");});
-  const calls:string[]=[];
+for(const early of [false,true])test("地图 404 与取消：提前链接="+early,async t=>{
+  locationAt(t,"https://fixture.invalid/");
+  const requests:string[]=[];
   t.mock.method(globalThis,"fetch",async(url:string)=>{
-    calls.push(url);
+    requests.push(url);
     return url.endsWith("plan.json")?Response.json({lamps:[],items:[]}):new Response(null,{status:404});
   });
   let links=0,disposed=0;
@@ -92,19 +83,34 @@ test("标题只预链接一次；未进入即取消不再创建光照，进入�
       for(const m of variants.children)if(m instanceof Mesh)m.material.addEventListener("dispose",()=>{disposed++;});
     },
   } as unknown as WebGLRenderer;
-  const cancelled=townLayout(renderer);cancelled.dispose();
-  await cancelled.ready;assert.equal(links,0);
-  const early=townLayout(renderer);await early.ready;
-  assert.equal(links,1);assert.equal(disposed,0);
-  assert.deepEqual(calls,["./life3d/plan.json","./life3d/plan.json"]);
-  const warm=warmTown(renderer,early);
-  assert.deepEqual(calls.slice(2),["./life3d/town.glb"]);
+  const layout=()=>townLayout(renderer);
+  const skip=early?layout():warmTown();
+  skip.dispose();skip.dispose();
+  const plan="./life3d/plan.json",model="./life3d/town.glb";
+  if("ready" in skip){
+    await skip.ready;
+    assert.deepEqual(requests,[plan]);
+    assert.equal(links,0);
+  }else{
+    assert.deepEqual(requests,[plan,model]);
+    await assert.rejects(skip.take(),/already consumed/);
+  }
+  requests.length=0;
+  const linked=early?layout():undefined;
+  if(linked){
+    await linked.ready;
+    assert.deepEqual(requests,[plan]);
+    assert.deepEqual([links,disposed],[1,0]);
+  }
+  const warm=linked?warmTown(renderer,linked):warmTown();
+  assert.deepEqual(requests,[plan,model]);
   await assert.rejects(warm.take(),/town\.glb.*404/);
-  early.dispose();warm.dispose();assert.equal(links,1);assert.equal(disposed,11);
+  linked?.dispose();warm.dispose();
+  assert.deepEqual([links,disposed],early?[1,11]:[0,0]);
 });
 
 test("首帧：提前链接只描述顶点布局，不提交临时画面，释放前保留材质",()=>{
-  const previous={},layouts:string[]=[],programs:string[]=[];
+  const previous={},variantsSeen:[string,string,string][]=[];
   let target:unknown=previous,disposed=0,surveys=0,shadows=0;
   const renderer={
     extensions:{has:()=>true},
@@ -132,8 +138,9 @@ test("首帧：提前链接只描述顶点布局，不提交临时画面，释�
         assert.equal(m.geometry.attributes.normal.itemSize,3);
         const kind=m instanceof BatchedMesh?"batches":m instanceof InstancedMesh?"instances":
           m instanceof SkinnedMesh?"skin":m.geometry.morphAttributes.position?.length===2?"bedding":"plain";
-        layouts.push(kind+":"+m.material.customProgramCacheKey()+(m.material.defines?.FULL_COVER?":opaque":""));
-        for(const k of Object.keys(m.material.defines??{}))if(k.startsWith("COAT_"))programs.push(kind+":"+k);
+        const key=m.material.customProgramCacheKey()+(m.material.defines?.FULL_COVER?":opaque":"");
+        const coat=Object.keys(m.material.defines??{}).filter(k=>k.startsWith("COAT_")).join();
+        variantsSeen.push([kind,key,coat]);
         m.material.addEventListener("dispose",()=>{disposed++;});
       }
     },
@@ -141,45 +148,50 @@ test("首帧：提前链接只描述顶点布局，不提交临时画面，释�
   const pass=townPass(renderer,{lamps:[],items:[]} as unknown as Plan);
   const initial=pass.scene.children.slice();
   const clear=linkTownCoats(renderer,pass);
-  assert.deepEqual(layouts,["batches:architecture","batches:canopy","instances:architecture","bedding:architecture",
-    "plain:architecture","skin:walkby","skin:walkby:opaque","plain:motor","plain:commuters",
-    "batches:architecture","plain:architecture"]);
-  assert.deepEqual(programs,["batches:COAT_TOWN","instances:COAT_TOWN","bedding:COAT_TOWN","plain:COAT_TOWN",
-    "plain:COAT_VEHICLE","plain:COAT_VEHICLE","batches:COAT_LAND","plain:COAT_LAND"]);
-  assert.equal(target,previous);assert.equal(disposed,0);
-  assert.equal(surveys,4);assert.equal(shadows,5);
+  const town="COAT_TOWN",land="COAT_LAND",car="COAT_VEHICLE";
+  assert.deepEqual(variantsSeen,[
+    ["batches","architecture",town],["batches","canopy",""],["instances","architecture",town],
+    ["bedding","architecture",town],["plain","architecture",town],["skin","walkby",""],
+    ["skin","walkby:opaque",""],["plain","motor",car],["plain","commuters",car],
+    ["batches","architecture",land],["plain","architecture",land],
+  ]);
+  assert.deepEqual([surveys,shadows,disposed],[4,5,0]);
+  assert.equal(target,previous);
   assert.deepEqual(pass.scene.children,initial);
-  clear();assert.equal(disposed,layouts.length);pass.dispose();
+  clear();assert.equal(disposed,variantsSeen.length);
+  pass.dispose();
 });
 
-test("动画道具在分离的场景上只链接空布局，首次使用前保留程序",()=>{
-  const scene=new Scene(),kinds:number[]=[];
-  let freed=0,sent=0;
+test("道具预链接：三种地图组合共享照明但不能挂入当前场景",()=>{
+  const scene=new Scene(),resident=new Group();
+  scene.add(resident);
+  const events:string[]=[];
   const release=linkPropLayouts({
-    getContext:()=>({flush(){sent++;}}),
+    getContext:()=>({flush(){events.push("flush");}}),
     compile(group:Group,_camera:unknown,lighting:Scene){
       assert.equal(lighting,scene);
-      for(const child of group.children){
-        assert.ok(child instanceof Mesh);
-        assert.equal(child.geometry.getAttribute("position").count,0);
-        kinds.push(Number(!!child.material.map)+Number(!!child.material.emissiveMap));
-        child.material.addEventListener("dispose",()=>{freed++;});
+      for(const sample of group.children){
+        assert.ok(sample instanceof Mesh);
+        assert.equal(sample.geometry.getAttribute("position").count,0);
+        const channels=[sample.material.map,sample.material.emissiveMap].filter(Boolean).length;
+        events.push("link:"+channels);
+        sample.material.addEventListener("dispose",()=>events.push("release"));
       }
     },
   } as unknown as WebGLRenderer,scene);
-  assert.deepEqual(kinds,[0,1,2]);assert.equal(scene.children.length,0);
-  assert.equal(freed,0);assert.equal(sent,1);
-  release();assert.equal(freed,3);
+  assert.deepEqual(events,["link:0","link:1","link:2","flush"]);
+  assert.deepEqual(scene.children,[resident]);
+  release();assert.deepEqual(events.slice(4),["release","release","release"]);
 });
 
-test("首帧：角色灯光使用真实布局，不改父节点或材质；只读取已完成链接的程序",async()=>{
+for(const pending of [0,2])test("真实人物布局只读已链接的程序，未就绪的编号："+pending,async()=>{
   const actor=new Group(),skin=new SkinnedMesh(),facade=new MeshBasicMaterial();
   skin.castShadow=true;skin.layers.enable(2);actor.add(skin);
   const original=skin.material,ready:number[]=[];
   let target:unknown=null,shadows=0,lamps=0,disposed=0;
   const renderer={
     extensions:{has:()=>true},getRenderTarget:()=>target,setRenderTarget:(value:unknown)=>{target=value;},
-    getContext:()=>({getExtension:()=>({COMPLETION_STATUS_KHR:1}),getProgramParameter:(id:number)=>id!==2}),
+    getContext:()=>({getExtension:()=>({COMPLETION_STATUS_KHR:1}),getProgramParameter:(id:number)=>id!==pending}),
     info:{programs:[1,2,3].map(id=>({program:id,getUniforms(){ready.push(id);}}))},
     compile:(group:Group,_camera:unknown,scene:Scene)=>{
       const sample=group.children[0]!;
@@ -197,89 +209,107 @@ test("首帧：角色灯光使用真实布局，不改父节点或材质；只�
   const pass=townPass(renderer,{lamps:[],items:[]} as unknown as Plan);
   await prepareDistrict(renderer,pass.scene,pass.contact,actor,{day:pass.day,facade});
   assert.equal(skin.parent,actor);assert.equal(skin.material,original);assert.equal(target,null);
-  assert.deepEqual(ready,[1,3]);assert.equal(lamps,1);assert.equal(shadows,1);
+  assert.deepEqual(ready,[1,2,3].filter(id=>id!==pending));
+  assert.deepEqual([lamps,shadows],[1,1]);
   assert.equal(disposed,0);pass.dispose();assert.equal(disposed,1);
 });
 
-test("标题与五屏：验证前不读模型；提前加载和立即进入都只移交一次，晚到的地图错误只重试地图",async t=>{
-  const location=Object.getOwnPropertyDescriptor(globalThis,"location");
-  Object.defineProperty(globalThis,"location",{value:new URL("shoujo://game/"),configurable:true});
-  t.after(()=>{if(location)Object.defineProperty(globalThis,"location",location);else Reflect.deleteProperty(globalThis,"location");});
-  const calls:string[]=[];
-  let plans=0,disposed=0,closed=0;
+// A separate surface for every ownership path. Count requests by asset so a
+// second scene load cannot hide behind an otherwise correct total.
+function openingFixture(t:TestContext,{software=false,refusePlan=false,lost=false}={}){
+  locationAt(t);
+  const calls=new Map<string,number>(),shutdown:string[]=[];
   const renderer={
     domElement:new EventTarget(),extensions:{has:()=>false},compile:()=>{},
-    dispose(){disposed++;},forceContextLoss(){closed++;},
+    dispose(){shutdown.push("dispose");},forceContextLoss(){shutdown.push("loss");},
   } as unknown as WebGLRenderer;
-  const surface={renderer,gl:{isContextLost:()=>false} as WebGL2RenderingContext,parallel:true,software:false};
+  const surface={renderer,gl:{isContextLost:()=>lost} as WebGL2RenderingContext,parallel:!software,software};
   t.mock.method(globalThis,"fetch",async (url:string)=>{
-    const file=url.split("/").at(-1)!;calls.push(file);
-    if(file==="plan.json")return ++plans===1?new Response(null,{status:503}):Response.json({lamps:[],items:[]});
-    if(file==="places.json")return Response.json({version:1,places:{}});
-    if(file==="motions.json")return Response.json({version:2,clips:{}});
-    assert.ok(file==="mio.glb"||file==="town.glb");
-    return new Response("glTF");
+    const file=url.split("/").at(-1)!,attempt=(calls.get(file)??0)+1;
+    calls.set(file,attempt);
+    switch(file){
+      case "plan.json":return refusePlan&&attempt===1?new Response(null,{status:503}):Response.json({lamps:[],items:[]});
+      case "places.json":return Response.json({version:1,places:{}});
+      case "motions.json":return Response.json({version:2,clips:{}});
+      case "town.glb":case "mio.glb":return new Response("glTF");
+      default:throw Error("unexpected opening read: "+file);
+    }
   });
   t.mock.method(GLTFLoader.prototype,"parseAsync",async()=>({scene:new Group(),animations:[]}));
-  for(const story of [false,true]){
-    calls.length=0;
-    const title=prepareOpening(surface);
-    assert.deepEqual(calls,["plan.json"]);
-    if(story){title.preload();title.preload();assert.ok(calls.includes("town.glb"));}
-    const game=startScene(title.canvas,title);
-    assert.equal(game.surface,surface);
-    assert.throws(()=>startScene(title.canvas,title),/already consumed/);
-    title.dispose();
-    const [[{clips},model],town]=await Promise.all([game.actor,game.warm.take()]);
-    assert.deepEqual(clips,{});assert.ok(model.scene instanceof Group);
-    assert.deepEqual(calls.filter(c=>c!=="plan.json").sort(),["mio.glb","motions.json","places.json","town.glb"]);
-    assert.equal(calls.filter(c=>c==="plan.json").length,story?1:2);
-    assert.equal(disposed,0);assert.equal(closed,0);
-    town.clear?.();town.pass?.dispose();
+  const title=prepareOpening(surface);
+  function reads(models:boolean,plans=software?0:1){
+    const expected:Record<string,number>=plans?{"plan.json":plans}:{};
+    if(models)for(const file of ["town.glb","mio.glb","places.json","motions.json"])expected[file]=1;
+    assert.deepEqual(Object.fromEntries(calls),expected);
   }
-  const cancelled=prepareOpening(surface);
-  cancelled.preload();cancelled.dispose();cancelled.dispose();
-  assert.throws(()=>cancelled.take(),/already consumed/);
-  assert.equal(disposed,1);assert.equal(closed,1);
-  calls.length=0;
-  const software=prepareOpening({...surface,software:true,parallel:false});
-  software.preload();software.dispose();
-  assert.deepEqual(calls,[]);
+  return {title,surface,reads,shutdown};
+}
 
-  // A fast page turn must consume the original work, even before its
-  // first idle slice. A different consumer must not take the raw scene.
+for(const story of [true,false])for(const refusePlan of [true,false])
+test("标题移交："+(story?"序幕后":"立即")+"进入；首次地图"+(refusePlan?"拒绝，仅重读地图":"就绪，复用全部资产"),async t=>{
+  const {title,surface,reads,shutdown}=openingFixture(t,{refusePlan});
+  assert.equal(title.loading,false);
+  reads(false);
+  if(story){
+    for(let page=0;page<5;page++){
+      title.preload();
+      assert.ok(title.loading);
+      reads(true);
+    }
+  }
+  const input=startScene(title.canvas,title);
+  assert.equal(input.surface,surface);
+  assert.throws(()=>startScene(title.canvas,title),/already consumed/);
+  title.dispose();
+  const [[{clips},model],town]=await Promise.all([input.actor,input.warm.take()]);
+  try{
+    assert.ok(model.scene instanceof Group);
+    assert.deepEqual(clips,{});
+    reads(true,refusePlan?2:1);
+    assert.deepEqual(shutdown,[]);
+  }finally{town.clear?.();town.pass?.dispose();}
+});
+
+for(const [software,lost] of [[true,false],[false,false],[false,true]] as const)
+test("未移交前退出：软件绘制="+software+"，上下文已丢失="+lost,t=>{
+  const {title,reads,shutdown}=openingFixture(t,{software,lost});
+  title.preload();reads(!software);
+  title.dispose();title.dispose();
+  title.preload();
+  assert.throws(()=>title.take(),/already consumed/);
+  reads(!software);
+  assert.deepEqual(shutdown,lost?["dispose"]:["dispose","loss"]);
+});
+
+for(const claim of [true,false])test("首个空闲切片前"+(claim?"进入：独占已有装配任务":"取消：不得再开始装配"),async t=>{
+  const {title,surface,reads,shutdown}=openingFixture(t);
   const idle=Object.getOwnPropertyDescriptor(globalThis,"requestIdleCallback");
   Object.defineProperty(globalThis,"requestIdleCallback",{value:()=>assert.fail("unexpected idle wait"),configurable:true});
   t.after(()=>{if(idle)Object.defineProperty(globalThis,"requestIdleCallback",idle);else Reflect.deleteProperty(globalThis,"requestIdleCallback");});
-  const story=prepareOpening(surface);
-  let builds=0;
-  const stage={dispose:()=>assert.fail("already claimed")} as unknown as LifeStage;
-  story.preload(async(input,next)=>{
-    builds++;
+  const lifecycle:string[]=[];
+  const stage={dispose:()=>lifecycle.push("dispose")} as unknown as LifeStage;
+  title.preload(async(input,next)=>{
+    lifecycle.push("begin");
     assert.equal(input.surface,surface);
     await input.actor;await next();
     const town=await input.warm.take();
     town.clear?.();town.pass?.dispose();
+    lifecycle.push("complete");
     return stage;
   });
-  story.preload(async()=>assert.fail("second builder"));
-  assert.throws(()=>story.take(),/reserved/);
-  assert.equal(await story.takeStage(),stage);
-  assert.throws(()=>story.takeStage(),/consumed/);
-  story.dispose();
-  assert.equal(builds,1);
-  assert.deepEqual(calls.slice().sort(),["mio.glb","motions.json","places.json","plan.json","town.glb"]);
-  const abandoned=prepareOpening(surface);
-  abandoned.preload(async()=>assert.fail("cancelled before the first slice"));
-  abandoned.dispose();
-  assert.throws(()=>abandoned.takeStage(),/consumed/);
-  assert.equal(disposed,3);assert.equal(closed,3);
+  title.preload(async()=>assert.fail("second builder"));
+  assert.throws(()=>title.take(),/reserved/);
+  if(claim)assert.equal(await title.takeStage(),stage);
+  title.dispose();
+  assert.throws(()=>title.takeStage(),/consumed/);
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  reads(true);
+  assert.deepEqual(lifecycle,claim?["begin","complete"]:[]);
+  assert.deepEqual(shutdown,claim?[]:["dispose","loss"]);
 });
 
 test("标题探索：等人物或等城镇时退出，撤掉两份读取，晚到的布置不编译也不重试",async t=>{
-  const location=Object.getOwnPropertyDescriptor(globalThis,"location");
-  Object.defineProperty(globalThis,"location",{value:new URL("shoujo://game/"),configurable:true});
-  t.after(()=>{if(location)Object.defineProperty(globalThis,"location",location);else Reflect.deleteProperty(globalThis,"location");});
+  locationAt(t);
   let links=0,disposed=0,plans=0,fast=false,finish!:(value:Response)=>void;
   const reads:AbortSignal[]=[];
   const renderer={
@@ -295,18 +325,22 @@ test("标题探索：等人物或等城镇时退出，撤掉两份读取，晚�
     if(fast&&url.endsWith("mio.glb"))return new Response("glTF");
     return new Promise<Response>((_,reject)=>signal.addEventListener("abort",()=>reject(signal.reason),{once:true}));
   });
-  for(fast of [false,true]){
+  for(const [ready,fail] of [[false,false],[true,true],[false,true],[true,false]] as const){
+    fast=ready;
+    const from=reads.length;
     const scope=new AbortController();
     const opening=prepareOpening({renderer,gl:{} as WebGL2RenderingContext,parallel:true,software:false});
     const attempt=enterWalk(opening.canvas,scope.signal,opening);
     await new Promise<void>(resolve=>setImmediate(resolve));
     scope.abort();
-    finish(fast?new Response(null,{status:503}):Response.json({lamps:[],items:[]}));
+    finish(fail?new Response(null,{status:503}):Response.json({lamps:[],items:[]}));
     await assert.rejects(attempt,{name:"AbortError"});
+    assert.equal(reads.length-from,2);
+    assert.ok(reads.slice(from).every(s=>s.aborted));
   }
   await new Promise<void>(resolve=>setImmediate(resolve));
-  assert.equal(plans,2);assert.equal(links,0);assert.equal(disposed,2);
-  assert.equal(reads.length,4);assert.ok(reads.every(s=>s.aborted));
+  assert.equal(plans,4);assert.equal(links,0);assert.equal(disposed,4);
+  assert.equal(reads.length,8);
 });
 
 test("标题：立即进入或离开时撤销等待中的空闲任务，不在正式画布后再建上下文",t=>{
@@ -325,12 +359,13 @@ test("标题：立即进入或离开时撤销等待中的空闲任务，不在�
     Object.defineProperty(globalThis,key,{value,configurable:true});
     t.after(()=>{if(old)Object.defineProperty(globalThis,key,old);else Reflect.deleteProperty(globalThis,key);});
   }
-  scheduleOpening("title");paint();
-  assert.equal(takeOpening(),undefined);
-  idle();assert.equal(attempts,0);
-  scheduleOpening("prologue");paint();
-  page.dispatchEvent(new Event("pagehide"));
-  idle();assert.equal(attempts,0);
-  scheduleOpening("title");paint();idle();
-  assert.equal(attempts,1);assert.equal(takeOpening(),undefined);
+  for(const action of ["claim","leave","idle"]){
+    scheduleOpening(action==="leave"?"prologue":"title");
+    paint();
+    if(action==="claim")assert.equal(takeOpening(),undefined);
+    if(action==="leave")page.dispatchEvent(new Event("pagehide"));
+    idle();
+    assert.equal(attempts,Number(action==="idle"),action);
+    assert.equal(takeOpening(),undefined);
+  }
 });

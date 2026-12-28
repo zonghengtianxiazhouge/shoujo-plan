@@ -50,49 +50,45 @@ function fixture() {
   return {t,e,talk,recent};
 }
 
-test("a local semantic proposal may fill only one slot from the actor's legal pool; actual recall and reopen stay with the engine",async()=>{
-  const {t,e,talk,recent}=fixture();
-  let targetRef="";
-  const {episode,sent}=await talk(async pool=>{
-    assert.equal(pool.cue,question);
-    assert.ok(!JSON.stringify(pool).includes(withheld));
-    targetRef=pool.entries.find(x=>x.text.includes(target))!.ref;
-    return [{ref:targetRef,cosine:.97}];
-  });
-  const used=episode.semantic;
-  assert.equal(used?.status,"selected");
-  if(used?.status!=="selected")return assert.fail("no semantic candidate");
-  assert.ok(used.position<=2);
-  assert.equal(episode.candidates[used.position]!.ref,targetRef);
-  assert.equal(episode.candidates[used.position]!.relevance,.97);
-  const candidate=episode.attempts.find(a=>a.ref===targetRef);
-  assert.ok(candidate);
-  assert.equal(episode.selected.some(x=>x.ref===targetRef),candidate.draw<candidate.chance);
-  assert.equal(sent[0]!.some(r=>r.ref===targetRef),candidate.draw<candidate.chance);
+for(const mode of ["same","pool-changed","outside"] as const)test("本地语义查找："+mode,async()=>{
+  const {talk,e,t,recent}=fixture();
+  const ranked:string[]=[];
+  const {episode,sent}=await talk(async ({cue,entries})=>{
+    assert.equal(cue,question);
+    assert.ok(!JSON.stringify(entries).includes(withheld));
+    const ref=entries.find(row=>row.text.includes(target))!.ref;
+    ranked.push(ref);
+    if(mode==="pool-changed")e.runBehavior("test.semantic-fixture","test.late");
+    return [{ref,cosine:.97}];
+  },{items:[],scope:mode==="outside"?"outside":"past"});
+  if(mode==="outside"){assert.deepEqual(ranked,[]);return;}
+  assert.equal(ranked.length,1);
+  const [ref]=ranked;
+  if(mode==="pool-changed"){
+    assert.deepEqual(episode.semantic,{status:"pool_changed"});
+    assert.ok(!episode.candidates.some(c=>c.ref===ref));
+    return;
+  }
+  const semantic=episode.semantic;
+  assert.ok(semantic?.status==="selected"&&semantic.position<=2);
+  const candidate=episode.candidates[semantic.position]!;
+  assert.deepEqual([candidate.ref,candidate.relevance],[ref,.97]);
+  const attempts=episode.attempts.filter(a=>a.ref===ref);
+  assert.equal(attempts.length,1);
+  const {draw,chance}=attempts[0]!;
+  for(const evidence of [episode.selected,sent[0]!])
+    assert.equal(evidence.some(row=>row.ref===ref),draw<chance);
   assert.equal(interactionView(e).turns["q-local"]?.reply?.text,"嗯，我只记得自己能说清的部分。");
   recent.recentTurns=100;
-  const manual=readManualRecord(writeManualSave(e.snapshot(),{id:branch,parent:null,forkAt:null}));
-  const copy=t.restore(manual.snapshot);
+  const {snapshot}=readManualRecord(writeManualSave(e.snapshot(),{id:branch,parent:null,forkAt:null}));
+  const copy=t.restore(snapshot);
   assert.equal(copy.nowMs,e.nowMs);
   assert.deepEqual(readRecallEpisodes(copy.snapshot().journal),readRecallEpisodes(e.snapshot().journal));
-  const altered=structuredClone(manual.snapshot);
-  const note=altered.journal.find(r=>r.id===recallNote&&(r.payload as {key?:string}).key==="q-local")!;
-  (note.payload as {semantic:{input:string}}).semantic.input="0123456789abcdef";
-  assert.throws(()=>t.restore(altered),/本人机会、原始依据或强化回执/u);
-});
-
-test("a different legal pool while the encoder runs cannot attach the old proposal, and outside speech is not encoded",async()=>{
-  const {e,talk}=fixture();
-  let picked="";
-  const {episode}=await talk(async pool=>{
-    picked=pool.entries.find(x=>x.text.includes(target))!.ref;
-    e.runBehavior("test.semantic-fixture","test.late");
-    return [{ref:picked,cosine:.98}];
-  });
-  assert.deepEqual(episode.semantic,{status:"pool_changed"});
-  assert.ok(episode.candidates.every(c=>c.ref!==picked));
-  const denied=fixture();
-  let calls=0;
-  await denied.talk(async()=>{calls++;return [];},{items:[],scope:"outside"});
-  assert.equal(calls,0);
+  const corrupt=structuredClone(snapshot);
+  for(const event of corrupt.journal){
+    if(event.id!==recallNote)continue;
+    const row=event.payload as {key?:string;semantic:{input:string}};
+    if(row.key==="q-local")row.semantic.input="0123456789abcdef";
+  }
+  assert.throws(()=>t.restore(corrupt),/本人机会、原始依据或强化回执/);
 });

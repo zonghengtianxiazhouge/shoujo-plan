@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { divineLab, labStart, workshopPlan } from "../src/content/divine-lab.ts";
 import { createDivineRegistry, directPower, divineLife, divineView, outcome, restoreDivine } from "../src/divine/runtime.ts";
+import { publicPassage } from "../src/content/town/power-rules.ts";
 import { GRANT } from "../src/divine/protocol.ts";
 import { startStoryWorld, storyView, sendStoryInput } from "../src/story/runtime.ts";
 import { createLifeRegistry, startLifeWorld } from "../src/life/runtime.ts";
@@ -17,6 +18,7 @@ import { bindInteractionKnowledge } from "../src/adapters/divine-interaction.ts"
 
 import { visibleLife } from "../src/divine/runtime.ts";
 import { freezeQueries } from "../src/divine/query.ts";
+import { forkSave, rejectAtomic, rejectEdits, advanceTogether } from "./fixtures/world-contract.ts";
 
 const op = (...operations: Json[]) => ({ operations });
 function setup() {
@@ -24,32 +26,32 @@ function setup() {
   e.runBehavior(GRANT, "final");
   return { c, reg, e };
 }
-test("a registered objective domain has typed values, local witnesses, atomic permissions, a shared wish port and a durable value", async () => {
+
+test("铃响只有同室目击，公开领域值以已提交指令为准",async()=>{
   const c = divineLab();
   c.life.actors.friend!.place = "shop";
   c.policy.domains = { "domain.bell": { initial: "quiet", values: ["quiet", "chime"], place: "room" } };
   c.policy.stages.final!.push("domain.bell", "domain.unknown");
   const reg = createDivineRegistry(c), e = startStoryWorld(reg, labStart);
   const change = { op: "domain.bell", value: "chime" };
-  assert.throws(() => directPower(e, "early", op(change)), /解锁/);
-  e.runBehavior(GRANT, "final");
-  const before = e.snapshot();
-  assert.throws(() => directPower(e, "injected", op(change, { op: "domain.unknown", value: "chime" })));
-  assert.throws(() => directPower(e, "undeclared", op({ op: "domain.bell", value: "forced" })));
-  assert.deepEqual(e.snapshot(), before);
+  rejectAtomic(e,()=>directPower(e,"bell",op(change)),/解锁/);
+  e.runBehavior(GRANT,"final");
+  for (const bad of [{op:"domain.unknown",value:"chime"},{...change,value:"forced"}])
+    rejectAtomic(e,()=>directPower(e,"bell",op(change,bad)));
   const port = { async respond({ prompt }: { prompt: string }) {
     return { text: JSON.stringify(JSON.parse(prompt).phase === "verify" ? { kind: "match" } : { kind: "plan", plan: op(change) }) };
   } };
   assert.equal((await new WishService(e, c, { port }).submit("bell", "让这里响起铃声")).status, "applied");
-  const read = freezeQueries(e, c, "preview", "f".repeat(64));
+  const resumed=forkSave(e,s=>restoreDivine(reg,c,s));
+  const read=freezeQueries(resumed,c,"preview","f".repeat(64));
   assert.deepEqual(read({ topic: "domains", path: ["domain.bell", "value"] }), { value: "chime" });
   assert.deepEqual(storyView(e).observations.filter(o => o.tag === "divine-domain-bell").map(o => o.observer), ["lead"]);
-  assert.deepEqual(restoreDivine(reg, c, e.snapshot()).snapshot(), e.snapshot());
-  const damaged = e.snapshot();
-  (damaged.world.attributes["divine.world"] as ReturnType<typeof divineView>).domains!["domain.bell"] = "quiet";
-  assert.throws(() => restoreDivine(reg, c, damaged), /客观领域/);
+  rejectEdits(e.snapshot(),s=>restoreDivine(reg,c,s),{
+    "状态已被改回":s=>{(s.world.attributes["divine.world"] as ReturnType<typeof divineView>).domains!["domain.bell"]="quiet";},
+  }, /客观领域/);
 });
-test("registered weather guards wake from real changes and a future revision keeps settled nodes immutable", () => {
+
+test("天气唤醒后修订未执行部分，读档后仍在新窗口准时触发",()=>{
   const { c, reg, e } = setup();
   const create = { op: "chain.create", id: "weather-chain", version: 1, deadline: 100, steps: [
     { kind: "occasion", start: 0, end: 45, conditions: [{ type: "weather", place: "room", value: "rain" }] },
@@ -61,14 +63,17 @@ test("registered weather guards wake from real changes and a future revision kee
   assert.equal(storyView(e).active["divine.weather-chain"]?.node, "n1");
   const revision = { ...create, op: "chain.revise", version: 2, steps: [create.steps[0]!, { ...create.steps[1], start: 55 }] };
   directPower(e, "revise", op(revision as Json));
-  const here = e.snapshot();
-  assert.throws(() => directPower(e, "rewrite", op({ ...revision, version: 3, steps: [{ ...create.steps[0], end: 30 }, revision.steps[1]] } as Json)));
-  assert.deepEqual(e.snapshot(), here);
-  const restored = restoreDivine(reg, c, here); restored.advanceVirtual(55 * MINUTE);
+  rejectAtomic(e,()=>directPower(e,"rewrite",op({...revision,version:3,
+    steps:[{...create.steps[0],end:30},revision.steps[1]]} as Json)));
+  const restored=forkSave(e,s=>restoreDivine(reg,c,s));
+  advanceTogether(e,restored,55*MINUTE-1);
+  assert.equal(outcome(e,"revise"),"pending");
+  advanceTogether(e,restored,1);
   assert.equal(outcome(restored, "revise"), "fulfilled");
   assert.equal((restored.attribute("life.environment") as {weather: Record<string,string>}).weather.shop, "cloudy");
 });
-test("existing lawful P3 future windows can be edited without reauthoring effects or rewriting history", () => {
+
+test("已有开门链只准改时段，要求原始效果权限且履约后锁定",()=>{
   const c = divineLab();
   const draft = { id: "opening", version: 1, size: "small", entry: "open", deadline: 50, nodes: {
     open: { kind: "objective", start: 20, end: 30, branches: [{ on: "done", tag: "door-open", next: "completed",
@@ -76,17 +81,39 @@ test("existing lawful P3 future windows can be edited without reauthoring effect
   const reg = createDivineRegistry(c, { initial: [{ id: "shop-opening", definition: draft }] });
   const e = startStoryWorld(reg, labStart); e.runBehavior(GRANT, "opportunities");
   const edit = { op: "chain.revise", target: "shop-opening", node: "open", version: 2, start: 10, end: 25 };
-  assert.throws(() => directPower(e, "timing", op(edit)), /解锁/);
-  e.runBehavior(GRANT, "environment"); directPower(e, "timing", op(edit)); e.advanceVirtual(11 * MINUTE);
+  rejectAtomic(e,()=>directPower(e,"timing",op(edit)),/解锁/);
+  e.runBehavior(GRANT,"environment");
+  directPower(e,"timing",op(edit));
+  const copy=forkSave(e,s=>restoreDivine(reg,c,s));
+  const townRules={...c,formalPowers:{active:()=>true,passage:publicPassage,protagonist:"lead"}};
+  assert.throws(()=>restoreDivine(reg,townRules,e.snapshot()),/旧式/);
+  advanceTogether(e,copy,10*MINUTE-1);
+  assert.equal(outcome(copy,"timing"),"pending");
+  advanceTogether(e,copy,1,MINUTE);
   assert.equal(outcome(e, "timing"), "fulfilled");
   assert.equal(storyView(e).facts.find((f) => f.tag === "door-open")?.at, labStart.startMs + 10 * MINUTE);
-  assert.deepEqual(restoreDivine(reg, c, e.snapshot()).snapshot(), e.snapshot());
-  assert.throws(() => directPower(e, "too-late", op({ ...edit, version: 3 })));
+  rejectAtomic(e,()=>directPower(e,"too-late",op({...edit,version:3})));
 });
-test("a resource gate remains necessary through nested activity output, future effects, schedule, and raw story registration", () => {
+
+test("情境规则读档时拒绝实验世界中合法的原始环境写入和未来嵌套写入",()=>{
+  const effect={type:"environment",place:"shop",closed:true};
+  const operations:Json[]=[
+    {op:"environment",place:"shop",closed:true},
+    {op:"chain.create",id:"delayed",version:1,deadline:60,steps:[{kind:"occasion",start:1,end:30,effects:[effect]}]},
+  ];
+  for(const op of operations){
+    const {e,reg,c}=setup();
+    directPower(e,"raw",{operations:[op]});
+    const saved=e.snapshot();
+    assert.deepEqual(restoreDivine(reg,c,saved).snapshot(),saved);
+    const formal={...c,formalPowers:{active:()=>true,passage:publicPassage,protagonist:"lead"}};
+    assert.throws(()=>restoreDivine(reg,formal,saved),/旧式/);
+  }
+});
+
+test("部分权限不能借奖励、预写记忆、假人物或替人同意绕过限制",()=>{
   const c = divineLab(); c.policy.stages.partial = ["chain.create", "activity", "schedule", "place", "person"];
   const e = startStoryWorld(createDivineRegistry(c), labStart); e.runBehavior(GRANT, "partial");
-  const before = e.snapshot();
   const tests: Json[] = [
     { op: "chain.create", id: "hidden", version: 1, deadline: 10, steps: [{ kind: "occasion", start: 1, end: 5,
       effects: [{ type: "resource", actor: "lead", key: "coins", delta: 5 }] }] },
@@ -95,15 +122,18 @@ test("a resource gate remains necessary through nested activity output, future e
     { op: "chain.create", id: "force", version: 1, deadline: 20, steps: [{ kind: "invitation", actor: "lead", actors: ["lead"],
       action: "book-browse", places: ["shop"], start: 0, end: 2, earliest: 3, latest: 15, score: { threshold: -999 } }] },
   ];
-  for (const bad of tests) assert.throws(() => directPower(e, "bad", op(bad)));
-  assert.throws(() => sendStoryInput(e, { op: "register", request: "raw", id: "raw", definition: mockStoryProposal() }));
   const fake = { id: "raw", version: 1, size: "small", entry: "a", deadline: 10, nodes: {
     a: { kind: "objective", start: 0, end: 5, branches: [{ on: "done", next: "completed", tag: "claim",
       observations: [{ actor: "lead", channel: "notified", tag: "invented-memory" }] }] } } };
-  assert.throws(() => sendStoryInput(e, { op: "register", request: "raw-two", id: "raw", definition: fake }));
-  assert.deepEqual(e.snapshot(), before);
+  for(const bad of tests) rejectAtomic(e,()=>directPower(e,"bad",op(bad)));
+  for(const definition of [mockStoryProposal(),fake])
+    rejectAtomic(e,()=>sendStoryInput(e,{op:"register",request:"raw",id:"raw",definition}));
+  e.runBehavior(GRANT,"resources");
+  directPower(e,"bad",op(tests[0]!));
+  assert.equal(outcome(e,"bad"),"pending");
 });
-test("multiple wishes compete with a real P3 appointment and accepted proposals do not reserve a second channel", async () => {
+
+test("两份愿望同抢一个行动渠道，只有首份预留；第二份不能重复调用规划",async()=>{
   const { c, e } = setup();
   const ops = (workshopPlan() as { operations: Json[] }).operations;
   directPower(e, "content", op(...ops.slice(0, -1)));
@@ -117,95 +147,38 @@ test("multiple wishes compete with a real P3 appointment and accepted proposals 
     const { phase, wish } = JSON.parse(prompt);
     return { text: JSON.stringify(phase === "verify" ? { kind: "match" } : { kind: "plan", plan: op(invite(wish)) }) };
   });
-  const service = new WishService(e, c, { port });
-  assert.equal((await service.submit("one", "first")).status, "registered");
-  assert.equal((await service.submit("two", "second")).status, "registered");
-  e.advanceVirtual(6 * MINUTE);
+  const service=new WishService(e,c,{port});
+  for(const id of ["first","second"]) assert.equal((await service.submit(id,id)).status,"registered");
+  assert.equal(calls,4);
+  e.advanceVirtual(6*MINUTE);
   assert.ok(storyView(e).active["divine.first"]?.slot);
-  assert.equal(outcome(e, "two"), "failed");
+  assert.equal(outcome(e,"second"),"failed");
   assert.match(JSON.stringify(storyView(e).archive["divine.second"]?.decision), /willingness|no-feasible-slot/);
   assert.deepEqual(selected, Array(4).fill("offline-test"));
   assert.equal(calls, 4);
 });
-test("every participant can decline, including a girl listed only as a companion", () => {
-  const c = divineLab();
-  c.opportunities.willingness.lead!.threshold = 500;
-  c.opportunities.willingness.friend!.threshold = 0;
+
+for (const declining of ["friend","lead"]) test("共同活动的每个人均可否决，包括同行者："+declining,()=>{
+  const c=divineLab();
+  for (const id of ["friend","lead"]) c.opportunities.willingness[id]!.threshold=id===declining ? 500 : 0;
   const e = startStoryWorld(createDivineRegistry(c), labStart); e.runBehavior(GRANT, "final");
   const steps = (workshopPlan("friend") as { operations: Record<string, Json>[] }).operations;
   const invite = steps.at(-1)!.steps as Record<string, Json>[];
   invite[1]!.actors = ["friend", "lead"];
   directPower(e, "together", op(...steps)); e.advanceVirtual(11 * MINUTE);
   assert.equal(outcome(e, "together"), "failed");
-  assert.match(JSON.stringify(storyView(e).archive["divine.workshop"]?.decision), /willingness:lead/);
+  const decision=storyView(e).archive["divine.workshop"]!.decision;
+  assert.ok(decision.reasons.includes(declining==="lead"?"willingness:lead":"willingness"));
+  assert.equal(storyView(e).facts.some(f=>f.tag==="appointment-started"),false);
 });
-test("private planner labels do not enter the character-facing location or activity catalog", () => {
+
+test("同一规划视图保留可分享来源，隐去真实私话和私有目录名称",()=>{
   const { c, e } = setup();
   directPower(e, "names", op({ op: "place", id: "annex", via: "room", minutes: 1, label: "幕后暗号" },
     { op: "activity", id: "make", place: "annex", minutes: 3, label: "秘密计划" }));
   assert.equal(divineLife(e, c.life).places.annex?.label, "幕后暗号");
   assert.equal(visibleLife(e, c).places.annex?.label, "新地点");
   assert.equal(visibleLife(e, c).actions.make?.label, "新活动");
-});
-test("a future exact gift waits for capacity and cannot report a partial transfer as fulfilled", () => {
-  const { e } = setup();
-  directPower(e, "fill", op({ op: "resource", actor: "lead", key: "coins", delta: 124 }));
-  directPower(e, "later", op({ op: "chain.create", id: "later", version: 1, deadline: 12,
-    steps: [{ kind: "occasion", start: 1, end: 10, effects: [{ type: "resource", actor: "lead", key: "coins", delta: 3 }] }] }));
-  e.advanceVirtual(2 * MINUTE); assert.equal(outcome(e, "later"), "pending");
-  assert.equal((e.attribute("life.person.lead") as Person).resources.coins, 149);
-  e.advanceVirtual(10 * MINUTE); assert.equal(outcome(e, "later"), "failed");
-  assert.equal((e.attribute("life.person.lead") as Person).resources.coins, 149);
-});
-test("one encounter consumes the shared RNG once and its saved world replays the same terminal result", () => {
-  const { e, c, reg } = setup();
-  directPower(e, "chance", op({ op: "chain.create", id: "recognition", version: 1, deadline: 60,
-    steps: [{ kind: "encounter", actor: "lead", rule: "recognition", start: 1, end: 5 }] }));
-  const before = e.snapshot(), clone = restoreDivine(reg, c, before);
-  for (const w of [e, clone]) w.advanceVirtual(6 * MINUTE);
-  assert.deepEqual(clone.snapshot(), e.snapshot());
-  assert.notDeepEqual(e.snapshot().world.random, before.world.random);
-  assert.equal(storyView(e).facts.filter((f) => f.tag === "probability-check").length, 1);
-  assert.equal(storyView(e).archive["divine.recognition"]?.locks["n0-check"]?.attempts, 1);
-});
-test("dynamic ordinary NPC, schedule use the existing life configuration and codec", () => {
-  const { e, c, reg } = setup();
-  directPower(e, "new-content", op({ op: "person", id: "guest", label: "临时访客", place: "room" },
-    { op: "activity", id: "listen", label: "听分享", place: "room", minutes: 2 },
-    { op: "schedule", id: "session", actor: "lead", activity: "listen", place: "room", days: [0,1], start: 720, window: 10 }));
-  const life = divineLife(e, c.life);
-  assert.equal(ordinaryPlace(life, "guest", e.nowMs), "room");
-  assert.equal(life.actors.lead?.weekly.at(-1)?.action, "listen");
-  const old = startLifeWorld(createLifeRegistry(lifeLab), labStart);
-  assert.throws(()=>restoreDivine(reg,c,old.snapshot()),/规则集/);
-});
-test("corrupt imported graph and unsupported save version are rejected without changing the current world", () => {
-  const { e, c, reg } = setup(); directPower(e, "seed", workshopPlan());
-  const before = e.snapshot();
-  const graph = structuredClone(before);
-  const story = graph.world.attributes["story.world"] as ReturnType<typeof storyView>;
-  story.definitions["divine.workshop@1"]!.nodes.n0!.branches[0]!.effects.push({ type: "mood", actor: "lead", key: "joy", delta: 20 });
-  assert.throws(() => restoreDivine(reg, c, graph), /授权方案/);
-  const missing = structuredClone(before);
-  delete (missing.world.attributes["divine.world"] as ReturnType<typeof divineView>).receipts.seed;
-  assert.throws(() => restoreDivine(reg, c, missing), /回执/);
-  const redirected = structuredClone(before);
-  (redirected.world.attributes["divine.world"] as ReturnType<typeof divineView>).receipts.seed!.chains = [];
-  assert.throws(() => restoreDivine(reg, c, redirected), /提交日志/);
-  const forged = structuredClone(before);
-  (forged.world.attributes["divine.world"] as ReturnType<typeof divineView>).powers.push("extension.forged");
-  assert.throws(() => restoreDivine(reg, c, forged), /阶段授予/);
-  const revisedPolicy = divineLab();
-  revisedPolicy.policy.stages.final = ["weather"];
-  const reopened = restoreDivine(createDivineRegistry(revisedPolicy), revisedPolicy, before);
-  assert.deepEqual(divineView(reopened).powers, divineView(e).powers);
-  const newer = structuredClone(before);
-  (newer.world.attributes["divine.world"] as {version:number}).version = 42;
-  assert.throws(() => restoreDivine(reg, c, newer));
-  assert.deepEqual(e.snapshot(), before);
-});
-test("the P4 bridge preserves memory provenance while keeping ordinary user text private", () => {
-  const { e } = setup();
   const memories = ["heard", "reply", "summary", "claim", "activity"].map((source, i) => ({
     actor: "lead", at: e.nowMs, source, ref: "m-" + i, original: "source-" + i, text: i < 3 ? "真实私话" : "虚构经历",
     importance: .3, strength: .5, lastRecall: null }));
@@ -215,4 +188,70 @@ test("the P4 bridge preserves memory provenance while keeping ordinary user text
   assert.equal(bridge.memories(e).length, 5);
   assert.doesNotMatch(JSON.stringify(bridge.memories(e)), /真实私话/);
   assert.equal(bridge.memories(e)[3]?.content, "虚构经历");
+});
+
+test("延时赠款原子结算：空间不足则等到过期，中途腾出则全额到账",()=>{
+  const { e, reg, c } = setup();
+  directPower(e, "fill", op({ op: "resource", actor: "lead", key: "coins", delta: 124 }));
+  directPower(e, "later", op({ op: "chain.create", id: "later", version: 1, deadline: 12,
+    steps: [{ kind: "occasion", start: 1, end: 10, effects: [{ type: "resource", actor: "lead", key: "coins", delta: 3 }] }] }));
+  e.advanceVirtual(2 * MINUTE); assert.equal(outcome(e, "later"), "pending");
+  assert.equal((e.attribute("life.person.lead") as Person).resources.coins, 149);
+  const available=forkSave(e,s=>restoreDivine(reg,c,s));
+  directPower(available,"spent",op({op:"resource",actor:"lead",key:"coins",delta:-2}));
+  for(const [w,expected,amount] of [[e,"failed",149],[available,"fulfilled",150]] as const) {
+    w.advanceVirtual(10*MINUTE);
+    assert.equal(outcome(w,"later"),expected);
+    assert.equal((w.attribute("life.person.lead") as Person).resources.coins,amount);
+  }
+});
+
+test("遭遇只动一次随机流，恰在抽签时刻保存也不会重抽",()=>{
+  const { e, c, reg } = setup();
+  directPower(e, "chance", op({ op: "chain.create", id: "recognition", version: 1, deadline: 60,
+    steps: [{ kind: "encounter", actor: "lead", rule: "recognition", start: 1, end: 5 }] }));
+  const before=e.snapshot();
+  const clone=forkSave(e,s=>restoreDivine(reg,c,s));
+  advanceTogether(e,clone,MINUTE);
+  advanceTogether(e,forkSave(e,s=>restoreDivine(reg,c,s)),5*MINUTE);
+  assert.notDeepEqual(e.snapshot().world.random, before.world.random);
+  assert.equal(storyView(e).facts.filter((f) => f.tag === "probability-check").length, 1);
+  assert.equal(storyView(e).archive["divine.recognition"]?.locks["n0-check"]?.attempts, 1);
+});
+
+test("新访客与排程从动态目录恢复；独立生活档不可直接载入",()=>{
+  const { e, c, reg } = setup();
+  directPower(e, "new-content", op({ op: "person", id: "guest", label: "临时访客", place: "room" },
+    { op: "activity", id: "listen", label: "听分享", place: "room", minutes: 2 },
+    { op: "schedule", id: "session", actor: "lead", activity: "listen", place: "room", days: [0,1], start: 720, window: 10 }));
+  const copy=forkSave(e,s=>restoreDivine(reg,c,s));
+  const life=divineLife(copy,c.life);
+  assert.equal(ordinaryPlace(life, "guest", e.nowMs), "room");
+  assert.equal(life.actors.lead?.weekly.at(-1)?.action, "listen");
+  const old = startLifeWorld(createLifeRegistry(lifeLab), labStart);
+  assert.throws(()=>restoreDivine(reg,c,old.snapshot()),/规则集/);
+});
+
+test("读取重建授权链；日志、状态、权限表或回执变动均必须拒绝",()=>{
+  const {e,c,reg}=setup();
+  directPower(e,"seed",workshopPlan());
+  const before=e.snapshot();
+  const auth=(s:typeof before)=>s.world.attributes["divine.world"] as ReturnType<typeof divineView>;
+  const graph=(s:typeof before)=>s.world.attributes["story.world"] as ReturnType<typeof storyView>;
+  rejectEdits(before,s=>restoreDivine(reg,c,s),{
+    "虚构心情":s=>{graph(s).definitions["divine.workshop@1"]!.nodes.n0!.branches[0]!.effects.push({type:"mood",actor:"lead",key:"joy",delta:20});},
+    "删除回执":s=>{delete auth(s).receipts.seed;},
+    "重定向回执":s=>{auth(s).receipts.seed!.chains=[];},
+    "多发权能":s=>{auth(s).powers.push("extension.forged");},
+    "版本不匹配":s=>{Object.assign(auth(s),{version:42});},
+    "授权方案丢失":s=>{delete auth(s).recipes["divine.workshop@1"];},
+    "授权发生在操作之后":s=>{
+      const moved=s.journal.filter(row=>row.id==="divine.granted"||row.id===GRANT);
+      Object.assign(s,{journal:[...s.journal.filter(row=>!moved.includes(row)),...moved]});
+    },
+  });
+  const other=divineLab();
+  other.policy.stages.final=["weather"];
+  assert.throws(()=>restoreDivine(createDivineRegistry(other),other,before),/授予/);
+  assert.deepEqual(e.snapshot(),before);
 });

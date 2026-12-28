@@ -9,12 +9,12 @@ const arrow=(left=false)=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="
 const rates=[0,...presetRates];
 const names=["online","sight",...stops] as const;
 type Item=typeof names[number];
-export const stepper=`<div class="wind-steppers">
+const stepper=`<div class="wind-steppers">
     <button type="button" id="online-down" aria-label="降低倍率">${arrow(true)}</button>
     <span><output id="online-rate" aria-label="时间倍率"></output>×</span>
     <button type="button" id="online-up" aria-label="提高倍率">${arrow()}</button>
   </div>`;
-export const travelButtons=stops.map(k=>`<button type="button" class="wind-setting" data-interest="${k}" id="advance-${k}">
+const travelButtons=stops.map(k=>`<button type="button" class="wind-setting" data-interest="${k}" id="advance-${k}">
   <span>${milestones[k].label}</span><time></time>${arrow()}</button>`).join("");
 export const windGeneral=`
  <div class="wind-options">
@@ -38,6 +38,7 @@ export const windSaves=`<div class="wind-options">
  <button type="button" class="wind-setting" data-record="save" data-on aria-pressed="true">${icon("save")}保存进度${arrow()}</button>
  <button type="button" class="wind-setting" data-record="load" aria-pressed="false">${icon("load")}读取存档${arrow()}</button>
  <p id="cache-status" role="status" hidden></p>
+ <button type="button" id="export-branch" hidden>导出未保存的历史时间线</button>
  <button type="button" id="restore-cache" hidden>用当前进度恢复进度保留</button>
 </div>
 <div class="wind-inspect">

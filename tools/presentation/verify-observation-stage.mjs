@@ -1,5 +1,5 @@
-// Targeted, offline Chromium verification of the actual G1 host, its real GLBs & original media.
-// No sim/mock dialogue. A counted hold port tests the binding; the integrated game test covers virtual time.
+// Separate the rehearsal from the actual two-line, witnessed work-table result.
+// This port accounts for ownership; presentation-clock covers elapsed world time.
 import {createServer} from "node:http";
 import assert from "node:assert/strict";
 import {mkdir,readFile,writeFile} from "node:fs/promises";
@@ -26,7 +26,15 @@ let run=0;
 document.querySelector("#start").onclick=()=>{window.started=afterSchoolSample().then(record=>host.present({...record,timelineId:"inspection",sceneInstanceId:"stage-"+(++run),mode:"live",sourceFactIds:["test-stage"]},catalog,()=>true))};
 document.querySelector("#important").onclick=()=>{window.focused=host.important()};
 document.querySelector("#life-scene").addEventListener("shoujo-scene-story-focus",e=>markers.push(e.detail));
-Object.assign(window.proof,{dismiss:host.dismiss, dispose:host.dispose,live:async(current)=>{const record={...await afterSchoolSample(),timelineId:"observed",sceneInstanceId:"npc-meeting",mode:"live",sourceFactIds:["true-outcome"]};return host.present(record,catalog,()=>current);}});
+Object.assign(window.proof,{
+ dismiss:host.dismiss, dispose:host.dispose,
+ live(current){
+   const sheet=document.createElement("aside");
+   sheet.id="confirmed-sheet";sheet.textContent="核对后的工作表";
+   return host.playWorkTable("observed","true-outcome",(timeline,ids)=>
+     current&&timeline==="observed"&&ids.length===1&&ids[0]==="true-outcome",sheet);
+ },
+});
 `}}); const css=(await Promise.all(["preview","scene-experience"].map(k=>readFile("src/presentation/"+k+".css","utf8")))).join("\n");
 const body='<!doctype html><html lang=zh-CN><meta charset=utf-8><link rel="stylesheet" href="/style.css"><button id=start>开始试演</button><button id=important>近景</button><main id=player data-page=observe><section id=observe><figure id=life-scene></figure></section></main><script src="/game.js"></script></html>';
 const local=new Map([["/",{contentType:"text/html",body}],["/game.js",{contentType:"text/javascript",body:Buffer.from(js.outputFiles[0].contents)}],["/style.css",{contentType:"text/css",body:css}]]);
@@ -67,8 +75,18 @@ try{
  await page.goto(origin);
  assert.equal(tracked.some(x=>x.startsWith("/content/")||x.startsWith("/life3d/")),false);
  await page.locator("#important").click();assert.deepEqual(await page.evaluate(()=>window.proof.markers),[true]);await page.evaluate(()=>window.proof.dismiss());assert.deepEqual(await page.evaluate(()=>window.proof.markers),[true,false]);
- await page.locator("#life-scene").evaluate(el=>el.setAttribute("data-private",""));await page.locator("#important").click();assert.equal(await page.evaluate(()=>window.focused),false);
- await page.locator("#start").click();assert.equal(await page.evaluate(()=>window.started),false);await page.locator("#life-scene").evaluate(el=>el.removeAttribute("data-private"));pass("Lazy assets; explicit focus restoration; private area refuses both staging and focus");
+ for(const attribute of ["data-private","data-awaiting-private","hidden"]){
+   const figure=page.locator("#life-scene");
+   await figure.evaluate((node,key)=>node.setAttribute(key,""),attribute);
+   await page.locator("#important").click();
+   assert.equal(await page.evaluate(()=>window.focused),false);
+   await page.locator("#start").click();
+   assert.equal(await page.evaluate(()=>window.started),false);
+   assert.deepEqual(await stat(),{holds:0,releases:0});
+   await figure.evaluate((node,key)=>node.removeAttribute(key),attribute);
+ }
+ assert.equal(tracked.some(x=>x.startsWith("/content/")||x.startsWith("/life3d/")),false);
+ pass("No media, focus or hold while a private scene is pending, visible or hidden");
  await page.evaluate(()=>window.forbidHold=true);await page.locator("#start").click();
  assert.equal(await page.evaluate(()=>window.started),false);assert.equal(await show().count(),0);
  assert.match(await page.locator(".scene-failure").innerText(),/此刻不能开始演出/);
@@ -79,6 +97,7 @@ try{
  assert.equal(await page.locator(".story-author-controls").isVisible(),false);assert.equal(await page.locator(".story-back").evaluate(el=>getComputedStyle(el).backgroundImage.includes("blob:")),true);
  await page.waitForFunction(()=>window.sounds.some(s=>s.loop&&s.readyState>=2));await screen("01-two-original-actors");
  const lines=original.contentSnapshot.commands.filter(c=>c.kind==="line");
+ assert.equal(lines.length,11);
  for(const [index,c] of lines.entries()){
    await page.waitForFunction(({text})=>document.querySelector('[data-part="line"]')?.textContent===text,c);
    if(c.id==="take-one"){assert.equal(await page.locator(".story-preview").getAttribute("data-frame"),"close-left");await screen("02-mio-close");}
@@ -92,13 +111,34 @@ try{
  await page.locator("#start").click();await next.waitFor();await page.locator('[data-act=skip]').click();await page.locator('[data-part=skipDialog] [data-act=close]').click();assert.equal((await stat()).holds,1);
  await page.locator('[data-act=skip]').click();await page.locator('[data-act=confirm]').click();await show().waitFor({state:"detached"});
  await page.locator("#start").click();await next.waitFor();await page.locator(".scene-return-observe").click();assert.deepEqual(await stat(),{holds:0,releases:3});assert.equal(await page.evaluate(()=>document.activeElement?.id),"start");pass("Skip-cancel, confirmed skip, exit, focus restore and unique pause-token releases");
- assert.equal(await page.evaluate(()=>window.proof.live(false)),false);assert.equal(await page.evaluate(()=>window.proof.live(true)),true);await next.waitFor();await page.keyboard.press("Escape");await show().waitFor({state:"detached"});assert.equal(await page.evaluate(()=>window.proof.live(true)),false);pass("Registered, witnessed NPC–NPC result accepted once; stale and duplicate results ignored; Escape returns");
- let arrived,unblock;const atGate=new Promise(r=>arrived=r),resume=new Promise(r=>unblock=r);gate={arrived,resume};
- await page.locator("#start").click();await atGate;
+ const live=current=>page.evaluate(value=>window.proof.live(value),current);
+ assert.equal(await live(false),false);
+ assert.deepEqual(await stat(),{holds:0,releases:3});
+ assert.equal(await live(true),true);
+ await next.waitFor();
+ const line=page.locator("[data-part=line]"),sheet=page.locator("#confirmed-sheet");
+ await line.filter({hasText:"放学后，澪和莉奈留在教室核对分工。"}).waitFor();
+ assert.equal(await sheet.isVisible(),false);
+ assert.deepEqual(await stat(),{holds:1,releases:3});
+ await next.click();
+ await line.filter({hasText:"两人各自把负责的部分写在同一页上。"}).waitFor();
+ assert.equal(await sheet.isVisible(),true);
+ assert.equal(await sheet.innerText(),"核对后的工作表");
+ await page.keyboard.press("Escape");await show().waitFor({state:"detached"});
+ assert.equal(await live(true),false);
+ assert.deepEqual(await stat(),{holds:0,releases:4});
+ assert.equal(await page.evaluate(()=>window.leases.size),0);
+ pass("Only a current witnessed fact plays the two formal lines; sheet appears on the result and replay is refused");
+ let arrived,unblock;const atGate=new Promise(r=>arrived=r),resume=new Promise(r=>unblock=r);gate={arrived,resume,unblock};
+ await page.locator("#start").click();
+ let timer;
+ try{
+   await Promise.race([atGate,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Paper read not requested")),18000);})]);
+ }finally{clearTimeout(timer);}
  assert.ok(await page.evaluate(()=>window.leases.size)>0);
  await page.locator(".scene-return-observe").click();gate=null;unblock();assert.equal(await page.evaluate(()=>window.started),false);
  assert.equal(await page.evaluate(()=>window.leases.size),0);assert.equal((await stat()).holds,0);pass("Exit during an in-flight read releases partial Blob URLs and never remounts");
  damage=true;await page.locator("#start").click();assert.equal(await page.evaluate(()=>window.started),false);assert.equal((await stat()).holds,0);assert.equal(await page.locator(".scene-failure").count(),1);assert.equal(await page.evaluate(()=>localStorage.getItem("game-sentinel")),"original");pass("Corrupt resource does not render or freeze, sample never writes a game record");
  const result={browser:browser.version(),checks,draws:await page.evaluate(()=>window.draws),sounds:await page.evaluate(()=>window.sounds),issues:await page.evaluate(()=>window.proof.issues),external:tracked.filter(x=>!local.has(x)),screenshots,errors,resources:pins.map(({key,sizeBytes})=>({key,sizeBytes})),limit:"Focused host test; not Windows, not Cubism, not an authored canonical event or QA of the virtual clock."};
  assert.deepEqual(result.errors,[]);assert.deepEqual(result.issues,[]);assert.deepEqual(result.external,[]);await writeFile(join(out,"stage-proof.json"),JSON.stringify(result,null,2));
-}catch(e){console.log("failed stage",await page.evaluate(()=>({state:window.proof?.read(),issues:window.proof?.issues,body:document.body.innerText.slice(0,450),sounds:window.sounds,draws:window.draws})).catch(()=>null));await page.screenshot({path:join(out,"failure.png"),timeout:3500}).catch(()=>{});console.log("requests",tracked);throw e;}finally{server.close();await browser.close();}
+}catch(e){console.log("failed stage",await page.evaluate(()=>({state:window.proof?.read(),issues:window.proof?.issues,body:document.body.innerText.slice(0,450),sounds:window.sounds,draws:window.draws})).catch(()=>null));await page.screenshot({path:join(out,"failure.png"),timeout:3500}).catch(()=>{});console.log("requests",tracked);throw e;}finally{gate?.unblock();server.close();await browser.close();}

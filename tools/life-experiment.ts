@@ -10,7 +10,8 @@ import { project, rates } from "../src/life/attributes.ts";
 import { createLifeRegistry, INPUT, lifeView, startLifeWorld, WAKE } from "../src/life/runtime.ts";
 import { HOUR } from "../src/life/types.ts";
 import type { Command, Fact, LifeConfig, Person } from "../src/life/types.ts";
-import { readManualSave, writeManualSave, writeRuntimeCache } from "../src/storage/schemas.ts";
+import { writeRuntimeCache } from "../src/storage/schemas.ts";
+import { playback, reconcile, reload } from "./simulation-contract.ts";
 
 const startMs = Date.UTC(2026, 11, 7, 7);
 const date = Math.floor(startMs / DAY_MS);
@@ -28,53 +29,45 @@ const calendarInputs: [number, Command][] = [
 const inputs: SimulationInput[] = calendarInputs.map(([hours, payload]) =>
   ({ type: "schedule", atMs: startMs + Math.round(hours * HOUR), id: INPUT, payload }));
 
-function audit(snapshot: EngineSnapshot, config: LifeConfig) {
-  const resources = Object.fromEntries(Object.entries(config.actors).map(([id, entry]) => [id, { ...entry.resources }]));
-  const flows: Record<string, number> = {};
-  const phases: Record<string, Fact["phase"]> = {};
+function audit(snapshot:EngineSnapshot,config:LifeConfig) {
+  const {flows}=reconcile(snapshot,config);
+  const phases=new Map<string,Fact["phase"]>();
   const valid: Record<Fact["phase"], (Fact["phase"] | undefined)[]> = {
     start: [undefined], progress: ["start", "resume", "progress"], complete: ["start", "progress", "resume"],
     interrupt: ["start", "progress", "resume"], resume: ["interrupt"], abandon: ["interrupt"], fail: ["start", "progress", "resume"],
   };
-  for (const { id, payload } of snapshot.journal) {
-    if (id === "life.resource") {
-      const event = payload as { actor: string; resource: string; delta: number; balance: number; source: string };
-      const values = resources[event.actor]!;
-      const value = (values[event.resource] ?? 0) + event.delta;
-      assert.equal(value, event.balance);
-      assert.ok(value >= 0 && value <= config.inventoryCaps[event.resource]!);
-      values[event.resource] = value;
-      if (event.actor === "lead") {
-        const key = `${event.resource}/${event.source}`;
-        flows[key] = (flows[key] ?? 0) + event.delta;
-      }
-    }
-    if (id === "life.action") {
-      const fact = payload as Fact;
-      const key = `${fact.actor}/${fact.serial}`;
-      assert.ok(valid[fact.phase].includes(phases[key]), `bad lifecycle: ${key}, ${phases[key]} → ${fact.phase}`);
-      assert.ok(fact.progress >= 0 && fact.progress <= 1);
-      phases[key] = fact.phase;
-    }
+  for (const row of snapshot.journal) {
+    if (row.id!=="life.action") continue;
+    const fact=row.payload as Fact;
+    const key=fact.actor+"/"+fact.serial;
+    const before=phases.get(key);
+    assert.ok(valid[fact.phase].includes(before),key+": "+before+" → "+fact.phase);
+    assert.ok(fact.progress>=0&&fact.progress<=1);
+    phases.set(key,fact.phase);
   }
-  for (const [id, expected] of Object.entries(resources)) {
-    const person = snapshot.world.attributes[`life.person.${id}`] as Person;
-    assert.deepEqual(person.resources, expected);
-    for (const resource of Object.keys(expected)) {
-      const held = person.active.reduce((sum, run) => sum + (run.reserved[resource] ?? 0), 0);
-      assert.ok(held <= expected[resource]!);
-    }
-  }
+  assert.ok(phases.size);
   return flows;
 }
 
-function analyze(snapshot: EngineSnapshot, days: number) {
+function analyze(snapshot:EngineSnapshot,days:number) {
   const data = Array.from({ length: days }, (_, day) => ({
     start: new Date(startMs + day * DAY_MS).toISOString().slice(0, 16),
     meals: [] as string[], sleepHours: 0, completed: {} as Record<string, number>,
     schedule: [] as string[], opportunities: [] as string[],
   }));
   const sleepStarts = new Map<number, number>();
+  // Attribute actual sleep to each half-open reporting window. A resumed
+  // sleep is a fresh segment, not time spent awake during the interruption.
+  function creditSleep(from:number,to:number) {
+    assert.ok(from<=to);
+    let cursor=from;
+    while (cursor<to) {
+      const index=Math.floor((cursor-startMs)/DAY_MS);
+      const end=Math.min(to,startMs+(index+1)*DAY_MS);
+      data[index]!.sleepHours+=(end-cursor)/HOUR;
+      cursor=end;
+    }
+  }
   for (const { atMs, id, payload } of snapshot.journal) {
     const value = payload as Record<string, unknown>;
     if (value?.actor !== "lead") continue;
@@ -87,41 +80,40 @@ function analyze(snapshot: EngineSnapshot, days: number) {
     const fact = payload as Fact;
     if (row && fact.phase === "complete") row.completed[fact.action] = (row.completed[fact.action] ?? 0) + 1;
     if (fact.action !== "sleep") continue;
-    if (fact.phase === "start") sleepStarts.set(fact.serial, atMs);
-    if (["complete", "interrupt", "fail"].includes(fact.phase)) {
-      const from = sleepStarts.get(fact.serial)!;
-      for (let index = 0; index < days; index++) {
-        const a = Math.max(from, startMs + index * DAY_MS);
-        const b = Math.min(atMs, startMs + (index + 1) * DAY_MS);
-        if (a < b) data[index]!.sleepHours += (b - a) / HOUR;
-      }
+    if (fact.phase==="start"||fact.phase==="resume") {
+      assert.ok(!sleepStarts.has(fact.serial));
+      sleepStarts.set(fact.serial,atMs);
+    } else if (["complete","interrupt","fail"].includes(fact.phase)) {
+      const began=sleepStarts.get(fact.serial);
+      assert.notEqual(began,undefined);
+      creditSleep(began!,atMs);
       sleepStarts.delete(fact.serial);
     }
   }
-  for (const from of sleepStarts.values()) for (let index = 0; index < days; index++) {
-    const a = Math.max(from, startMs + index * DAY_MS);
-    const b = Math.min(snapshot.world.nowMs, startMs + (index + 1) * DAY_MS);
-    if (a < b) data[index]!.sleepHours += (b - a) / HOUR;
-  }
-  return data.map((row) => ({ ...row, sleepHours: Number(row.sleepHours.toFixed(2)) }));
+  for (const from of sleepStarts.values()) creditSleep(from,snapshot.world.nowMs);
+  return data.map(row=>({...row,sleepHours:Number(row.sleepHours.toFixed(2))}));
 }
 
-async function runSeven(config: LifeConfig, name: string, interventions: SimulationInput[]) {
-  const registry = createLifeRegistry(config);
-  const engine = startLifeWorld(registry, { startMs, seed: seeds[0]! });
-  const initial = engine.snapshot();
-  for (const input of interventions) applyInput(engine, input);
-  const elapsed = { type: "virtual", elapsedMs: 7 * DAY_MS } as const;
-  applyInput(engine, elapsed);
-  const snapshot = engine.snapshot();
-  const daily = analyze(snapshot, 7);
-  const averageMeals = daily.reduce((sum, row) => sum + row.meals.length, 0) / daily.length;
-  assert.ok(averageMeals >= 1.5 && averageMeals <= 2.6, `meal cadence out of range: ${averageMeals}`);
-  const flows = audit(snapshot, config);
-  await writeFile(`${output}/${name}.jsonl`, snapshot.journal.filter((e) => e.kind === "note")
-    .map((entry) => JSON.stringify({ ...entry, virtualTime: new Date(entry.atMs).toISOString().slice(0, -1) })).join("\n") + "\n");
-  await writeFile(`${output}/${name}-replay.json`, JSON.stringify({ initial, inputs: [...interventions, elapsed] }, null, 2) + "\n");
-  return { name, averageMeals, daily, flows };
+async function runSeven(config:LifeConfig,name:string,interventions:SimulationInput[]) {
+  const registry=createLifeRegistry(config);
+  const engine=startLifeWorld(registry,{startMs,seed:seeds[0]!});
+  const initial=engine.snapshot(),trace:SimulationInput[]=[];
+  const control=playback(engine,trace);
+  for (const input of interventions) control.send(input);
+  control.send({type:"virtual",elapsedMs:7*DAY_MS});
+  const snapshot=engine.snapshot(),daily=analyze(snapshot,7),flows=audit(snapshot,config);
+  const averageMeals=daily.reduce((sum,row)=>sum+row.meals.length,0)/daily.length;
+  assert.ok(averageMeals>=1.5&&averageMeals<=2.6,"meal cadence out of range: "+averageMeals);
+  const replay=new SimulationEngine(registry,initial);
+  for (const input of JSON.parse(JSON.stringify(trace)) as SimulationInput[]) applyInput(replay,input);
+  assert.deepEqual(replay.snapshot(),snapshot);
+  const notes=snapshot.journal.filter(e=>e.kind==="note")
+    .map(entry=>JSON.stringify({...entry,virtualTime:new Date(entry.atMs).toISOString().slice(0,-1)}));
+  await Promise.all([
+    writeFile(output+"/"+name+".jsonl",notes.join("\n")+"\n"),
+    writeFile(output+"/"+name+"-replay.json",JSON.stringify({initial,inputs:trace},null,2)+"\n")
+  ]);
+  return {name,averageMeals,daily,flows};
 }
 
 function sample(engine: SimulationEngine, config: LifeConfig, observed: Record<string, [number, number]>): number {
@@ -137,41 +129,47 @@ function sample(engine: SimulationEngine, config: LifeConfig, observed: Record<s
   return engine.pendingEventCount;
 }
 
-function soak(seed: number, interventions: SimulationInput[], days: number) {
-  const began = performance.now();
-  const registry = createLifeRegistry(lifeLab);
-  const total = days * DAY_MS;
-  const direct = startLifeWorld(registry, { seed, startMs });
-  const initial = direct.snapshot();
-  const mode = interventions.length ? "interventions" : "unassisted";
-  for (const input of interventions) applyInput(direct, input);
+function soak(seed:number,interventions:SimulationInput[],days:number) {
+  const began=performance.now(),registry=createLifeRegistry(lifeLab);
+  const mode=interventions.length?"interventions":"unassisted";
+  const direct=startLifeWorld(registry,{seed,startMs});
+  const initial=direct.snapshot(),total=days*DAY_MS;
+  for(const input of interventions) applyInput(direct,input);
   direct.advanceVirtual(total);
-  let split = new SimulationEngine(registry, initial);
-  for (const input of interventions) applyInput(split, input);
-  const ranges: Record<string, [number, number]> = {};
-  const queueTrace = [sample(split, lifeLab, ranges)];
-  const checkpointMs = Math.floor(days / 2) * DAY_MS;
-  for (let elapsedMs = 3 * HOUR; elapsedMs <= total; elapsedMs += 3 * HOUR) {
-    const rate = elapsedMs % (6 * HOUR) === 0 ? 0.5 : 30;
-    split.setRate("online", rate);
-    split.advanceOnline(3 * HOUR / rate);
-    queueTrace.push(sample(split, lifeLab, ranges));
-    const futureInputs = interventions.filter((i) => i.type === "schedule" && i.atMs > split.nowMs).length;
-    assert.equal(queueTrace.at(-1), 3 + futureInputs, `unbounded queue in seed ${seed} after ${elapsedMs} ms`);
-    if (elapsedMs === checkpointMs) split = new SimulationEngine(registry, readManualSave(writeManualSave(split.snapshot())));
+
+  const trace:SimulationInput[]=[],ranges:Record<string,[number,number]>={};
+  let split=new SimulationEngine(registry,initial);
+  const entry=playback(split,trace);
+  for (const input of interventions) entry.send(input);
+  const queueTrace:number[]=[];
+  let stableMax=0,checkpointAfterInputs=0;
+  for(let dt=0;dt<=total;dt+=3*HOUR) {
+    if (dt) playback(split,trace).reach(startMs+dt,dt%(6*HOUR)===0 ? .5 : 30);
+    const size=sample(split,lifeLab,ranges);
+    queueTrace.push(size);
+    const remaining=interventions.filter(i=>i.type==="schedule"&&i.atMs>split.nowMs).length;
+    const actors=Object.keys(lifeLab.actors).length;
+    assert.equal(size,actors+1+remaining,"seed "+seed+" at "+dt);
+    if (remaining===0) stableMax=Math.max(stableMax,size);
+    if (dt===Math.floor(days/2)*DAY_MS) {
+      split=reload(split,s=>new SimulationEngine(registry,s));
+      checkpointAfterInputs=trace.length;
+    }
   }
-  split.setRate("online", 1);
-  const final = direct.snapshot();
-  assert.deepEqual(split.snapshot(), final);
-  assert.equal(final.world.nowMs, startMs + total);
-  assert.equal(final.world.events.filter((event) => event.id === WAKE).length, Object.keys(lifeLab.actors).length);
-  const flows = audit(final, lifeLab);
-  const dayStats = analyze(final, days);
+  playback(split,trace).send({type:"rate",channel:"online",rate:1});
+  const final=direct.snapshot();
+  assert.deepEqual(split.snapshot(),final);
+  assert.equal(final.world.nowMs,startMs+total);
+  const waking=final.world.events.filter(e=>e.id===WAKE).map(e=>String(e.payload)).sort();
+  assert.deepEqual(waking,Object.keys(lifeLab.actors).sort());
+  assert.equal(final.world.events.filter(e=>e.id==="life.encounter").length,1);
+  const flows=audit(final,lifeLab),dayStats=analyze(final,days);
   return {
+    checkpointAfterInputs, replayInputs:trace.length,
     seed, mode, days, elapsedMs: Number((performance.now() - began).toFixed(1)),
     journalEntries: final.journal.length, settledEvents: final.journal.filter((e) => e.kind === "event").length,
     maxQueueAtSamples: Math.max(...queueTrace), pendingAtEnd: final.world.events.length,
-    effectiveQueueWithNoInputs: Math.max(...queueTrace.slice(interventions.length ? 30 : 0)),
+    effectiveQueueWithNoInputs: stableMax,
     physicalSamples: queueTrace.length, ranges, flows, finalResources: lifeView(direct, lifeLab).people.map((p) => [p.id, p.resources]),
     rainEvents: dayStats.reduce((n, day) => n + day.opportunities.filter((op) => op === "rain:observed").length, 0),
     averageMeals: dayStats.reduce((n, day) => n + day.meals.length, 0) / days,

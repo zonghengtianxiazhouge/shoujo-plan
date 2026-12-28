@@ -24,12 +24,18 @@ function injectedFailure(message){
   return true;
 }
 await browserRun(async(page,base)=>{
-  entry=base+"life.html";
+  entry=base+"life.html?meter";
   target=base+"life3d/town.glb";
   page.on("response",response=>{if(response.url()===target)statuses.push(response.status());});
-  await page.route(target,route=>++requests===1
-    ?route.fulfill({status:503,headers:{"cache-control":"no-store"},body:""})
-    :route.fallback());
+  // Hold the real response in flight until the recovery controls are
+  // inspected. A cached or duplicate load cannot pass as a player retry.
+  let release;
+  const permit=new Promise(resolve=>{release=resolve;});
+  await page.route(target,async route=>{
+    if(++requests===1)return route.fulfill({status:503,headers:{"cache-control":"no-store"},body:""});
+    await permit;
+    return route.fallback();
+  });
   await page.goto(entry);
   await page.locator("#town-start:enabled").waitFor();
   const town=officialTown().start(undefined,"aoniwa");
@@ -37,15 +43,39 @@ await browserRun(async(page,base)=>{
   await checkpoint(page,writeRuntimeCache({snapshot:town.snapshot(),checkpointWallMs:Date.now()}));
   await page.reload();
   await enterTestTown(page);
-  await page.locator("#scene-recovery[open] #scene-retry:enabled").waitFor({timeout:60_000});
-  assert.equal(requests,1);
-  assert.deepEqual(statuses,[503]);
+  const dialog=page.locator("#scene-recovery"),retry=dialog.locator("#scene-retry");
+  const scene=page.locator("#life-canvas");
+  await dialog.locator("#scene-retry:enabled").waitFor({timeout:60_000});
+  const navigation=await page.evaluate(()=>performance.timeOrigin);
+  const state=()=>page.evaluate(()=>({
+    ready:document.querySelectorAll("#life-canvas[data-life-ready]").length,
+    open:document.querySelector("#scene-recovery").open,
+    canRetry:!document.querySelector("#scene-retry").disabled,
+    canSave:!document.querySelector("#scene-saves").hidden,
+    navigation:performance.timeOrigin,
+  }));
+  assert.deepEqual(await state(),{ready:0,open:true,canRetry:true,canSave:true,navigation});
+  assert.match(await dialog.locator("#scene-help").textContent(),/检查游戏文件/);
+  assert.deepEqual([requests,...statuses],[1,503]);
+  await page.keyboard.press("Escape");
+  assert.ok(await dialog.isVisible(),"error cannot be dismissed into a blank town");
   retrying=true;
-  await page.locator("#scene-retry").click();
-  await page.locator("#scene-recovery").waitFor({state:"hidden",timeout:60_000});
+  const requested=page.waitForRequest(target);
+  try{
+    await retry.click();
+    await requested;
+    assert.deepEqual(await state(),{ready:0,open:true,canRetry:false,canSave:false,navigation});
+    assert.match(await dialog.locator("#scene-help").textContent(),/正在重新载入/);
+    assert.deepEqual(statuses,[503]);
+  }finally{release();}
+  await dialog.waitFor({state:"hidden",timeout:60_000});
   await page.locator("#life-canvas[data-life-ready]").waitFor({timeout:60_000});
-  assert.equal(requests,2);
-  assert.deepEqual(statuses,[503,200]);
-  assert.equal(await page.locator("#life-canvas").evaluate(canvas=>!!canvas.getContext("webgl2")),true);
+  await page.waitForFunction(()=>window.current?.paused&&window.current.drawCalls>0&&window.current.triangles>0);
+  const {ready,open,navigation:after}=await state();
+  assert.deepEqual({ready,open,navigation:after},{ready:1,open:false,navigation});
+  const {time,visible}=await page.evaluate(()=>window.current);
+  assert.deepEqual([time,visible],[town.nowMs,true]);
+  assert.deepEqual([requests,...statuses],[2,503,200]);
+  assert.equal(await scene.evaluate(canvas=>!canvas.getContext("webgl2").isContextLost()),true);
 },{width:1024,height:768},injectedFailure);
 console.log("Town: initial GLB returned 503, player retry restored WebGL in the same page.");

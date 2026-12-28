@@ -1,5 +1,5 @@
 import type {PreviewCast} from "../preview.ts";
-import {fetchGameAsset,gameAssetURL} from "../../adapters/game-assets.ts";
+import {fetchGameAsset} from "../../adapters/game-assets.ts";
 import type {ActorPose, ResolvedActor, ResolvedCommand, SceneCatalog, SceneResourceReference} from "../types.ts";
 
 /** SDK implementation is optional and built separately from the normal game and Web preview. */
@@ -33,8 +33,7 @@ export function createPinnedActorReader(resources:readonly SceneResourceReferenc
     signal.throwIfAborted();
     const pinned=permissions.get(key);
     if(!pinned)throw Error("当前演出没有声明该人物资源");
-    const response=location.protocol==="file:"?await fetchGameAsset(key):await fetch(gameAssetURL(key),{signal});
-    if(!response.ok)throw Error("本地人物资源缺失："+key);
+    const response=await fetchGameAsset(key,signal);
     const bytes=await response.arrayBuffer();
     if(bytes.byteLength!==pinned.sizeBytes)throw Error("人物资源长度与清单不一致："+key);
     const sha=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));

@@ -63,7 +63,7 @@ export function freezeQueries(engine: SimulationEngine, config: DivineConfig, re
         [key, { ...domain, value: state.domains?.[key] ?? domain.initial }]));
       case "schedules": return json(Object.fromEntries(Object.entries(people).map(([k, p]) =>
         [k, { weekly: life.actors[k]!.weekly, overrides: p.overrides, outcomes: p.plans, active: p.active }])));
-      case "powers": return { stages: state.stages, unlocked: state.powers, extensionsEnabled: state.extensionsEnabled === true,
+      case "powers": return { stages: state.stages, unlocked: state.powers, extensionsEnabled: state.extensionsEnabled,
         ...(config.formalPowers?.active(key=>a[key]!) && state.powers.includes("passage") ?
           {passage:{places:[...config.formalPowers.passage.places],durations:[...config.formalPowers.passage.durations]}} : {}),
         extensions: state.extensionsEnabled ? json(Object.fromEntries(Object.entries(config.policy.extensions.attributes)

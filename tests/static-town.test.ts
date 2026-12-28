@@ -30,8 +30,13 @@ test("facade depth shares the selected buffer and vertex motion; no second pass 
  d.onBeforeCompile(shader,testRenderer);assert.match(shader.vertexShader,/motion/);assert.doesNotMatch(shader.fragmentShader,/lighting/);
  const mirror=middle.camera.clone();mirror.layers.enable(3);
  const issue=(camera:T.Camera)=>wall.onBeforeRender(testRenderer,scene,camera,building.geometry,building,group);
- issue(middle.camera);building.name="fixtures";issue(mirror);issue(middle.camera);
- assert.equal(calls.length,1);assert.equal(calls[0],building);
+ const geometry=building.geometry;
+ for(const [name,camera,count] of [["",middle.camera,0],["fixtures",mirror,0],["fixtures",middle.camera,1],["fixtures",mirror,1]] as const){
+  building.name=name;issue(camera);
+  assert.equal(calls.length,count);
+  assert.equal(building.geometry,geometry);
+ }
+ assert.equal(calls[0],building);
  let disposed=0;d.addEventListener("dispose",()=>disposed++);wall.dispose();assert.equal(disposed,1);
  building.dispose();
 });
@@ -46,9 +51,9 @@ function draw(mesh:T.Mesh,camera:T.Camera,shadow=false){
  return range;
 }
 
-test("cloud culling retains the original sphere and covers the full wind stroke after rotation",()=>{
+for(const yaw of [-Math.PI/2,Math.PI/2])test("风摆包围盒与原包围球共同限制云层："+yaw,()=>{
  const cloud=new T.Mesh(new T.BoxGeometry(1,18,1));
- cloud.position.z=-22;cloud.rotation.y=Math.PI/2;cloud.updateMatrixWorld();
+ cloud.position.z=-22;cloud.rotation.y=yaw;cloud.updateMatrixWorld();
  const side=view(5);
  assert.ok(cloud.intersectsFrustum(side.frustum));
  cloudBounds(cloud);
@@ -67,23 +72,30 @@ test("a nested reflection appends trees without overwriting the eye or retaining
   [["hillTree0",34,0,-6,.4],["hillTree0",39,0,-6,.8]],
  ]);
  const all=mesh.instanceMatrix.array.slice();
- assert.ok(!mesh.intersectsFrustum(middle.frustum));
- assert.ok(mesh.intersectsFrustum(left.frustum));
- assert.equal(mesh.count,1);
- assert.deepEqual(mesh.instanceMatrix.array.slice(0,16),all.slice(16,32));
- assert.ok(mesh.intersectsFrustum(right.frustum));
- assert.equal(mesh.count,2);
- assert.deepEqual(mesh.instanceMatrix.array.slice(16,32),all.slice(0,16));
- draw(mesh,right.camera);
- assert.deepEqual(mesh.instanceMatrix.array.slice(0,16),all.slice(16,32));
- draw(mesh,left.camera);
- assert.ok(mesh.intersectsFrustum(right.frustum));
- assert.equal(mesh.count,1);
- draw(mesh,right.camera);
- const version=mesh.instanceMatrix.version;
- assert.ok(mesh.intersectsFrustum(right.frustum));
- assert.equal(mesh.instanceMatrix.version,version);
- draw(mesh,right.camera);
+ assert.equal(mesh.intersectsFrustum(middle.frustum),false);
+ for(const flip of [false,true]){
+  const primary=flip?right:left,secondary=flip?left:right,offset=flip?0:16;
+  const first=all.slice(offset,offset+16);
+  const second=all.slice(16-offset,32-offset);
+  assert.ok(mesh.intersectsFrustum(primary.frustum));
+  assert.equal(mesh.count,1);
+  assert.deepEqual(mesh.instanceMatrix.array.slice(0,16),first);
+  assert.ok(mesh.intersectsFrustum(secondary.frustum));
+  assert.equal(mesh.count,2);
+  assert.deepEqual(mesh.instanceMatrix.array.slice(16,32),second);
+  draw(mesh,secondary.camera);
+  assert.deepEqual(mesh.instanceMatrix.array.slice(0,16),first);
+  draw(mesh,primary.camera);
+  let uploaded;
+  for(let i=0;i<2;i++){
+   assert.ok(mesh.intersectsFrustum(secondary.frustum));
+   assert.equal(mesh.count,1);
+   assert.deepEqual(mesh.instanceMatrix.array.slice(0,16),second);
+   if(i)assert.equal(mesh.instanceMatrix.version,uploaded);
+   uploaded=mesh.instanceMatrix.version;
+   draw(mesh,secondary.camera);
+  }
+ }
 });
 
 test("small luminous path lamps retain their original projection even on distant streets",()=>{
@@ -92,9 +104,8 @@ test("small luminous path lamps retain their original projection even on distant
  lamp.position.set(-475.77801,0,-13.5094);lamp.rotation.y=-2.02904;
  lamp.updateMatrixWorld();lamp.matrixAutoUpdate=lamp.matrixWorldAutoUpdate=false;
  lamp.receiveShadow=lamp.castShadow=true;
- assert.equal(lots.collect(lamp),undefined);
- lamp.name="reed";
- assert.ok(lots.collect(lamp));
+ const eligible=["gardenPathLight","reed"].map(name=>{lamp.name=name;return !!lots.collect(lamp);});
+ assert.deepEqual(eligible,[false,true]);
 });
 
 test("room colour, near depth, lamp and shadow passes select their own instances under one distance gate",()=>{
@@ -118,15 +129,22 @@ test("room colour, near depth, lamp and shadow passes select their own instances
  assert.ok(colour.castShadow&&!mask.castShadow&&!mask.receiveShadow);
  cover.update(left.camera.position);
  assert.ok(mask.intersectsFrustum(left.frustum));
- draw(mask,left.camera);draw(colour,left.camera);
- for(const o of [colour,mask])assert.deepEqual([o.getVisibleAt(0),o.getVisibleAt(1)],[true,false]);
- draw(colour,right.camera,true);
- assert.deepEqual([colour.getVisibleAt(0),colour.getVisibleAt(1)],[false,true]);
- gate.visible=false;
- assert.ok(!mask.intersectsFrustum(left.frustum)&&!colour.intersectsFrustum(left.frustum));
- gate.visible=true;
- cover.update(new T.Vector3(0,40,0));
- assert.ok(!mask.intersectsFrustum(left.frustum)&&colour.intersectsFrustum(left.frustum));
+ for(const [camera,expected] of [[left.camera,[true,false]],[right.camera,[false,true]],[left.camera,[true,false]]] as const){
+  cover.update(camera.position);
+  for(const pass of [mask,colour]){
+   draw(pass,camera);
+   assert.deepEqual([pass.getVisibleAt(0),pass.getVisibleAt(1)],expected);
+  }
+  draw(colour,right.camera,true);
+  assert.deepEqual([colour.getVisibleAt(0),colour.getVisibleAt(1)],[false,true]);
+ }
+ for(const [enabled,y,visible] of [
+  [false,0,[false,false]],[true,40,[false,true]],[true,0,[true,true]],
+ ] as const){
+  gate.visible=enabled;
+  cover.update(new T.Vector3(-14,y,0));
+  assert.deepEqual([mask,colour].map(mesh=>mesh.intersectsFrustum(left.frustum)),visible);
+ }
  const pane=new T.Mesh(g,new T.MeshLambertMaterial({transparent:true}));
  pane.name="roadPaint_0";pane.receiveShadow=true;pane.matrixWorldAutoUpdate=false;
  assert.equal(lots.collect(pane),undefined);
@@ -153,8 +171,10 @@ test("a mirrored riverbank draws only full visible index runs and restores its b
  assert.equal(b.geometry,g);assert.equal(b.layers.mask,bank.layers.mask);
  assert.ok(a.intersectsFrustum(middle.frustum)&&!b.intersectsFrustum(middle.frustum));
  assert.ok(b.intersectsFrustum(left.frustum)&&!a.intersectsFrustum(left.frustum));
- assert.deepEqual(draw(b,left.camera),{start:6*span,count:6*span});
- assert.deepEqual(draw(a,middle.camera,true),{start:2*span,count:2*span});
- assert.deepEqual(g.drawRange,{start:0,count:Infinity});
- assert.equal(g.index?.array,ids);
+ for(const shadow of [false,true,false]){
+  assert.deepEqual(draw(b,left.camera,shadow),{start:6*span,count:6*span});
+  assert.deepEqual(draw(a,middle.camera,!shadow),{start:2*span,count:2*span});
+  assert.deepEqual(g.drawRange,{start:0,count:Infinity});
+  assert.equal(g.index?.array,ids);
+ }
 });

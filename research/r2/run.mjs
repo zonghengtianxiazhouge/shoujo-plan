@@ -13,28 +13,26 @@ import { decodeTurnExpression } from "../../src/model/persona-expression.ts";
 import { scopedMeanings } from "../../src/model/speech-scope.ts";
 import { mockSettings } from "../../src/model/tasks.ts";
 import { readManualSave, writeManualSave } from "../../src/storage/schemas.ts";
-import { scenes as legacyScenes } from "./scenes.mjs";
+import { scenes as comparisonScenes } from "./scenes.mjs";
 import { spokenFixture, spokenScenes } from "./spoken-v01.mjs";
 
 const presets={luna:{model:"gpt-6-luna",effort:"high"},sol:{model:"gpt-6.2-sol",effort:"low"}};
 const [mode,out,...args]=process.argv.slice(2);
 const suite=args.find(x=>x.startsWith("--suite="))?.slice(8);
 if (suite!==undefined && suite!=="spoken-v01") throw Error("未知试验集");
-const scenes=suite ? spokenScenes : legacyScenes;
-const arms=suite ? {A:undefined,D:"intent"} : {A:undefined,B:"profile",C:"context",D:"intent"};
-const select=args.filter(x=>!["--output=","--revision=","--suite="].some(flag=>x.startsWith(flag)));
+const scenes=suite ? spokenScenes : comparisonScenes;
+const arms=suite ? {A:"control",D:"intent"} : {A:"control",B:"profile",C:"context",D:"intent"};
+const select=args.filter(x=>!["--output=","--suite="].some(flag=>x.startsWith(flag)));
 const maxOutput=Number(args.find(x=>x.startsWith("--output="))?.slice(9)??1024);
-const languageRevision=Number(args.find(x=>x.startsWith("--revision="))?.slice(11)??2);
 if (!["luna","sol","program"].includes(mode) || !out || select.some(x=>!scenes.some(s=>s.id===x)))
-  throw Error("用法：node research/r2/run.mjs <luna|sol|program> <新结果目录> [情境编号…] [--suite=spoken-v01] [--output=1024] [--revision=1|2]");
+  throw Error("用法：node research/r2/run.mjs <luna|sol|program> <新结果目录> [情境编号…] [--suite=spoken-v01] [--output=1024]");
 if (!Number.isSafeInteger(maxOutput) || maxOutput<256 || maxOutput>4096) throw Error("输出预算应在 256–4096 之间");
-if (languageRevision!==1 && languageRevision!==2) throw Error("表达修订版本必须为 1 或 2");
 const key=process.env.OPENAI_API_KEY, preset=presets[mode];
 if (preset&&!key) throw Error("缺少 OPENAI_API_KEY");
 const dir=resolve(out), seed=20261206, minute=60_000, offsetMinutes=60, spacing=3;
 const picked=scenes.filter(s=>!select.length||select.includes(s.id));
 await mkdir(dir);
-await writeFile(join(dir,"manifest.json"),JSON.stringify({mode,preset,arms:Object.keys(arms),languageRevision,seed,offsetMinutes,spacing,maxOutput,
+await writeFile(join(dir,"manifest.json"),JSON.stringify({mode,preset,arms:Object.keys(arms),languageRules:arms,seed,offsetMinutes,spacing,maxOutput,
   ...(suite ? {suite} : {}),scenes:picked},null,2)+"\n");
 let queue=Promise.resolve();
 const log=(file,value)=>queue=queue.then(()=>appendFile(join(dir,file+".jsonl"),JSON.stringify(value)+"\n"));
@@ -101,7 +99,7 @@ async function compare(scene) {
   const shared=new Map();
   const scenarioSeed=suite ? scene.seed??seed : seed;
   const lanes=Object.entries(arms).map(([arm,languageRules])=>{
-    const town=officialTown({appraisalRules:experimentalAppraisal,languageRules,languageRevision});
+    const town=officialTown({appraisalRules:experimentalAppraisal,languageRules});
     const initial=suite ? spokenFixture(town,scene,scenarioSeed) : {engine:fixture(town,scene)};
     return {arm,town,e:initial.engine,factual:initial.factual};
   });

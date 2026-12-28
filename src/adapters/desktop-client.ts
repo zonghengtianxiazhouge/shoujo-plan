@@ -1,5 +1,5 @@
-// Only the installed game's local document receives this sandboxed preload. A website,
-// the HTML player and the two localhost relay pages never consume a similar global.
+// Only the installed game's local document receives the sandboxed preload.
+// Websites and the local 3D inspection page cannot use it.
 import type { ModelCredential, ModelLane, ModelProfile, ModelProfileInput, ModelProfiles, SavedModelCredential } from "./model-profile.ts";
 import wire from "../../desktop/host-model-wire.cjs";
 export type DesktopModelRequest = {

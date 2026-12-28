@@ -24,96 +24,89 @@ function play(save:string){
   return {e,give,all,parcels:read.parcels,ask:p.say,marked:()=>all().filter(i=>i.gift),until:(when:number)=>p.advance(when-e.nowMs),close:p.close};
 }
 
-test("一张电影票：给了没看、看完、回旧档和从未送过分开，赠予不变成购票或澪的致谢",async()=>{
-  const save=await saturday(),a=play(save),control=play(save);
-  assert.deepEqual(a.parcels(),[]);
-  a.give("movie-ticket");
-  assert.deepEqual(a.parcels(),[{at:afternoon,item:"电影票",quantity:1,uses:[]}]);
-  await a.until(at(12,14,15));
-  const waiting=writeManualSave(a.e.snapshot());
-  assert.deepEqual(a.marked(),[]);
-  await a.until(at(12,14,20));
-  const before=writeManualSave(a.e.snapshot());
-  assert.equal(a.marked().length,1);
-  const movie=a.marked()[0]!;
-  assert.equal(minute(movie.at),at(12,14,16));
-  assert.equal(movie.line,"澪看完了一场电影。");
-  assert.equal(movie.point,movie.id);
-  assert.deepEqual(movie.gift,{at:afternoon,item:"电影票"});
-  assert.ok(!movie.purchase&&!movie.previousPurchase&&!movie.art);
-  assert.doesNotMatch(JSON.stringify(movie),/谢谢|收到|花了|余额|divine|movie-ticket/);
-  assert.equal(before,writeManualSave(a.e.snapshot()));
-  assert.deepEqual(scrapbook(town.restore(readManualSave(before))).flatMap(l=>l.items).filter(i=>i.gift),[movie]);
-  const pending=town.restore(readManualSave(waiting));
-  assert.ok(!scrapbook(pending).some(l=>l.items.some(i=>i.gift)));
-  assert.deepEqual(a.parcels()[0]!.uses,[{id:movie.id,at:movie.at,title:movie.line,leaf:"2026-12-12/电影院"}]);
-  await control.until(at(12,14,20));
-  assert.deepEqual(control.parcels(),[]);
-  assert.ok(!control.all().some(i=>i.line===movie.line||i.gift));
+function reload(e:ReturnType<typeof town.start>){return town.restore(readManualSave(writeManualSave(e.snapshot())));}
+const memories=(e:ReturnType<typeof town.start>)=>ledger(view(e),town.config.life,"lead",log(e));
 
-  // The event and provenance come from her own record, not a canned answer.
-  const question="那场电影后来怎么样了？";
-  const record=(e:typeof a.e)=>ledger(view(e),town.config.life,"lead",log(e));
-  for(const e of [a.e,pending,control.e]){
-    const events=record(e);
-    const tickets=events.filter(s=>s.tag==="unexpected"&&s.text.includes("电影票"));
-    assert.equal(tickets.length,e===control.e?0:1);
-    for(const ticket of tickets){
-      assert.match(ticket.text,/来历不明/);
-      assert.doesNotMatch(ticket.text,/你送|神明|买|谢谢/);
-    }
-    assert.deepEqual(events.filter(s=>s.tag==="movie"&&s.phase==="complete").map(s=>s.at),e===a.e?[movie.at]:[]);
-    const point=characterFrame(view(e),town.config.life,{actor:"lead",scene:"voice",key:"voice",
-      reason:"来话",incoming:[question],pointedAt:movie.id}).data.指给你看;
-    if(e===a.e){
-      assert.match(point!,/看完.*电影/);
-      assert.doesNotMatch(point!,/你送|赠|买|谢谢/);
-    }else assert.equal(point,undefined);
-  }
-  for(const input of [question,"看完了吗？","那张票是谁给你的？"]){
-    const response=await a.ask(input,input===question?movie.id:undefined);
-    const turn=latestTurn(a.e);
-    assert.equal(turn.input,input);
-    assert.equal(turn.reply?.mode,"mock");
-    assert.equal(response.text,"这句我没接上。你换个说法？");
-    const reply=record(a.e).find(s=>s.id===turn.id+"-out");
-    assert.ok(reply?.example&&!reply.chosen);
-  }
-  a.close();control.close();
-});
-
-test("收到不算用完：咖啡厅当天、做饭隔天，都只在真的用掉时夹一张纸条",async()=>{
-  const save=await saturday();
-  for(const [key,item,done] of [
+test("同一份周六进度的三种赠礼：收到、尚未用、实际消耗和重读逐条核对",async t=>{
+  const initial=await saturday();
+  for(const [key,item,time] of [
+    ["movie-ticket","电影票",at(12,14,16)],
     ["coffee","咖啡厅饮品",at(12,13,8)],
-    ["raw-fresh","一顿新鲜食材",at(13,18,58)],
+    ["raw-fresh","一顿新鲜食材",at(13,18,58)]
   ] as const){
-    const a=play(save);
-    a.give(key);await a.until(done-1);
-    assert.deepEqual(a.marked(),[]);
-    const next=play(writeManualSave(a.e.snapshot()));a.close();
-    assert.deepEqual(next.parcels()[0]!.uses,[]);
-    await next.until(done+60000);
-    assert.equal(next.marked().length,1);
-    assert.equal(minute(next.marked()[0]!.at),done);
-    assert.deepEqual(next.marked()[0]!.gift,{at:afternoon,item});
-    assert.equal(next.parcels()[0]!.uses[0]?.id,next.marked()[0]!.id);
-    assert.deepEqual(next.parcels()[0]!.uses.map(u=>u.at),[next.marked()[0]!.at]);
-    next.close();
+    await t.test(item,async()=>{
+      const route=play(initial);
+      try{
+        assert.deepEqual(route.parcels(),[]);
+        route.give(key);
+        const unopened=[{at:afternoon,item,quantity:1,uses:[]}];
+        assert.deepEqual(route.parcels(),unopened);
+        await route.until(time-1);
+        assert.deepEqual(route.marked(),[]);
+        const pending=writeManualSave(route.e.snapshot()),after=play(pending);
+        try{
+          assert.deepEqual(after.parcels(),unopened);
+          const until=key==="movie-ticket"?at(12,14,20):time+60_000;
+          await after.until(until);
+          const snapshot=writeManualSave(after.e.snapshot()),marked=after.marked();
+          assert.equal(marked.length,1);
+          const effect=marked[0]!;
+          assert.equal(minute(effect.at),time);
+          assert.deepEqual(effect.gift,{at:afternoon,item});
+          const uses=after.parcels()[0]!.uses;
+          assert.deepEqual(uses.map(use=>[use.id,use.at]),[[effect.id,effect.at]]);
+          const savedMarks=(engine:typeof route.e)=>scrapbook(engine).flatMap(page=>page.items).filter(row=>row.gift);
+          assert.deepEqual(savedMarks(reload(after.e)),marked);
+          assert.deepEqual(savedMarks(town.restore(readManualSave(pending))),[]);
+          assert.equal(writeManualSave(after.e.snapshot()),snapshot);
+          if(key!=="movie-ticket")return;
+          assert.deepEqual([effect.line,effect.point,uses[0]?.title,uses[0]?.leaf],["澪看完了一场电影。",effect.id,effect.line,"2026-12-12/电影院"]);
+          assert.ok(!effect.purchase&&!effect.previousPurchase&&!effect.art);
+          assert.doesNotMatch(JSON.stringify(effect),/谢谢|收到|花了|余额|divine|movie-ticket/);
+          const noGift=play(initial),question="那场电影后来怎么样了？";
+          try{
+            await noGift.until(until);
+            assert.deepEqual(noGift.parcels(),[]);
+            assert.ok(noGift.all().every(row=>row.line!==effect.line&&!row.gift));
+            for(const {e} of [route,after,noGift]){
+              const rows=memories(e),tickets=rows.filter(x=>x.tag==="unexpected"&&x.text.includes("电影票"));
+              assert.equal(tickets.length,e===noGift.e?0:1);
+              for(const event of tickets){
+                assert.match(event.text,/来历不明/);assert.doesNotMatch(event.text,/你送|神明|买|谢谢/);
+              }
+              assert.deepEqual(rows.filter(x=>x.tag==="movie"&&x.phase==="complete").map(x=>x.at),e===after.e?[effect.at]:[]);
+              const prompt=characterFrame(view(e),town.config.life,{actor:"lead",scene:"voice",key:"voice",
+                reason:"来话",incoming:[question],pointedAt:effect.id}).data.指给你看;
+              if(e!==after.e)assert.equal(prompt,undefined);
+              else{assert.match(prompt!,/看完.*电影/);assert.doesNotMatch(prompt!,/你送|赠|买|谢谢/);}
+            }
+          }finally{noGift.close();}
+          for(const input of [question,"看完了吗？","那张票是谁给你的？"]){
+            const result=await after.ask(input,input===question?effect.id:undefined),turn=latestTurn(after.e);
+            assert.deepEqual([turn.input,turn.reply?.mode,result.text],[input,"mock","这句我没接上。你换个说法？"]);
+            const line=memories(after.e).find(x=>x.id===turn.id+"-out");
+            assert.ok(line?.example&&!line.chosen);
+          }
+        }finally{after.close();}
+      }finally{route.close();}
+    });
   }
 });
 
-test("两次赠予混在一起，或只是送了钱和耳机，不冒认用的是哪一份",async()=>{
-  const save=await saturday(),both=play(save),unspent=play(save);
-  both.give("movie-ticket");both.give("movie-ticket");
-  await both.until(at(12,14,20));
-  assert.ok(both.all().some(i=>i.line.includes("看完了一场电影")));
-  assert.deepEqual(both.marked(),[]);
-  assert.equal(both.parcels().length,2);
-  assert.ok(both.parcels().every(g=>!g.uses.length));
-  unspent.give("headphones");unspent.give("cny");
-  await unspent.until(at(13,13));
-  assert.deepEqual(unspent.marked(),[]);
-  assert.deepEqual(unspent.parcels().map(g=>g.item),["耳机"]);
-  both.close();unspent.close();
+test("两张票不能指认来源，不消耗的耳机和现金也不冒充消费回执",async()=>{
+  const initial=await saturday();
+  for(const [gifts,labels,end] of [
+    [["movie-ticket","movie-ticket"],["电影票","电影票"],at(12,14,20)],
+    [["headphones","cny"],["耳机"],at(13,13)]
+  ] as const){
+    const route=play(initial);
+    try{
+      gifts.forEach(route.give);
+      await route.until(end);
+      if(gifts[0]==="movie-ticket")assert.ok(route.all().some(x=>x.line.includes("看完了一场电影")));
+      assert.deepEqual(route.marked(),[]);
+      assert.deepEqual(route.parcels().map(x=>x.item),labels);
+      assert.deepEqual(route.parcels().flatMap(x=>x.uses),[]);
+    }finally{route.close();}
+  }
 });

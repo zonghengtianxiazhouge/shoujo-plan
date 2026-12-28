@@ -28,19 +28,6 @@
   background:linear-gradient(90deg,#83573254,#8559360d 6%,transparent 13%),var(--page);
   border-radius:5px 14px 12px 4px
 }
-.scrap-binding {
-  position:absolute;z-index:2;pointer-events:none;left:50%;top:11%;bottom:10%;transform:translateX(-50%);
-  display:flex;flex-direction:column;justify-content:space-between
-}
-.scrap-binding i {
-  width:clamp(35px,5.75vw,111px);aspect-ratio:109/42;flex:0 1 auto;
-  background:url(spiral.svg) center/contain no-repeat;filter:drop-shadow(1px 3px 2px #382a3d42)
-}
-.scrap-page::before {
-  content:"";position:absolute;z-index:1;top:-5px;right:8%;width:30px;height:clamp(45px,7.3vh,70px);
-  background:linear-gradient(90deg,#903448 4%,#ede5c5 5%,#a84d60 7% 90%,#fff4cf 92%,#933a49 95%);
-  clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%)
-}
 #page-scrapbook :is(button,select,summary) {
   font:inherit;color:inherit;border:0;background:none;padding:0;box-shadow:none;cursor:pointer
 }
@@ -144,13 +131,6 @@
   position:relative;display:flex;align-items:center;margin:.21em 0 .65em;
   font:400 clamp(30px,3.1vw,48px)/1.35 var(--mio-pen);max-width:100%;width:fit-content
 }
-.scrap-picker::before {
-  content:"";position:absolute;bottom:6%;left:-2%;right:1.2em;height:.18em;background:#f4bd5485;transform:rotate(-1.7deg);pointer-events:none
-}
-.scrap-picker::after {
-  content:"";position:absolute;right:.24em;top:39%;width:.25em;height:.25em;border:solid var(--berry);border-width:0 2px 2px 0;
-  transform:rotate(45deg);pointer-events:none
-}
 #page-scrapbook .scrap-picker select {
   position:relative;display:block;min-width:0;max-width:100%;appearance:none;letter-spacing:.06em;
   padding-right:.93em;text-overflow:ellipsis;field-sizing:content;border-radius:0
@@ -198,14 +178,10 @@
 .scrap-timeline time {font:italic 600 .92em/1.5 Georgia,var(--serif);letter-spacing:.06em;color:var(--soft)}
 #page-scrapbook .scrap-timeline button[aria-current] {color:var(--berry);font-weight:700}
 .scrap-timeline button[aria-current]::before {background:var(--berry);border:2px solid var(--page);box-shadow:0 0 0 1px var(--berry)}
-.scrap-quick {display:none}
-.scrap-page header,.scrap-page footer {display:flex;align-items:baseline;gap:.9em;color:var(--berry)}
+.scrap-page header {display:flex;align-items:baseline;gap:.9em;color:var(--berry)}
 .scrap-page header {padding:.35em 2.15em .62em 0;flex-wrap:wrap;border-bottom:1px solid var(--rule)}
 #page-scrapbook .scrap-page h2 {font:400 clamp(26px,2.53vw,38px)/1.3 var(--mio-pen);margin:0;letter-spacing:.13em;color:inherit}
 .scrap-page header span {font-size:.87em;letter-spacing:.07em}
-.scrap-page footer {border-top:1px solid var(--rule);justify-content:space-between;padding-top:.5em;font-size:.95em}
-.scrap-page footer span {color:var(--soft);font:italic 16px Georgia,serif}
-#page-scrapbook .scrap-page footer button {min-height:36px;padding:.15em .05em;letter-spacing:.05em}
 .scrap-writing {margin-inline:-1em;padding:.6em 1em 1em;overflow-x:hidden}
 .scrap-writing::after {content:"";display:block;height:var(--turn-space,0)}
 .scrap-entry {position:relative;padding:.15em 0 .5em}
@@ -331,7 +307,6 @@
   .scrap-picker {font-size:clamp(22px,6.3vw,30px);margin:0;grid-area:1/1}
   .scrap-index header {grid-area:2/1;font-size:15px;gap:1em}
   .scrap-index:has(.scrap-gifts:not([hidden])) header {grid-column:1/-1}
-  .scrap-index:has(.scrap-gifts:not([hidden])) .scrap-visual {grid-row:1;width:86px}
   #page-scrapbook .scrap-index header button {letter-spacing:0;white-space:nowrap}
   .scrap-marks {padding:1em 1.25em}
   .scrap-ribbons::before {display:none}
@@ -341,26 +316,18 @@
   .scrap-voice {margin:.8em 0 1em}
   .scrap-voice .scrap-reply {font-size:1.28em}
   .scrap-visual:has(.scrap-map) {display:none}
-  .scrap-visual:has(.scrap-map) + .scrap-timeline + .scrap-quick {grid-column:1/-1}
   #page-scrapbook .scrap-photo {padding:4px 4px 0;transform:rotate(-2deg)}
   .scrap-photo::before {height:12%;top:-5%}
   .scrap-place {font-size:0}
   .scrap-play {font:500 14px/1.7 var(--serif);margin:auto}
-  .scrap-binding,.scrap-timeline {display:none}
-  #page-scrapbook .scrap-quick {display:block;grid-column:1/-1;min-height:32px;color:var(--soft);max-width:100%;font-size:15px}
   .scrap-page {border-radius:0 0 11px 11px;padding:0 var(--pad) 7px;background:var(--page)}
   .scrap-page header {gap:.35em .75em;padding-bottom:.4em}
   #page-scrapbook .scrap-page h2 {font-size:23px;letter-spacing:.07em}
   .scrap-page::before {top:0;height:36px;width:19px}
   #page-scrapbook .episode-paper {width:94%;margin:1.4em auto 1.1em;padding:12px 10px}
-  .scrap-page footer {padding-top:0}
-}
-@media(max-width:570px) {
-  .scene-first #scene-facts {max-width:calc(100vw - 194px)}
 }
 @media(max-width:360px) {
   .scene-first #page-scrapbook {--pad:12px}
-  .scene-first #scene-facts {max-width:calc(100vw - 180px)}
 }
 @media(max-width:400px) {
   .scrap-index header {gap:.6em}
@@ -376,7 +343,6 @@
   .scrap-writing {overflow:visible}
   .scrap-index {position:sticky;top:0;min-height:0;height:100%}
   .scrap-visual {width:min(46vh,72%)}
-  .scrap-binding {display:none}
 }
 @media(max-width:760px) and (max-height:510px){
   .scrap-index {position:relative;top:auto;height:auto}
@@ -384,7 +350,43 @@
   .scrap-visual {width:100px}
 }
 @media(forced-colors:active){
-  .scrap-binding,.scrap-page::before {display:none}
+  .scrap-page::before {display:none}
   .scrap-spread {border:1px solid ButtonText}
   .scrap-timeline button[aria-current] {text-decoration:underline}
 }
+#player .scrap-page .episode-paper{box-shadow:0 6px 12px #3f141624}
+#player .scrap-writing{padding-bottom:0}
+/* The dog is the second clue, never an illustration of the unrevealed answer. */
+#player #page-scrapbook .episode-paper[data-kind=clue]{
+  padding:.75em 1.05em .42em;transform:rotate(1.8deg);color:#40333e;
+  background:linear-gradient(135deg,transparent 1.1em,#f7c18a 1.12em,#ffdaa6) right bottom/1.65em 1.65em no-repeat,
+    linear-gradient(159deg,#ffe6b8,#ffefc9 34%,#ffedc8 85%,#ffdaa6);
+  font-size:clamp(20px,min(1.87vw,3.3dvh),38px);line-height:1.4;
+  filter:drop-shadow(0 .2em .15em #52252630);box-shadow:none
+}
+#player .scrap-page .episode-paper[data-kind=clue]::before{
+  inset:.25em .1em auto auto;width:2.6em;height:1.18em;background:url(paperclip.svg) center/contain no-repeat;
+  filter:drop-shadow(1px 3px 2px #57413d32)
+}
+#player .single-entry .episode-paper[data-kind=clue] figcaption{display:none}
+#player .scrap-page .episode-paper[data-kind=clue] p{
+  background:repeating-linear-gradient(transparent 0 calc(1.4em - 1px),#b9854638 calc(1.4em - 1px) 1.4em);
+  margin:0;color:inherit;font:inherit;border:0;letter-spacing:.01em
+}
+#player .scrap-page .episode-paper[data-kind=clue] .pencil{margin-top:.44em}
+#player .scrap-page .episode-paper[data-kind=clue] .hint-turn{
+  display:block;text-decoration:underline #eb675b 2px;text-underline-offset:.17em
+}
+#player .scrap-page .episode-paper[data-kind=clue] .pencil::after{
+  content:"";display:block;height:clamp(78px,14dvh,174px);
+  background:url(bookmark-sketch.svg) center/contain no-repeat;transform:rotate(-5deg)
+}
+#player .scrap-page .episode-paper[data-kind=clue]::after{
+  content:"澪";position:absolute;right:10%;bottom:9%;transform:rotate(-8deg);border-bottom:2px solid #b44743
+}
+#player #page-scrapbook .single-entry .episode-paper[data-kind=clue]+.scrap-echo{
+  width:92%;margin:.1em auto .55em;padding:.25em 0;display:flex;align-items:baseline;gap:1em;
+  background:none;transform:none;box-shadow:none;font-size:var(--type-small)
+}
+#player .scrap-page .episode-paper[data-kind=clue]+.scrap-echo::before{content:none}
+#player .scrap-page .episode-paper[data-kind=clue]+.scrap-echo span:first-child{font-size:1em;color:var(--berry);flex:none}

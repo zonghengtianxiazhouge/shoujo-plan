@@ -34,7 +34,9 @@ export async function meter(send:(record:(usage:Usage|undefined)=>void)=>Promise
       };
       // Do not lose a valid reply or ask the model twice if the counter is unavailable.
       try{
-        if(typeof navigator!=="undefined"&&navigator.locks)await navigator.locks.request(key,add);
+        // A synchronous throw from the lock callback can leave Node's Web
+        // Lock held. Return a rejected promise on read/write failure instead.
+        if(typeof navigator!=="undefined"&&navigator.locks)await navigator.locks.request(key,async()=>add());
         else add();
       }catch{ /* A damaged counter stays untouched. */ }
     }

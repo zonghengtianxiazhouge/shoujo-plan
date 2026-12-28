@@ -34,7 +34,7 @@ import { subjectiveAppraisal, subjectiveCue } from "./subjective-appraisal.ts";
 import { IntentRejected,managedIntention } from "./intention.ts";
 import { readSemanticHint } from "./semantic-recall.ts";
 import type { SemanticHint } from "./semantic-recall.ts";
-import { programVoiceEdition,readProgramVoice } from "../model/program-voice.ts";
+import { readProgramVoice } from "../model/program-voice.ts";
 import { programAnswer,programMenu } from "./program-voice.ts";
 import { actorKeepsTopic } from "./private-dialogue.ts";
 import { planSkipNote,selectablePlanOptions,settleLocalPlan } from "../r3/local-plan.ts";
@@ -47,6 +47,12 @@ import { listeningSource, shareTopic } from "./relationship.ts";
 import { lifeActor } from "../life/runtime.ts";
 
 export const initiativeSkipNote="r-series.initiative-skipped";
+
+function planContext(s:InteractionState,config:InteractionOptions,job:Job){
+  const frame=s.storyFrames?.[job.id];
+  if(!config.storyPlanner||!frame||config.schoolPair)throw Error("日结缺少冻结的故事规划材料");
+  return {planner:config.storyPlanner,frame};
+}
 
 export function packet(s: InteractionState, config: InteractionOptions, j: Job, engine?: SimulationEngine, life?:LifeConfig): ModelInput {
   if(config.schoolPair&&(j.task==="understand"||j.task==="express")){
@@ -78,9 +84,8 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
       rSeriesPersona:personaTaskView(config,page.frame,visible.profile,evidence,"reflection",s.since)}};
   }
   if (task === "story") {
-    const frame = s.storyFrames?.[j.id];
-    return {task,data:{day:Number(j.owner),experiences:s.storyBriefs[j.id]!,menu:Object.keys(config.stories),
-      activities:Object.keys(config.activities),...(config.storyPlanner && frame ? {planner:plannerPacket(config.storyPlanner,frame,j.created)} : {})}};
+    const {planner,frame}=planContext(s,config,j);
+    return {task,data:{day:Number(j.owner),experiences:s.storyBriefs[j.id]!,planner:plannerPacket(planner,frame,j.created)}};
   }
   if (task === "daily") {
     const page = s.pages[j.owner]!;
@@ -117,7 +122,7 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   const card = config.cards?.[t.actor];
   const history = config.rSeriesContext && recentDialogue(s,t.id,j.created,config.rSeriesContext.recentTurns);
   const book=t.encounter&&config.voiceBook&&voiceView(config.voiceBook,s,t,j.created).prompt;
-  if(book?.menu&&book.life?.wish&&config.voiceBook&&engine){
+  if(book?.menu&&book.life.wish&&config.voiceBook&&engine){
     const origin=s.turns[book.life.wish]!,then=origin.reply!.at;
     const until=Math.min(j.created,(Math.floor(then/DAY_MS)+1)*DAY_MS-1);
     const past=until<j.created||j.created-then>voiceWindowMs;
@@ -125,7 +130,7 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
     if(update)book.life.facts.push(new Date(then).toISOString().slice(0,10)+" 那次："+update);
   }
   const visible = config.actorClaimView ? speakerFrame(s,config,frame,t.actor,j.created,engine,Boolean(history),
-    t.encounter?t.id:undefined,!!book?.life&&(!!book.menu||!!t.receipt?.association)) : frame;
+    t.encounter?t.id:undefined,!!book&&(!!book.menu||!!t.receipt?.association)) : frame;
   // Derive tone from the original freeze; the projected relationship vocabulary
   // does not alter trust or the expression clause available at the time.
   const profile = card ? dialogueProfile(card,frame.profile) : [...frame.profile];
@@ -133,7 +138,7 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
   const read=t.receipt?.appraisal;
   const reaction=read?.rules===subjectiveAppraisal ? subjectiveCue(read) : read && (config.rSeriesAppraisals && read.dimensions.conflicting && read.dimensions.pressure>0
     ? "听出了一点关心，也不喜欢被替自己决定。" : appraisalCue(read));
-  const input = book?.life?.readback ? {input:heardDialogue(t,j.created)} :
+  const input = book?.life.readback ? {input:heardDialogue(t,j.created)} :
     history && t.receipt?.scope === "outside" ? { input:null, outside:true } :
     speechInput(t.input, !history && (t.choice || t.receipt?.chain) ? undefined : t.receipt?.scope);
   const view = history ? (() => {
@@ -157,9 +162,9 @@ export function packet(s: InteractionState, config: InteractionOptions, j: Job, 
     programMenu(s,t,{...j,refs:view.evidence.map(e=>e.ref)},story):undefined;
   const scene=engine&&config.scenes?.view(engine.attribute.bind(engine),t,j.created,view.evidence,
     "recent" in view?view.recent:undefined,engine.historyBetween.bind(engine));
-  // Only an explicitly scoped town scene uses the old two-pair buffer.
+  // Scene references are deliberately scoped to the two most recent exchanges.
   // Don't hand a port a second, stale copy of a withdrawn private exchange.
-  if(book?.life&&book.menu&&"recent" in view)view.recent=[];
+  if(book?.menu&&"recent" in view)view.recent=[];
   return { task, data: compileExpression(config,t,{ ...view,
     ...(book?{voiceBook:book}:{}),
     ...scene,
@@ -230,7 +235,8 @@ function settleStory(life: LifeConfig, config: InteractionOptions, ctx: Simulati
   const day = Number(job.owner), report = story.reports.at(-1);
   const request = "model-"+job.id;
   if (!report || report.day !== day || story.inputs.includes(request)) return;
-  const p = storyProposal(raw,config,life,job,ctx.nowMs,story,s.storyFrames?.[job.id]);
+  const {planner,frame}=planContext(s,config,job);
+  const p = storyProposal(raw,planner,job,ctx.nowMs,story,frame);
   if (!p) return;
   if (p.op !== "register") {
     applyStoryInput(life,ctx,{...p,request});
@@ -335,7 +341,6 @@ function applyResult(life: LifeConfig, config: InteractionOptions, ctx: Simulati
       if(!config.rSeriesNaturalBoundary)throw Error("该规则未打开程序角色对白");
       const o=row(raw,"text refs programVoice","本人程序对白"), spoken=voice({text:o.text!,refs:o.refs!},[]);
       const logged=readProgramVoice(o.programVoice!,spoken.text);
-      if(logged.edition!==programVoiceEdition)throw Error("旧版程序原话只从已送达的档案读取");
       const bound=programAnswer(s,t,j,ctx.getAttribute(STORY) as StoryState,logged.request,config.rSeriesNaturalBoundary==="hybrid");
       if(!sameJson(json(bound),raw))throw Error("程序原话没有绑定当轮本人依据");
       t.reply={...bound,at:ctx.nowMs,mode};
@@ -454,8 +459,7 @@ export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: Si
     const allowed = allowedRefs(s,j);
     if (!Array.isArray(o.refs) || o.refs.some(r => typeof r !== "string" || !allowed.includes(r)) ||
         o.refs.length !== new Set(o.refs).size) throw new Error("非法证据范围");
-    // An old save may already have turned an ungrounded opening into an
-    // expression job. Expire it before dispatch; never revise delivered text.
+    // Recheck permission after queuing, before dispatch; delivered text is final.
     const turn=j.task==="express"?s.turns[j.owner]:undefined;
     if(turn?.input===null&&!canReachVoice(config,s,turn.actor,turn.topic,j.created,turn.opening,ctx.getAttribute)){
       j.status="expired";
@@ -496,7 +500,7 @@ export function changeWork(life: LifeConfig, config: InteractionOptions, ctx: Si
     const reason = o.error as Job["error"];
     if (!reason || !(["invalid","unavailable","timeout","interrupted"].includes(reason) ||
         config.rSeriesIntents && ["semantic_conflict","semantic_unknown","intention_infeasible","intention_unwilling","intention_stale","intention_limit","intention_budget","intention_storage"].includes(reason) ||
-        reason === "context_insufficient" && ((config.rSeriesContext||config.voiceBook&&s.turns[j.owner]?.encounter?.v===2) && j.task === "express" ||
+        reason === "context_insufficient" && ((config.rSeriesContext||config.voiceBook&&s.turns[j.owner]?.encounter!==undefined) && j.task === "express" ||
           config.personaDossiers && (j.task === "daily"||j.task==="reflection"||j.task==="planning")))) throw new Error("无效失败类别");
     j.status = "failed"; j.error = reason;
   } else if (o.op === "result") {

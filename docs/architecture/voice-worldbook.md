@@ -74,6 +74,6 @@
 
 - 参考 [RP-Hub 的世界书检索](https://github.com/STA1N156/RP-Hub/blob/9124647ff45842e55c95048d34433ec54485e6da/assets/js/data-services.js#L524-L590)和[按情境呈现的面板](https://github.com/STA1N156/RP-Hub/blob/9124647ff45842e55c95048d34433ec54485e6da/assets/js/built-in-content.js#L607-L620)的组织思路。使用本项目原生组件、游戏时钟和授权回执，不导入第三方卡、代码、模板或内容。
 - [Generative Agents](https://arxiv.org/abs/2304.03442) 提供相关性、重要性、时间的检索思路。这里优先用可回溯的原始记录，不用模型写出的总结改世界。[LongMemEval](https://arxiv.org/abs/2410.10813) 启发跨会话、更新、时间和不知道时的对照；[CharacterEval](https://aclanthology.org/2024.acl-long.638/) 提醒分开看角色一致性和真实对话感。以下是本项目的例子，不是论文跑分。
-- 核心：`node --test tests/voice-book.test.ts tests/voice-life.test.ts tests/voice-context.test.ts tests/speaker-knowledge.test.ts`。
+- 核心：`node --test tests/voice-book.test.ts tests/voice-life.test.ts tests/voice-context.test.ts tests/mind-knowledge.test.ts`。
 - 表现：在 [Windows 客户端](../../desktop/verify/README.md)用虚构局面验收；只把真实发生的事件作为表演依据。
 - [原版演练](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/c688cf8c54bc0e4fc729a9dead3edae2da17f742/tools/lived-stories-api.mjs)曾覆盖初遇到次日晚间、本人试探后的动作分岔、相同虚构前史及同句对照。当前核心回归中的受控场景不代表真实模型的自然度或主动时机。

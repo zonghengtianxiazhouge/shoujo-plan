@@ -18,36 +18,19 @@ function remembered(line:string){
   return line.replace(/^目击：/,"我那时看见，").replace(/^收到通知：/,"我收到的通知是，")
     .replace(/^([^：]+)转述：/,"$1跟我说，");
 }
-function localPage(data:ModelInput["data"], preserveMemory:boolean) {
+function localPage(data:ModelInput["data"]) {
   const evidence=(data.evidence??[]) as Evidence[];
   const page=townDiary(String(data.day),(data.profile??[]) as string[],evidence);
-  // The original live/explicit day pass already recorded this derived memory.
-  // Keep that behavior; merely returning after absence must NOT invent one.
-  const lived=preserveMemory ? evidence.slice().reverse().find(e=>/^(亲历|目击|收到通知)：/.test(plain(e.text))) : undefined;
+  const lived=evidence.slice().reverse().find(e=>/^(亲历|目击|收到通知)：/.test(plain(e.text)));
   if(lived)page.summaries=[{text:lived.text,refs:[lived.ref]}];
   return {text:JSON.stringify(page)};
 }
-export const townProgramDiary:TaskPort={async respond({task,data}){
-  if(task!=="daily")throw Error("此离线处理仅供日记使用");
-  return localPage(data,false);
-}};
-
-// Local dialogue is deliberately narrower than a model turn. It receives
-// neither a proposed action nor a private memory/appointment to act on.
-export const townOffline:TaskPort={async respond(r){
-  if(r.task==="daily")return townProgramDiary.respond(r);
-  if(r.task==="understand")return {text:JSON.stringify({items:[],scope:"personal"})};
-  if(r.task!=="express"||typeof r.data.input!=="string")throw Error("离线示例只回应玩家新发来的话。");
-  const text=/你好|早安|晚上好/.test(r.data.input)?"嗯，你好。你想说什么？":
-    /分享|说件/.test(r.data.input)?"好，你说。我在听。":"嗯，我听见了。";
-  return {text:JSON.stringify({text,refs:[]})};
-}};
 
 // Synthetic scene decisions are inputs for isolated component studies only.
 export const townInteractionMock:TaskPort = { async respond(request) {
   const { task,data }=request;
   const evidence=(data.evidence??[]) as Evidence[];
-  if(task==="daily") return localPage(data,true);
+  if(task==="daily") return localPage(data);
   const episode=task==="understand"?localSceneHearing(data):task==="express"?localSceneVoice(data):undefined;
   if(episode)return episode;
   if(task==="express"&&data.voiceBook&&data.topic!==speakerConfideTopic&&data.topic!==confideTopic){

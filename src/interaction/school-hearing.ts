@@ -3,15 +3,13 @@ import type { Fact } from "../life/types.ts";
 import type { Entry,Reader,SchoolPolicy,Thought,Cue } from "./school-days.ts";
 
 export const portraitEdition="school-circle.v2.1";
-export const isCircle=(v:string)=>v===portraitEdition;
 export const threadOf=(e:Cue)=>e.thread??e.id;
 export const heardBy=(e:Entry):string[]=>e.delivery?.status==="heard"&&e.thought?.say&&e.thought.peer?
-  e.delivery.listeners??[e.thought.peer]:[];
+  e.delivery.listeners??[]:[];
 export const turnedAway=(rows:Entry[],root:string,who:string)=>rows.some(e=>threadOf(e)===root&&e.actor===who&&
   (e.thought?.choice==="leave"||e.thought?.choice==="ignore"));
 
-// Public activity receipts give the same attendance at the instant of a
-// line both during delivery and while validating that point of an old save.
+// Replay the same activity receipts at delivery and at load, never current attendance.
 export class Earshot {
   active=new Map<string,Map<number,Fact>>();
   observe(f:Fact){
@@ -61,7 +59,6 @@ export function privateReadings(rows:Entry[],actor:string){
 
 export function reading(raw:Record<string,Json>,rows:Entry[],c:Cue){
   const result:Pick<Thought,"scope"|"take"|"relay">={};
-  if(!isCircle(c.version))return result;
   // No accidental group disclosure from an unknown volume value.
   result.scope=raw.scope===undefined||raw.scope==="near"?"near":"only";
   const canCite=(id:Json|undefined):id is string=>typeof id==="string"&&rows.some(e=>e.id===id&&heardBy(e).includes(c.actor));

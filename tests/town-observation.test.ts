@@ -7,56 +7,47 @@ import { observeWorld } from "../src/observation/adapter.ts";
 import { townMoment } from "../src/observation/town.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 
-test("正式周日晚到周一：画面只读；行程按每条边的真实耗时切段；在途读档", () => {
-  const town = officialTown(), life = town.config.life, engine = town.start(), control = town.start();
-  const now = () => observeWorld(engine,life).town!;
-  const start = engine.nowMs, first = now();
-  assert.equal(first.action?.id,"prepare");
-  assert.equal(first.action?.facility,"desk");
-  assert.equal(first.action?.due,start+35*MINUTE);
-  assert.deepEqual(first.present,[]);
-  function at(minutes:number) {
-    engine.advanceVirtual(start + minutes * MINUTE - engine.nowMs);
-    return now();
-  }
-  assert.deepEqual(at(200).concurrent.map(r=>r.id),["drink"]);
+test("从周日书桌到周一教室，途中存读与连续运行抵达同一课堂",()=>{
+  const town=officialTown(),life=town.config.life,engine=town.start(),start=engine.nowMs;
+  const at=(minute:number,run=engine)=>{
+    if(run.nowMs<start+minute*MINUTE)run.advanceVirtual(start+minute*MINUTE-run.nowMs);
+    const before=run.snapshot(),moment=observeWorld(run,life).town!;
+    assert.deepEqual(run.snapshot(),before);
+    return moment;
+  };
+  const opening=at(0);
+  assert.deepEqual([opening.action?.id,opening.action?.facility,opening.action?.due,opening.present],["prepare","desk",start+35*MINUTE,[]]);
+  assert.deepEqual(at(200).concurrent.map(x=>x.id),["drink"]);
   assert.equal(at(300).action?.id,"sleep");
-  const departure=at(815);
-  assert.equal(departure.location,null);
-  assert.deepEqual(departure.present,[]);
-  assert.deepEqual(departure.journey?.nodes,["bakery","school","classroom"]);
-  assert.equal(departure.journey?.leg,0);
-  assert.ok(departure.journey!.legProgress>0&&departure.journey!.legProgress<1);
-  const before = engine.snapshot();
-  const loaded = town.restore(readManualSave(writeManualSave(before)));
-  assert.deepEqual(observeWorld(loaded,life).town,now());
-  assert.deepEqual(engine.snapshot(),before);
-  assert.equal(at(820).journey?.leg,1);
-  const lesson = at(865);
-  assert.equal(lesson.action?.id,"morning-class");
-  assert.equal(lesson.location,"classroom");
-  assert.ok(lesson.present.some(p=>p.id==="teacher"));
-  assert.deepEqual(lesson.action.partners,[]);
+  const road=at(815);
+  assert.deepEqual([road.location,road.present,road.journey?.nodes,road.journey?.leg],[null,[],["bakery","school","classroom"],0]);
+  assert.ok(road.journey!.legProgress>0&&road.journey!.legProgress<1);
+  const loaded=town.restore(readManualSave(writeManualSave(engine.snapshot())));
+  for(const minute of [815,820,865]){
+    const moment=at(minute);assert.deepEqual(at(minute,loaded),moment);
+    if(minute===820)assert.equal(moment.journey?.leg,1);
+  }
+  const lesson=at(865);
+  assert.deepEqual([lesson.location,lesson.action?.id,lesson.action?.partners],["classroom","morning-class",[]]);
+  assert.ok(lesson.present.some(x=>x.id==="teacher"));
   assert.doesNotMatch(JSON.stringify(lesson),/decision|traits|resources|origin|mood|candidates|severity|claim|suspended/);
-  control.advanceVirtual(865*MINUTE);
+  const control=town.start();control.advanceVirtual(865*MINUTE);
   assert.deepEqual(engine.snapshot(),control.snapshot());
 });
 
-test("仅公开同场共同赴约者；恢复后保留行动起点、更新截止，不读取中文标签", () => {
-  const town=officialTown(), life=town.config.life, engine=town.start();
-  const view=lifeView(engine,life), [p,peer,other]=view.people;
-  assert.ok(p && peer && other);
-  const action={...p.active[0]!,id:"shared-reading",origin:"private-slot",elapsed:MINUTE,
-    segmentStart:view.now+2*MINUTE,progress:1/35};
-  p.location=peer.location=other.location="library";
-  p.active=[action];peer.active=[{...action}];other.active=[{...action,origin:"different-slot"}];
+test("共同赴约要同场且同一约定，改名和暂停续接不改变参与者或最初起点",()=>{
+  const town=officialTown(),life=town.config.life,view=lifeView(town.start(),life);
+  const [lead,peer,other]=view.people;
+  assert.ok(lead&&peer&&other);
+  const action={...lead.active[0]!,id:"shared-reading",origin:"private-slot",elapsed:MINUTE,segmentStart:view.now+2*MINUTE,progress:1/35};
+  lead.location=peer.location=other.location="library";
+  lead.active=[action];peer.active=[{...action}];other.active=[{...action,origin:"different-slot"}];
   life.actions["shared-reading"]!.label="改名";
-  const result=townMoment(life,view,p);
-  assert.equal(result.action?.id,"shared-reading");
-  assert.equal(result.action?.started,action.start);
-  assert.equal(result.action?.due,action.start+action.duration+MINUTE);
-  assert.deepEqual(result.action?.partners,[peer.id]);
-  assert.doesNotMatch(JSON.stringify(result),/private-slot|different-slot/);
-  peer.location=null;
-  assert.deepEqual(townMoment(life,view,p).action?.partners,[]);
+  for(const present of [true,false]){
+    peer.location=present?"library":null;
+    const moment=townMoment(life,view,lead);
+    const {id,started,due,partners}=moment.action!;
+    assert.deepEqual([id,started,due,partners],[action.id,action.start,action.start+action.duration+MINUTE,present?[peer.id]:[]]);
+    assert.doesNotMatch(JSON.stringify(moment),/private-slot|different-slot/);
+  }
 });

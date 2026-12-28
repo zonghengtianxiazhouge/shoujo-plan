@@ -18,61 +18,60 @@ import {officialTown} from "../src/app/town-session.ts";
 import {observeWorld} from "../src/observation/adapter.ts";
 import {readManualRecord,readManualSave,readRuntimeCache,writeManualSave,writeRuntimeCache,type PlaybackMemory} from "../src/storage/schemas.ts";
 
-test("同桌转向对方：按世界竖轴转头，暂停逐帧不叠加，转开后还原原动作",()=>{
+// Pose evaluation is absolute even when the same frame is sampled twice.
+test("转头以演员当前位置为基准，不受上一段注视或暂停时长影响",()=>{
   const root=new Group(),neck=new Group(),head=new Group();
   neck.name="neck";head.name="head";root.add(neck);neck.add(head);
-  root.rotation.y=.71;neck.rotation.x=.1;head.rotation.z=-.15;
+  neck.rotation.x=.1;head.rotation.z=-.15;
   const look=new Attention(root),pose=()=>head.getWorldQuaternion(new Quaternion());
-  const base=pose(),aim=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),-.87).multiply(base);
-  for(let i=0;i<12;i++){
-    look.restore();look.look(-.87);assert.ok(pose().angleTo(aim)<1e-6);
+  for(const yaw of [.71,-1.3,0]){
+    look.restore();root.rotation.y=yaw;
+    const rest=pose();
+    for(const angle of [...Array<number>(12).fill(-.87),0,.45,0]){
+      look.restore();look.look(angle);
+      const delta=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),angle);
+      assert.ok(pose().angleTo(delta.multiply(rest))<1e-6);
+    }
   }
-  look.restore();look.look(0);assert.ok(pose().angleTo(base)<1e-6);
 });
 
-test("同一路径上真正赴约的人一起移动；路过的同学仍用自己的位置",()=>{
-  const company=new Company(()=>{}),proxy=new Group(),place=places.river!,anchor=place.anchors.walkway!;
-  const view=moment("riverside","river"),peer={id:"visitor",name:"同学",action:"riverside"};
-  const update=(partners:string[])=>company.update({...view,present:[peer],
-    action:{...view.action!,partners}},place,anchor,clips);
-  update([peer.id]);
-  assert.equal(company.sideBySide,true);
-  const friend=company.group.children[0]!;
-  for(const d of [0,7,18,18,40]){
-    const point=along(anchor,d,false);
-    proxy.position.set(...point.position);proxy.rotation.y=point.yaw;
-    company.follow(proxy,"walk");
-    assert.ok(Math.abs(friend.position.distanceTo(proxy.position)-Math.hypot(.64,.71))<1e-6);
-    assert.equal(friend.rotation.y,point.yaw);
+for(const [site,spot,activity,motion,dx,dz] of [
+  ["river","walkway","riverside","walk",.64,.71],
+  ["bookstore","shelves","browse-books","browse",.94,.2],
+] as const)test("同场不等于同行："+site,t=>{
+  const company=new Company(()=>{}),proxy=new Group(),place=places[site]!,anchor=place.anchors[spot]!;
+  t.after(()=>company.dispose());
+  const view=moment(activity,site);
+  const render=(partners:string[],action:string)=>{
+    company.update({...view,present:[{id:"visitor",name:"同学",action}],action:{...view.action!,partners}},place,anchor,clips);
+    company.follow(proxy,motion);
+    return company.group.children[0]!;
+  };
+  for(const d of site==="river"?[0,7,18,18,40,7,0]:[0]){
+    const mark=site==="river"?along(anchor,d,false):anchor;
+    proxy.position.fromArray(mark.position);proxy.rotation.y=mark.yaw;
+    const friend=render(["visitor"],activity);
+    assert.equal(company.sideBySide,true);
+    assert.ok(Math.abs(friend.position.distanceTo(proxy.position)-Math.hypot(dx,dz))<1e-6);
+    assert.equal(friend.rotation.y,mark.yaw);
   }
-  update([]);
+  const alone=site==="river"?render([],activity):render(["visitor"],"buy-novel");
   assert.equal(company.sideBySide,false);
-  company.follow(proxy,"walk");
-  assert.deepEqual(company.group.children[0]!.position.toArray(),place.peers![0]);
-  company.dispose();
-});
-
-test("一起挑书时共用同一排架子；一人离开去结账后不再拼成合照",()=>{
-  const company=new Company(()=>{}),place=places.bookstore!,anchor=place.anchors.shelves!;
-  const view=moment("browse-books","bookstore"),proxy=new Group();
-  proxy.position.fromArray(anchor.position);proxy.rotation.y=anchor.yaw;
-  const update=(action:string)=>company.update({...view,present:[{id:"visitor",name:"同学",action}],
-    action:{...view.action!,partners:["visitor"]}},place,anchor,clips);
-  update("browse-books");company.follow(proxy,"browse");
+  if(site==="river")assert.deepEqual(alone.position.toArray(),place.peers![0]);
+  render(["visitor"],activity);
   assert.equal(company.sideBySide,true);
-  const friend=company.group.children[0]!;
-  assert.ok(Math.abs(proxy.position.distanceTo(friend.position)-Math.hypot(.94,.2))<1e-6);
-  assert.equal(friend.rotation.y,anchor.yaw);
-  update("buy-novel");
-  assert.equal(company.sideBySide,false);
-  company.dispose();
 });
 
-test("教室同学反序加载与缓存重入时，暂停动作采样仍按各自的投影席位错开",async()=>{
+function classroom(){
   const game=officialTown(),engine=game.start(undefined,"aoniwa");
   engine.advanceVirtual(865*60000);engine.setPaused(true); // 周一 08:25
   const view=observeWorld(engine,game.config.life).town!,place=places.classroom!;
   assert.equal(view.location,"classroom");
+  return {view,place,now:engine.nowMs};
+}
+
+for(const order of [[2,1,0],[1,0,2],[0,1,2]])test("教室席位不依赖到达顺序："+order,async t=>{
+  const {view,place,now}=classroom();
   const company=new Company(()=>{}),ids=["chinatsu","rina","new_friend"] as const;
   const update=()=>company.update(view,place,place.anchors.desk!,clips);
   const samples=new Map<string,number>(),finish=new Map<string,()=>void>();
@@ -83,25 +82,30 @@ test("教室同学反序加载与缓存重入时，暂停动作采样仍按各�
     })));
     company["hands"].set(id,{restore(){},reset(){},apply(_root,_clips,_action,at){samples.set(id,at);}} as SchoolHands);
   }
+  t.after(()=>company.dispose());
   const sample=()=>{
     samples.clear();
-    company.tick(3,0,false,{mio:{} as Mio,clips,id:"lesson",time:1,step:false,now:engine.nowMs});
+    company.tick(3,0,false,{mio:{} as Mio,clips,id:"lesson",time:1,step:false,now});
     return ids.map(id=>samples.get(id));
   };
   update();
-  const reverse=[...ids].reverse();
-  for(const id of reverse){
-    finish.get(id)!();
-    await company["models"].get(id);
-    if(id==="new_friend")assert.equal(sample()[2],3+3*1.571); // 诗织先到，也不占用千夏的相位。
+  const arrived:string[]=[];
+  for(const slot of order){
+    const id=ids[slot]!;
+    finish.get(id)!();await company["models"].get(id);
+    arrived.push(id);
+    assert.deepEqual(company.castAssets,arrived);
+    const observed=sample();
+    ids.forEach((key,i)=>{
+      if(arrived.includes(key))assert.equal(observed[i],3+(i+1)*1.571,key);
+    });
   }
-  assert.deepEqual(company.castAssets,reverse);
   const cold=sample();
-  company.reset();update();
-  assert.deepEqual(company.castAssets,ids);
-  assert.deepEqual(cold,sample());
-  assert.deepEqual(cold,[1,2,3].map(slot=>3+slot*1.571));
-  company.dispose();
+  for(let reentry=0;reentry<2;reentry++){
+    company.reset();update();
+    assert.deepEqual(company.castAssets,ids);
+    assert.deepEqual(sample(),cold);
+  }
 });
 
 function trajectory(rate:number,seed?:number) {
@@ -122,183 +126,191 @@ function trajectory(rate:number,seed?:number) {
   };
 }
 
-test("正式超市：柜台首帧、跨入口三秒及中途读档只定位本段，交易只结算一次",()=>{
-  const game=trajectory(1),p=new Playback(clips,places),gap=new Playback(clips,places);
-  const due=1343.125, entry=due-58/60;
-  const shelf=game.at(entry-2.5/60);
-  gap.update(shelf);
-  assert.equal(gap.advance(0).elapsed,shelf.town.action!.progress*period);
-  p.update(game.at(entry-.5/60));
-  assert.equal(p.current.anchor,"shelves");
-  const counter=game.at(entry);
-  assert.equal(counter.town.action!.id,"pantry");
-  assert.equal(counter.town.action!.progress,1-58/480);
-  assert.equal(p.update(counter),false);
-  const first=p.advance(0);
-  assert.deepEqual([first.shot.anchor,first.clip,first.elapsed],["counter","buy",0]);
-  p.reset();p.update(game.at(entry,true));
-  assert.deepEqual(p.advance(0),first);
-  assert.equal(gap.update(game.at(entry+.5/60)),true);
-  const late=gap.advance(0);
-  assert.equal(late.clip,"buy");assert.ok(Math.abs(late.elapsed-period*.5/58)<1e-8);
-  // The surveyed counter reserves the final 58 seconds for payment.
-  assert.notEqual(p.advance(5).clip,"buy");
-  p.reset();p.update(game.at(entry+5/60,true));
-  assert.notEqual(p.advance(0).clip,"buy");
-  p.reset();p.update(game.at((entry+due)/2,true));
-  const mid=p.advance(0);
-  assert.ok(Math.abs(mid.elapsed-period/2)<1e-8);
-  assert.match(mid.clip,/^buy__/);
-  assert.match(p.advance(period/2+.1).clip,/^buy__/);
-  assert.deepEqual(game.purchases(),[]);
-  p.update(game.at(due,true));
-  assert.notEqual(p.current.anchor,"counter");
-  const entries=game.purchases();
-  assert.deepEqual(entries.map(e=>e.resource),["cny","raw-basic"]);
-  assert.ok(entries[0]!.delta<0);assert.equal(entries[1]!.delta,3);
-});
-
-test("正式起居室到睡觉：30× 连续起身躺下，三秒慢帧、读档和 120× 直达睡姿",()=>{
-  const game=trajectory(30),p=new Playback(clips,places),gap=new Playback(clips,places);
-  const dinner=game.at(212.8);
-  assert.equal(dinner.town.action!.id,"idle");
-  gap.update(dinner);p.update(dinner);
-  for(let i=1;i<=6;i++){
-    const frame=game.at(212.8+i*.25);
-    assert.equal(p.update(frame),false);
-    if(i===6){
-      assert.equal(frame.town.action!.id,"sleep");
-      assert.equal(gap.update(frame),true);
-      assert.equal(familyOf(gap.advance(0).clip),"sleep");
-    }
-    p.advance(.5);
+const reader=()=>new Playback(clips,places);
+test("超市结账以最后 58 秒为独立片段；慢帧、冷启动和读档不重复结算",()=>{
+  const world=trajectory(1),normal=reader(),delayed=reader();
+  const due=1343.125,counter=due-58/60;
+  const at=(seconds:number,restore=false)=>world.at(counter+seconds/60,restore);
+  const early=at(-2.5);
+  delayed.update(early);
+  assert.equal(delayed.advance(0).elapsed,early.town.action!.progress*period);
+  normal.update(at(-.5));assert.equal(normal.current.anchor,"shelves");
+  const first=at(0);
+  assert.deepEqual([first.town.action?.id,first.town.action?.progress],["pantry",1-58/480]);
+  assert.equal(normal.update(first),false);
+  const payment=normal.advance(0);
+  assert.deepEqual([payment.shot.anchor,payment.clip,payment.elapsed],["counter","buy",0]);
+  for(const seek of [normal,reader()]){
+    seek.reset();seek.update(at(0,true));
+    assert.deepEqual(seek.advance(0),payment);
   }
-  assert.equal(p.advance(0).clip,"rise");
-  assert.equal(p.advance(.5).clip,"lie_down");
-  assert.equal(familyOf(p.advance(4).clip),"sleep");
-  p.reset();p.update(game.at(214.3,true));
-  assert.deepEqual(p.advance(0),gap.advance(0));
-  const fast=trajectory(120);
-  p.reset();p.update(fast.at(213));
-  assert.equal(p.update(fast.at(214)),false);
-  assert.equal(familyOf(p.advance(0).clip),"sleep");
+  assert.equal(delayed.update(at(.5)),true);
+  const catchup=delayed.advance(0);
+  assert.equal(catchup.clip,"buy");assert.ok(Math.abs(catchup.elapsed-period*.5/58)<1e-8);
+  assert.notEqual(normal.advance(5).clip,"buy");
+  for(const seconds of [5,29]){
+    normal.reset();normal.update(at(seconds,true));
+    const sample=normal.advance(0);
+    assert.notEqual(sample.clip,"buy");
+    if(seconds===29){
+      assert.ok(Math.abs(sample.elapsed-period/2)<1e-8);
+      assert.match(sample.clip,/^buy__/);assert.match(normal.advance(period/2+.1).clip,/^buy__/);
+    }
+    assert.deepEqual(world.purchases(),[]);
+  }
+  normal.update(world.at(due,true));
+  assert.notEqual(normal.current.anchor,"counter");
+  const sales=world.purchases();
+  assert.deepEqual(sales.map(e=>e.resource),["cny","raw-basic"]);
+  assert.ok(sales[0]!.delta<0);assert.equal(sales[1]!.delta,3);
 });
 
-test("正式速写：坐下再拿笔，正常收尾保留纸上痕迹，放下铅笔起身后才切换活动",()=>{
-  const game=trajectory(30),p=new Playback(clips,places);
-  p.update(game.at(156.8));p.advance(.2);
-  p.update(game.at(157));
+test("睡前从起居室走到床边：逐帧有过渡，慢帧、重进、120× 直接定位",()=>{
+  const world=trajectory(30),continuous=reader(),gap=reader();
+  const start=world.at(212.8);
+  assert.equal(start.town.action?.id,"idle");
+  for(const p of [continuous,gap])p.update(start);
+  const frames=Array.from({length:6},(_,i)=>world.at(212.8+(i+1)*.25));
+  const sleep=frames.at(-1)!;
+  assert.equal(sleep.town.action?.id,"sleep");
+  for(const next of frames){assert.equal(continuous.update(next),false);continuous.advance(.5);}
+  const [rise,lie,last]=[0,.5,4].map(dt=>continuous.advance(dt).clip);
+  assert.deepEqual([rise,lie,familyOf(last!)],["rise","lie_down","sleep"]);
+  assert.equal(gap.update(sleep),true);
+  continuous.reset();continuous.update(world.at(214.3,true));
+  const destination=gap.advance(0);
+  assert.equal(familyOf(destination.clip),"sleep");
+  assert.deepEqual(continuous.advance(0),destination);
+  const fast=trajectory(120),instant=reader();
+  instant.update(fast.at(213));assert.equal(instant.update(fast.at(214)),false);
+  assert.equal(familyOf(instant.advance(0).clip),"sleep");
+});
+
+test("书桌离场：落笔、合页、起身与下一动作的衔接",()=>{
+  const world=trajectory(30),p=reader();
+  const desk=(at:number,step:number)=>{
+    const state=world.at(at),town={...state.town,concurrent:[]};
+    p.update({...state,town,shot:shotFor(town)});
+    return p.advance(step);
+  };
+  p.update(world.at(156.8));p.advance(.2);p.update(world.at(157));
   assert.equal(p.advance(.1).clip,"arrive_sketch");
   assert.equal(familyOf(p.advance(4.5).clip),"draw");
-  let drawn=false;
-  for(let i=1;i<88;i++){
-    const frame=game.at(157+i*.5),town={...frame.town,concurrent:[]};
-    p.update({...frame,town,shot:shotFor(town)});
-    const pose=p.advance(1);
-    if(pose.ink?.length)drawn=true;
-  }
-  const page=p.advance(0);assert.ok(drawn);
-  // Isolate the desk transition from the simultaneous drinking overlay.
-  // Use the next standing action. A sip on the same chair is not a departure.
-  const frame=game.at(201),standing=moment("tidy","room");
-  const town={...standing,action:{...standing.action!,started:frame.time,segmentStart:frame.time,due:frame.time+23*60_000}};
-  p.update({...frame,town,shot:shotFor(town)});
+  const pages=Array.from({length:87},(_,i)=>desk(157+(i+1)*.5,1));
+  assert.ok(pages.some(f=>f.ink?.length));
+  const page=p.advance(0);
+  // Drinking would keep the chair; explicitly select a standing follow-up.
+  const state=world.at(201),next=moment("tidy","room");
+  const town={...next,action:{...next.action!,started:state.time,segmentStart:state.time,due:state.time+23*60_000}};
+  p.update({...state,town,shot:shotFor(town)});
   const leave=p.advance(.3);
-  assert.equal(leave.clip,"leave_sketch");
-  assert.equal(leave.shot.anchor,"desk");
-  assert.deepEqual(leave.ink,page.ink);
+  assert.deepEqual([leave.clip,leave.shot.anchor,leave.ink],["leave_sketch","desk",page.ink]);
   assert.notEqual(p.advance(4).shot.anchor,"desk");
 });
 
-test("同一动作已播的位置随档携带；换速、暂停或打开新播放器都不会重付",()=>{
-  for(const [due,id] of [[806.4375,"loaf"],[1343.125,"pantry"]] as const){
+for(const [due,id] of [[806.4375,"loaf"],[1343.125,"pantry"]] as const){
+  test("付款书签跨变速、暂停、手动档和自动档："+id,()=>{
     const game=officialTown(),e=game.start();
     e.advanceVirtual(Math.round(due*60000)-58000);
-    const purchase=observeWorld(e,game.config.life).town!.action!;
+    const start=e.snapshot(),opening=observeWorld(e,game.config.life);
+    const purchase=opening.town!.action!;
     assert.equal(purchase.id,id);
-    const serial=purchase.serial;
-    const start=e.snapshot();
-    for(const [before,after] of [[1,30],[1,120],[1,1],[30,30],[120,120]]){
-      const run=game.restore(start), memory:PlaybackMemory={}, p=new Playback(clips,places);
-      const frame=(store:PlaybackMemory):Frame=>{
-        const v=observeWorld(run,game.config.life),town=v.town!;
-        return {...v,town,shot:shotFor(town),memory:store};
+    for(const [before,after,steps] of [[1,30,50],[1,120,50],[1,1,50],[30,30,5],[120,120,4]] as const){
+      const run=game.restore(start),memory:PlaybackMemory={},p=reader();
+      const frame=(cursor:PlaybackMemory):Frame=>{
+        const view=observeWorld(run,game.config.life),town=view.town!;
+        return {...view,town,shot:shotFor(town),memory:cursor};
       };
-      run.setRate("online",before!);p.update(frame(memory));
-      assert.deepEqual([p.advance(0).clip,frame(memory).town.action!.serial],["buy",serial]);
-      // A 120× till may finish the whole action before the gesture ends.
-      const steps=before===1?50:before===120?4:5;
+      run.setRate("online",before);p.update(frame(memory));
+      assert.deepEqual([p.advance(0).clip,frame(memory).town.action!.serial],["buy",purchase.serial]);
       for(let i=0;i<steps;i++){
-        run.advanceVirtual(100*before!);p.update(frame(memory));p.advance(.1);
+        run.advanceVirtual(100*before);p.update(frame(memory));p.advance(.1);
       }
       const last=p.advance(0);
       if(before===1)assert.match(last.clip,/^buy__/);
-      run.setRate("online",after!);run.setPaused(id!=="pantry");p.update(frame(memory));
-      const file=writeManualSave(run.snapshot(),undefined,memory.transfer);
-      const saved=readManualRecord(file),cold=new Playback(clips,places);
-      const cached=readRuntimeCache(writeRuntimeCache({checkpointWallMs:0,snapshot:saved.snapshot,...memory}));
-      assert.deepEqual(cached.transfer,saved.transfer);
-      cold.update(frame({transfer:saved.transfer!}));
-      assert.deepEqual(cold.advance(0),last,id+" "+before+"→"+after);
-      if(before===1){
-        cold.reset();cold.update(frame({}));
-        assert.match(cold.advance(0).clip,/^buy__/,"未记录播放书签时也不从头付款");
+      run.setRate("online",after);run.setPaused(id!=="pantry");p.update(frame(memory));
+      const manual=readManualRecord(writeManualSave(run.snapshot(),undefined,memory.transfer));
+      const auto=readRuntimeCache(writeRuntimeCache({checkpointWallMs:0,snapshot:manual.snapshot,...memory}));
+      assert.deepEqual(auto.transfer,manual.transfer);
+      for(const book of [manual,auto]){
+        const cold=reader();
+        cold.update(frame({transfer:book.transfer!}));
+        assert.deepEqual(cold.advance(0),last,id+" "+before+"→"+after);
+        if(before===1){
+          cold.reset();cold.update(frame({}));
+          assert.match(cold.advance(0).clip,/^buy__/);
+        }
       }
-      const earlier=game.restore(start),v=observeWorld(earlier,game.config.life),town=v.town!;
-      cold.reset();cold.update({...v,town,shot:shotFor(town),memory:{}});
-      assert.equal(cold.advance(0).clip,"buy"); // actual rewind before payment
-      const next={...town,action:{...town.action!,serial:serial+1}};
-      cold.reset();cold.update({...v,time:run.nowMs,town:next,shot:shotFor(next),memory});
-      assert.equal(cold.advance(0).clip,"buy"); // same shop, different purchase
+      const original=opening.town!,next={...original,action:{...purchase,serial:purchase.serial+1}};
+      for(const [town,time,cursor] of [[original,opening.time,{}],[next,run.nowMs,memory]] as const){
+        p.reset();p.update({...opening,time,town,shot:shotFor(town),memory:cursor});
+        assert.equal(p.advance(0).clip,"buy","倒带或新单必须可以重新付款");
+      }
     }
-  }
-});
+  });
+}
 
-test("检片室：工坊母版保留各入口的本地标尺和预览姿态",()=>{
-  assert.deepEqual(Object.keys(places).sort(),Object.keys(config.places).sort());
-  const files=new Set(Object.values(places).map(p=>p.file));
-  assert.equal(files.size,18);
-  assert.equal(files.delete("places/bakery.glb"),true);
-  assert.equal(files.size,17);
-  for(const [id,p] of Object.entries(places)){
-    const a=main[id]!;
-    assert.ok(p.anchors[a]&&clips[previewPose(id,a)],id);
-    for(const [,a] of Object.entries(p.anchors)){
-      assert.ok([a.yaw,a.fov,...a.position,...a.target,...a.camera].every(Number.isFinite));
-      if(a.path)for(let k=1;k<a.path.length;k++){
-        const [x,,z]=a.path[k]!, [u,,v]=a.path[k-1]!;
-        assert.ok(Math.hypot(x-u,z-v)>.01);
-      }
+test("同一地点清单区分工坊母版与正式城镇，预览和行走入口均有效",()=>{
+  const keys=Object.keys(config.places).sort();
+  for(const inventory of [places,townPlaces])assert.deepEqual(Object.keys(inventory).sort(),keys);
+  const sources=new Set<string>();
+  for(const key of keys){
+    const workshop=places[key]!,entry=main[key]!;
+    sources.add(workshop.file);
+    assert.equal(townPlaces[key]!.file,"town.glb",key);
+    assert.ok(workshop.anchors[entry]&&clips[previewPose(key,entry)],key);
+    for(const [name,mark] of Object.entries(workshop.anchors)){
+      const path=mark.path??[];
+      const finite=[mark.yaw,mark.fov,...mark.position,...mark.target,...mark.camera];
+      assert.ok(finite.every(Number.isFinite),key+" "+name);
+      path.slice(1).forEach(([x,,z],i)=>{
+        const [u,,v]=path[i]!;
+        assert.ok(Math.hypot(x-u,z-v)>.01,key+" "+name+" #"+i);
+      });
     }
   }
+  assert.ok(sources.has("places/bakery.glb"));assert.equal(sources.size,18);
   const lane=places.street!.anchors.walkway!;
-  assert.deepEqual(along(lane,0,false).position,lane.path![0]);
-  const end=along(lane,0,true).position;
-  assert.ok(end.every((x,i)=>Math.abs(x-lane.path!.at(-1)![i]!)<.001));
+  for(const reverse of [false,true]){
+    const mark=along(lane,0,reverse).position;
+    const end=lane.path!.at(reverse?-1:0)!;
+    if(!reverse)assert.deepEqual(mark,end);
+    else assert.ok(mark.every((v,i)=>Math.abs(v-end[i]!)<.001));
+  }
 });
 
-test("正式小镇：按现行用餐权限、继承设施、付款阶段和双向实景步道逐一检查",()=>{
-  assert.deepEqual(Object.keys(bindings).sort(),Object.keys(config.actions).sort());
-  assert.deepEqual(Object.keys(townPlaces).sort(),Object.keys(config.places).sort());
-  assert.deepEqual(new Set(Object.values(townPlaces).map(p=>p.file)),new Set(["town.glb"]));
-  const rows=coverage(),cases=(id:string)=>rows.find(row=>row.id===id)!.cases;
-  for(const item of rows){
-    assert.ok(item.registered&&item.cases.length,item.id);
-    for(const row of item.cases)assert.ok(["映射有效","通用动作回退"].includes(row.status),item.id+" "+row.from+"/"+row.anchor);
+test("活动目录与地点权限：就餐设施、分阶段购物、双向步道",()=>{
+  const actions=Object.keys(config.actions).sort();
+  const table=new Map(coverage().map(row=>[row.id,row]));
+  assert.deepEqual(Object.keys(bindings).sort(),actions);
+  assert.deepEqual([...table.keys()].sort(),actions);
+  for(const action of actions){
+    const row=table.get(action)!;
+    assert.ok(row.registered&&row.cases.length>0,action);
+    for(const shot of row.cases)assert.match(shot.status,/^(映射有效|通用动作回退)$/,action+" "+shot.from);
   }
+  const cases=(id:string)=>table.get(id)!.cases;
   const homes={room:"table","chinatsu-home":"table","rina-home":"table","shiori-home":"table"};
   const lunch={...homes,classroom:"desk",canteen:"table",rooftop:"bench",convenience:"table"};
   for(const [id,venues] of [["eat-home",lunch],["eat-bento",lunch],["eat-bread",{...homes,bakery:"bench"}],
     ["eat-lunch",{canteen:"table"}]] as const){
-    assert.deepEqual(cases(id).map(c=>[c.from,c.facility,c.anchor]).sort(),
-      Object.entries(venues).map(([place,facility])=>[place,facility,facility]).sort(),id);
+    const actual=cases(id).map(({from,facility,anchor})=>{
+      assert.equal(facility,anchor,id+" "+from);return [from,anchor];
+    });
+    assert.deepEqual(actual.sort(),Object.entries(venues).sort(),id);
   }
-  assert.ok(cases("drink").some(c=>c.from==="rooftop"&&c.facility==="water"));
+  const drink=cases("drink").filter(c=>c.from==="rooftop");
+  assert.ok(drink.some(c=>c.facility==="water"));
   assert.deepEqual(cases("loaf").map(c=>c.sequence),[["gaze"],["buy"]]);
   assert.deepEqual(cases("pantry").map(c=>c.anchor),["shelves","counter"]);
-  const expected=footways.flatMap(([a,b,minutes,,metres])=>[
-    [a+" → "+b,minutes*60000,metres],[b+" → "+a,minutes*60000,metres]]);
-  assert.deepEqual(cases("walk").map(c=>[c.from,c.legMs,c.metres]).sort(),expected.sort());
+  const routes=cases("walk");
+  assert.equal(routes.length,footways.length*2);
+  for(const [a,b,minutes,,metres] of footways){
+    for(const from of [a+" → "+b,b+" → "+a]){
+      const entries=routes.filter(c=>c.from===from);
+      assert.deepEqual(entries.map(c=>[c.legMs,c.metres]),[[minutes*60000,metres]],from);
+    }
+  }
   assert.equal(shotFor(moment("unknown","room")).generic,"通用站姿");
 });
 
@@ -306,202 +318,193 @@ test("正式观察的私密行动只取门外镜头；并行喝水也不能打�
   for(const place of ["room","chinatsu-home","rina-home","shiori-home"]){
     for(const id of ["wash","shower"]){
       const town=moment(id,place);
-      const shot=shotFor({...town,concurrent:[moment("drink",place).action!]});
       assert.ok(places[place]!.anchors.privacy);
-      assert.equal(shot.private,true);
-      assert.equal(shot.anchor,"privacy");
-      assert.deepEqual(shot.sequence,[]);
+      for(const concurrent of [[],[moment("drink",place).action!]]){
+        const shot=shotFor({...town,concurrent});
+        assert.deepEqual([shot.private,shot.anchor,shot.sequence],[true,"privacy",[]],place+" "+id);
+      }
     }
   }
 });
 
-test("进入、打断、恢复、读档和加速只播放当前行动，不积压过时动作",()=>{
-  const p=new Playback(clips,places);
-  function send(id:string,time:number,rate=1,paused=false,progress=0,segmentStart=0){
-    const base=moment(id,"room",progress);
-    const town={...base,action:{...base.action!,segmentStart}};
-    const v:Frame={town,shot:shotFor(town),time,rate,paused,weather:"dry"};
-    p.update(v);
-  }
-  send("prepare",0);assert.equal(p.advance(1).clip,"write__alt_base");
-  send("sleep",1000);assert.equal(p.advance(.2).clip,"rise");
-  assert.equal(p.advance(1.5).clip,"lie_down");
-  send("shower",1300);
-  assert.ok(p.advance(.08).shot.private);
-  send("read",1700);assert.equal(p.advance(.4).clip,"sit_down");
-  send("read",1800,120);assert.equal(familyOf(p.advance(.1).clip),"read");
-  send("drink",2900,120);assert.equal(p.advance(.4).clip,"drink");
-  send("read",4700,120,false,.9,4600);
-  assert.equal(p.advance(.1).elapsed,.2); // same serial resumes the interrupted page
-  send("read",4700,120,true,.9,4600);assert.deepEqual(p.advance(1),p.advance(4));
-  send("sleep",100,1);assert.equal(familyOf(p.advance(.1).clip),"sleep");
-  p.reset();send("store-note",0);
-  assert.equal(p.advance(.1).clip,"put");
-  assert.ok(p.advance(6).clip.startsWith("put__"));
+test("行动切换脚本：打断、换速、恢复同一页与撤销待播片段",()=>{
+  const p=reader();
+  const cue=(id:string,time:number,delta:number,rate=1,paused=false,resume=false)=>{
+    const base=moment(id,"room",resume?.9:0);
+    const town={...base,action:{...base.action!,segmentStart:resume?4600:0}};
+    p.update({town,shot:shotFor(town),time,rate,paused,weather:"dry"});
+    return p.advance(delta);
+  };
+  const approach=[cue("prepare",0,1),cue("sleep",1000,.2),p.advance(1.5)];
+  assert.deepEqual(approach.map(f=>f.clip),["write__alt_base","rise","lie_down"]);
+  assert.ok(cue("shower",1300,.08).shot.private);
+  assert.equal(cue("read",1700,.4).clip,"sit_down");
+  assert.equal(familyOf(cue("read",1800,.1,120).clip),"read");
+  assert.equal(cue("drink",2900,.4,120).clip,"drink");
+  assert.equal(cue("read",4700,.1,120,false,true).elapsed,.2);
+  const still=cue("read",4700,0,120,true,true);
+  for(const dt of [.016,1,4])assert.deepEqual(p.advance(dt),still);
+  assert.equal(familyOf(cue("sleep",100,.1).clip),"sleep");
+  p.reset();
+  assert.equal(cue("store-note",0,.1).clip,"put");
+  assert.match(p.advance(6).clip,/^put__/);
 });
 
-test("每种持续编排：两分钟，首分钟无重复，跨轮不连抽；步态沿路径保持整步",()=>{
-  for(const {sequence:seq,venue} of contexts()){
-    const list=seq.join(),base=seq[0]!,m=clips[base]!;
-    assert.ok(m.loop||transfer(base));
-    const orders=new Set<string>();
-    for(let s=0;s<24;s++){
-      const key=list+s;
-      let last="";
-      for(let round=0;round<3;round++){
-        const plan=compose(clips,seq,key,round,s%2,venue,s%3===0),seen=new Set<string>();
-        if(!s)assert.deepEqual(compose(clips,seq,key,round,0,venue,true),plan);
-        orders.add(plan.map(b=>b.clip).join());
-        let t=0;
-        for(const b of plan){
-          const c=clips[b.clip]!;
-          if(c.classroomOnly)assert.equal(venue,"class");
-          if(c.sofaOnly)assert.equal(venue,"sofa");
-          assert.ok(seq.includes(familyOf(b.clip)));
-          assert.equal(c.posture,m.posture);
-          assert.equal(b.start,t);assert.ok(b.end>t);t=b.end;
-          assert.notEqual(b.clip,last);last=b.clip;
-          if(b.start<=60)assert.ok(!seen.has(b.clip),key+" "+b.clip+" at "+b.start);
-          seen.add(b.clip);
-          if(m.stride){
-            assert.equal((b.end-b.start)%c.seconds,0);
-            assert.ok(Math.abs(m.stride/m.seconds-c.stride/c.seconds)<1e-5);
+test("编排按连续三轮核验：时长守恒、场地、步幅、去重和动作多样性",()=>{
+  for(const {sequence,venue} of contexts()){
+    const base=sequence[0]!,ref=clips[base]!,orders=new Set<string>();
+    assert.ok(ref.loop||transfer(base));
+    for(let seed=0;seed<24;seed++){
+      const key=sequence.join()+seed;
+      const render=(round:number)=>compose(clips,sequence,key,round,seed%2,venue,seed%3===0);
+      const rounds=[0,1,2].map(render);
+      if(!seed)assert.deepEqual([0,1,2].map(render),rounds);
+      const play=rounds.flat();
+      assert.ok(play.every((beat,i)=>!i||beat.clip!==play[i-1]!.clip),key);
+      for(const [index,track] of rounds.entries()){
+        const ids=track.map(b=>b.clip),all=new Set(ids),early=track.filter(b=>b.start<=60).map(b=>b.clip);
+        orders.add(ids.join());
+        assert.equal(new Set(early).size,early.length,key);
+        assert.ok([...all].reduce((total,id)=>total+clips[id]!.seconds,0)>60,key);
+        if(sequence.includes("read"))assert.ok(all.has("read__turn")||all.has("flip"));
+        if(transfer(base))assert.equal(ids.filter(id=>id===base).length,index?0:1);
+        assert.equal(track.at(-1)!.end,period);
+        for(const [i,{clip,start,end}] of track.entries()){
+          const meta=clips[clip]!;
+          assert.equal(start,i?track[i-1]!.end:0);
+          assert.ok(end>start&&sequence.includes(familyOf(clip)));
+          assert.equal(meta.posture,ref.posture);
+          if(meta.classroomOnly)assert.equal(venue,"class");
+          if(meta.sofaOnly)assert.equal(venue,"sofa");
+          if(ref.stride){
+            assert.equal((end-start)%meta.seconds,0);
+            assert.ok(Math.abs(ref.stride/ref.seconds-meta.stride/meta.seconds)<1e-5);
           }
         }
-        assert.equal(t,period);
-        const sourceSeconds=[...seen].reduce((n,id)=>n+clips[id]!.seconds,0);
-        assert.ok(sourceSeconds>60,key+" unique clip time "+sourceSeconds);
-        if(seq.includes("read"))assert.ok(seen.has("read__turn")||seen.has("flip"));
-        if(transfer(base))assert.equal(plan.filter(b=>b.clip===base).length,round?0:1);
       }
     }
-    assert.ok(orders.size>=12,"抽取顺序缺少变化："+list);
+    assert.ok(orders.size>=12,sequence.join());
   }
 });
 
-test("备课和速写逐笔累计，换页才擦掉，下一页内容不同；任意跳转可重建",()=>{
-  for(const id of ["write","draw"]){
-    const a=compose(clips,[id],"lead",0),b=compose(clips,[id],"lead",1);
-    const marks=a.filter(x=>clips[x.clip]!.strokes).map(x=>x.clip);
-    assert.equal(marks.length,4);
-    assert.equal(new Set(a.map(x=>x.clip)).size,a.length);
-    assert.deepEqual(sample(clips,a,119).ink,marks);
-    assert.equal(b[0]!.clip,id+"__page");
-    assert.deepEqual([...sample(clips,b,1).ink].sort(),marks.sort());
-    assert.equal(sample(clips,b,b[0]!.end).ink.length,0);
-    const next=sample(clips,b,119).ink;
-    assert.equal(next.length,4);
-    for(const name of next)assert.ok(name.startsWith(id+"__alt_"));
-  }
-});
-
-test("家中写作业：隔页交替长停顿，托腮在前半页，舒展在后半页；考试不套用",()=>{
-  const pauses=["write__support","write__stretch"];
-  for(const place of ["room","classroom","library"]){
-    const venue=setting(place,"desk",["write"]);
-    const seen=[];
-    for(let round=0;round<2;round++){
-      const beats=compose(clips,["write"],"homework",round,0,venue);
-      const rest=beats.filter(b=>pauses.includes(b.clip));
-      assert.equal(rest.length,place==="room"?1:0);
-      for(const b of rest){
-        assert.equal(b.ink.length<=2,b.clip==="write__support");
-        assert.deepEqual(sample(clips,beats,(b.start+b.end)/2).ink,b.ink);
-        seen.push(b.clip);
-      }
+for(const id of ["write","draw"])test("换页前后的落笔轨迹可以逐段倒查："+id,()=>{
+  const sheet=(round:number)=>compose(clips,[id],"lead",round);
+  const first=sheet(0),marks=first.filter(b=>clips[b.clip]!.strokes).map(b=>b.clip);
+  assert.equal(new Set(first.map(b=>b.clip)).size,first.length);
+  assert.equal(marks.length,4);
+  const next=sheet(1),turn=next[0]!;
+  assert.equal(turn.clip,id+"__page");
+  assert.deepEqual([...sample(clips,next,1).ink].sort(),marks.slice().sort());
+  assert.deepEqual(sample(clips,next,turn.end).ink,[]);
+  for(const [index,page] of [first,next].entries()){
+    const filled:string[]=[];
+    for(const beat of page){
+      if(beat.clip===turn.clip)continue;
+      assert.deepEqual(sample(clips,page,beat.start).ink,filled,beat.clip);
+      if(clips[beat.clip]!.strokes)filled.push(beat.clip);
     }
-    if(place==="room")assert.deepEqual(seen.sort(),[...pauses].sort());
+    const final=sample(clips,page,119);
+    assert.equal(filled.length,4);
+    assert.deepEqual(final.ink,filled);
+    assert.equal(filled.every(name=>name.startsWith(id+"__alt_")),index===1);
+    for(const at of [119,1,62,0,85,...page.map(b=>b.start).reverse()]){
+      assert.deepEqual(sample(clips,sheet(index),at),sample(clips,page,at));
+    }
+    assert.deepEqual(sample(clips,page,119),final);
   }
 });
 
-test("书桌按实际节拍落笔和挥手，停顿时仍向前走；考试和图书馆不挥手",()=>{
-  let waves=0;
-  for(const [base,place] of [["write","room"],["write","classroom"],["write","library"],["draw","room"]] as const){
-    const venue=setting(place,"desk",[base]);
+for(const [base,place] of [["write","room"],["write","classroom"],["write","library"],["draw","room"]] as const){
+  test("书桌节拍："+place+" / "+base,()=>{
+    const site=setting(place,"desk",[base]);
+    if(base==="write"){
+      const pauses=["write__support","write__stretch"];
+      const rests=[0,1].flatMap(round=>{
+        const track=compose(clips,[base],"homework",round,0,site);
+        const rest=track.filter(b=>pauses.includes(b.clip));
+        assert.equal(rest.length,place==="room"?1:0);
+        return rest.map(b=>{
+          assert.equal(b.ink.length<=2,b.clip==="write__support");
+          assert.deepEqual(sample(clips,track,(b.start+b.end)/2).ink,b.ink);
+          return b.clip;
+        });
+      });
+      assert.deepEqual(rests.sort(),place==="room"?pauses.sort():[]);
+    }
+    let gestures=0;
     for(let round=0;round<12;round++){
-      const beats=compose(clips,[base],"desk",round,0,venue);
-      for(const b of beats){
-        const meta=clips[b.clip]!, length=b.end-b.start;
-        const at=(seconds:number)=>sample(clips,beats,b.start+seconds);
-        if(b.clip==="write__gesture"){
-          assert.equal(place,"room");
+      const track=compose(clips,[base],"desk",round,0,site);
+      for(const beat of track){
+        const {start,end,clip,reading}=beat,meta=clips[clip]!,length=end-start;
+        const at=(seconds:number)=>sample(clips,track,start+seconds);
+        const wave=clip==="write__gesture";
+        if(wave){
+          gestures++;
           assert.ok(length>3.95&&length<4.46);
-          assert.deepEqual(at(length/2).ink,b.ink);
-          waves++;
+          assert.deepEqual(at(length/2).ink,beat.ink);
         }
-        if(meta.strokes||b.clip==="write__gesture"){
-          // The first 70% contains the live strokes. Stretch reading, never these.
+        if(meta.strokes||wave){
           const fraction=at(.7*meta.seconds).seconds/meta.seconds;
-          assert.ok(fraction>.64&&fraction<.74,b.clip+" "+fraction);
+          assert.ok(fraction>.64&&fraction<.74,clip+" "+fraction);
         }
-        if(!b.reading)continue;
-        const [start,end]=b.reading;
-        let prev=0;
-        for(const t of [start-.2,start,(start+end)/2,end,end+.2,length-.001]){
-          const local=at(t).seconds;
-          assert.ok(local>prev&&local<meta.seconds,b.clip+" "+local);
-          prev=local;
+        if(reading){
+          const [a,b]=reading;
+          const times=[a-.2,a,(a+b)/2,b,b+.2,length-.001].map(t=>at(t).seconds);
+          assert.ok(times.every((v,i)=>v>(i?times[i-1]!:0)&&v<meta.seconds));
+          assert.ok(meta.seconds-times.at(-1)!<.002);
         }
-        assert.ok(meta.seconds-prev<.002);
       }
     }
-  }
-  assert.ok(waves>0);
-});
+    assert.equal(gestures>0,base==="write"&&place==="room");
+  });
+}
 
-test("困时更容易伏桌打盹；不连续两轮睡，不在考试、讨论或直背椅上套用沙发动作",()=>{
-  const count=(tired:boolean)=>{
-    let naps=0;
-    const seen=new Set<string>();
-    for(let i=0;i<100;i++){
-      const beats=compose(clips,["lesson","write"],"teacher",i,0,"class",tired);
-      for(const b of beats){
-        seen.add(b.clip);
-        if(b.clip==="lesson__doze"){assert.equal(i%2,0);naps++;}
-      }
-    }
-    for(const name of ["lesson__drift","lesson__prop","lesson__prop_left","lesson__doze"])assert.ok(seen.has(name));
-    return naps;
-  };
-  assert.ok(count(true)>count(false));
-  const sofa=compose(clips,["sit"],"rest",0,0,"sofa");
-  assert.ok(sofa.some(b=>b.clip==="sit__arch")&&sofa.some(b=>b.clip==="sit__stretch"));
-  for(const a of ["school-exam","compare-roles","idle"]){
-    const s=shotFor(moment(a,"classroom"));
-    const poses=compose(clips,s.sequence,a,0);
-    assert.ok(!poses.some(b=>clips[b.clip]!.sofaOnly||clips[b.clip]!.classroomOnly));
+test("课堂疲劳配对试验与场地负对照",()=>{
+  const naps=[false,true].map(tired=>{
+    const lessons=Array.from({length:100},(_,round)=>compose(clips,["lesson","write"],"teacher",round,0,"class",tired));
+    const seen=new Set(lessons.flat().map(beat=>beat.clip));
+    for(const pose of ["drift","prop","prop_left","doze"])assert.ok(seen.has("lesson__"+pose));
+    const counts=lessons.map(track=>track.filter(beat=>beat.clip==="lesson__doze").length);
+    assert.ok(counts.every((n,i)=>i%2===0||!n));
+    return counts.reduce((a,b)=>a+b,0);
+  });
+  assert.ok(naps[1]!>naps[0]!);
+  const sofa=compose(clips,["sit"],"rest",0,0,"sofa").map(b=>b.clip);
+  for(const clip of ["sit__arch","sit__stretch"])assert.ok(sofa.includes(clip));
+  for(const id of ["school-exam","compare-roles","idle"]){
+    const {sequence}=shotFor(moment(id,"classroom"));
+    const invalid=compose(clips,sequence,id,0).filter(b=>clips[b.clip]!.sofaOnly||clips[b.clip]!.classroomOnly);
+    assert.deepEqual(invalid,[],id);
   }
 });
 
-test("进食和喝水：嘴型跟餐具到达和离开的时点，不在端详、分餐或暂停时张嘴",()=>{
-  const meal=/^(eat|pudding|drink|drink_sit|drink_milk|sip)($|__)/;
-  for(const [id,c] of Object.entries(clips)){
-    const touches=meal.test(id)&&!/__(pause|check|portion|roll)$/.test(id)||
-      ["toast","toast__small","toast__crust"].includes(id);
-    assert.equal(!!c.mouthContact,touches,id);
-    if(!c.mouthContact)continue;
-    assert.deepEqual(c.mouthContact.map(([,value])=>value),[0,1,1,0]);
-    let last=0;
-    for(const [phase] of c.mouthContact){
-      assert.ok(phase>last&&phase<1,id);
-      last=phase;
-    }
+test("餐具到嘴的有效区间与三个实测帧点",()=>{
+  const shouldTouch=(id:string)=>["toast","toast__small","toast__crust"].includes(id)||
+    /^(eat|pudding|drink|drink_sit|drink_milk|sip)($|__)/.test(id)&&!/__(pause|check|portion|roll)$/.test(id);
+  const expected=Object.keys(clips).filter(shouldTouch);
+  const intervals=new Map<string,number[]>();
+  for(const [id,{seconds,mouthContact}] of Object.entries(clips)){
+    if(!mouthContact)continue;
+    assert.deepEqual(mouthContact.map(pair=>pair[1]),[0,1,1,0],id);
+    const phases=mouthContact.map(pair=>pair[0]);
+    assert.ok(phases.every((p,i)=>p<1&&p>(i?phases[i-1]!:0)),id);
+    intervals.set(id,phases.slice(1,3).map(p=>Math.round(p*seconds*1000)));
   }
-  // Measured contact intervals from the hand/prop tracks, in milliseconds.
-  for(const [id,from,to] of [["sip",1606,3289],["drink__wipe",2646,4237],["eat__admire",4742,5325]] as const){
-    const c=clips[id]!;
-    assert.deepEqual(c.mouthContact!.slice(1,3).map(([t])=>Math.round(t*c.seconds*1000)),[from,to]);
-  }
+  assert.deepEqual([...intervals.keys()],expected);
+  assert.deepEqual(intervals.get("sip"),[1606,3289]);
+  assert.deepEqual(intervals.get("drink__wipe"),[2646,4237]);
+  assert.deepEqual(intervals.get("eat__admire"),[4742,5325]);
 });
 
-test("发梢先滞后再回摆；暂停不漂移，大幅跳转不保留惯性",()=>{
-  const anchor=new Vector3(),neutral=new Vector3(),s=new Spring();
-  const step=(dt=1/60)=>s.step(anchor,neutral,dt,10,.22).x;
-  step();anchor.x=.08;
-  const lag=step();assert.ok(lag<-.05);assert.equal(step(0),lag);
-  let high=lag;
-  for(let k=0;k<120;k++)high=Math.max(high,step());
-  assert.ok(high>.003);
-  assert.ok(Math.abs(step())<.00001);
-  s.clear();anchor.x=75;assert.equal(step(),0);
+for(const sign of [1,-1])test("发梢位移、暂停、回摆和清空："+sign,()=>{
+  const anchor=new Vector3(),neutral=new Vector3(),spring=new Spring();
+  const frame=(dt:number)=>spring.step(anchor,neutral,dt,10,.22).x;
+  frame(1/60);anchor.x=sign*.08;
+  const lag=frame(1/60);
+  assert.ok(sign*lag<-.05);
+  assert.equal(frame(0),lag);
+  const trace=Array.from({length:120},()=>sign*frame(1/60));
+  assert.ok(Math.max(...trace)>.003);
+  assert.ok(Math.abs(frame(1/60))<.00001);
+  spring.clear();anchor.x=75*sign;assert.equal(frame(1/60),0);
 });

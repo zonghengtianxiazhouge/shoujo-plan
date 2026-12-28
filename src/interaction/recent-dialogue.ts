@@ -10,7 +10,7 @@ type HeardLine = Readonly<{
 }>;
 type DeliveredLine = Readonly<{
   speaker: string; to: typeof player; at: number;
-  source: "model" | "program" | "legacy_unknown";
+  source: "model" | "program" | "example";
   perspective?: "self-impression"; text: string;
 }>;
 export type RecentExchange = Readonly<{
@@ -63,7 +63,7 @@ export function recentDialogue(
     if (turn.input !== null && !incoming) continue;
     const reply = turn.reply;
     exchanges.push({ turnId:turn.id,initiator:turn.input === null ? turn.actor : player,actor:turn.actor,completedAt,
-      incoming,outgoing:reply ? { speaker:turn.actor,to:player,at:reply.at,source:reply.programVoice?"program":reply.mode === "model" ? "model" : "legacy_unknown",
+      incoming,outgoing:reply ? { speaker:turn.actor,to:player,at:reply.at,source:reply.programVoice?"program":reply.mode === "model" ? "model" : "example",
         ...(reply.perspective ? {perspective:reply.perspective} : {}),text:reply.text } : null,
       result:reply ? "spoken" : "intentional_silence" });
   }

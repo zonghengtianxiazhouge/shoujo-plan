@@ -33,7 +33,7 @@ import { ledger,moods,surroundings,personal } from "./memory.ts";
 import { asleep,available,candidates,occasion,storySeat } from "./opportunities.ts";
 import { isInvitation,proposal } from "./agency.ts";
 import { growth,judge,judgment,nightly,review,revision,settledJudgment } from "./review.ts";
-import { DIARY,registerDiary,verifyDiary } from "./diary.ts";
+import { registerDiary,verifyDiary } from "./diary.ts";
 
 export type Ticket={actor:PersonId;timeline:string;at:number;cursor:number;version:Entry["v"]};
 export function ticket(r:View,actor:PersonId):Ticket{
@@ -110,9 +110,13 @@ function verifyTurnEvidence(r:View,life:LifeConfig,entries:Entry[],cue:Cue,resul
   check(ids.every(id=>eligible.some(x=>x.id===id)));
 }
 
+// Decisions can write other notes before their receipt, and some life events
+// write notes without a terminal event. Mark the actual ticket boundary.
+const BEGIN_DECISION="mind.v1.begin";
 function commit(ctx:SimulationContext,life:LifeConfig,options:InteractionOptions,d:Decision){
   const {actor,at,timeline,cursor}=d;
   check(live(ctx)&&person(actor)&&sameJson(json(ticket(ctx,actor)),json({actor,at,timeline,cursor,version:d.version})));
+  ctx.note(BEGIN_DECISION,null);
   const entries=log(ctx),id="mind-"+cursor,base={id,v:3 as const,actor,at,timeline};
   if(d.kind==="turn"){
     const {cue}=d;
@@ -276,16 +280,23 @@ function prefix<T extends {at:number}>(rows:T[],count:number|undefined,at:number
 }
 
 export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig,history:RestoreJournal){
-  if(![COMMIT,NOTE,DELIVERY,MODE,DIARY].some(id=>history.has(id))&&
-    !snapshot.world.events.some(e=>e.id===DELIVERY||String(e.payload).startsWith("pair-mind-")))return;
-  const space=new Earshot(),entries:Entry[]=[];
   const s=snapshot.world.attributes[STATE] as InteractionState;
   verifyDiary(history,s);
+  if(![COMMIT,NOTE,DELIVERY,MODE,BEGIN_DECISION].some(id=>history.has(id))&&
+    !snapshot.world.events.some(e=>e.id===DELIVERY||String(e.payload).startsWith("pair-mind-")))return;
+  const space=new Earshot(),entries:Entry[]=[];
   const turns=new Map<string,Entry>(),pending=new Set<string>();
   const departures=new Map<string,number>();
-  let outstanding:Entry|undefined,before=0;
+  let outstanding:Entry|undefined,start:number|undefined,online=false;
   const seen=new Set<string>();
-  for(const [index,h] of history.entries("life.action",NOTE,COMMIT,DELIVERY)){
+  for(const [index,h] of history.entries("life.action",MODE,BEGIN_DECISION,NOTE,COMMIT,DELIVERY)){
+    if(h.id===MODE){
+      check(h.kind==="behavior"&&typeof h.payload==="boolean"&&start===undefined&&!outstanding);
+      online=h.payload;
+    }else if(h.id===BEGIN_DECISION){
+      check(online&&h.kind==="note"&&h.payload===null&&start===undefined&&!outstanding);
+      start=index;
+    }
     if(h.id==="life.action")space.observe(h.payload as Fact);
     if(h.id===NOTE){
       const e=h.payload as Entry;
@@ -293,7 +304,7 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig,history:Resto
       check(!seen.has(e.id));
       seen.add(e.id);
       outstanding=e;
-      before=index;
+      check(e.kind==="heard"?start===undefined&&e.id==="heard-"+index:start!==undefined);
       if(e.kind==="turn"){
         check(e.cue.actor===e.actor&&!turns.has(e.id)&&
           (e.cue.scene==="voice"?e.actor==="lead"&&e.owner&&e.cue.incoming?.length:!e.cue.incoming)&&
@@ -348,11 +359,14 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig,history:Resto
       }
     }else if(h.id===COMMIT){
       const d=h.payload as Decision,e=outstanding;
+      check(online&&start!==undefined&&h.kind==="behavior"&&d.cursor===start);
+      for(let i=start;i<index;i++){
+        const note=snapshot.journal[i]!;
+        check(note.kind==="note"&&note.atMs===h.atMs);
+      }
       check(e&&e.actor===d.actor&&e.at===d.at&&e.at===h.atMs&&d.timeline===s.timeline&&d.version===e.v&&d.kind===e.kind&&
-        e.id==="mind-"+d.cursor&&Number.isSafeInteger(d.cursor)&&d.cursor>=0);
-      // The final turn table is not a history. Stop before this receipt,
-      // not after it or at the end of its virtual millisecond.
-      const r:View={...history.reader(e.at,before),journalCursor:d.cursor,getAttribute:id=>snapshot.world.attributes[id]!};
+        e.id==="mind-"+start);
+      const r:View={...history.reader(e.at,start),journalCursor:start,getAttribute:id=>snapshot.world.attributes[id]!};
       const historical=(observations:number|undefined,facts?:number):View=>{
         const story=r.getAttribute(STORY) as StoryState;
         const past={...story,observations:prefix(story.observations,observations,e.at),
@@ -377,10 +391,9 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig,history:Resto
           check(e.day===d.day&&e.day===Math.floor(e.at/DAY_MS)-1);
           const src=ledger(r,life,e.actor,entries,(e.day+1)*DAY_MS-1);
           if(e.kind==="review"){
-            const today=src.filter(x=>Math.floor(x.at/DAY_MS)===e.day&&x.kind!=="card"&&x.kind!=="diary");
+            const today=src.filter(x=>!x.example&&Math.floor(x.at/DAY_MS)===e.day&&x.kind!=="card"&&x.kind!=="diary");
             const available=moods(entries,e.actor,(e.day+1)*DAY_MS-1,src,s.since);
-            check(s.pages["d-"+e.actor+"-"+e.day]?.result?.diary===e.value.diary&&
-              sameJson(json(e.value),json(review(d.value,{actor:e.actor,today,moods:available}))));
+            check(sameJson(json(e.value),json(review(d.value,{actor:e.actor,today,moods:available}))));
           }else{
             const p=personal(entries,e.actor,e.at,s.since);
             const prior=entries.slice().reverse().find(a=>a.kind==="growth"&&a.actor===e.actor);
@@ -392,8 +405,10 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig,history:Resto
       }
       entries.push(e);
       outstanding=undefined;
+      start=undefined;
     }else if(h.id===DELIVERY){
-      check(outstanding?.kind==="heard"&&outstanding.turn===h.payload);
+      // An accepted line can arrive after the connection closes.
+      check(h.kind==="event"&&outstanding?.kind==="heard"&&outstanding.turn===h.payload&&outstanding.at===h.atMs);
       entries.push(outstanding);
       outstanding=undefined;
     }
@@ -405,5 +420,5 @@ export function verifyMind(snapshot:EngineSnapshot,life:LifeConfig,history:Resto
     check(departures.get(String(event.payload))===event.atMs);
     departures.delete(String(event.payload));
   }
-  check(!outstanding&&!pending.size&&!departures.size);
+  check(start===undefined&&!outstanding&&!pending.size&&!departures.size);
 }

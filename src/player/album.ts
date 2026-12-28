@@ -1,20 +1,13 @@
-import { gameAssetURL } from "../adapters/game-assets.ts";
+import { illustrationURL } from "../adapters/game-assets.ts";
 import { albumLines, prints, type AlbumLine } from "./album-script.ts";
 import { albumMedia } from "../presentation/album-media.ts";
 import { icon } from "./icons.ts";
-import { paceEntrance } from "./navigation-gesture.ts";
 import { dayLabel, element } from "./reading-elements.ts";
 import type { Clipping, Illustration } from "./scrapbook.ts";
 
-const urls=new Map<string,string>();
 function picture(key:keyof typeof albumMedia){
-  const name=albumMedia[key];
-  if(!urls.has(name)){
-    const bytes=document.getElementById("content:"+name)?.textContent;
-    urls.set(name,bytes?"data:image/png;base64,"+bytes:gameAssetURL(name));
-  }
   const img=element("img","print-"+key);
-  img.alt="";img.draggable=false;img.src=urls.get(name)!;
+  img.alt="";img.draggable=false;img.src=illustrationURL(albumMedia[key]);
   return img;
 }
 
@@ -137,7 +130,7 @@ export function createAlbum(root:HTMLElement,hold:()=>()=>void,refresh:()=>void)
   let timer:number|undefined;
   function fail(message:string){
     if(timer!==undefined)clearTimeout(timer);
-    (root.querySelector("dialog[open]:not(#folio-menu)")??root).append(notice);
+    (root.querySelector("dialog[open]")??root).append(notice);
     notice.hidden=false;notice.textContent=message;
     timer=window.setTimeout(()=>{notice.hidden=true;},4000);
   }
@@ -172,4 +165,39 @@ export function createAlbum(root:HTMLElement,hold:()=>()=>void,refresh:()=>void)
     }catch{close();fail("没能打开这一幕，稍后可以从手账再看。");}
   }
   return {play,active:()=>!!release,close,destroy(){close();clearTimeout(timer);notice.remove();dialog.remove();}};
+}
+
+// A cold font decode or GPU paint can take longer than the entire slide.
+// Follow the CSS path without spending it on frames that weren't presented.
+function paceEntrance(surface: HTMLDialogElement) {
+  const slides = surface.getAnimations().filter(a => a instanceof CSSTransition &&
+    ["transform", "opacity"].includes(a.transitionProperty));
+  if (!slides.length) return;
+  // Don't take the clock away from CSS until the first frame arrives.
+  // A suspended frame loop must not leave the controls off screen.
+  requestAnimationFrame(start => {
+    const travel = slides.filter(a => a.playState === "running").map(animation => {
+      animation.pause();
+      animation.currentTime = 0;
+      return { animation, end: Number(animation.effect!.getComputedTiming().endTime) };
+    });
+    if (!travel.length) return;
+    // Brief hitches should not eat the entrance. If rendering stalls for
+    // several whole trips, finish the opening on resume.
+    const deadline = start + 3 * Math.max(...travel.map(t => t.end));
+    let elapsed = 0, last = start;
+    function frame(now: number) {
+      elapsed += Math.min(now - last, 1000 / 30);
+      last = now;
+      let moving = false;
+      for (const { animation, end } of travel) {
+        // Closing cancels the old transition. Its replacement belongs to CSS.
+        if (animation.playState !== "paused") continue;
+        if (elapsed >= end || now >= deadline) animation.finish();
+        else { animation.currentTime = elapsed; moving = true; }
+      }
+      if (moving) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  });
 }

@@ -5,29 +5,23 @@ export const tasks=[
   ["daily","日记与记忆整理"],["growth","人格成长"],["oracle","神谕"],
 ] as const;
 export type TaskName=typeof tasks[number][0];
-export const modules={
-  understand:{slot:"understand",label:"心态判断",personal:true},
-  express:{slot:"express",label:"澪的交流",personal:true},
-  initiative:{slot:"express",label:"主动交流",personal:true},
-  autonomy:{slot:"express",label:"自主生活",personal:true},
-  social:{slot:"express",label:"同学社交",personal:true},
-  growth:{slot:"express",label:"人格成长",personal:true},
-  daily:{slot:"daily",label:"日记与记忆整理",personal:true},
-  story:{slot:"story",label:"故事候选与规划",personal:false},
-  plan:{slot:"plan",label:"神谕规划",personal:false},
-  verify:{slot:"verify",label:"神谕复核",personal:false},
-} as const;
-export type JobKind=keyof typeof modules;
-export const kinds=Object.keys(modules) as JobKind[];
+export const kinds=["understand","express","initiative","autonomy","social","growth","daily","story","plan","verify"] as const;
+export type JobKind=typeof kinds[number];
 export const isWish=(kind:JobKind)=>kind==="plan"||kind==="verify";
-export function classify(r:TaskRequest):JobKind{
-  if(r.data.mind==="growth")return "growth";
-  if(r.data.mind==="peer"||r.data.mind==="notice")return "social";
-  if(r.data.mind==="solo")return "autonomy";
-  switch(r.task){
-    case "daily":case "understand":case "story":return r.task;
-    case "express":return r.data.pair?r.social?"social":"autonomy":r.initiative?"initiative":"express";
+export const personal=(kind:JobKind)=>kind!=="story"&&!isWish(kind);
+// The town only accepts requests from the mind runner. Reject an unknown
+// envelope instead of letting it spend the default voice authorization.
+export function classify(r:TaskRequest,aoniwa:boolean):JobKind{
+  if(!aoniwa)return r.task==="express"&&r.initiative?"initiative":r.task;
+  switch(r.data.mind){
+    case "voice":if(r.actor==="lead"&&r.task==="express")return "express";break;
+    case "judge":if(r.actor==="lead"&&r.task==="understand")return "understand";break;
+    case "peer":case "notice":if(r.task==="express")return "social";break;
+    case "solo":if(r.task==="express")return "autonomy";break;
+    case "growth":if(r.task==="express")return "growth";break;
+    case "review":case "supplement":if(r.task==="daily")return "daily";break;
   }
+  throw Error("无法确认青庭任务，未发送请求。");
 }
 
 // Public form fields are the single source of transport settings. Preferences
@@ -57,9 +51,5 @@ export function parsePolicy(text:string):Policy{
 }
 export function loadPolicy():Policy{
   const text=typeof window==="undefined"?null:window.localStorage.getItem(policyKey);
-  // A pre-release preferences key may represent a disabled paid feature.
-  // Require new explicit settings, without parsing or importing old routes.
-  if(text===null&&typeof window!=="undefined"&&window.localStorage.getItem("shoujo.model.policy.v1")!==null)
-    throw Error("请先确认并应用当前任务开关。");
   return text===null?{version:2,rules:{}}:parsePolicy(text);
 }

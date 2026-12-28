@@ -162,8 +162,7 @@ export function validStock(value: unknown, keys: object, provenance?:Pick<LifeCo
 }
 export const stockUnits = qty;
 
-/** Validate the provenance added by the experimental rules, not old saves or
- * an inferred inventory history. Stock changes still use the normal economy. */
+/** Trace registered production lots from their receipts through each transfer. */
 export function assertSupplyOrigins(life:LifeConfig,journal:readonly HistoryEntry[],read:(actor:string)=>Person) {
   const items=life.supplyProvenance;
   if(!items)return;

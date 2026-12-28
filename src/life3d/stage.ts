@@ -22,7 +22,7 @@ import type { VisualReply } from "../interaction/voice-book.ts";
 import { Lens } from "./camera.ts";
 import { ObservationCamera } from "./observation-camera.ts";
 import { fixture, familyOf, type Anchor, type Clips, type Locations } from "./catalog.ts";
-import { frameCast } from "./cast-shot.ts";
+import { frameCast,inFrame } from "./cast-shot.ts";
 import { Company } from "./company.ts";
 import { LightRig } from "./lighting.ts";
 import { Mio, smooth } from "./mio.ts";
@@ -592,8 +592,9 @@ export class LifeStage {
     if(arrival)return arrival.target==="privacy"?"bath-approach":"room-approach";
     if(shot.private||v.shot.private)return "private";
     if(shot!==this.playback.current||meta?.posture==="transition")return "transition";
-    if(!actor.visible&&!this.company.showing(town.id))return "unoccupied";
-    if(town.action?.id==="compare-roles"&&town.action.partners.includes("rina")&&!this.company.showing("rina"))
+    if(!actor.visible&&!this.company.shownActor(town.id))return "unoccupied";
+    if(town.id==="lead"&&town.action?.id==="compare-roles"&&town.action.partners.includes("rina")&&
+        (!inFrame(camera,actor)||!inFrame(camera,this.company.shownActor("rina"))))
       return "unoccupied";
     return "ordinary";
   }

@@ -75,11 +75,9 @@ export function defaultPolicy(): Policy {
 }
 export type Receipt = { source: "direct" | "wish"; identity: string; chains: string[]; at: number };
 export type DivineState = { version: 1; stages: string[]; powers: string[]; receipts: Record<string, Receipt>;
-  recipes: Record<string, Json>; domains?: Record<string, string>; extensionsEnabled?: boolean };
+  recipes: Record<string, Json>; domains?: Record<string, string>; extensionsEnabled: boolean };
 export function acquire(s: DivineState, policy: Policy, stage: string): void {
-  recordGrant(s, stage, policy.stages[ref(stage, policy.stages)]!);
-}
-export function recordGrant(s: DivineState, stage: string, powers: readonly Json[]): void {
+  const powers = policy.stages[ref(stage, policy.stages)]!;
   if (!s.stages.includes(stage)) s.stages.push(stage);
   for (const value of powers) {
     const power = id(value);
@@ -87,7 +85,7 @@ export function recordGrant(s: DivineState, stage: string, powers: readonly Json
   }
 }
 export function initialState(policy: Policy): DivineState {
-  const state: DivineState = { version: 1, stages: [], powers: ["observe", "communicate"], receipts: {}, recipes: {} };
+  const state: DivineState = { version: 1, stages: [], powers: ["observe", "communicate"], receipts: {}, recipes: {}, extensionsEnabled: false };
   for (const [key, domain] of Object.entries(policy.domains ?? {})) {
     if (!id(key).startsWith("domain.") || !domain.values.length || domain.values.length > 64 ||
         !domain.values.every((value) => id(value) === value) || !domain.values.includes(domain.initial))

@@ -18,7 +18,7 @@ type Dimensions = { support: number; criticism: number; pressure: number; goal: 
   conflicting: boolean; threshold: number };
 export type EnhancedAppraisal = Appraisal & { rules: typeof experimentalAppraisal; dimensions: Dimensions;
   subject: Omit<AppraisalSubject,"goals"> & {goals:string[]} };
-export type EventAppraisal = (Appraisal & { rules: "heard-appraisal.legacy" }) | EnhancedAppraisal;
+export type EventAppraisal = (Appraisal & { rules?: never }) | EnhancedAppraisal;
 const support = (kind: Meaning["kind"]) => kind === "care" || kind === "comfort" || kind === "praise";
 const directive = (kind: Meaning["kind"]) => kind === "request" || kind === "arrange" || kind === "suggest";
 const unit = (n: number) => Math.max(0,Math.min(1,n));
@@ -86,7 +86,7 @@ export function evaluateHeard(event: HeardEvent, subject: AppraisalSubject, rule
   const identity = {event:id,actor,timeline,at,source};
   if (!rules) {
     const desirability = Number(event.items.some(x=>support(x.kind))) - Number(event.items.some(x=>x.kind === "criticize"));
-    return {...identity,rules:"heard-appraisal.legacy", evidence:event.items.map(x=>({...x,via:"semantic"})),desirability,importance:Math.abs(desirability)};
+    return {...identity,evidence:event.items.map(x=>({...x,via:"semantic"})),desirability,importance:Math.abs(desirability)};
   }
   const spoken = speakerText(event.original);
   const eligible = personalEvidence(event,spoken);
@@ -121,7 +121,7 @@ export function evaluateHeard(event: HeardEvent, subject: AppraisalSubject, rule
 export function heardImpact(appraisal: EventAppraisal, subject: Pick<AppraisalSubject,"trust"|"ease">,
   scales: {moodScale:number; relationScale:number}) {
   const {desirability:v} = appraisal;
-  if (appraisal.rules === "heard-appraisal.legacy") {
+  if (!appraisal.rules) {
     return {mood:v * scales.moodScale * (.55 + subject.trust/150 + (100-subject.ease)/175),
       trust:bound(subject.trust + v * scales.relationScale)-subject.trust};
   }

@@ -1,4 +1,4 @@
-// Explicit research and historical replay configurations. Never registered by the desktop entry.
+// Explicit research configurations. Never registered by the desktop entry.
 import type { SimulationRegistry } from "../core/registry.ts";
 import type { EngineSnapshot } from "../core/world.ts";
 import type { LifeConfig } from "../life/types.ts";
@@ -7,7 +7,7 @@ import type { InteractionOptions } from "../interaction/types.ts";
 import { mioCorpusV1, mioCorpusV2, mioDossierV1 } from "../content/town/mio-language.ts";
 import { townDossiers } from "../content/town/actor-dossiers.ts";
 import { townPersonaGrowth } from "../content/town/persona-growth.ts";
-import { registerMioNarrativeReview, withMioReviewSnapshot } from "../interaction/mio-narrative-review.ts";
+import { registerMioNarrativeReview, assertMioReview } from "../interaction/mio-narrative-review.ts";
 import { townExperienceAppraisals } from "../content/town/experience-appraisals.ts";
 import { experimentalAppraisal } from "../interaction/appraisal.ts";
 import { registerRSeriesReceipts } from "../adapters/r-series-commit.ts";
@@ -26,14 +26,14 @@ import { withPracticeChoice } from "../interaction/practice-choice.ts";
 import { settleTrialOutcome } from "../interaction/practice-isolation.ts";
 
 export type TownTrial =
-  Pick<InteractionOptions,"appraisalRules"|"languageRules"|"rSeriesContext"|"rSeriesNaturalBoundary"|"rSeriesRecall"|"rSeriesMemoryRevisions"|"rSeriesRecallBias"|"rSeriesRecallBudget"|"rSeriesRecallSemantic"|"rSeriesRecallRandom"|"rSeriesReplyGist"|"rSeriesReflection"|"rSeriesPlanning"|
+  Pick<InteractionOptions,"appraisalRules"|"rSeriesContext"|"rSeriesNaturalBoundary"|"rSeriesRecall"|"rSeriesMemoryRevisions"|"rSeriesRecallBias"|"rSeriesRecallBudget"|"rSeriesRecallSemantic"|"rSeriesRecallRandom"|"rSeriesReplyGist"|"rSeriesReflection"|"rSeriesPlanning"|
     "rSeriesPractice"|"rSeriesEvolution"|"rSeriesPracticeShadow"|"rSeriesPracticeLimits"|"rSeriesPracticeFamilies"|"rSeriesPracticeSequences"|"rSeriesPracticeTrial"> &
-  {languageRevision?:1|2;rSeriesPersona?:boolean;rSeriesAppraisal?:boolean;rSeriesHearing?:boolean|"admission";rSeriesIntents?:boolean;
+  {languageRules?:NonNullable<InteractionOptions["languageRules"]>|"control";rSeriesPersona?:boolean;rSeriesAppraisal?:boolean;rSeriesHearing?:boolean;rSeriesIntents?:boolean;
     rSeriesLife?:readonly LocalLifeMechanism[];rSeriesLifeIntentions?:"observe";
     rSeriesSocial?:false|LocalSocialMode;rSeriesRecallDomains?:boolean;rSeriesPersonaGrowth?:boolean};
 
 export function prepareTownTrial(life:LifeConfig,options:InteractionOptions,observed:NonNullable<StoryHooks["claims"]>,
-  {languageRevision,rSeriesPersona=false,rSeriesAppraisal=false,rSeriesHearing=false,rSeriesIntents=false,rSeriesLife,
+  {languageRules,rSeriesPersona=false,rSeriesAppraisal=false,rSeriesHearing=false,rSeriesIntents=false,rSeriesLife,
   rSeriesSocial=false,rSeriesLifeIntentions,rSeriesRecallDomains=false,rSeriesPersonaGrowth=false,...experiment}:TownTrial) {
   const local=rSeriesLife?prepareLocalLife(life,rSeriesLife,townAutonomy):undefined;
   if(rSeriesLifeIntentions!==undefined){
@@ -46,6 +46,7 @@ export function prepareTownTrial(life:LifeConfig,options:InteractionOptions,obse
     enableLocalSocial(life,townSocial,rSeriesSocial);
   }
   Object.assign(options,experiment);
+  if(languageRules&&languageRules!=="control")Object.assign(options,{languageRules});
   if(rSeriesAppraisal)Object.assign(options,{appraisalRules:experimentalAppraisal,rSeriesAppraisals:townExperienceAppraisals});
   if(options.rSeriesPracticeShadow)life.auditActionStart=annotatePracticeStart;
   if(options.rSeriesPracticeTrial)life.settleActionResult=settleTrialOutcome;
@@ -59,9 +60,10 @@ export function prepareTownTrial(life:LifeConfig,options:InteractionOptions,obse
   if(rSeriesRecallDomains)options.recallVocabulary=townRecallDomains;
   if (rSeriesPersona) options.personaDossiers=townDossiers;
   if(rSeriesPersonaGrowth)options.personaGrowth=townPersonaGrowth;
-  if (rSeriesHearing) options.rSeriesHearing=rSeriesHearing;
+  if(typeof rSeriesHearing!=="boolean")throw Error("仅支持现行本人理解规则");
+  if(rSeriesHearing)options.rSeriesHearing=true;
   if (options.languageRules) {
-    const contextVersion = options.languageRules==="profile" ? 1 : languageRevision??2;
+    const contextVersion = options.languageRules==="profile" ? 1 : 2;
     options.languageEditions = Object.freeze({lead:Object.freeze({version:`mio-language.v${contextVersion}`,contextVersion,
       dossier:mioDossierV1,samples:contextVersion===1 ? mioCorpusV1 : mioCorpusV2})});
   }
@@ -84,7 +86,7 @@ export function prepareTownTrial(life:LifeConfig,options:InteractionOptions,obse
     (ctx,w,m,facts,story)=>settleAssociation(ctx,w,m,facts,story,options):undefined,rSeriesLifeIntentions,options):undefined;
   const socialPlan=localPlan&&rSeriesSocial?withLocalSocial(localPlan,townSocial,townAutonomy,(ctx,s,first)=>observed(ctx,s,first)):localPlan;
   const planning=socialPlan&&options.rSeriesPracticeTrial?withPracticeChoice(socialPlan):socialPlan;
-  return {planning,languageTrial:languageRevision!==undefined||options.languageRules!==undefined,
+  return {planning,languageTrial:languageRules!==undefined,
     install(registry:SimulationRegistry) {
       if (rSeriesPersona) registerMioNarrativeReview(registry);
       if (rSeriesIntents||options.rSeriesPractice) registerRSeriesReceipts(registry);
@@ -93,8 +95,8 @@ export function prepareTownTrial(life:LifeConfig,options:InteractionOptions,obse
       if (local) registerLocalLife(registry,life);
       if (rSeriesSocial) registerLocalSocial(registry,life);
       return {
-        migrate:(snapshot:EngineSnapshot)=>rSeriesPersona?withMioReviewSnapshot(snapshot):snapshot,
         verify(snapshot:EngineSnapshot) {
+          if(rSeriesPersona)assertMioReview(snapshot);
           if(local)assertLocalLife(snapshot,life,townAutonomy);
           if(rSeriesSocial)assertLocalSocial(snapshot,life,townSocial);
           if(rSeriesIntents) assertDurableIntention(snapshot,options,life);

@@ -2,7 +2,7 @@
 // to observe; they cannot set an action, choose a location or edit a save.
 import {pathToFileURL} from 'node:url';
 import {writeTownPage} from './town-page.mjs';
-import {build} from 'esbuild';
+import {buildInspection} from '../inspection-build.mjs';
 import {chromium} from 'playwright-core';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -30,7 +30,7 @@ const plan=snapshots.map(key=>{
  return {actor,key,stamp};
 }).sort((a,b)=>a.stamp-b.stamp);
 await mkdir(out,{recursive:true});
-const live=await build({stdin:{contents:`
+const live=await buildInspection({stdin:{contents:`
  import {createStage} from './src/life3d/stage.ts';
  document.addEventListener('life-frame',e=>window.frame=e.detail,true);
  window.ready=createStage(document.querySelector("canvas")).then(s=>{

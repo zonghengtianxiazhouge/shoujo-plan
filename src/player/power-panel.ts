@@ -1,6 +1,5 @@
-import { edgeBar, rule } from "./scene-frame.ts";
+import { edgeBar } from "./scene-frame.ts";
 import { weatherArt } from "./wind-sky.ts";
-import { stampTime } from "./folio-elements.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 import type { Feedback } from "../observation/types.ts";
 import { canUseOracle } from "./discovery.ts";
@@ -23,25 +22,25 @@ function syncChoices(select:HTMLSelectElement, choices:readonly Choice[]) {
 const entry = (key:string,title:string,glyph:Icon,content:string) => `
   <section class="power-card" id="power-${key}" aria-labelledby="${key}-title">
     ${key==="weather"?`<div class="sky-dial" aria-hidden="true"></div>
-    <div class="sky-place">${icon("place")}<span id="weather-target"></span><time id="sky-time"></time></div>`:""}
+    <div class="sky-place"><span id="weather-target"></span><span id="sky-time"></span></div>`:""}
     <header class="power-card-heading">${icon(glyph)}<h3 id="${key}-title">${title}</h3><small id="${key}-lock">尚未觉醒</small></header>
     <div class="power-controls" id="${key}-controls" hidden>${content}</div>
   </section>`;
 
-export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:()=>void,returnToScene?:()=>void,wind=false,
+export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:()=>void,returnToScene?:()=>void,
   service?:(action:"share"|"settings")=>void|Promise<string>) {
   const node=element("dialog","power-dialog");node.id="panel";node.setAttribute("aria-labelledby","power-title");
   const powers=[["weather","天象","sun"],["gift","赐予","gift"],["passage","通行","door"],["oracle","神谕","speech"]] as const;
-  node.innerHTML=`${edgeBar(true,wind)}
+  node.innerHTML=`${edgeBar(true)}
     <div class="divine-desk"><nav aria-label="权能" class="divine-menu">
-    ${wind?'<h2 class="wind-heading">神谕与权能</h2>':""}
+    <h2 class="wind-heading">神谕与权能</h2>
     ${powers.map(([id,title,glyph])=>`<button type="button" id="tab-${id}" data-power="${id}" aria-controls="power-${id}">${icon(glyph)}${title}</button>`).join("")}
     </nav>
     <div id="panel-body" class="power-body power-grid">${entry("weather","天象","rain",`
       <div class="power-buttons">
       <button type="button" class="ui-button" id="call-rain">${icon("rain")}降雨</button>
       <button type="button" class="ui-button" id="call-clear">${icon("sun")}放晴</button>
-      <button type="button" class="ui-button" id="release-rain">结束人工降雨</button></div>`)}
+      <button type="button" class="ui-button" id="release-rain">恢复自然天气</button></div>`)}
     ${entry("gift","赐予","divine",`
       <p class="muted">给澪留下一份钱或物品，由她决定怎么用。</p>
       <button type="button" class="ui-button" id="give-coins">赠予 60 元</button>
@@ -72,11 +71,10 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:
       <button type="button" id="chance-pocket" hidden>翻开手账 · 留给澪的　↗</button>`)}
       <p id="holdings" class="muted" hidden></p>
       <p id="panel-note" class="inline-notice" role="status" aria-atomic="true"></p>
-    </div></div>
-    <footer class="leaf-foot"><div><kbd>↑ ↓</kbd> 切换权能</div>${rule}<div><kbd>Enter</kbd> 确认</div></footer>`;
+    </div></div>`;
   const el=<T extends HTMLElement=HTMLElement>(id:string)=>node.querySelector<T>("#"+id)!;
   const sky=node.querySelector<HTMLElement>(".sky-dial")!;
-  if(wind)for(const [id] of powers){
+  for(const [id] of powers){
     const line=el("tab-"+id);line.classList.add("wind-index-item");
     const tail=element("small");tail.id="hint-"+id;
     const lock=element("span","wind-lock");lock.ariaLabel="尚未觉醒";
@@ -125,25 +123,19 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:
   function card(key:string,unlocked:boolean){
     el(key+"-lock").hidden=unlocked;
     el(key+"-controls").hidden=!unlocked;
-    if(wind){
-      const button=btn("tab-"+key);
-      button.toggleAttribute("data-locked",!unlocked);
-      button.querySelector<HTMLElement>(".wind-lock")!.hidden=unlocked;
-      button.setAttribute("aria-describedby",key+(unlocked?"-title":"-lock"));
-    }
+    const button=btn("tab-"+key);
+    button.toggleAttribute("data-locked",!unlocked);
+    button.querySelector<HTMLElement>(".wind-lock")!.hidden=unlocked;
+    button.setAttribute("aria-describedby",key+(unlocked?"-title":"-lock"));
   }
   function weather(mode:"rain"|"clear"|"release"){
     const game=world.game;
     if(!game||!game.powers().rain||blocked())return;
-    if(!game.powers().modern){
-      if(mode==="rain")void run(g=>g.direct("rain"));return;
-    }
     if(game.powerOptions().weatherTarget===null){refresh();return;}
     void run(g=>g.performPower({kind:"weather",weather:mode}));
   }
   function give(key:string,quantity:number){
     const game=world.game;if(!game||!game.powers().grantCoins||blocked())return;
-    if(!game.powers().modern){if(key==="cny"&&quantity===60)void run(g=>g.direct("coins"));return;}
     const item=game.powerOptions().gifts.find(g=>g.id===key);
     if(!item||!Number.isSafeInteger(quantity)||quantity<1||quantity>item.max){refresh();return;}
     void run(g=>g.performPower({kind:"gift",key,quantity}));
@@ -161,7 +153,7 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:
   el<HTMLFormElement>("gift-form").onsubmit=e=>{e.preventDefault();give(giftKey.value,qty.valueAsNumber);};
   el<HTMLFormElement>("passage-form").onsubmit=e=>{
     e.preventDefault();const game=world.game;
-    if(!game||!game.powers().modern||!game.powers().passage||blocked())return;
+    if(!game||!game.powers().passage||blocked())return;
     const options=game.powerOptions(),mins=Number(duration.value);
     if(!options.places.some(p=>p.id===place.value)||!options.durations.includes(mins)||!["open","close"].includes(passageAction.value)){refresh();return;}
     void run(g=>g.performPower({kind:"passage",place:place.value,closed:passageAction.value==="close",durationMinutes:mins}));
@@ -201,44 +193,36 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:
     }));
   };
   function refresh(p=world.game!.powers()){
-    const busy=blocked(),modern=!!p.modern,oracle=canUseOracle(p);
-    const options=modern ? world.game!.powerOptions() : null;
-    card("weather",p.rain);card("gift",p.grantCoins);card("passage",modern&&!!p.passage);card("oracle",oracle);
-    el("tab-passage").hidden=!modern;
-    el("tab-oracle").hidden=!modern&&!oracle;
-    select(el("tab-"+selected).hidden?"weather":selected);
-    if(world.mioView){
-      const view=world.mioView();
-      const weather=view.weatherLabel??(wind&&!view.town?.journey?"晴":undefined);
-      stampTime(el("sky-time"),view.time,weather,"weather");
-      el("power-weather").dataset.rain=String(view.weatherLabel==="雨");
-      if(wind){
-        const hour=new Date(view.time).getUTCHours();
-        const night=hour>=18||hour<6,rain=view.weatherLabel==="雨";
-        const mode=rain?"rain":weather==="阴"?"overcast":night?"moon":"sun";
-        if(sky.dataset.sky!==mode){
-          sky.dataset.sky=mode;sky.innerHTML=weatherArt(night,rain,weather==="阴");
-        }
-        setText(el("hint-weather"),p.rain?weather??"":"");
-      }
+    const busy=blocked(),oracle=canUseOracle(p);
+    const options=world.game!.powerOptions();
+    card("weather",p.rain);card("gift",p.grantCoins);card("passage",p.passage);card("oracle",oracle);
+    select(selected);
+    const view=world.mioView();
+    const weather=view.weatherLabel??(!view.town?.journey?"晴":undefined);
+    setText(el("sky-time"),weather??"");
+    el("power-weather").dataset.rain=String(view.weatherLabel==="雨");
+    const hour=new Date(view.time).getUTCHours();
+    const night=hour>=18||hour<6,rain=view.weatherLabel==="雨";
+    const mode=rain?"rain":weather==="阴"?"overcast":night?"moon":"sun";
+    if(sky.dataset.sky!==mode){
+      sky.dataset.sky=mode;sky.innerHTML=weatherArt(night,rain,weather==="阴");
     }
+    setText(el("hint-weather"),p.rain?weather??"":"");
     el("holdings").hidden=!world.transparent;
     setText(el("holdings"),world.transparent?`澪的余额：${p.coins} 元`:"");
-    setText(el("weather-target"),options ? options.weatherTarget===null ? "目前无法确定澪的位置，等她到达后再试。" : options.weatherTarget : "改变澪所在地点的天气。");
+    setText(el("weather-target"),options.weatherTarget??"目前无法确定澪的位置，等她到达后再试。");
     for(const id of ["call-rain","call-clear","release-rain"]){
-      btn(id).disabled=busy||!p.rain||options?.weatherTarget===null;
-      btn(id).hidden=!modern&&id!=="call-rain"||wind&&id==="release-rain"&&!options?.manualWeather;
+      btn(id).disabled=busy||!p.rain||options.weatherTarget===null;
+      btn(id).hidden=id==="release-rain"&&!options.manualWeather;
     }
-    if(wind)setText(btn("release-rain"),"恢复自然天气");
-    const money=options?.gifts.find(g=>g.id==="cny");
-    const quick=btn("give-coins");quick.disabled=busy||!p.grantCoins||(modern&&(money?.max??0)<60);
-    el("gift-custom").hidden=!modern;
-    el("gift-pocket").hidden=!showGifts||!modern||!p.grantCoins||!world.parcels().length;
-    el("chance-pocket").hidden=!showGifts||!modern||!oracle||!world.opportunities().length;
-    const gifts=options?.gifts??[];syncChoices(giftKey,gifts);
+    const money=options.gifts.find(g=>g.id==="cny");
+    const quick=btn("give-coins");quick.disabled=busy||!p.grantCoins||(money?.max??0)<60;
+    el("gift-pocket").hidden=!showGifts||!p.grantCoins||!world.parcels().length;
+    el("chance-pocket").hidden=!showGifts||!oracle||!world.opportunities().length;
+    const gifts=options.gifts;syncChoices(giftKey,gifts);
     const item=gifts.find(g=>g.id===giftKey.value),isMoney=item?.id==="cny";
     setText(el("gift-unit"),isMoney?"金额（元）":"数量");
-    const giftBlocked=busy||!p.grantCoins||!modern;
+    const giftBlocked=busy||!p.grantCoins;
     giftKey.disabled=giftBlocked||!gifts.length;
     qty.disabled=giftBlocked||!item||item.max<1;qty.max=String(item?.max??0);
     btn("give-selected").disabled=qty.disabled||!Number.isSafeInteger(qty.valueAsNumber)||!qty.validity.valid;
@@ -246,9 +230,9 @@ export function createPowerPanel(world:PlayerRuntime,redraw:()=>void,showGifts?:
       qty.validity.rangeOverflow?"当前无法全部交付，请减少数量。":
       !Number.isSafeInteger(qty.valueAsNumber)||qty.valueAsNumber<1?"请输入大于零的整数。":"";
     el("gift-hint").hidden=!giftHint;setText(el("gift-hint"),giftHint);
-    syncChoices(place,options?.places??[]);
-    syncChoices(duration,(options?.durations??[]).map(n=>({id:String(n),label:n%60===0?`${n/60} 小时`:`${n} 分钟`})));
-    const passageBlocked=busy||!modern||!p.passage;
+    syncChoices(place,options.places);
+    syncChoices(duration,options.durations.map(n=>({id:String(n),label:n%60===0?`${n/60} 小时`:`${n} 分钟`})));
+    const passageBlocked=busy||!p.passage;
     place.disabled=passageBlocked||place.options.length===0;
     duration.disabled=passageAction.disabled=passageBlocked||duration.options.length===0;
     btn("apply-passage").disabled=place.disabled||duration.disabled||!place.value||!duration.value;

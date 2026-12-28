@@ -4,7 +4,7 @@ import {bindMioSession} from "../src/app/mio-session.ts";
 import {playerRuntime} from "../src/player/runtime.ts";
 import { TownResume } from "../src/player/model-entry.ts";
 import {destination,presetRates} from "../src/player/pace.ts";
-import {readManualSave,writeRuntimeCache} from "../src/storage/schemas.ts";
+import {readManualSave,writeManualSave,writeRuntimeCache} from "../src/storage/schemas.ts";
 import {officialTown} from "../src/app/town-session.ts";
 import {log,type Concern} from "../src/interaction/mind/types.ts";
 import {MINUTE} from "../src/life/types.ts";
@@ -13,8 +13,7 @@ import type {TaskPort,TaskRequest} from "../src/model/tasks.ts";
 const town=officialTown();
 const monday=Date.UTC(2026,11,7);
 
-async function schoolDay(step:number,{lookUp=false,keepLead=true}={}){
-  const engine=town.start(undefined,"aoniwa-opening"),session=bindMioSession(engine,town);
+function model({lookUp=false,keepLead=true}={}){
   const calls:TaskRequest[]=[];
   const port:TaskPort={async respond(r){
     calls.push(r);
@@ -33,59 +32,73 @@ async function schoolDay(step:number,{lookUp=false,keepLead=true}={}){
       kind==="voice"?{mind:"？",say:"你好。",next:"unsure"}:{mind:"",say:""};
     return {text:JSON.stringify(out)};
   }};
+  return {calls,port};
+}
+
+async function schoolDay(step:number,settings?:Parameters<typeof model>[0]){
+  const engine=town.start(undefined,"aoniwa-opening"),session=bindMioSession(engine,town);
+  const {calls,port}=model(settings);
   try{
-    session.ordinary(port);session.enablePairs();
+    session.ordinary(port);
+    assert.equal(session.schoolLife.active,false);
+    session.enablePairs();
+    assert.equal(session.schoolLife.active,true);
     await session.say("你好");
-    for(const until of [monday,monday+18*60*MINUTE]){
-      while(engine.nowMs<until)await session.advance(Math.min(step,until-engine.nowMs));
+    for(const end of [monday,monday+1080*MINUTE]){
+      while(engine.nowMs<end)await session.advance(Math.min(step*MINUTE,end-engine.nowMs));
     }
     const night=log(engine).find(e=>e.kind==="review"&&e.actor==="chinatsu"&&e.at<=monday);
     assert.ok(night?.kind==="review");
-    assert.equal(night.value.mood_and_concerns.keep_concerns.some(c=>c.remind==="lead"),keepLead);
-    const choices=log(engine).filter(e=>e.kind==="turn"&&e.cue.scene==="peer"&&e.at>=monday&&e.result);
-    const counts=session.schoolLife.decisions();
+    assert.equal(night.value.mood_and_concerns.keep_concerns.some(c=>c.remind==="lead"),settings?.keepLead??true);
+    const turns=log(engine).filter(e=>e.kind==="turn"&&e.cue.scene==="peer"&&e.at>=monday&&e.result);
+    const choices=session.schoolLife.decisions();
+    const schedule=turns.filter(row=>row.actor==="chinatsu").map(row=>new Date(row.at).toISOString().slice(11,16));
+    const packets=calls.filter(r=>r.data.mind==="peer");
+    assert.equal(packets.length,turns.length+Number(!!settings?.lookUp));
     await session.schoolLife.setActive(false);
-    const last=calls.length;
-    await session.advance(monday+24*60*MINUTE-engine.nowMs);
+    assert.equal(session.schoolLife.active,false);
+    const stop=calls.length;
+    await session.advance(monday+1440*MINUTE-engine.nowMs);
     assert.equal(session.schoolLife.decisions().size,0);
-    assert.ok(calls.slice(last).every(r=>r.actor==="lead"&&r.data.mind!=="peer"&&r.data.mind!=="notice"));
-    const saved=engine.snapshot();
-    assert.ok(!saved.journal.some(h=>["school.review","school.direction","pair.record","pair.consider","pair.decide"].includes(h.id)));
-    assert.ok(!calls.some(r=>r.task==="story"));
-    assert.deepEqual(log(town.restore(saved)),log(engine));
-    return {choices,calls:calls.slice(0,last),counts};
+    for(const r of calls.slice(stop)){
+      assert.equal(r.actor,"lead");
+      assert.ok(!["peer","notice"].includes(String(r.data.mind)));
+    }
+    assert.ok(calls.every(r=>r.task!=="story"));
+    const saved=readManualSave(writeManualSave(engine.snapshot()));
+    assert.equal(saved.journal.some(h=>["school.review","school.direction","pair.record","pair.consider","pair.decide"].includes(h.id)),false);
+    const loaded=town.restore(saved);
+    assert.deepEqual(log(loaded),log(engine));
+    return {schedule,choices,turns,packets};
   }finally{session.close();}
 }
+const morning=["07:51","07:53","07:55","07:57"], afternoon=["16:38","16:40","16:42","16:44"];
 
-test("同一周一：分段和整段推进的决定时刻、轮数相同，允许超过七次决定",async()=>{
-  for(const step of [15,24*60]){
-    const {choices,calls,counts}=await schoolDay(step*MINUTE);
-    const times=choices.filter(e=>e.actor==="chinatsu").map(e=>new Date(e.at).toISOString().slice(11,16));
-    assert.deepEqual(times,["07:51","07:53","07:55","07:57","16:38","16:40","16:42","16:44"]);
-    assert.equal(choices.length,16);
-    assert.equal(counts.get("chinatsu"),times.length);
-    assert.equal(counts.get("lead"),times.length/2);
-    assert.equal(counts.get("rina"),times.length/2);
-    assert.equal(calls.filter(r=>r.data.mind==="peer").length,choices.length);
-  }
+test("周一逐刻和整天两次独立推进：同学决定及送达时间不受推进步长影响",async()=>{
+  const chunked=await schoolDay(15),whole=await schoolDay(1440);
+  assert.deepEqual(chunked.turns,whole.turns);
+  assert.deepEqual(chunked.choices,whole.choices);
+  assert.deepEqual(chunked.schedule,[...morning,...afternoon]);
+  assert.equal(chunked.turns.length,16);
+  assert.deepEqual(["chinatsu","lead","rina"].map(id=>whole.choices.get(id)),[8,4,4]);
 });
 
-test("千夏在日结放下对澪的挂念：不强制早晨开口，也不影响放学后的交谈",async()=>{
-  const {choices,counts}=await schoolDay(24*60*MINUTE,{keepLead:false});
-  const times=choices.filter(e=>e.actor==="chinatsu").map(e=>new Date(e.at).toISOString().slice(11,16));
-  assert.deepEqual(times,["16:38","16:40","16:42","16:44"]);
-  assert.equal(counts.get("lead")??0,0);
+test("千夏放下挂念，早晨不再主动开口，仍有放学后的交谈",async()=>{
+  const day=await schoolDay(1440,{keepLead:false});
+  assert.deepEqual(day.schedule,afternoon);
+  assert.equal(day.choices.get("lead")??0,0);
 });
 
-test("千夏多翻查一次就多一次请求，不多结算一句话",async()=>{
-  const {counts,calls}=await schoolDay(24*60*MINUTE,{lookUp:true});
-  assert.equal(counts.get("chinatsu"),8);
-  const peer=calls.filter(r=>r.actor==="chinatsu"&&r.data.mind==="peer");
-  assert.equal(peer.length,9);
-  assert.equal(peer.filter(r=>JSON.parse(r.prompt).翻书结果).length,1);
+test("翻书只增加一次实际请求，不能多记一轮决定",async()=>{
+  const day=await schoolDay(1440,{lookUp:true});
+  assert.equal(day.choices.get("chinatsu"),8);
+  const packets=day.packets.filter(r=>r.actor==="chinatsu");
+  assert.equal(packets.length,9);
+  assert.equal(packets.filter(r=>JSON.parse(r.prompt).翻书结果).length,1);
+  assert.deepEqual(day.schedule,[...morning,...afternoon]);
 });
 
-test("放学后同一小时：四档时钟和节点推进都在第三轮邀请、第四轮答应；慢回复不计时",async()=>{
+function schoolGate(){
   const start=monday+990*MINUTE;
   const engine=town.start(20261206,"aoniwa-opening");
   engine.advanceVirtual(start-engine.nowMs);
@@ -93,32 +106,34 @@ test("放学后同一小时：四档时钟和节点推进都在第三轮邀请�
   assert.ok(destination(start,"school").passed);
   assert.equal(destination(start,"evening").time,monday+1080*MINUTE);
   assert.equal(destination(start,"morning").time,monday+1860*MINUTE);
-  for(const rate of [0,...presetRates]){
-    let mono=0,count=0,calls=0;
-    const port:TaskPort={async respond(r){
-      mono+=3000;calls++;
-      const n=r.data.mind==="peer"?++count:0;
-      const action=n===3?"send_invite_lunch-seat":n===4?"accept_invite":null;
-      return {text:JSON.stringify({mind:"嗯。",say:n===3?"明天一起吃饭？":n?"好啊。":"",do:{beat:n&&n<4?"open":"drop",action,...n===4?{confirm:"accept"}:{}}})};
-    }};
-    const player=playerRuntime(new Date(),()=>mono,{read:()=>raw,write(){}},false,{opening:false,resume:new TownResume(raw,false),
-      connection:{model:"受控回复",attach(session){session.ordinary(port);session.enablePairs();return undefined;}}});
-    try{
-      if(rate){
-        player.submit({type:"rate",channel:"online",rate});
-        // Sparse ticks straddle the 16:38 encounter, with no fresh action log.
-        mono+=60*MINUTE/rate;
-        for(let n=0;n<20;n++){
-          player.tick();
-          if(!player.busy)break;
-          while(player.busy)await new Promise(r=>setImmediate(r));
-        }
-      }else await player.advanceTime(60*MINUTE);
-      const restored=town.restore(readManualSave(player.save())),entries=log(restored);
-      assert.equal(restored.nowMs,start+60*MINUTE);
-      assert.equal(mono,(rate?60*MINUTE/rate:0)+calls*3000);
-      assert.deepEqual(entries.filter(e=>e.kind==="turn"&&e.cue.scene==="peer").map(t=>(t.at-start)/MINUTE),[8,9,10,11]);
-      assert.equal(entries.filter(e=>e.kind==="heard"&&e.booking).length,1);
-    }finally{player.close();}
+  return {raw,start};
+}
+for(const rate of [0,...presetRates])test("放学邀约：第三轮提议，第四轮答应，网络延时不走时，速率="+rate,async t=>{
+  const {raw,start}=schoolGate();
+  let mono=0,count=0,calls=0;
+  const port:TaskPort={async respond(r){
+    mono+=3000;calls++;
+    const n=r.data.mind==="peer"?++count:0;
+    const action=n===3?"send_invite_lunch-seat":n===4?"accept_invite":null;
+    return {text:JSON.stringify({mind:"嗯。",say:n===3?"明天一起吃饭？":n?"好啊。":"",do:{beat:n&&n<4?"open":"drop",action,...n===4?{confirm:"accept"}:{}}})};
+  }};
+  const player=playerRuntime(new Date(),()=>mono,{read:()=>raw,write(){}},false,{opening:false,resume:new TownResume(raw,false),
+    connection:{model:"受控回复",attach(session){session.ordinary(port);session.enablePairs();return undefined;}}});
+  t.after(()=>player.close());
+  const wall=rate?60*MINUTE/rate:0;
+  if(!rate)await player.advanceTime(60*MINUTE);
+  else{
+    player.submit({type:"rate",channel:"online",rate});
+    mono+=wall;
+    for(let n=0;n<20;n++){
+      player.tick();
+      if(!player.busy)break;
+      while(player.busy)await new Promise(r=>setImmediate(r));
+    }
   }
+  const world=town.restore(readManualSave(player.save())),records=log(world);
+  assert.deepEqual([world.nowMs,mono],[start+60*MINUTE,wall+calls*3000]);
+  const exchanges=records.filter(r=>r.kind==="turn"&&r.cue.scene==="peer");
+  assert.deepEqual(exchanges.map(x=>(x.at-start)/MINUTE),[8,9,10,11]);
+  assert.equal(records.filter(x=>x.kind==="heard"&&x.booking).length,1);
 });

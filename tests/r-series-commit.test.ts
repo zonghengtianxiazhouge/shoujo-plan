@@ -32,80 +32,84 @@ function fixture(research=false) {
   return { town, engine, save, original, ticket, command, apply };
 }
 
-for(const research of [true,false])test((research?"研究档":"正式档")+"：先核验分支和旧业务收据；过期的重试不再排约，规范载荷按内容比较", async () => {
-  const { town, engine, save, original, ticket, command, apply } = fixture(research);
-  let source = original, writes = 0;
-  const store = { read:()=>source, readAuthority:async()=>source, async compareAndWrite(expected:string|null, next:string) {
-    assert.equal(expected, source); writes++; source = next;
-  } };
-  const commit = (t = ticket, c = command) => commitRSeries(store, town.restore, t, c, 123, apply);
-  assert.deepEqual(await commit({ ...ticket, identity:{ ...ticket.identity, branchId:"sibling" } }), { status:"wrong_branch" });
-  assert.deepEqual(await commit({ ...ticket, basedOn:{ ...ticket.basedOn, journalCursor:ticket.basedOn.journalCursor-1 } }), { status:"stale" });
-  assert.equal(writes, 0);
-  const first = await commit();
-  assert.equal(first.status, "committed");
-  if (first.status !== "committed") assert.fail();
-  assert.equal(save(engine), original);
-  const saved = readRuntimeCache(source);
-  if(research) assert.equal(saved.offline?.mode, "model");
-  else assert.equal(saved.offline,undefined);
-  assert.equal(saved.checkpointWallMs, 123);
-  assert.deepEqual(town.restore(saved.snapshot).snapshot(), first.engine.snapshot());
-  const next = town.restore(saved.snapshot);
-  next.advanceVirtual(2);
-  source = save(next);
-  const replay = await commit({ ...ticket, attemptId:"late-network-retry" }, { location:"library", decision:"accept" });
-  assert.deepEqual(replay, { status:"replayed", receipt:first.receipt });
-  assert.deepEqual(await commit(ticket, { ...command, location:"bookstore" }), { status:"idempotency_conflict" });
-  assert.deepEqual(await commit({ ...ticket, identity:{ ...ticket.identity, sourceId:"new-1" } }), { status:"expired" });
-  assert.equal(writes, 1);
-  assert.equal(readRuntimeCache(source).snapshot.journal.filter((e) => e.id === "test.booking").length, 1);
+function authority(research=false){
+  const lab=fixture(research);
+  let local=lab.original,current:string|null=local,writes=0;
+  const store={
+    read:()=>local,
+    readAuthority:async()=>current,
+    async compareAndWrite(expected:string|null,proposed:string){
+      assert.equal(expected,current);
+      local=current=proposed;
+      writes++;
+    }
+  };
+  return {...lab,store,replace:(value:string|null)=>{current=value;},writes:()=>writes,
+    stage:(ticket=lab.ticket,payload=lab.command)=>commitRSeries(store,lab.town.restore,ticket,payload,123,lab.apply)};
+}
+function single(file:string){
+  const ids=readRuntimeCache(file).snapshot.journal.map(r=>r.id);
+  for(const id of ["test.booking","r-series.committed"])assert.equal(ids.filter(x=>x===id).length,1);
+}
+
+for(const research of [false,true])test("按分支、游标及内容重放同一回执；过期请求不可新排约："+(research?"实验":"正式"),async()=>{
+  const db=authority(research),ticket=db.ticket;
+  const wrong={...ticket,identity:{...ticket.identity,branchId:"sibling"}};
+  const stale={...ticket,basedOn:{...ticket.basedOn,journalCursor:ticket.basedOn.journalCursor-1}};
+  assert.equal((await db.stage(wrong)).status,"wrong_branch");
+  assert.equal((await db.stage(stale)).status,"stale");
+  assert.equal(db.writes(),0);
+  const result=await db.stage();
+  assert.ok(result.status==="committed");
+  assert.equal(db.save(db.engine),db.original);
+  const checkpoint=readRuntimeCache(db.store.read());
+  assert.deepEqual([checkpoint.offline?.mode,checkpoint.checkpointWallMs],[research?"model":undefined,123]);
+  if(!research)assert.equal(checkpoint.offline,undefined);
+  const later=db.town.restore(checkpoint.snapshot);
+  assert.deepEqual(later.snapshot(),result.engine.snapshot());
+  later.advanceVirtual(2);
+  const current=db.save(later);
+  const store={read:()=>current,readAuthority:async()=>current,compareAndWrite:async()=>assert.fail("只允许读取")};
+  const retry=(token:BoundTicket,body:Json)=>commitRSeries(store,db.town.restore,token,body,124,()=>assert.fail("不得再次排约"));
+  const duplicate=await retry({...ticket,attemptId:"late-network-retry"},{location:"library",decision:"accept"});
+  assert.deepEqual(duplicate,{status:"replayed",receipt:result.receipt});
+  assert.equal((await retry(ticket,{...db.command,location:"bookstore"})).status,"idempotency_conflict");
+  assert.equal((await retry({...ticket,identity:{...ticket.identity,sourceId:"new-1"}},db.command)).status,"expired");
+  single(current);
+  assert.equal(db.writes(),1);
 });
 
-test("写入失败或提交前崩溃不泄漏对白和世界变化；写完未展示能从权威检查点读回", async () => {
-  const { town, engine, save, original, ticket, command, apply } = fixture();
-  let source = original, failure = "";
-  const store = { read:()=>source, readAuthority:async()=>source, async compareAndWrite(expected:string|null, next:string) {
-    assert.equal(source, expected);
-    if (failure === "quota") throw Error("quota");
-    source = next;
-    if (failure === "after") throw Error("crash before UI");
-  } };
-  await assert.rejects(commitRSeries(store, town.restore, ticket, command, 123, () => { throw Error("preflight"); }), /preflight/);
-  assert.equal(source, original);
-  failure = "quota";
-  await assert.rejects(commitRSeries(store, town.restore, ticket, command, 123, apply), /quota/);
-  assert.equal(source, original);
-  assert.equal(save(engine), original);
-  failure = "after";
-  await assert.rejects(commitRSeries(store, town.restore, ticket, command, 123, apply), /crash before UI/);
-  assert.notEqual(source, original);
-  failure = "";
-  const reopened = await commitRSeries(store, town.restore, ticket, command, 124, () => assert.fail("不可重复执行"));
-  assert.equal(reopened.status, "replayed");
-  const state = readRuntimeCache(source).snapshot;
-  assert.equal(state.journal.filter((e) => e.id === "test.booking").length, 1);
-  assert.equal(state.journal.filter((e) => e.id === "r-series.committed").length, 1);
+for(const failure of ["preflight","quota","after"])test("故障边界，回执和业务只同时出现："+failure,async()=>{
+  const db=authority();
+  const store={...db.store,async compareAndWrite(expected:string|null,next:string){
+    if(failure==="quota")throw Error(failure);
+    await db.store.compareAndWrite(expected,next);
+    throw Error("after");
+  }};
+  await assert.rejects(commitRSeries(store,db.town.restore,db.ticket,db.command,123,(e,command)=>{
+    if(failure==="preflight")throw Error(failure);
+    return db.apply(e,command);
+  }),new RegExp(failure));
+  assert.equal(db.save(db.engine),db.original);
+  assert.equal(db.writes(),Number(failure==="after"));
+  if(failure==="after"){
+    assert.notEqual(db.store.read(),db.original);
+    single(db.store.read());
+  }else assert.equal(db.store.read(),db.original);
+  assert.equal((await db.stage()).status,failure==="after"?"replayed":"committed");
+  single(db.store.read());
+  assert.equal(db.writes(),1);
 });
 
-test("旧页回执只读核对当前检查点；同时间线被替换也不能发布旧回执", async () => {
-  const { town, original, ticket, command, apply } = fixture();
-  let local = original, authority: string | null = original;
-  const store = { read:()=>local, readAuthority:async()=>authority, async compareAndWrite(expected:string|null, next:string) {
-    assert.equal(expected, authority);
-    local = authority = next;
-  } };
-  assert.equal((await commitRSeries(store,town.restore,ticket,command,123,apply)).status,"committed");
-  const saved = local;
-  const retry = () => commitRSeries({ ...store, compareAndWrite:async()=>assert.fail("重读不能写存档") },
-    town.restore,ticket,command,124,()=>assert.fail("重试不能重新结算"));
-  assert.equal((await retry()).status,"replayed");
-  authority = original;
-  assert.deepEqual(await retry(),{ status:"stale" });
-  authority = writeRuntimeCache({ ...readRuntimeCache(original),
-    timeline:{ id:"life-00000000000000000000000000000002",parent:null,forkAt:null } });
-  assert.deepEqual(await retry(),{ status:"wrong_branch" });
-  authority = null;
-  assert.deepEqual(await retry(),{ status:"stale" });
-  assert.equal(local,saved);
+test("旧页面保留同一个回执，授权检查点变化则不再交付",async()=>{
+  const db=authority();
+  assert.equal((await db.stage()).status,"committed");
+  const saved=db.store.read(),other=writeRuntimeCache({...readRuntimeCache(db.original),
+    timeline:{id:"life-00000000000000000000000000000002",parent:null,forkAt:null}});
+  for(const [file,status] of [[saved,"replayed"],[db.original,"stale"],[other,"wrong_branch"],[null,"stale"]] as const){
+    db.replace(file);
+    assert.equal((await db.stage()).status,status);
+    assert.equal(db.store.read(),saved);
+    assert.equal(db.writes(),1);
+  }
 });

@@ -16,8 +16,13 @@ export function isAwakeningStage(stage: string): stage is AwakeningStage { retur
 export const powerEdition = (read:AttributeReader):boolean =>
   (read("town.life") as {powerEdition?:unknown}|null)?.powerEdition===TOWN_POWER_EDITION;
 export const townPolicy = ():Policy => {
-  const policy=defaultPolicy();
-  return {...policy,stages:{...policy.stages,...Object.fromEntries(Object.entries(awakening).map(([k,v])=>[k,[...v.powers]]))}};
+  const { initial, extensions, stages } = defaultPolicy();
+  // The town uses temporary public passage, never unrestricted world edits.
+  return { initial, extensions, stages: {
+    initial: stages.initial!,
+    ...Object.fromEntries(Object.entries(awakening).map(([k,v])=>[k,[...v.powers]])),
+    final: stages.final!.filter(power => power !== "environment"),
+  } };
 };
 export function townPowerFallbacks(start:number):Map<string,number> {
   const midnight=nextVirtualMidnight(start);

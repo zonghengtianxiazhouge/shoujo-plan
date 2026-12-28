@@ -69,8 +69,8 @@ function sameExperience(s:InteractionState,story:StoryState,row:Experience,at:nu
   }
   const evidence=items.filter(e=>refs.has(e.ref));
   if(!recent?.length)return {evidence};
-  // The legacy frame stores snippets rather than turn ids. Keep only pairs
-  // already visible to the speaker and unambiguous about this experience.
+  // The speaker receives short quotations without internal turn ids. A quote
+  // shared by two unrelated experiences is not evidence for either one.
   const prior=Object.values(s.turns).filter(t=>t.actor==="lead"&&t.reply&&!t.reply.perspective&&
     t.reply.at<=at&&at-t.reply.at<DAY_MS);
   return {evidence,recent:recent.filter(pair=>{

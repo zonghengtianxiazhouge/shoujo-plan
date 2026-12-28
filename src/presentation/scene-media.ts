@@ -1,4 +1,4 @@
-import {fetchGameAsset,gameAssetURL} from "../adapters/game-assets.ts";
+import {fetchGameAsset} from "../adapters/game-assets.ts";
 import type {SceneResourceReference} from "./types.ts";
 
 export async function sceneDigest(value: ArrayBuffer | string) {
@@ -8,7 +8,7 @@ export async function sceneDigest(value: ArrayBuffer | string) {
 
 const mime:Record<string,string>={webp:"image/webp",png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",avif:"image/avif",ogg:"audio/ogg",wav:"audio/wav",mp3:"audio/mpeg",m4a:"audio/mp4",webm:"video/webm"};
 /** Small published media are read only on an explicit scene cue. The G1 actor adapter handles
- * its own pins and cancellation. file: reads the same embedded bytes, not arbitrary local paths. */
+ * its own pins and cancellation. */
 export async function loadSceneMedia(resources:readonly SceneResourceReference[], signal:AbortSignal){
   const urls=new Map<string,string>();
   const cleanup=()=>{for(const url of urls.values())URL.revokeObjectURL(url);urls.clear();};
@@ -16,8 +16,7 @@ export async function loadSceneMedia(resources:readonly SceneResourceReference[]
     signal.throwIfAborted();signal.addEventListener("abort",cleanup,{once:true});
     for(const r of resources){
       if(r.purpose==="actor"&&!r.key.startsWith("content/portraits/"))continue;
-      const response=location.protocol==="file:"?await fetchGameAsset(r.key):await fetch(gameAssetURL(r.key),{signal});
-      if(!response.ok)throw Error("缺少演出素材："+r.key);
+      const response=await fetchGameAsset(r.key,signal);
       const buf=await response.arrayBuffer();
       if(buf.byteLength!==r.sizeBytes || await sceneDigest(buf)!==r.sha256)throw Error("演出素材与已审阅版本不符");
       signal.throwIfAborted();

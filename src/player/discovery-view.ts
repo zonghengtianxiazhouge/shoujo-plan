@@ -3,7 +3,7 @@ import type { PowerAvailability } from "./discovery.ts";
 import type { PlayerRuntime } from "./runtime.ts";
 import { element, setText } from "./reading-elements.ts";
 
-const noPowers:PowerAvailability = {rain:false,grantCoins:false,opportunity:false};
+const noPowers:PowerAvailability = {rain:false,grantCoins:false,passage:false,oracle:false};
 
 export function createDiscoveryView(root:HTMLElement, world:PlayerRuntime, fresh:boolean, redraw:()=>void) {
   let storage:Storage|undefined;

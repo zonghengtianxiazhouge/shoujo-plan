@@ -17,22 +17,24 @@ test('遮挡工作集按原始落点留足跟拍、证书半径与刷新余量�
  const plan={items:[['houseA',0,0,0,0]]} as Plan;
  const shapes=new Map([['houseA',quad(3)],['small',quad(.1)],
   ['offset',quad(.1).translate(0,0,-150)],['opposite',quad(.1).translate(0,0,100)]]);
- const map=makeSightMap(plan,shapes,[[
-  {record:['small',0,0,-46.448,0],near:0,max:10},
-  {record:['small',0,0,-47,0],near:0,max:10},
-  {record:['small',0,0,-47.01,0],near:0,max:10},
-  {record:['small',0,0,-500,0],near:0},
-  {record:['offset',0,0,-5,0],near:0,max:10},
-  {record:['opposite',0,0,-105,0],near:0,max:10},
- ]]);
+ const objects=[
+  ["small",-46.448,10,1],["small",-47,10,1],["small",-47.01,10,0],
+  ["small",-500,null,1],["offset",-5,10,1],["opposite",-105,10,0],
+ ] as const;
  const eye:Point3=[0,0,4];
- assert.deepEqual([...hiddenFrom({blocks:map.blocks,boxes:map.boxes},eye)],[1,1,1,1,1,1]);
- assert.deepEqual([...hiddenFrom(map,eye)],[1,1,0,1,1,0]);
+ for(const order of [objects,objects.slice().reverse()]){
+  const map=makeSightMap(plan,shapes,[order.map(([id,z,max])=>({
+   record:[id,0,0,z,0] as Plan["items"][number],near:0,...(max===null?{}:{max}),
+  }))]);
+  const unbounded=hiddenFrom({blocks:map.blocks,boxes:map.boxes},eye);
+  assert.deepEqual([...unbounded],order.map(()=>1));
+  assert.deepEqual([...hiddenFrom(map,eye)],order.map(row=>row[3]));
+ }
 });
 
 test('镜头离焦点最远时，遮挡证书也只使用尚未切换远景的原墙面',()=>{
  const shapes=new Map([['houseA',quad(6)],['target',quad(1)]]);
- for(const d of [79.9,80,80.01,81,121]){
+ for(const d of [79.9,79.999,80,80.001,80.01,81,121]){
   const map=makeSightMap({items:[['houseA',0,0,-d,0]]} as Plan,shapes,[
    [{record:['target',0,0,-130,0],near:0}],
   ]);
@@ -47,20 +49,26 @@ test('方向分组在八个卦限、扇区和高度分界、主轴并列及墙�
  for(const x of coords)for(const y of coords)for(const z of coords){
   boxes.set([x+eye[0],y+eye[1],z+eye[2],.13,.1,.22],n);n+=6;
  }
- for(const normal of [[1,0,0],[0,1,0],[0,0,1],[.6,0,.8]] as Point3[]){
+ for(const normal of [[1,0,0],[0,1,0],[0,0,1],[.6,0,.8],[-.6,0,.8],[.8,0,-.6]] as Point3[]){
   const u:Point3=normal[1]?[1,0,0]:[normal[2],0,-normal[0]];
   const v:Point3=normal[1]?[0,0,1]:[0,1,0];
   for(const d of [-6,-1,1,6]){
    const center=new T.Vector3(...eye).addScaledVector(new T.Vector3(...normal),d).addScaledVector(new T.Vector3(...u),.9);
    const panel:Panel={center:center.toArray(),u,v,normal,w:3,h:2};
    const planes=cone(panel,eye)!;
-   const expected=new Uint8Array(boxes.length/6);
-   for(let i=0;i<boxes.length;i+=6){
-    if(planes.every(a=>a.x*boxes[i]!+a.y*boxes[i+1]!+a.z*boxes[i+2]!+
-     a.ax*boxes[i+3]!+a.ay*boxes[i+4]!+a.az*boxes[i+5]!<a.d))expected[i/6]=1;
-   }
-   assert.ok(expected.includes(1));
-   assert.deepEqual(hiddenFrom({blocks:[{x:0,y:0,z:0,yaw:0,panels:[panel]}],boxes},eye),expected);
+   // Independent brute-force oracle: every one of eight corners must lie
+   // on the hidden side of all five planes, irrespective of the octant.
+   const expected=Uint8Array.from({length:boxes.length/6},(_,index)=>{
+    const i=index*6;
+    for(let k=0;k<8;k++){
+     const x=boxes[i]!+(k&1?1:-1)*boxes[i+3]!,y=boxes[i+1]!+(k&2?1:-1)*boxes[i+4]!,z=boxes[i+2]!+(k&4?1:-1)*boxes[i+5]!;
+     if(!planes.every(a=>a.x*x+a.y*y+a.z*z<a.d))return 0;
+    }
+    return 1;
+   });
+   assert.ok(expected.includes(0)&&expected.includes(1));
+   const observed=hiddenFrom({blocks:[{x:0,y:0,z:0,yaw:0,panels:[panel]}],boxes},eye);
+   assert.deepEqual(observed,expected);
   }
  }
 });
@@ -71,13 +79,16 @@ test('小角度远墙可补充静态遮挡，但不能挤入或补齐动态物�
  const far:Panel={center:[0,0,-50],u:[1,0,0],v:[0,1,0],normal:[0,0,1],w:1,h:1};
  const sides=Array.from({length:160},(_,i):Panel=>({...far,center:[10+i*.02,0,-5],w:3,h:3}));
  const read=(panels:Panel[])=>sceneSight({blocks:[{x:0,y:0,z:0,yaw:0,panels}],boxes},eye);
- for(const n of [0,3,160]){
-  const walls=sides.slice(0,n),prior=read(walls),next=read([far,...walls]);
+ for(const n of [0,3,23,24,25,160]){
+  const walls=sides.slice(0,n),prior=read(walls);
   assert.deepEqual([...prior.hidden],[0,0]);
-  assert.deepEqual([...next.hidden],[1,0]);
-  assert.equal(next.walls.length,Math.min(n,24)*5*4);
-  assert.deepEqual(next.walls,prior.walls);
-  assert.equal(next.hidden.buffer,next.walls.buffer);
+  for(const panels of [[far,...walls],[...walls,far]]){
+   const next=read(panels);
+   assert.deepEqual([...next.hidden],[1,0]);
+   assert.equal(next.walls.length,Math.min(n,24)*5*4);
+   assert.deepEqual(next.walls,prior.walls);
+   assert.equal(next.hidden.buffer,next.walls.buffer);
+  }
  }
 });
 
@@ -88,17 +99,18 @@ test('固定批用所有 LOD 顶点约束水平半径，保留完整高度；无
  ],3));
  const shapes=new Map([['houseA',quad(1.4)],['crown',crown],['mid_crown',crown.clone().translate(4,0,0)],
   ['tall',crown.clone().scale(1,30,1)],['incomplete',crown.clone().setAttribute('_surface',new T.Float32BufferAttribute([0,0,0],1))]]);
- const map=makeSightMap(plan,shapes,[[
-  {record:['crown',0,0,-4,Math.PI/4],near:0},
-  {record:['crown',0,0,-4,Math.PI/4],near:20},
-  {record:['tall',0,0,-4,Math.PI/4],near:0},
-  {record:['incomplete',0,0,-4,Math.PI/4],near:0},
- ]]);
- assert.deepEqual([...map.radii],[Math.fround(2.06),Math.fround(4.06),Math.fround(2.06),0]);
- assert.deepEqual([...hiddenFrom(map,eye)],[1,0,0,0]);
- const boxOnly=sceneSight({boxes:map.boxes,blocks:map.blocks,ranges:map.ranges},eye);
- assert.deepEqual([...boxOnly.hidden],[0,0,0,0]);
- assert.deepEqual(sceneSight(map,eye).walls,boxOnly.walls);
+ const cases=[
+  ["crown",0,2.06,1],["crown",20,4.06,0],["tall",0,2.06,0],["incomplete",0,0,0],
+ ] as const;
+ for(const angle of [Math.PI/4,-Math.PI/4]){
+  const map=makeSightMap(plan,shapes,[cases.map(([name,near])=>({record:[name,0,0,-4,angle],near}))]);
+  const boxes=sceneSight({boxes:map.boxes,blocks:map.blocks,ranges:map.ranges},eye);
+  const certified=sceneSight(map,eye);
+  assert.deepEqual([...map.radii],cases.map(c=>Math.fround(c[2])));
+  assert.deepEqual([...certified.hidden],cases.map(c=>c[3]));
+  assert.deepEqual([...boxes.hidden],cases.map(()=>0));
+  assert.deepEqual(certified.walls,boxes.walls);
+ }
 });
 
 function motor(geometry:T.BufferGeometry,z:number){
@@ -120,19 +132,22 @@ test("轮胎在前后轴都按全周取界，车身未知涂层、变形和资�
   // At rest this tip is behind the wall. A quarter turn about the
   // corresponding axle puts it at y=1.689, z=-2, above the wall's edge.
   const tip=(finish:number)=>motor(quad(.01,finish).translate(0,.289,sign*2.512),-2-sign*1.112);
-  const still=tip(0),wheel=tip(18.3);
-  watchVehicle(still,sight);watchVehicle(wheel,sight);
-  assert.equal(still.intersectsFrustum(f),false);
-  assert.equal(wheel.intersectsFrustum(f),true);
-  wheel.position.z-=12;wheel.updateMatrixWorld();
-  assert.equal(wheel.intersectsFrustum(f),false);
-  wheel.geometry.getAttribute("_surface").needsUpdate=true;
-  assert.equal(wheel.intersectsFrustum(f),true);
-  still.material.displacementMap=new T.Texture();
-  assert.equal(still.intersectsFrustum(f),true);
-  still.material.displacementMap=null;
-  still.material=new T.MeshLambertMaterial();
-  assert.equal(still.intersectsFrustum(f),true);
+  for(const [tag,visible] of [[0,false],[18.3,true]] as const){
+   const car=tip(tag);
+   watchVehicle(car,sight);
+   assert.equal(car.intersectsFrustum(f),visible);
+   if(visible){
+    car.position.z-=12;car.updateMatrixWorld();
+    assert.equal(car.intersectsFrustum(f),false);
+    car.geometry.getAttribute("_surface").needsUpdate=true;
+   }else{
+    car.material.displacementMap=new T.Texture();
+    assert.ok(car.intersectsFrustum(f));
+    car.material.displacementMap=null;
+    car.material=new T.MeshLambertMaterial();
+   }
+   assert.ok(car.intersectsFrustum(f));
+  }
  }
  for(const finish of [4,18.211,18.4,34,73,121]){
   const car=motor(quad(.1,finish),-3);
@@ -179,13 +194,16 @@ test('远山树与云追加遮挡槽位；云沿本地 X 预留全风幅，只�
  }
  const car=motor(quad(.1),-3);
  watchVehicle(car,sight);
- project();sight.view(cam,0,0);assert.equal(sight.readFrustum(f),undefined);
- assert.ok(car.intersectsFrustum(f));
+ project();
+ const watch=(x:number)=>{
+  car.position.x=x;car.updateMatrixWorld();
+  return car.intersectsFrustum(f);
+ };
  sight.view(cam,0,0);
- assert.equal(car.intersectsFrustum(f),false);
- car.position.x=3;car.updateMatrixWorld();
- assert.ok(car.intersectsFrustum(f));
- car.position.x=0;car.updateMatrixWorld();
+ assert.equal(sight.readFrustum(f),undefined);
+ assert.ok(watch(0));
+ sight.view(cam,0,0);
+ assert.deepEqual([0,3,0].map(watch),[false,true,false]);
  assert.deepEqual([...sight.windows(cam)!],[1]);
  assert.deepEqual([...sight.readFrustum(f)!],[1,1,1,0,0]);
  assert.equal(sight.readFrustum(new T.FrustumArray()),undefined);
@@ -203,11 +221,11 @@ test('远山树与云追加遮挡槽位；云沿本地 X 预留全风幅，只�
  project();assert.equal(sight.readFrustum(f),sight.read(cam));
  assert.equal(car.intersectsFrustum(f),false);
  assert.ok(sight.readFrustum(f));
- sight.view(new T.ArrayCamera([cam]),0,0);
- assert.equal(sight.readFrustum(f),undefined);
- sight.view(cam,0,0);assert.ok(sight.readFrustum(f));
- sight.view(cam,0,-36.01);assert.equal(sight.readFrustum(f),undefined);
- sight.view(cam,0,-36);assert.ok(sight.readFrustum(f));
+ for(const [camera,z,valid] of [
+  [new T.ArrayCamera([cam]),0,false],[cam,0,true],[cam,-36.01,false],[cam,-36,true],
+ ] as const){
+  sight.view(camera,0,z);assert.equal(!!sight.readFrustum(f),valid);
+ }
  sight.dispose();assert.equal(sight.readFrustum(f),undefined);
  assert.ok(car.intersectsFrustum(f));
 });

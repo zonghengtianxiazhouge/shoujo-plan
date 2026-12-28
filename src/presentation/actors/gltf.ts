@@ -127,8 +127,7 @@ function mustBeEmbeddedGlb(bytes:ArrayBuffer) {
 }
 async function readApprovedAsset(key:string, signal:AbortSignal):Promise<ArrayBuffer> {
   signal.throwIfAborted();
-  const response=location.protocol==="file:" ? await fetchGameAsset(key) : await fetch(gameAssetURL(key),{signal});
-  if (!response.ok) throw Error(`资源未能读取（${response.status}）`);
+  const response=await fetchGameAsset(key,signal);
   return await response.arrayBuffer();
 }
 async function loadGltf(key:string, read:NonNullable<Options["loadAsset"]>, signal:AbortSignal) {

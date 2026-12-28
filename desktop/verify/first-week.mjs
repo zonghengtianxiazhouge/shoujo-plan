@@ -1,72 +1,84 @@
 // Run from the repository root against a packaged Windows client. No external service or player profile.
 import assert from "node:assert/strict";
-import {mkdir} from "node:fs/promises";
+import {mkdir,writeFile} from "node:fs/promises";
 import {createServer} from "node:http";
 import {setTimeout as sleep} from "node:timers/promises";
 import {temporary} from "../storage.mjs";
-import {resolve} from "node:path";
+import {parseArgs} from "node:util";
+import {resolve,join} from "node:path";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
-import {openGame,exported,restore,expectNavigation} from "./game.mjs";
+import {openGame,closeGame,exported,restore,expectNavigation} from "./game.mjs";
 import {walkTitle} from "./title-walk.mjs";
 import {checkpoint,settings} from "../../tools/frontend-browser.mjs";
 import {officialTown} from "../../src/app/town-session.ts";
+import {eveningPages} from "../../src/player/narrator-copy.ts";
 import {meetingPrompt} from "../../src/content/town/first-contact.ts";
 import {log as mindLog} from "../../src/interaction/mind/types.ts";
 import {interactionView} from "../../src/interaction/state.ts";
-import {readRuntimeCache,writeManualSave} from "../../src/storage/schemas.ts";
+import {readRuntimeCache,readManualSave,writeManualSave} from "../../src/storage/schemas.ts";
 
 const exe=resolve(process.env.SHOUJO_VERIFY_EXE??"desktop/release/win-unpacked/少女计划.exe");
 const town=officialTown(),original="喂，能听见我说话吗？",draft="那我再说一句。";
-const screenshots=process.argv.includes("--screenshots");
-const out="dist/first-week";
-const failures=[],requested=process.argv.find(arg=>arg.startsWith("--only="))?.slice(7).split(",");
-const selected=new Set(requested);
-if(screenshots)await mkdir(out,{recursive:true});
-async function run(name,exercise){
-  if(requested&&!selected.delete(name))return;
-  try{await scenario(name,exercise);}
-  catch(error){console.error(name,error);failures.push(error);}
+const {values}=parseArgs({options:{screenshots:{type:"boolean"},out:{type:"string"},only:{type:"string"}}});
+const out=resolve(values.out??"dist/first-week"),screenshots=values.screenshots;
+const cases=new Map();
+function run(name,exercise){
+  assert.ok(!cases.has(name),"Duplicate scenario: "+name);
+  cases.set(name,exercise);
 }
-async function scenario(name,exercise){
-  const counts={probe:0,voice:0,judge:0,diary:0,supplement:0,activity:0},errors=[];
-  const server=createServer(async(req,res)=>{
-    try{
-      assert.ok(!req.headers.authorization);
-      let raw="";for await(const chunk of req)raw+=chunk;
-      const {messages}=JSON.parse(raw),last=messages.at(-1).content;
-      const data=last.startsWith("返回 {")?null:JSON.parse(last);
-      let reply;
-      if(!data){
-        counts.probe++;
-        if(service.unavailable){res.writeHead(503);res.end();return;}
-        reply={ok:true};
-      }
-      else if(data.incoming_messages){
-        counts.voice++;
-        reply=(name==="retry"||name==="edit")&&counts.voice===1?{wrong:true}:{mind:"？",say:name==="edit"?"":"你能不能先别说话了？",
-          ...messages[0].content.endsWith(meetingPrompt)?{next:"end"}:{}};
-      }else if(data.actor&&data.date&&messages[0].content.includes("日记正文")){
+
+function loopback(name){
+  const counts={probe:0,voice:0,judge:0,diary:0,supplement:0,activity:0},errors=[],requests=[];
+  const service={model:"first-week",unavailable:false};
+  function respond(system,last){
+    if(last.startsWith("返回 {")){
+      counts.probe++;return service.unavailable?null:{ok:true};
+    }
+    const data=JSON.parse(last);
+    if(data.incoming_messages){
+      counts.voice++;requests.push(data.incoming_messages);
+      if(["retry","edit"].includes(name)&&counts.voice===1)return {wrong:true};
+      return {mind:"？",say:name==="edit"?"":"你能不能先别说话了？",...(system.endsWith(meetingPrompt)?{next:"end"}:{})};
+    }
+    if(data.actor&&data.date){
+      if(system.includes("日记正文")){
         counts.supplement++;
         assert.deepEqual(Object.keys(data).sort(),["actor","date","persona","today"]);
-        assert.equal(data.actor,"lead");assert.equal(data.date,"2026-12-06");
-        reply={diary:"今晚先写到这儿。"};
-      }else if(data.actor&&data.date){
-        // Both a failed overnight review and a normal diary must leave the recap usable.
-        counts.diary++;reply=name==="day"?{wrong:true}:{diary:"写到这里。",memory_cards:[],friend_updates:[],
-          mood_and_concerns:{drop_moods:[],keep_concerns:[]},growth_clues:[]};
-      }else if(data.new_evidence_ids){counts.judge++;reply={changes:[]};}
-      else{
-        assert.ok(data.现场&&data.缘由);counts.activity++;
-        reply=name==="school"&&data.对面?{mind:"嗯。",say:"嗯。",do:{beat:"open"}}:{mind:"嗯。",say:""};
+        assert.deepEqual([data.actor,data.date],["lead","2026-12-06"]);
+        return {diary:"今晚先写到这儿。"};
       }
+      counts.diary++;
+      if(name==="day")return {wrong:true};
+      return {diary:"写到这里。",memory_cards:[],friend_updates:[],mood_and_concerns:{drop_moods:[],keep_concerns:[]},growth_clues:[]};
+    }
+    if(data.new_evidence_ids){counts.judge++;return {changes:[]};}
+    assert.ok(data.现场&&data.缘由);counts.activity++;
+    return name==="school"&&data.对面?{mind:"嗯。",say:"嗯。",do:{beat:"open"}}:{mind:"嗯。",say:""};
+  }
+  const server=createServer(async(req,res)=>{
+    res.setHeader("Connection","close");
+    try{
+      assert.ok(!req.headers.authorization);
+      assert.equal(req.method,"POST");assert.equal(req.url,"/v1/chat/completions");
+      const chunks=[];for await(const chunk of req)chunks.push(chunk);
+      const {model,messages}=JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      assert.equal(model,service.model);
+      const reply=respond(messages[0].content,messages.at(-1).content);
+      if(reply===null){res.writeHead(503).end();return;}
       res.setHeader("Content-Type","application/json");
-      res.end(JSON.stringify({choices:[{finish_reason:"stop",message:{role:"assistant",content:JSON.stringify(reply)}}],usage:{prompt_tokens:12,completion_tokens:3}}));
-    }catch(e){errors.push(e.message);res.writeHead(400);res.end();}
+      res.end(JSON.stringify({choices:[{finish_reason:"stop",message:{role:"assistant",content:JSON.stringify(reply)}}],
+        usage:{prompt_tokens:12,completion_tokens:3}}));
+    }catch(e){errors.push(e.message);res.writeHead(400).end();}
   });
+  return {service,counts,errors,server,requests};
+}
+
+async function scenario(name,exercise){
+  const {service,counts,errors,server,requests}=loopback(name);
   await using job=await temporary("first-week-");
   const profile=job.path;
   await new Promise(r=>server.listen(0,"127.0.0.1",r));
-  const service={url:"http://127.0.0.1:"+server.address().port+"/v1",model:"first-week"};
+  service.url="http://127.0.0.1:"+server.address().port+"/v1";
   const app=await launch("electron",{exe,nativeViewport:true,out:screenshots?resolve(out):undefined},profile).catch(e=>{server.close();throw e;});
   const p=app.page,loc=s=>p.locator(s),click=s=>loc(s).click(),esc=()=>p.keyboard.press("Escape");
   const shot=async tag=>{
@@ -81,16 +93,32 @@ async function scenario(name,exercise){
     p.on("pageerror",e=>errors.push(e.message));
     await loc("#town-start:enabled").waitFor();
     await exercise({app,p,loc,click,esc,shot,turns,service,counts});
+    if(name==="retry"||name==="edit")assert.deepEqual(requests,[[original],[name==="retry"?original:"你好"]]);
+    assert.equal(requests.length,counts.voice);
     assert.deepEqual(errors,[]);
-    requireCleanExit(await normalExit(app));
+    const exit=requireCleanExit(await normalExit(app));
+    return {counts,exit};
   }catch(e){await shot("error").catch(()=>{});throw e;}
-  finally{console.log(name,counts);server.close();await app.close();}
+  finally{server.close();await closeGame(app);}
+}
+
+async function firstLine(loc,text){
+  await loc("#life-canvas[data-life-ready]").waitFor({timeout:25_000});
+  const words=loc("#words");
+  await words.fill(text);await words.press("Enter");
+  await loc(".slip-send").click();
+}
+async function evening(loc){
+  for(const [i,words] of eveningPages.entries()){
+    const page=loc('.evening-page[data-screen="'+(i+1)+'"]');
+    assert.equal(await page.locator(".evening-words").innerText(),words);
+    await page.click();
+  }
 }
 
 async function failFirst({app,p,loc,click,shot,service,turns},writeDraft){
   await openGame(app,{meeting:true,connected:true,service,meter:false});
-  await loc("canvas[data-life-ready]").first().waitFor({timeout:25000});
-  await loc("#words").fill(original);await loc("#words").press("Enter");await click(".slip-send");
+  await firstLine(loc,original);
   if(writeDraft){
     // Closing the native dialog dispatches close asynchronously. Do not edit
     // the confirmed text before the form has accepted that submission.
@@ -107,7 +135,7 @@ async function failFirst({app,p,loc,click,shot,service,turns},writeDraft){
   return failed[0].id;
 }
 
-await run("retry",async ctx=>{
+run("retry",async ctx=>{
   const {loc,click,shot,turns,counts}=ctx;
   const id=await failFirst(ctx,true);
   assert.ok(await loc(".edit-line").isDisabled());
@@ -127,7 +155,7 @@ await run("retry",async ctx=>{
   await shot("saves");
 });
 
-await run("edit",async ctx=>{
+run("edit",async ctx=>{
   const {loc,click,turns,counts}=ctx;
   await failFirst(ctx,false);
   await click(".edit-line");assert.equal(await loc("#words").inputValue(),original);
@@ -152,7 +180,7 @@ await run("edit",async ctx=>{
   await expectNavigation(ctx.p);
 });
 
-await run("rules",async({p,loc,click,shot,counts,service,esc})=>{
+run("rules",async({p,loc,click,shot,counts,service,esc})=>{
   const connect=()=>click("#ordinary-connect");
   const switchTask=async(kind,enabled)=>{
     for(const id of ["mc-advanced","task-"+kind+"-group"]){
@@ -194,7 +222,7 @@ await run("rules",async({p,loc,click,shot,counts,service,esc})=>{
   await click("#town-start");await loc("#mc-pending").waitFor();
   assert.equal(counts.probe,1);
   await click("#mc-drop");await click("#entry-back");await click("#town-start");
-  for(let i=1;i<=5;i++)await click('.evening-page[data-screen="'+i+'"]');
+  await evening(loc);
   await loc("#words").waitFor();assert.equal(counts.probe,2);
   await click(".opening-model");await click("#ordinary-off");
   await loc("#ordinary-connect:enabled").waitFor();
@@ -218,11 +246,10 @@ await run("rules",async({p,loc,click,shot,counts,service,esc})=>{
   await click("#place-map");await loc("#player[data-page=town]").waitFor();
 });
 
-for(const compact of [false,true])await run(compact?"compact":"day",async({app,p,loc,click,shot,esc,service,counts})=>{
+for(const compact of [false,true])run(compact?"compact":"day",async({app,p,loc,click,shot,esc,service,counts})=>{
   if(compact)await p.setViewportSize({width:800,height:500});
   await openGame(app,{meeting:true,connected:true,service,meter:false});
-  await loc("canvas[data-life-ready]").first().waitFor({timeout:25000});
-  await loc("#words").fill("你好");await loc("#words").press("Enter");await click(".slip-send");
+  await firstLine(loc,"你好");
   const hint=loc(".narrator-hint"),review=loc("#offline-review");
   await hint.waitFor();
   const before=performance.now();
@@ -296,10 +323,9 @@ for(const compact of [false,true])await run(compact?"compact":"day",async({app,p
   assert.equal(counts.probe,1);
 });
 
-await run("load",async({app,p,loc,click,esc,service})=>{
+run("load",async({app,p,loc,click,esc,service})=>{
   await openGame(app,{meeting:true,connected:true,service,meter:false});
-  await loc("canvas[data-life-ready]").first().waitFor({timeout:25000});
-  await loc("#words").fill("你好");await loc("#words").press("Enter");await click(".slip-send");
+  await firstLine(loc,"你好");
   await loc(".narrator-hint").waitFor();
   const before=performance.now();
   await using manual=await temporary();
@@ -313,16 +339,16 @@ await run("load",async({app,p,loc,click,esc,service})=>{
   await expectNavigation(p,{records:true});
   assert.deepEqual(await loc("#speed option").evaluateAll(options=>options.map(o=>o.value)),["1","6","12","24"]);
   assert.equal(await loc("#advance-hour,#advance-day,#speed-value,#try-story-scene").count(),0);
-  // A valid envelope cannot smuggle an unmeasured road clock into the game.
-  const obsolete=town.start(undefined,"aoniwa").snapshot();
-  delete obsolete.world.attributes["life.environment"].survey;
-  await restore(app,writeManualSave(obsolete),dir,{reject:true});await esc();
+  // Corrupt the exact live export, then require both refusal and continued access.
+  const snapshot=readManualSave(save);
+  snapshot.world.attributes["life.environment"].survey="unregistered";
+  await restore(app,writeManualSave(snapshot),dir,{reject:true});await esc();
   await loc("#wind-time").waitFor();
   await expectNavigation(p,{records:true});
   await click("[data-leaf=archive]");await loc("#player[data-page=archive]").waitFor();
 });
 
-await run("school",async({app,p,loc,click,shot,service,counts})=>{
+run("school",async({app,p,loc,click,shot,service,counts})=>{
   const box=loc("#pair-online"),state=loc("#school-state");
   const enabled=async yes=>{
     await state.filter({hasText:yes?"本次已开":"本次未开"}).waitFor();
@@ -334,9 +360,8 @@ await run("school",async({app,p,loc,click,shot,service,counts})=>{
   assert.ok(!await box.isChecked());
   await loc("#ordinary-remember").check();await box.check();await loc("#entry-school-cost").waitFor();
   assert.equal(counts.probe,0);await shot("entry");await click("#ordinary-connect");
-  for(let i=1;i<=5;i++)await click('.evening-page[data-screen="'+i+'"]');
-  await loc("canvas[data-life-ready]").first().waitFor({timeout:25000});
-  await loc("#words").fill("你好");await loc("#words").press("Enter");await click(".slip-send");
+  await evening(loc);
+  await firstLine(loc,"你好");
   await loc("#wind-time").waitFor();await settings(p,"models");
   await enabled(true);await shot("active");await click("#pair-online");await enabled(false);
   assert.match(await state.innerText(),/本局曾开启/);
@@ -380,5 +405,20 @@ await run("school",async({app,p,loc,click,shot,service,counts})=>{
   assert.deepEqual(counts,before);
 });
 
-assert.equal(selected.size,0,"Unknown scenario: "+[...selected].join(", "));
+const selected=values.only?.split(",")??[...cases.keys()];
+for(const name of selected)assert.ok(cases.has(name),"Unknown scenario: "+name);
+assert.equal(selected.length,new Set(selected).size,"Duplicate scenarios");
+await mkdir(out,{recursive:true});
+const failures=[],results=[];
+for(const name of selected){
+  try{
+    const {counts,exit}=await scenario(name,cases.get(name));
+    results.push({name,status:"pass",counts,exit});
+    console.log(name,counts);
+  }catch(error){
+    results.push({name,status:"failed"});
+    failures.push(error);console.error(name,error);
+  }
+}
+await writeFile(join(out,"report.json"),JSON.stringify({selected,results},null,2)+"\n");
 if(failures.length)throw new AggregateError(failures,"First-week verification failed");

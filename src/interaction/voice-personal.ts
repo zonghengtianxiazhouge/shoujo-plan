@@ -18,7 +18,7 @@ export type Fragment=Thought&{id:string;day:number;at:number;formerHandle?:true;
 export const remembered=(f:Fragment)=>f.formerHandle?"（称呼后来换过）"+f.text:f.text;
 export type PersonalRecall={impression?:Fragment;echoes:Fragment[]};
 
-export const belongs=(t:Turn,book:VoiceBook)=>t.actor===book.actor&&t.encounter?.v===2&&!t.pointedAt&&!t.choice&&
+export const belongs=(t:Turn,book:VoiceBook)=>t.actor===book.actor&&!!t.encounter&&!t.pointedAt&&!t.choice&&
   !t.receipt?.chain&&!t.receipt?.scene&&(t.input===null?!!(t.encounter.occasion||t.encounter.confiding):
     t.receipt?.scope==="personal"||typeof t.receipt?.scope==="object"&&!t.receipt.scope.past?.length);
 export const count=(turns:Turn[])=>turns.reduce((n,t)=>n+Number(!!t.encounter),0);

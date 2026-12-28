@@ -19,47 +19,57 @@ import { storyView } from "../src/story/runtime.ts";
 import { encodeArchive, readArchive, townArchive } from "../src/player/town-view.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import { brokenTownSaves, townAfterGoodEnd, withoutTownEvent } from "./fixtures/town-save-cases.ts";
+import { SimulationEngine } from "../src/core/engine.ts";
+import { advanceTogether, forkSave, rejectAtomic, rejectEdits } from "./fixtures/world-contract.ts";
+import { readRuntimeCache, writeRuntimeCache } from "../src/storage/schemas.ts";
 
-test("P6 周日正式开局、四份人格和严格分开的前史知情",()=>{
-  const def=officialTown(), e=def.start();
+test("正式开局周日：身份、四份人格、前史知情范围与危机来源读档后都一致",()=>{
+  const def=officialTown(), e=forkSave(def.start(),def.restore);
   assert.equal(e.nowMs,townStart.startMs);
   assert.equal(new Date(e.nowMs).getUTCDay(),0);
   assert.deepEqual(Object.keys(def.options.cards!),["lead","chinatsu","rina","shiori"]);
   const lead=e.attribute("life.person.lead") as Person;
   assert.deepEqual([lead.place,lead.active[0]?.id,lead.resources.cny],["room","prepare",172]);
-  const s=storyView(e), active=Object.keys(s.active);
-  assert.ok(crisisIds.every(id=>active.includes(id)));
-  assert.ok(crisisIds.every(id=>s.active[id]!.causes.length>0 || s.facts.some(f=>f.chain===id && f.causes.length>0)));
-  const tags=(id:string)=>knownBy(s,id,e.nowMs).map(t=>t.tag);
-  assert.ok(tags("lead").includes("private-chat-mio"));
-  assert.ok(tags("chinatsu").includes("chi-distance-private"));
-  assert.ok(!tags("lead").includes("chi-distance-private"));
-  assert.ok(!tags("rina").includes("parent-transfer"));
-  assert.deepEqual(tags("shiori"),["rumour-heard"]);
+  const s=storyView(e);
+  for (const id of crisisIds) {
+    assert.ok(s.active[id],id);
+    assert.ok(s.active[id]!.causes.length || s.facts.some(f=>f.chain===id && f.causes.length>0),id);
+  }
+  const known = (actor:string)=>knownBy(s,actor,e.nowMs).map(t=>t.tag);
+  for (const [actor,tag,allowed] of [
+    ["lead","private-chat-mio",true],["chinatsu","chi-distance-private",true],
+    ["lead","chi-distance-private",false],["rina","parent-transfer",false]
+  ] as const) assert.equal(known(actor).includes(tag),allowed);
+  assert.deepEqual(known("shiori"),["rumour-heard"]);
   const i=interactionView(e);
   assert.match(i.memories.lead!.find(x=>x.text.includes("收拾烂摊子"))!.text,/千夏/);
   assert.ok(!i.memories.shiori!.some(x=>x.text.includes("前后的说法")||x.text.includes("原想")));
-  const older=openMioSession();
-  assert.throws(()=>def.restore(older.engine.snapshot()),/正式小镇/);
-  older.close();
+  const lab=openMioSession();
+  try { assert.throws(()=>def.restore(lab.engine.snapshot()),/正式小镇/); }
+  finally { lab.close(); }
 });
 
-test("步行网络与私人房屋、参考路线、营业时间同源",()=>{
-  const {config:{life}}=officialTown();
-  const at=townStart.startMs+17*60*MINUTE, env={closed:[]};
-  for(const [from,to,m] of [["room","school",15],["room","convenience",5],["room","supermarket",10],["school","commerce",10],
-    ["school","river",5],["commerce","leisure",10]] as const) assert.equal(route(life,env,from,to,at,"lead")?.travelMinutes,m);
-  assert.equal(route(life,env,"street","room",at,"shiori"),null);
-  assert.equal(route(life,env,"street","shiori-home",at,"shiori")?.travelMinutes,8);
-  assert.equal(route(life,{closed:["school"]},"classroom","street",at,"lead")?.travelMinutes,14);
-  assert.equal(route(life,{closed:["school"]},"street","classroom",at,"lead"),null);
-  assert.equal(route(life,env,"room","bookstore",townStart.startMs+6*60*MINUTE,"lead"),null);
+test("由玩家、方向、封闭范围和到达时刻共同决定能否步行到达",()=>{
+  const {config:{life}} = officialTown();
+  const start = townStart.startMs;
+  for (const [from,to,actor,closed,hour,minutes] of [
+    ["room","school","lead",false,17,15], ["room","convenience","lead",false,17,5],
+    ["room","supermarket","lead",false,17,10], ["school","commerce","lead",false,17,10],
+    ["school","river","lead",false,17,5], ["commerce","leisure","lead",false,17,10],
+    ["street","room","shiori",false,17,null], ["street","shiori-home","shiori",false,17,8],
+    ["classroom","street","lead",true,17,14], ["street","classroom","lead",true,17,null],
+    ["room","bookstore","lead",false,6,null]
+  ] as const) {
+    const path = route(life,{closed:closed?["school"]:[]},from,to,start+hour*60*MINUTE,actor);
+    if (minutes===null) assert.equal(path,null);
+    else assert.equal(path?.travelMinutes,minutes,from+" → "+to);
+  }
   const reachable=Object.keys(life.places).filter(id=>life.edges.some(e=>e.to===id));
   assert.ok(reachable.every(id=>Object.values(life.actions).some(a=>a.place===id || a.facility && life.places[id]!.facilities?.includes(a.facility)) ||
     Object.values(life.economy!.offers).some(o=>o.place===id)));
 });
 
-test("同笔交易扣实价、限存货，烹饪不二次扣款；跨月发放一次",()=>{
+test("按库存逐笔核账：报价、扣钱和入袋一致；跨月只发一次，做饭只消耗材料",()=>{
   const def=officialTown(), e=def.start(83), ec=def.config.life.economy!;
   const stock=e.attribute(MARKET) as Stock;
   assert.equal(quote(ec,stock,"novel",e.nowMs)?.price,35);
@@ -68,11 +78,13 @@ test("同笔交易扣实价、限存货，烹饪不二次扣款；跨月发放�
   assert.equal(quote(ec,stock,"bento",e.nowMs+18*60*MINUTE),null);
   e.advanceVirtual(4*DAY_MS);
   directPower(e,"amount",{operations:[{op:"gift",actor:"lead",key:"cny",quantity:220}]});
+  const seenSales:string[]=[];
   e.advanceVirtual(28*DAY_MS);
   assert.ok(!e.ended);
   const log=e.historyTail(e.historySize).filter(x=>x.kind==="note"&&x.payload&&typeof x.payload==="object"&&!Array.isArray(x.payload));
   for(const sale of log.filter(x=>x.id==="life.stock" && (x.payload as {source?:string}).source==="sale")){
     const p=sale.payload as {id:string;price:number};
+    seenSales.push(p.id);
     const entryIndex=log.indexOf(sale);
     const debit=log[entryIndex+1]!.payload as Record<string,unknown>;
     const gain=log[entryIndex+2]!.payload as Record<string,unknown>;
@@ -80,6 +92,7 @@ test("同笔交易扣实价、限存货，烹饪不二次扣款；跨月发放�
     assert.equal(gain.resource,ec.offers[p.id]!.item);
     assert.equal(gain.delta,ec.offers[p.id]!.pack?.count??1);
   }
+  assert.ok(seenSales.length>0);
   const lead=e.attribute("life.person.lead") as Person;
   const notes=log.filter(x=>x.id==="life.resource" && (x.payload as {actor?:string}).actor==="lead").map(x=>x.payload as Record<string,unknown>);
   assert.equal(notes.filter(x=>x.source==="monthly-allowance"&&x.delta===1000).length,1);
@@ -90,31 +103,29 @@ test("同笔交易扣实价、限存货，烹饪不二次扣款；跨月发放�
   assert.ok((e.attribute("life.person.chinatsu") as Person).nextRun>0);
 });
 
-test("正式权能逐步开放，交流、日记、许愿只操作同一个正式档",async()=>{
+test("正式档交流和日记解锁后可许愿，重复提交同一愿望不重复结算",async()=>{
   const def=officialTown(), e=def.start(), s=bindMioSession(e,def);
   try {
     assert.deepEqual(divineView(e).stages,["initial"]);
-    const before=e.snapshot();
-    assert.throws(()=>directPower(e,"too-early",{operations:[{op:"gift",actor:"lead",key:"cny",quantity:60}]}),/未解锁/);
-    assert.deepEqual(e.snapshot(),before);
+    rejectAtomic(e,()=>directPower(e,"too-early",{operations:[{op:"gift",actor:"lead",key:"cny",quantity:60}]}),/未解锁/);
     await s.say("你好，我想分享一点事。");
     await s.advance(3*DAY_MS);
-    const initial=(e.attribute("life.person.lead") as Person).resources.cny!;
-    const wish=await s.submit("town-gift","给澪 60 元");
-    assert.equal(wish.status,"applied");
-    assert.equal((e.attribute("life.person.lead") as Person).resources.cny,initial+60);
-    assert.equal((await s.submit("town-gift","给澪 60 元")).status,"applied");
-    assert.equal((e.attribute("life.person.lead") as Person).resources.cny,initial+60);
+    const balance=()=>(e.attribute("life.person.lead") as Person).resources.cny!;
+    const initial=balance();
+    for(let attempt=0;attempt<2;attempt++) {
+      assert.equal((await s.submit("town-gift","给澪 60 元")).status,"applied");
+      assert.equal(balance(),initial+60);
+    }
     assert.ok(divineView(e).stages.includes("discover-gift") && !divineView(e).stages.includes("final"));
     const i=interactionView(e);
     assert.ok(Object.values(i.pages).some(p=>p.actor==="lead"&&p.result?.mode==="mock"));
     assert.ok(Object.values(i.turns).some(t=>t.actor==="lead"&&t.input==="你好，我想分享一点事。"));
-    const again=def.restore(readManualSave(writeManualSave(e.snapshot())));
-    assert.deepEqual(again.snapshot(),e.snapshot());
+    const copy=forkSave(e,def.restore);
+    assert.deepEqual(divineView(copy),divineView(e));
   } finally { s.close(); }
 });
 
-test("持续缺粮和缺少去处时，中途读档和连续推进一致，坏结局停表且保留只读档案",()=>{
+test("封闭补给与休息点的对照局：坏结局停止推进，档案只读，原开局仍可继续",()=>{
   const def=officialTown(), e=def.start(19);
   const save=e.snapshot();
   // A control, not a natural forecast: sustained closures remove places to
@@ -122,10 +133,8 @@ test("持续缺粮和缺少去处时，中途读档和连续推进一致，坏�
   for(const place of ["supermarket","convenience","bakery","cafe","park","library","room"])
     sendLifeInput(e,{type:"environment",place,closed:true});
   e.advanceVirtual(8*DAY_MS);
-  const loaded=def.restore(readManualSave(writeManualSave(e.snapshot())));
-  e.advanceVirtual(22*DAY_MS);
-  loaded.advanceVirtual(22*DAY_MS);
-  assert.deepEqual(loaded.snapshot(),e.snapshot());
+  const loaded=forkSave(e,def.restore);
+  advanceTogether(e,loaded,22*DAY_MS);
   const result=townEnding(e);
   assert.equal(result?.kind,"bad");
   const reviews=e.historyBetween(townStart.startMs,e.nowMs,new Set(["town.review"])).filter(row=>row.kind==="event");
@@ -149,48 +158,56 @@ test("持续缺粮和缺少去处时，中途读档和连续推进一致，坏�
   assert.equal(townEnding(playing),null);
 });
 
-test("正式小镇恢复当场拒绝缺少下一次危机结算或每日记录不是对象的文件",()=>{
-  const town=officialTown(), world=town.start(19);
+test("正式进度和手动档恢复前都要验证下一次结算、天气、补货、权能和历史",()=>{
+  const town=officialTown(),world=town.start(19);
   world.setPaused(true);
   const before=world.snapshot();
-  for(const {snapshot,message} of brokenTownSaves(before)) {
-    assert.throws(()=>town.restore(readManualSave(writeManualSave(snapshot))),{constructor:TownSaveError,message});
+  const loaders=[
+    (snapshot:typeof before)=>town.restore(readManualSave(writeManualSave(snapshot))),
+    (snapshot:typeof before)=>town.restore(readRuntimeCache(writeRuntimeCache({snapshot,checkpointWallMs:0}),true).snapshot)
+  ];
+  for (const load of loaders) {
+    assert.deepEqual(load(before).snapshot(),before);
+    for (const {snapshot,message} of brokenTownSaves(before))
+      assert.throws(()=>load(snapshot),{constructor:TownSaveError,message});
+    for (const [id,reason] of [["town.rain",/天气更新/],["life.delivery",/商店补货/],["divine.grant",/神权解锁/]] as const)
+      assert.throws(()=>load(withoutTownEvent(before,id)),reason);
+    rejectEdits(before,load,{
+      "危机结算挪到明天": s=>{
+        const review=s.world.events.find(event=>event.id==="town.review")!;
+        Object.assign(review,{atMs:review.atMs+DAY_MS});
+      }
+    },/每日危机结算的定时事件/);
   }
   assert.deepEqual(world.snapshot(),before);
-});
-
-test("检查正式小镇必需的未来事件及已结算记录，不改写时间线",()=>{
-  const town=officialTown(), world=town.start(19);
-  const initial=world.snapshot();
-  for(const [id,message] of [["town.rain",/天气更新/],["life.delivery",/商店补货/],["divine.grant",/神权解锁/]] as const)
-    assert.throws(()=>town.restore(withoutTownEvent(initial,id)),message);
-  const wrongTime={...initial,world:{...initial.world,events:initial.world.events.map(event=>
-    event.id==="town.review"?{...event,atMs:event.atMs+DAY_MS}:event)}};
-  assert.throws(()=>town.restore(wrongTime),/每日危机结算的定时事件/);
+  world.setPaused(false);
   world.advanceVirtual(DAY_MS);
   const progressed=world.snapshot();
-  assert.throws(()=>town.restore({...progressed,journal:progressed.journal.filter(e=>e.id!=="town.review")}),/结算次数/);
+  for (const load of loaders)
+    assert.throws(()=>load({...progressed,journal:progressed.journal.filter(e=>e.id!=="town.review")}),/结算次数/);
 });
 
-test("好结局不是停表：读回后继续每日危机结算，缺结算事件则拒绝",()=>{
+test("好结局与坏结局相反：读回后照常运行，每日结算仍是必需项",()=>{
   const town=officialTown(), world=townAfterGoodEnd(town);
   const snapshot=world.snapshot(), reviewed=townStats(world).reviewed;
   assert.throws(()=>town.restore(withoutTownEvent(snapshot,"town.review")),/缺少下次每日危机结算/);
-  const loaded=town.restore(readManualSave(writeManualSave(snapshot)));
+  const loaded=forkSave(world,town.restore);
   assert.equal(loaded.ended,false);
-  loaded.advanceVirtual(DAY_MS);
-  world.advanceVirtual(DAY_MS);
+  advanceTogether(world,loaded,DAY_MS-1,1);
   assert.equal(townStats(loaded).reviewed,reviewed+1);
-  assert.deepEqual(loaded.snapshot(),world.snapshot());
 });
 
-test("合法邀约不是传送或立刻履约",()=>{
+test("援助约定要经过到场和真实时长，错过或拒绝不能留下履约记录",()=>{
   const def=officialTown(), e=def.start(19);
   e.advanceVirtual(6*DAY_MS);
   directPower(e,"help",supportPlan("teacher",e.nowMs,"help"));
   assert.equal(outcome(e,"help"),"pending");
   assert.ok(!storyView(e).facts.some(f=>f.tag==="teacher-listened"));
+  const copy=forkSave(e,def.restore);
   e.advanceVirtual(4*DAY_MS);
+  copy.advanceVirtual(DAY_MS);
+  copy.advanceVirtual(3*DAY_MS);
+  assert.deepEqual(copy.snapshot(),e.snapshot());
   const s=storyView(e);
   const facts=s.facts.filter(f=>f.chain==="divine.help");
   const arrive=facts.find(f=>f.tag==="appointment-started"), done=facts.find(f=>f.tag==="divine-activity-completed");
@@ -204,7 +221,7 @@ test("合法邀约不是传送或立刻履约",()=>{
   }
 });
 
-test("同处赠送转移真物品，不重复赠送",()=>{
+test("同地赠送消耗真实库存，重读后第二次送不出同一本书",()=>{
   const {config:{life}}=officialTown();
   life.actors.lead!.place=life.actors.shiori!.place="library";
   life.actors.shiori!.resources.novel=1;
@@ -212,14 +229,15 @@ test("同处赠送转移真物品，不重复赠送",()=>{
   registry.registerBehavior({id:"test.give",run(ctx){giftItem(life,ctx,"shiori","lead","novel");}});
   const e=startLifeWorld(registry,{...townStart,startMs:Date.UTC(2026,11,6,12)});
   e.runBehavior("test.give",null);
-  e.runBehavior("test.give",null);
-  assert.equal((e.attribute("life.person.lead") as Person).resources.novel,1);
-  assert.equal((e.attribute("life.person.shiori") as Person).resources.novel,0);
-  assert.equal(e.historyTail(20).filter(x=>x.id==="life.resource" &&
+  const copy=forkSave(e,s=>new SimulationEngine(registry,s));
+  copy.runBehavior("test.give",null);
+  assert.equal((copy.attribute("life.person.lead") as Person).resources.novel,1);
+  assert.equal((copy.attribute("life.person.shiori") as Person).resources.novel,0);
+  assert.equal(copy.historyTail(20).filter(x=>x.id==="life.resource" &&
     (x.payload as {source:string}).source==="gift:shiori:lead").length,2);
 });
 
-test("同刻过期先于机会和赠送；失败的试算不发过期回执，唤醒只扣一次",()=>{
+test("同刻过期先于机会和赠送；试算不产生回执，实际唤醒只扣一次",()=>{
   const {config:{life}}=officialTown(),item="packed-meal";
   life.actors.lead!.place=life.actors.shiori!.place="library";
   life.opportunities.consume={label:"用餐",bonus:0,resource:{[item]:-1}};
@@ -235,14 +253,18 @@ test("同刻过期先于机会和赠送；失败的试算不发过期回执，�
     reconsiderLife(ctx,"shiori","pending-expiry");
   }});
   const e=startLifeWorld(registry,{...townStart,startMs:Date.UTC(2026,11,6,12)});
+  const before=e.snapshot();
+  e.inspectBehavior("test.expiry",null);
+  assert.deepEqual(e.snapshot(),before);
   e.runBehavior("test.expiry",null);
+  e.advanceVirtual(0);
   e.advanceVirtual(0);
   assert.equal((e.attribute("life.person.shiori") as Person).resources[item],0);
   assert.equal(e.historyTail(100).filter(x=>x.id==="life.resource"&&
     (x.payload as {source:string}).source==="expired").length,1);
 });
 
-test("自然雨必须恰有一个雨停事件；本地人工天气不拥有也不取消这个事件",()=>{
+test("人工天气不取得自然雨的所有权；缺少停止事件或局部篡改都不能读回",()=>{
   const town=officialTown();
   const rainyMorning=()=>{
     for(let seed=1;seed<=32;seed++){
@@ -258,15 +280,12 @@ test("自然雨必须恰有一个雨停事件；本地人工天气不拥有也�
   const snapshot=e.snapshot();
   const stops=snapshot.world.events.filter(x=>x.id==="town.rain"&&x.payload==="clear");
   assert.equal(stops.length,1);
-  const missing={...snapshot,world:{...snapshot.world,events:snapshot.world.events.filter(x=>x.id!=="town.rain"||x.payload!=="clear")}};
-  assert.throws(()=>town.restore(missing),/自然降雨与雨停/);
-  const dry=e.snapshot();
-  (dry.world.attributes["life.environment"] as Environment).weather={};
-  assert.throws(()=>town.restore(dry),/自然降雨与雨停/);
-  const split=e.snapshot();
-  (split.world.attributes["life.environment"] as Environment).weather={residential:"rain"};
-  assert.throws(()=>town.restore(split),/自然降雨与雨停/);
-  const next=town.restore(snapshot);
+  rejectEdits(snapshot,town.restore,{
+    "漏掉停止": s=>{s.world.events.splice(s.world.events.findIndex(x=>x.id==="town.rain"&&x.payload==="clear"),1);},
+    "清空自然天气": s=>{(s.world.attributes["life.environment"] as Environment).weather={};},
+    "不完整的雨区": s=>{(s.world.attributes["life.environment"] as Environment).weather={residential:"rain"};}
+  },/自然降雨与雨停/);
+  const next=forkSave(e,town.restore);
   directPower(next,"wet-here",{operations:[{op:"weather.override",place,weather:"rain"}]});
   next.advanceVirtual(stops[0]!.atMs-next.nowMs);
   const cleared=town.restore(next.snapshot()).attribute("life.environment") as Environment;
@@ -275,7 +294,7 @@ test("自然雨必须恰有一个雨停事件；本地人工天气不拥有也�
   assert.equal(cleared.weatherOverrides?.[place],"rain");
 });
 
-test("天然降雨和放晴仅在天气有实际变化时通知环境订阅者",()=>{
+test("重复降雨和重复放晴没有额外环境信号；在每一刻检查通知数量",()=>{
   const rain=officialTown().registry.event("town.rain");
   const env={weather:{}},signals:unknown[]=[];
   const ctx:import("../src/core/registry.ts").SimulationContext={
@@ -284,8 +303,9 @@ test("天然降雨和放晴仅在天气有实际变化时通知环境订阅者",
     setAttribute(){},scheduleAt(_at,id,data){if(id==="story.signal")signals.push(data);return 1;},
     cancelEvent(){},note(){},historyBetween:()=>[]
   };
-  rain.handle(ctx,null);rain.handle(ctx,null);
-  assert.deepEqual(signals,[{keys:["environment"],cause:null}]);
-  rain.handle(ctx,"clear");rain.handle(ctx,"clear");
-  assert.equal(signals.length,2);
+  for(const [weather,count] of [[null,1],[null,1],["clear",2],["clear",2]] as const) {
+    rain.handle(ctx,weather);
+    assert.equal(signals.length,count);
+    assert.deepEqual(signals.at(-1),{keys:["environment"],cause:null});
+  }
 });

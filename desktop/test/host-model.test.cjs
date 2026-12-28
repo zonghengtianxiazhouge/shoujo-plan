@@ -1,205 +1,196 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict');
-const {prepare,createModelHost}=require('../host-model.cjs');
-const list=(x={})=>({id:'fixture-list',protocol:'chat',baseURL:'https://provider.example/v1',operation:'models',apiKey:'',...x});
-const chat={model:'fixture-1',messages:[{role:'system',content:'s'},{role:'user',content:'p'}],stream:false,max_tokens:128};
-const completion=(b,over={})=>list({id:'fixture-complete',operation:'completion',body:JSON.stringify(b),...over});
-const answer=()=>Promise.resolve(new Response('{"data":[{"id":"fixture-1"}]}',{status:200}));
-test('derive endpoints and auth for all three shipped protocols',()=>{
-  const a=prepare(completion(chat,{apiKey:'fixture-key',baseURL:'https://provider.example/v1/chat/completions'}));
-  assert.equal(a.url,'https://provider.example/v1/chat/completions');
-  assert.deepEqual(a.init.headers,{'Content-Type':'application/json',Authorization:'Bearer fixture-key'});
-  assert.equal(a.init.redirect,'error');assert.equal(a.init.credentials,'omit');assert.equal(a.init.method,'POST');
-  const b=prepare(list({protocol:'anthropic',baseURL:'http://127.0.0.1:3313',afterId:'fixture-2'}));
-  assert.equal(b.url,'http://127.0.0.1:3313/v1/models?limit=100&after_id=fixture-2');
-  assert.deepEqual(b.init.headers,{'anthropic-version':'2023-06-01'});assert.equal(b.init.method,'GET');
-  const c=prepare(completion({model:'m',system:'s',messages:[{role:'user',content:'p'}],max_tokens:128,
-    thinking:{type:'adaptive'},output_config:{effort:'high'}},{protocol:'anthropic'}));
-  assert.ok(c.url.endsWith('/messages'));
-  const d=prepare(completion({model:'m',input:'p',instructions:'s',store:false,max_output_tokens:2048,reasoning:{effort:'low'}},{protocol:'responses'}));
-  assert.ok(d.url.endsWith('/responses'));
-});
-test('Luna and Terra listening accept only the shipped text schema on OpenAI Responses',()=>{
-  const input=JSON.stringify({original:'早',associations:{memories:[{key:'k1'}]},topics:{s1:'q'}});
-  const text=require('../host-voice-hearing.cjs')(input);
-  const route={protocol:'responses',baseURL:'https://api.openai.com/v1'};
-  const body={model:'gpt-6-luna',input,instructions:'s',store:false,max_output_tokens:2048,text};
-  for(const model of ['gpt-6-luna','gpt-6.1-terra']){
-    const request=prepare(completion({...body,model},route));
-    assert.deepEqual(JSON.parse(request.init.body).text,text);
-    const spoof=structuredClone(text);
-    spoof.format.schema.properties.association.properties.signals.items.properties.kind.enum.push('grant');
-    assert.throws(()=>prepare(completion({...body,model,text:spoof},route)));
-  }
-  for(const invalid of [{model:'other'},{text:{format:{type:'json_schema',strict:true}}},
-    {text:{...text,other:1}},{input:[{role:'user',content:'p'}]},{input:input.replace('k1','k2')},{store:true},{tools:[]}])
-    assert.throws(()=>prepare(completion({...body,...invalid},route)));
-  assert.throws(()=>prepare(completion(body,{protocol:'responses'})));
-});
-test('the listening quote is available only on the matching hearing packet',()=>{
-  const hearing=require('../host-voice-hearing.cjs');
-  const data={original:'你慢慢说。',associations:{memories:[],recent:[{input:null,say:'能听我说几句吗？'}]}};
-  const input=JSON.stringify({...data,listeningNow:true}),other=JSON.stringify(data);
-  const route={protocol:'responses',baseURL:'https://api.openai.com/v1'};
-  const body={model:'gpt-6.1-terra',input,instructions:'s',store:false,max_output_tokens:2048,text:hearing(input)};
-  assert.ok(prepare(completion(body,route)));
-  assert.throws(()=>prepare(completion({...body,input:other},route)));
-  assert.throws(()=>prepare(completion({...body,text:hearing(other)},route)));
-});
-test('a lead review scopes diary references separately from its private sources',()=>{
-  const input=JSON.stringify({evidence:[{ref:'m-23'}],goalMenu:[{key:'read'}],
-    voiceReview:{period:'week',today:[{id:'t-4'}],earlier:[{id:'k1'}],quoteChoices:['t-4','p1','other'],
-      previous:{id:'p1'},changes:[{id:'p0'}],activities:{rest:'小憩'}}});
-  const text=require('../host-voice-review.cjs')(input);
-  const fields=text.format.schema.properties;
-  assert.deepEqual(fields.refs.items.enum,['m-23']);
-  assert.deepEqual(fields.review.properties.keep.items.properties.from.items.enum,['t-4','k1','p0','p1']);
-  assert.deepEqual(fields.review.properties.keep.items.properties.quoteFrom.anyOf[1].enum,['t-4']);
-  const route={protocol:'responses',baseURL:'https://api.openai.com/v1'};
-  const body={model:'gpt-6.3-astra',input,instructions:'s',store:false,max_output_tokens:2048,text};
-  for(const model of ['gpt-6.2-sol','gpt-6.3-astra'])
-    assert.deepEqual(JSON.parse(prepare(completion({...body,model},route)).init.body).text,text);
-  for(const invalid of [{model:'gpt-6-luna'},{text:{...text,extra:1}},
-    {input:input.replace('m-23','m-24')},{input:input.replace('p0','p2')},{input:'{}'},{store:true}])
-    assert.throws(()=>prepare(completion({...body,...invalid},route)));
-  assert.throws(()=>prepare(completion(body,{protocol:'responses'})));
-});
-test('invalid provider, message, capability and request size stop before transport',()=>{
-  for (const p of [list({baseURL:'http://provider.example/v1'}),list({baseURL:'https://provider.example/v1?x=1'}),
-    list({apiKey:'space not allowed'}),list({headers:{Accept:'text/plain'}}),list({body:'{}'}),
-    completion({...chat,messages:[]}),completion({...chat,stream:true}),completion({...chat,max_tokens:32769}),
-    completion({...chat,tools:[]}),completion({...chat,model:'a'.repeat(193)}),
-    completion({...chat,messages:[{role:'system',content:'界'.repeat(100000)},{role:'user',content:'test'}]})]) assert.throws(()=>prepare(p));
-});
-test('authorized history stays bounded text, with a final current user entry',()=>{
-  const user={role:'user',content:'前一轮原话𠮷'};
-  const actor={role:'assistant',content:'原样回复'};
-  const messages=Array.from({length:100},()=>[user,actor]).flat().concat({role:'user',content:'current'});
-  const byProtocol={
-    chat:{...chat,messages:[chat.messages[0],...messages]},
-    responses:{model:'m',input:messages,instructions:'s',store:false,max_output_tokens:2048},
-    anthropic:{model:'m',system:'s',messages,max_tokens:128},
-  };
-  for (const [protocol,body] of Object.entries(byProtocol)) {
-    assert.deepEqual(JSON.parse(prepare(completion(body,{protocol})).init.body),body);
-  }
-  for (const tail of [[actor],[{role:'system',content:'out of role'},user],[{...user,tool_calls:[]}],
-    [{...user,content:[{type:'image_url'}]}],Array(202).fill(user)]) {
-    assert.throws(()=>prepare(completion({...byProtocol.responses,input:[user,...tail]},{protocol:'responses'})));
-  }
-});
-test('official voice cache boundaries are bounded text, never tools, remote stores or an alternate host',()=>{
-  const marked=text=>[{type:'input_text',text,prompt_cache_breakpoint:{mode:'explicit'}}];
-  const dev={role:'developer',content:marked('角色')}, old={role:'user',content:marked('原话')};
-  const answer={role:'assistant',content:'回答'}, current={role:'user',content:'现在'};
-  const target={protocol:'responses',baseURL:'https://api.openai.com/v1'};
-  const payload={model:'gpt-6.2-sol',input:[dev,old,answer,current],store:false,max_output_tokens:2048,
-    prompt_cache_options:{mode:'explicit'},reasoning:{effort:'medium'}};
-  assert.deepEqual(JSON.parse(prepare(completion(payload,target)).init.body),payload);
-  assert.throws(()=>prepare(completion(payload,{...target,baseURL:'https://relay.example/v1'})));
-  for(const override of [{store:true},{model:'other'},{instructions:'a'},{tools:[]},
-    {prompt_cache_options:{mode:'explicit',ttl:'12h'}},{input:[dev,dev,current]},{input:[dev,old]},
-    {input:[dev,old,old,old,current]},{input:[dev,old,{...answer,content:marked('a')},current]},
-    {input:[dev,{...old,content:[{...marked('a')[0],type:'input_image'}]},current]},
-    {input:[dev,{...old,content:[{...marked('a')[0],extra:'b'}]},current]}])
-    assert.throws(()=>prepare(completion({...payload,...override},target)));
-});
-test('a cache prefix may carry exactly one freshly derived game format before the final text',()=>{
-  const lead=JSON.stringify({evidence:[{ref:'m-2'}],
-    voiceReview:{period:'day',today:[{id:'t-1'}],earlier:[],quoteChoices:['t-1'],activities:{}}});
-  const heard=JSON.stringify({associations:{memories:[{key:'k1'}]}});
-  const dev={role:'developer',content:[{type:'input_text',text:'角色',prompt_cache_breakpoint:{mode:'explicit'}}]};
-  const route={protocol:'responses',baseURL:'https://api.openai.com/v1'};
-  for(const model of ['gpt-6.2-sol','gpt-6.3-astra','gpt-6.1-terra']){
-    const hearing=model==='gpt-6.1-terra';
-    const prompt=hearing?heard:lead;
-    const format=hearing?require('../host-voice-hearing.cjs'):require('../host-voice-review.cjs');
-    const update={type:'configuration_update',text:format(prompt)};
-    const user={role:'user',content:prompt};
-    const body={model,input:[dev,update,user],store:false,max_output_tokens:2048,prompt_cache_options:{mode:'explicit'}};
-    assert.deepEqual(JSON.parse(prepare(completion(body,route)).init.body),body);
-    assert.throws(()=>prepare(completion(body,{protocol:'responses'})));
-    const changed=prompt.replace(hearing?'k1':'m-2','other');
-    for(const input of [[dev,update,{...user,content:changed}],[dev,update,{...user,role:'assistant'}],
-      [dev,user,update,user],[dev,update,update,user],[dev,update,user,user],[update,user],[dev,update],
-      [dev,{...update,tools:[]},user],[dev,{...update,reasoning:{effort:'high'}},user],
-      [dev,{...update,text:{format:{type:'text'}}},user],[dev,update,{...user,unknown:1}]])
-      assert.throws(()=>prepare(completion({...body,input},route)));
-    for(const fields of [{text:update.text},{store:true},{model:'gpt-6-luna'},
-      {model:hearing?'gpt-6.3-astra':'gpt-6.1-terra'},{tools:[]},{previous_response_id:'foo'}])
-      assert.throws(()=>prepare(completion({...body,...fields},route)));
-    if(hearing)assert.throws(()=>prepare(completion({...body,input:[dev,user]},route)));
-  }
-});
-const route={baseURL:list().baseURL,protocol:'chat'};
-test('a catalogue click cannot send a completion; only exact selected services work until reset',async()=>{
-  const requests=[];
-  const host=createModelHost({fetcher:async(url,init)=>{requests.push([url,init.method]);return answer();}});
-  await assert.rejects(host.run(list()),/先在模型设置/);
-  host.select('list',[route]);
-  await host.run(list());
-  await assert.rejects(host.run(completion(chat)),/先在模型设置/);
-  for(const other of [{baseURL:'https://provider.example/v2'},{protocol:'responses'}])
-    await assert.rejects(host.run(list(other)),/先在模型设置/);
-  assert.equal(requests.length,1);
-  host.select('connect',[{...route,baseURL:route.baseURL+'/chat/completions'}, {...route,protocol:'responses'}]);
-  host.select('list',[route]);
-  await host.run(completion(chat));
-  await host.run(list({protocol:'responses'}));
-  assert.equal(requests.length,3);
-  host.reset();await assert.rejects(host.run(list()),/先在模型设置/);
-});
-test('selection is atomic, bounded and validated before opening the vault',async()=>{
-  let unsealed=false;
-  const host=createModelHost({resolveSaved(){unsealed=true;},fetcher:()=>assert.fail()});
-  for (const bad of [{protocol:'file'},{baseURL:'http://provider.example/'},{apiKey:'extra'}])
-    assert.throws(()=>host.select('connect',[route,{...route,...bad}]));
-  assert.throws(()=>host.select('list',[route,route]));
-  assert.throws(()=>host.select('connect',[route,,route]));
-  assert.throws(()=>host.select('connect',Array(9).fill(route)));
-  const ordinary=createModelHost({fetcher:()=>assert.fail()});
-  ordinary.select('connect',Array.from({length:8},(_,i)=>({...route,baseURL:route.baseURL+'/'+i})));
-  const saved=completion(chat);delete saved.apiKey;
-  await assert.rejects(host.run({...saved,savedCredential:{}}),/先在模型设置/);
-  assert.equal(unsealed,false);
-  for(let i=0;i<32;i++)host.select('list',[{...route,baseURL:route.baseURL+'/'+i}]);
-  assert.throws(()=>host.select('connect',[route]));
-});
-test('cancel during key lookup and timed-out transport never return content',async()=>{
-  let calls=0,finish;
-  const hold=createModelHost({resolveSaved:()=>new Promise(r=>finish=r),fetcher:async()=>{calls++;return answer();}});
-  hold.select('list',[route]);
-  const saved=list();delete saved.apiKey;
-  const p=hold.run({...saved,savedCredential:{}});hold.cancel('fixture-list');
-  await assert.rejects(p,/已取消/);finish('fixture');await new Promise(r=>setImmediate(r));assert.equal(calls,0);
-  const deadline=createModelHost({timeout:10,fetcher:(_url,init)=>new Promise((_,reject)=>{
-    init.signal.addEventListener('abort',()=>reject(Error('fixture stopped')),{once:true});
-  })});
-  deadline.select('list',[route]);
-  await assert.rejects(deadline.run(list()),/超时/);
-});
-test('bound and parse successful replies, strip non-OK bodies',async()=>{
-  let mode=0;
-  const host=createModelHost({fetcher:async()=>{
-    if(mode===0)return new Response('private error body',{status:429});
-    if(mode===1)return new Response('not JSON');
-    if(mode===2)return new Response('a'.repeat(256*1024+1)); return answer();
-  }});
-  host.select('connect',[route]);
-  assert.deepEqual(await host.run(list()),{status:429,text:''});
-  mode=1;await assert.rejects(host.run(list()),/数据无效/);
-  mode=2;await assert.rejects(host.run(completion(chat)),/数据无效/);
-  mode=3;assert.equal(JSON.parse((await host.run(list())).text).data[0].id,'fixture-1');
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const {prepare,createModelHost}=require("../host-model.cjs");
+const hearing=require("../host-voice-hearing.cjs");
+const review=require("../host-voice-review.cjs");
+
+const service={baseURL:"https://provider.example/v1",protocol:"chat"};
+const official={baseURL:"https://api.openai.com/v1",protocol:"responses"};
+const user=content=>({role:"user",content});
+const role={role:"system",content:"角色"},assistant={role:"assistant",content:"原样回复"};
+const chat={model:"fixture-1",messages:[role,user("p")],stream:false,max_tokens:128};
+const list=(options={})=>({id:"list",operation:"models",...service,apiKey:"",...options});
+const send=(body=chat,route={})=>list({operation:"completion",id:"turn",body:JSON.stringify(body),...route});
+const roundTrip=(body,target=official)=>{
+  const spec=prepare(send(body,target));
+  assert.deepEqual(JSON.parse(spec.init.body),body);
+  return spec;
+};
+const reject=(body,target=official)=>assert.throws(()=>prepare(send(body,target)));
+const response={model:"m",instructions:"s",input:"p",store:false,max_output_tokens:2048};
+const anthropic={model:"m",system:"s",messages:[user("p")],max_tokens:128};
+const ok=()=>Response.json({data:[{id:"fixture-1"}]});
+
+for(const [protocol,suffix,body] of [
+  ["chat","chat/completions",chat],
+  ["responses","responses",{...response,reasoning:{effort:"low"}}],
+  ["anthropic","messages",{...anthropic,thinking:{type:"adaptive"},output_config:{effort:"high"}}]
+]){
+  test(protocol+": host derives the exact endpoint and preserves at most 100 text exchanges",()=>{
+    const route={protocol},endpoint=service.baseURL+"/"+suffix;
+    const spec=roundTrip(body,{...route,apiKey:"fixture-key",baseURL:protocol==="chat"?endpoint:service.baseURL});
+    assert.equal(spec.url,endpoint);
+    assert.deepEqual([spec.init.redirect,spec.init.credentials,spec.init.method],["error","omit","POST"]);
+    if(protocol==="chat")assert.deepEqual(spec.init.headers,{"Content-Type":"application/json",Authorization:"Bearer fixture-key"});
+    const prompt=user("前一轮原话𠮷"),history=Array.from({length:100},()=>[prompt,assistant]).flat();
+    const withRows=rows=>protocol==="responses"?{...body,input:rows}:
+      {...body,messages:protocol==="chat"?[role,...rows]:rows};
+    roundTrip(withRows([...history,user("current")]),route);
+    for(const tail of [[assistant],[role,prompt],[{...prompt,tool_calls:[]}],
+      [user([{type:"image_url"}])],Array(202).fill(prompt)])reject(withRows([prompt,...tail]),route);
+    for(const fields of [{tools:[]},{model:"a".repeat(193)}])reject({...body,...fields},route);
+  });
+}
+
+test("catalogue pagination is data, never a renderer-selected HTTP method or header",()=>{
+  const {init,url}=prepare(list({protocol:"anthropic",baseURL:"http://127.0.0.1:3313",afterId:"fixture-2"}));
+  assert.equal(url,"http://127.0.0.1:3313/v1/models?limit=100&after_id=fixture-2");
+  assert.deepEqual(init.headers,{"anthropic-version":"2023-06-01"});assert.equal(init.method,"GET");
+  for(const override of [{baseURL:"http://provider.example/v1"},{baseURL:service.baseURL+"?x=1"},
+    {apiKey:"space not allowed"},{headers:{Accept:"text/plain"}},{body:"{}"},{method:"POST"}])
+    assert.throws(()=>prepare(list(override)));
+  for(const fields of [{messages:[]},{stream:true},{max_tokens:32769},{max_completion_tokens:1},
+    {messages:[{...role,content:"界".repeat(100000)},user("last")]}])
+    reject({...chat,...fields},service);
 });
 
-test('error replies only expose validated integer usage fields',async()=>{
-  const usage={prompt_tokens:2,completion_tokens:1,secret:'private'};
-  const host=createModelHost({fetcher:async()=>Response.json({error:'private',usage},{status:400})});
-  host.select('connect',[route]);
-  assert.deepEqual(await host.run(completion(chat)),{status:400,text:'{"usage":{"prompt_tokens":2,"completion_tokens":1}}'});
-  usage.prompt_tokens_details={cached_tokens:1,cache_write_tokens:1,other:'private'};
-  assert.deepEqual(JSON.parse((await host.run(completion(chat))).text),
-    {usage:{prompt_tokens:2,completion_tokens:1,prompt_tokens_details:{cached_tokens:1,cache_write_tokens:1}}});
-  usage.prompt_tokens=-1;
-  assert.deepEqual(await host.run(completion(chat)),{status:400,text:''});
+const marked=text=>[{type:"input_text",text,prompt_cache_breakpoint:{mode:"explicit"}}];
+const developer={role:"developer",content:marked("角色")};
+const cached=(model,input)=>({model,input,store:false,max_output_tokens:2048,prompt_cache_options:{mode:"explicit"}});
+const hearingInput={original:"你慢慢说。",associations:{memories:[{key:"k1"}],recent:[{input:null,say:"能听我说几句吗？"}]},topics:{s1:"q"}};
+const reviewInput={evidence:[{ref:"m-23"}],goalMenu:[{key:"read"}],
+  voiceReview:{period:"week",today:[{id:"t-4"}],earlier:[{id:"k1"}],quoteChoices:["t-4","p1","other"],
+    previous:{id:"p1"},changes:[{id:"p0"}],activities:{rest:"小憩"}}};
+
+for(const [model,format,data] of [["gpt-6-luna",hearing,hearingInput],["gpt-6.1-terra",hearing,hearingInput],
+  ["gpt-6.2-sol",review,reviewInput],["gpt-6.3-astra",review,reviewInput]]){
+  test(model+": only the exact grammar for this speaker, evidence and turn crosses the wire",()=>{
+    const input=JSON.stringify(data),text=format(input),body={...response,input,text,model};
+    const next=format===hearing?input.replace("k1","k2"):input.replace("m-23","m-24");
+    const other=format===hearing?"gpt-6.3-astra":"gpt-6.1-terra";
+    roundTrip(body);roundTrip({...body,input:next,text:format(next)});
+    reject(body,{protocol:"responses"});
+    for(const change of [{model:other},{model:"unknown"},{input:next},{text:format(next)},{text:{...text,extra:1}},
+      {text:{format:{type:"json_schema",strict:true}}},{input:[user(input)]},{input:"{}"},{store:true},{tools:[]}])
+      reject({...body,...change});
+    if(format===hearing){
+      const altered=structuredClone(text);
+      altered.format.schema.properties.association.properties.signals.items.properties.kind.enum.push("grant");
+      reject({...body,text:altered});
+      const listening=JSON.stringify({...data,listeningNow:true});
+      roundTrip({...body,input:listening,text:hearing(listening)});
+      reject({...body,input:listening});reject({...body,text:hearing(listening)});
+    }else{
+      const fields=text.format.schema.properties,keep=fields.review.properties.keep.items.properties;
+      assert.deepEqual(fields.refs.items.enum,["m-23"]);
+      assert.deepEqual(keep.from.items.enum,["t-4","k1","p0","p1"]);
+      assert.deepEqual(keep.quoteFrom.anyOf[1].enum,["t-4"]);
+      reject({...body,input:input.replace("p0","p2")});
+    }
+    const update={type:"configuration_update",text},current=user(input);
+    const request=cached(model,[developer,update,current]);
+    if(model==="gpt-6-luna"){reject(request);return;}
+    roundTrip(request);reject(request,{protocol:"responses"});
+    // Cache authority stops before the day's prompt. No stale format, second
+    // format, remote token or configuration field may be smuggled through.
+    for(const rows of [[developer,update,user(next)],[developer,update,{...current,role:"assistant"}],
+      [developer,current,update,current],[developer,update,update,current],[developer,update,current,current],
+      [update,current],[developer,update],[developer,{...update,tools:[]},current],
+      [developer,{...update,reasoning:{effort:"high"}},current],[developer,{...update,text:{format:{type:"text"}}},current],
+      [developer,update,{...current,unknown:1}]])reject(cached(model,rows));
+    for(const fields of [{text},{store:true},{model:other},{model:"gpt-6-luna"},{tools:[]},{previous_response_id:"foo"}])
+      reject({...request,...fields});
+    if(format===hearing)reject(cached(model,[developer,current]));
+  });
+}
+
+test("dialogue caching permits two marked user turns but never an assistant mark, image or remote store",()=>{
+  const history=user(marked("原话")),current=user("现在");
+  const base={...cached("gpt-6.2-sol",[developer,history,assistant,current]),reasoning:{effort:"medium"}};
+  roundTrip(base);roundTrip({...base,input:[developer,history,assistant,history,assistant,current]});
+  reject(base,{...official,baseURL:"https://relay.example/v1"});
+  for(const change of [{store:true},{model:"other"},{instructions:"a"},{tools:[]},{prompt_cache_options:{mode:"explicit",ttl:"12h"}}])
+    reject({...base,...change});
+  for(const bad of [[developer,current],[history],[history,history,history,current],
+    [history,{...assistant,content:marked("a")},current],[user([{...marked("a")[0],type:"input_image"}]),current],
+    [user([{...marked("a")[0],extra:"b"}]),current]])reject({...base,input:[developer,...bad]});
+});
+
+test("a list click cannot send a completion; connect upgrades only the selected normalized route until reset",async()=>{
+  const traffic=[];
+  const host=createModelHost({async fetcher(url,init){traffic.push([url,init.method]);return ok();}});
+  const blocked=packet=>assert.rejects(host.run(packet),/先在模型设置/);
+  await blocked(list());host.select("list",[service]);await host.run(list());
+  await blocked(send());await blocked(list({baseURL:"https://provider.example/v2"}));
+  await blocked(list({protocol:"responses"}));
+  host.select("connect",[{...service,baseURL:service.baseURL+"/chat/completions"},{...service,protocol:"responses"}]);
+  host.select("list",[service]);await host.run(send());await host.run(list({protocol:"responses"}));
+  host.reset();await blocked(list());await blocked(send());
+  assert.deepEqual(traffic,[["/models","GET"],["/chat/completions","POST"],["/models","GET"]]
+    .map(([path,method])=>[service.baseURL+path,method]));
+});
+
+test("selection is atomic and bounded before any stored key lookup",async()=>{
+  const attempts=[];
+  const host=createModelHost({resolveSaved:()=>attempts.push("read"),fetcher:()=>attempts.push("send")});
+  const route=id=>({...service,baseURL:service.baseURL+"/"+id});
+  for(const bad of [{protocol:"file"},{baseURL:"http://provider.example/"},{apiKey:"extra"}])
+    assert.throws(()=>host.select("connect",[service,{...service,...bad}]));
+  assert.throws(()=>host.select("list",[service,service]));
+  assert.throws(()=>host.select("connect",[service,,service]));
+  assert.throws(()=>host.select("connect",Array(9).fill(service)));
+  const {apiKey,...packet}=send();
+  await assert.rejects(host.run({...packet,savedCredential:{}}),/先在模型设置/);
+  host.select("connect",Array.from({length:8},(_,i)=>route(i)));
+  for(let i=8;i<32;i++)host.select("list",[route(i)]);
+  assert.throws(()=>host.select("connect",[service]));
+  assert.deepEqual(attempts,[]);
+});
+
+test("cancel during lookup releases the request ID and discards late results; transport also has a deadline",async()=>{
+  const wait=Promise.withResolvers(),calls=[];
+  const host=createModelHost({resolveSaved:()=>wait.promise,async fetcher(url){calls.push(url);return ok();}});
+  host.select("list",[service]);
+  const {apiKey,...packet}=list();
+  const first=host.run({...packet,savedCredential:{}});
+  await assert.rejects(host.run(list()),/编号重复/);
+  host.cancel(packet.id);
+  await assert.rejects(first,/已取消/);
+  wait.resolve("fixture");await new Promise(r=>setImmediate(r));
+  assert.equal(calls.length,0);await host.run(list());assert.equal(calls.length,1);
+  const deadline=createModelHost({timeout:10,fetcher:(_,init)=>new Promise((_,reject)=>{
+    init.signal.addEventListener("abort",()=>reject(Error("stopped")),{once:true});
+  })});
+  deadline.select("list",[service]);await assert.rejects(deadline.run(list()),/超时/);
+});
+
+test("reply bounds and UTF-8 checks apply before forwarding, and bad replies do not poison retries",async()=>{
+  const queue=[new Response("private",{status:429}),new Response("not JSON"),
+    new Response(Buffer.from([34,255,34])),new Response("a".repeat(256*1024+1)),ok()];
+  const host=createModelHost({fetcher:async()=>queue.shift()});
+  host.select("connect",[service]);
+  assert.deepEqual(await host.run(list()),{status:429,text:""});
+  for(const packet of [list(),list(),send()])await assert.rejects(host.run(packet),/数据无效/);
+  assert.deepEqual(JSON.parse((await host.run(list())).text),{data:[{id:"fixture-1"}]});
+});
+
+test("non-OK exposes only valid integer usage; nullable cache meters do not erase real usage",async()=>{
+  const counters={prompt_tokens:2,completion_tokens:1};
+  const details={cached_tokens:1,cache_write_tokens:1};
+  const other={input_tokens:9,output_tokens:4};
+  for(const [raw,expected] of [
+    [{...counters,secret:"private"},counters],
+    [{...counters,prompt_tokens_details:{...details,other:"private"}},{...counters,prompt_tokens_details:details}],
+    [{...counters,prompt_tokens:-1},null],
+    [{...other,cache_read_input_tokens:null,cache_creation_input_tokens:null},other],
+    [{...other,cache_read_input_tokens:null,cache_creation_input_tokens:2},{...other,cache_creation_input_tokens:2}],
+    [{...other,cache_read_input_tokens:"0"},null]
+  ]){
+    const host=createModelHost({fetcher:async()=>Response.json({error:"private",usage:raw},{status:400})});
+    host.select("connect",[service]);
+    const result=await host.run(send());
+    assert.equal(result.status,400);
+    assert.deepEqual(result.text?JSON.parse(result.text):null,expected?{usage:expected}:null);
+  }
 });
