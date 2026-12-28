@@ -21,6 +21,49 @@ export const noise=`
   return (.327*(fine-.5)+.221*(broad-.45))*(1.-smoothstep(.004,.044,fwidth(p.y)));
  }
 `;
+// The texels here are procedural. Compute the principal axes of a pixel in
+// surface metres once, before material branches, then reuse them at each scale.
+const surfaceFilter=`
+ vec4 grainFootprint(vec2 dx,vec2 dy){
+  vec2 variance=dx*dx+dy*dy;
+  float crossTerm=dx.x*dx.y+dy.x*dy.y;
+  float difference=variance.x-variance.y;
+  float gap=length(vec2(difference,2.*crossTerm));
+  float sum=variance.x+variance.y;
+  vec2 axes=sqrt(max(vec2(0.),.5*vec2(sum+gap,sum-gap)));
+  float cosine=difference/max(gap,1.e-16);
+  vec2 axis=sqrt(max(vec2(0.),.5*vec2(1.+cosine,1.-cosine)));
+  if(crossTerm<0.)axis.y=-axis.y;
+  float split=smoothstep(.0,.5,1.-axes.y/max(axes.x,1.e-8));
+  float width=mix(axes.x,max(axes.y,.5*axes.x),split);
+  return vec4(axis*(.25*axes.x*split),axes.x,width);
+ }
+ float surfaceGrain(vec2 p,float rate,vec4 footprint){
+  vec2 q=p*rate;
+  float major=footprint.z*rate;
+  if(major<=.45)return grain(q);
+  // Split a stretched pixel along its long axis. Blend toward the noise
+  // mean when even the two half-pixels cannot resolve the grain.
+  float width=footprint.w*rate;
+  if(width>=1.2)return .5;
+  vec2 offset=footprint.xy*(rate*smoothstep(.45,1.,major));
+  float value=.5*(grain(q-offset)+grain(q+offset));
+  return mix(value,.5,smoothstep(.45,1.2,width));
+ }
+`;
+// The directional shadow camera follows the player. Its rectangular boundary
+// can cross the middle of one facade. Fade only direct sun shadows over the
+// outer 10% of the map, using the actual (possibly reused) projection.
+const townLights=T.ShaderChunk.lights_fragment_begin.replace(
+ "directionalLightShadow.shadowIntensity",
+ "directionalLightShadow.shadowIntensity * sunCoverage( vDirectionalShadowCoord[ i ] )"
+);
+const sunCoverage=`
+ float sunCoverage(vec4 coord){
+  vec2 edge=abs(coord.xy/coord.w-.5);
+  return 1.-smoothstep(.4,.5,max(edge.x,edge.y));
+ }
+`;
 const coats=`
  vec3 N=inverseTransformDirection(normal,viewMatrix),A=abs(N);
  vec2 p=A.y>.66?site.xz:(A.x>.66?site.zy:site.xy);
@@ -33,8 +76,10 @@ const coats=`
  float diffuse=max(0.,dot(N,normalize(aim)))*sun;
  float fresnel=pow(1.-abs(dot(N,V)),3.);
  float near=1.-smoothstep(12.,56.,dist);
- float mottling=.106*(grain(p*1.49)-.5)+.097*(grain(p*.561)-.5)+.053*(grain(p*8.3)-.5);
- float speckle=near*(grain(p*124.6)-.5);
+ vec2 surfaceDx=dFdx(p),surfaceDy=dFdy(p);
+ vec4 footprint=grainFootprint(surfaceDx,surfaceDy);
+ float mottling=.106*(grain(p*1.49)-.5)+.097*(grain(p*.561)-.5)+.053*(surfaceGrain(p,8.3,footprint)-.5);
+ float speckle=near*(surfaceGrain(p,124.6,footprint)-.5);
  float bounce=.021;
  float aperture=skyReach(site,N,dist);
  vec3 cover=mix(vec3(.808,.94,1.093),vec3(1.),smoothstep(.28,.934,aperture));
@@ -67,7 +112,7 @@ const coats=`
   outgoingLight*=.807+felt*.369+mottling+speckle*.144;
   outgoingLight+=vec3(.078,.084,.079)*(.24+pow(felt,3.6))*(1.-.83*dusk);
  }else if(buildings&&kind==36){
-  float grit=grain(p*285.15);
+  float grit=surfaceGrain(p,285.15,footprint);
   outgoingLight*=.912+.266*speckle+.312*(grit-.5);
  }else
  #endif
@@ -135,12 +180,12 @@ const coats=`
   }
  }else if(landscape&&kind==31){
   // Modelled unpaved paths: the earth follows their actual bends.
-  float n1=grain(p*.571),n2=grain(p*2.92),n3=grain(p*22.417);
+  float n1=grain(p*.571),n2=grain(p*2.92),n3=surfaceGrain(p,22.417,footprint);
   float grit=.57*n1+.27*n2+.16*n3;
   float weed=smoothstep(.59,.766,grit);
   outgoingLight*=mix(vec3(.977,.939,.893),vec3(.562,.875,.372),weed)*
    (.643+.756*grit+.318*speckle+.173*(n3-.5));
-  float gravel=smoothstep(.758,.898,grain(p*39.71)+.057*n2)*near;
+  float gravel=smoothstep(.758,.898,surfaceGrain(p,39.71,footprint)+.057*n2)*near;
   outgoingLight+=vec3(.17,.14,.107)*gravel*(1.-weed)*sun;
   outgoingLight*=1.-wet*.193;
  }else if(buildings&&kind==29){
@@ -171,7 +216,7 @@ const coats=`
   if(quietBounds.x>0.&&(kind==5||quietBounds.w>0.))emit*=sqrt(homePower(site));
   outgoingLight+=D*emit;
  }else if(paving&&(kind==7||kind==8||kind==33)){
-  float grit=grain(p*29.)-.5;
+  float grit=surfaceGrain(p,29.,footprint)-.5;
   float low=grain(p*.419)-.5;
   outgoingLight*=1.+mottling*.88+speckle*.117+.131*near*grit+.131*low;
   if(kind==8&&A.y>.75&&site.y<.14){
@@ -186,14 +231,14 @@ const coats=`
    outgoingLight+=vec3(.016,.009,.005)*(1.-variation);
   }
   if(landscape&&kind==33){
-   float chips=grain(p*18.74+.37*grit)*.41+grain(p*47.)*.35+grain(p*2.1)*.24;
+   float chips=grain(p*18.74+.37*grit)*.41+surfaceGrain(p,47.,footprint)*.35+grain(p*2.1)*.24;
    float wear=(1.-smoothstep(.144,.377,chips))*(1.-smoothstep(.018,.069,length(fwidth(p))));
    outgoingLight*=vec3(.914,.931,.922)*(1.-.721*wear+.109*speckle);
   }
   if(landscape&&kind==7){
    float stain=smoothstep(.392,.521,grain(p*.311)+.1*grain(p*4.));
    outgoingLight*=mix(vec3(.774,.811,.893),vec3(1.,1.,1.032),stain);
-   outgoingLight+=vec3(.019,.021,.021)*near*smoothstep(.783,.91,grain(p*118.21));
+   outgoingLight+=vec3(.019,.021,.021)*near*smoothstep(.783,.91,surfaceGrain(p,118.21,footprint));
   }
   outgoingLight+=pow(spec,18.)*vec3(.026,.033,.043);
   if(wet>.5&&sheen>.01&&dist<34.&&N.y>.81&&aperture>.621){
@@ -228,20 +273,22 @@ const coats=`
   vec2 delta=site.xz-vec2(177.,-128.);
   float radius=length(vec2(delta.x,max(abs(delta.y)-42.19469,0.)));
   float lane=sin(3.14159265*(radius-36.5)/1.22);
-  float flecks=grain(site.xz*78.)-.5;
-  float grainy=grain(site.xz*22.677)-.5;
+  float flecks=surfaceGrain(site.xz,78.,footprint)-.5;
+  float grainy=surfaceGrain(site.xz,22.677,footprint)-.5;
   outgoingLight*=.981+.115*lane*lane+.14*grainy*near+.34*flecks*near+.13*mottling;
   outgoingLight+=vec3(.024,.019,.016)*near*smoothstep(.193,.374,flecks);
   outgoingLight+=vec3(.029,.031,.029)*pow(spec,11.);
  }else if(landscape&&kind==10){
   float meadow=grain(p*.66);
   outgoingLight*=mix(vec3(.89,1.,.94),vec3(1.052,1.,.81),.8*meadow)*
-                  (1.+.213*speckle+.42*mottling+.477*(meadow-.5)+.389*(grain(p*7.46)-.5));
+                  (1.+.213*speckle+.42*mottling+.477*(meadow-.5)+.389*(surfaceGrain(p,7.46,footprint)-.5));
   if(dist<48.){
-   float sod=.46*grain(p*.731)+.31*grain(p*2.72+grain(p*2.16))+.23*grain(p*28.);
+   float sod=.46*grain(p*.731)+.31*grain(p*2.72+grain(p*2.16))+.23*surfaceGrain(p,28.,footprint);
    float dry=smoothstep(.478,.733,sod);
    outgoingLight*=mix(vec3(.775,.893,.763),vec3(1.16,.986,.779),dry);
-   outgoingLight*=1.+.63*(grain(p*vec2(37.21,78.45))-.5)*(1.-smoothstep(4.,19.,dist));
+   vec2 blades=vec2(37.21,78.45);
+   vec4 grassPixel=grainFootprint(surfaceDx*blades,surfaceDy*blades);
+   outgoingLight*=1.+.63*(surfaceGrain(p*blades,1.,grassPixel)-.5)*(1.-smoothstep(4.,19.,dist));
   }
  }else if(buildings&&kind==32){
   float bank=.818+.224*grain(site.xz*2.316);
@@ -291,7 +338,7 @@ const coats=`
   outgoingLight+=vec3(.032,.015,.003)*radial*sun;
  }else if(landscape&&kind==48){
   // Loose crushed stone: worn through at foot level, no lane markings.
-  float ballast=grain(p*39.27);
+  float ballast=surfaceGrain(p,39.27,footprint);
   float dirt=grain(p*2.19)+.157*grain(p*12.7);
   float edge=1.-smoothstep(.017,.073,length(fwidth(p)));
   outgoingLight*=.804+.32*dirt+mottling+.447*(ballast-.54)*edge+.244*speckle;
@@ -491,9 +538,11 @@ export function ink(kind:string,clock:{value:number},axis:{value:T.Vector3},day:
    varying vec3 site;
    varying float finish;
    ${noise}
+   ${surfaceFilter}
+   ${sunCoverage}
    ${ambient}
    ${sky||distant?scatter:''}
-  `+s.fragmentShader.replace('#include <opaque_fragment>',`
+  `+s.fragmentShader.replace('#include <lights_fragment_begin>',townLights).replace('#include <opaque_fragment>',`
    ${sky?`
    float churn=.165*vapour(site*.29)+.124*vapour(site*.852)+.097*vapour(site*2.27);
    float lofty=smoothstep(.396,.981,diffuseColor.r+churn);
