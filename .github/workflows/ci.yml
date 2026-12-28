@@ -111,12 +111,6 @@ jobs:
           name: shoujo-p3-evidence
           path: dist/p3-evidence/
           if-no-files-found: error
-      - uses: actions/upload-artifact@v6
-        if: steps.scope.outputs.level == 'full'
-        with:
-          name: shoujo-p4-evidence
-          path: dist/p4-evidence/
-          if-no-files-found: error
       - name: Record the verified merge tree
         if: github.event_name == 'pull_request' && !github.event.pull_request.draft && (steps.scope.outputs.level == 'tests' || steps.scope.outputs.level == 'full')
         env:
@@ -129,4 +123,3 @@ jobs:
           path: ${{ runner.temp }}/simulation-proof.json
           if-no-files-found: warn
           retention-days: 14
-

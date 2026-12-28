@@ -190,10 +190,10 @@ test("楼梯暂停与读档：禁用实验倍率，保留原有里程，篡改�
   const next=at(13,31);
   assert.equal(loaded.catchUp(10000).advancedMs,0,"新存档不带走试验倍率");
   assert.deepEqual(view(loaded),before);
-  loaded.setRate("offline",1); // Only the standalone simulation opts back in.
-  assert.equal(loaded.catchUp(10000).advancedMs,10000);
+  e.setRate("offline",0);
+  loaded.advanceVirtual(10000);
   assert.ok(view(loaded).journey!.legProgress>before.journey!.legProgress);
-  loaded.catchUp(next-loaded.nowMs);time(e,next);
+  time(loaded,next);time(e,next);
   assert.deepEqual(loaded.snapshot(),e.snapshot());
 });
 

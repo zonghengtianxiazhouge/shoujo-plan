@@ -82,13 +82,12 @@ test("同刻死循环的保护只阻断超额项，不吞掉待处理事件", ()
   assert.deepEqual(world.events.map(e=>[e.id,e.atMs]),[["loop",10]]);
 });
 
-test("终局与读回的终局都冻结虚拟时间、余数、预约额度和行为", () => {
+test("终局与读回的终局都冻结虚拟时间、余数和行为", () => {
   const registry = new SimulationRegistry("terminal");
   registry.registerAttribute({id:"ended", initial:false, accepts:v => typeof v === "boolean"});
   registry.registerBehavior({id:"finish", run(ctx){ctx.setAttribute("ended",true);}});
   registry.stopWhen(read => read("ended") === true);
   const engine = new SimulationEngine(registry, {seed:9,startMs:0});
-  engine.setRate("offline",0.25);
   engine.setRate("online",0.5);
   engine.advanceOnline(1);
   engine.runBehavior("finish",null);
@@ -96,8 +95,6 @@ test("终局与读回的终局都冻结虚拟时间、余数、预约额度和�
   assert.equal(ended.clock.remainder,500);
   for (const world of [engine,restart(engine,registry)]) {
     for (const elapsed of [1,10_000_000_000]) {
-      assert.deepEqual(world.catchUp(elapsed),{advancedMs:0,capped:false});
-      assert.deepEqual(world.reserveOffline(elapsed),{advancedMs:0,capped:false});
       assert.equal(world.advanceOnline(elapsed),0);
       world.advanceVirtual(elapsed);
       assert.deepEqual(world.snapshot(),ended);
@@ -117,8 +114,8 @@ test("各输入后都可换进程重放，只有换种子才改变抽签历史",
     { type: "pause", paused: true },
     { type: "online", elapsedMs: 2345 },
     { type: "pause", paused: false },
-    { type: "rate", channel: "offline", rate: 2 },
-    { type: "offline", elapsedMs: 1000 },
+    { type: "rate", channel: "online", rate: 2 },
+    { type: "online", elapsedMs: 1000 },
     { type: "virtual", elapsedMs: 14 },
   ];
   const direct = new SimulationEngine(registry,initial), different = fresh(registry,102);

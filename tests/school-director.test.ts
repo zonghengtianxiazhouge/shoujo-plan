@@ -9,7 +9,7 @@ import { playerRuntime } from "../src/player/runtime.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { at,latestTurn,moment } from "./fixtures/lived-stories.ts";
-import { hearingStudy,mechanismTown } from "./fixtures/mechanism-town.ts";
+import { mechanismTown } from "./fixtures/mechanism-town.ts";
 
 const town=officialTown();
 
@@ -32,12 +32,11 @@ test("跨过真实午夜才开启同学征询窗口；幕后指令既不生成�
   }
 });
 
-test("听取研究、受控机制与正式局规则集隔离",()=>{
-  for(const game of [hearingStudy(),mechanismTown()]){
-    const input=readManualSave(writeManualSave(game.start().snapshot()));
-    assert.notEqual(input.world.ruleset,town.registry.id);
-    assert.throws(()=>town.restore(input));
-  }
+test("正式局拒绝受控机制的存档",()=>{
+  const game=mechanismTown();
+  const input=readManualSave(writeManualSave(game.start().snapshot()));
+  assert.notEqual(input.world.ruleset,town.registry.id);
+  assert.throws(()=>town.restore(input));
 });
 
 function player(){

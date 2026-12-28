@@ -76,8 +76,8 @@ test("三次课间只结算一节课；毫秒边界、手动重启与显式离�
   assert.equal(rows.at(-1)!.at,at(12));
   assert.equal(loaded.catchUp(at(12)-loaded.nowMs).advancedMs,0);
   assert.equal(loaded.nowMs,at(9,6));
-  loaded.setRate("offline",1); // Standalone simulation, not a saved player setting.
-  loaded.catchUp(at(12)-loaded.nowMs);
+  e.setRate("offline",0);
+  time(loaded,at(12));
   assert.deepEqual(loaded.snapshot(),e.snapshot());
 });
 

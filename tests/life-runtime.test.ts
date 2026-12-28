@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { resumeCached } from "../src/app/session.ts";
 import { lifeLab } from "../src/content/life-lab.ts";
 import { DAY_MS } from "../src/core/clock.ts";
 import { SimulationEngine } from "../src/core/engine.ts";
@@ -278,22 +277,20 @@ test("只有不重要的约定才给到场的主角让位，普通店员不占�
   }
 });
 
-test("缓存七日上限、手动档分步与直达同一世界；拒绝不兼容世界、非法输入与负余额",()=>{
+test("缓存恢复、手动档分步与直达同一世界；拒绝不兼容世界、非法输入与负余额",()=>{
   const registry = createLifeRegistry(lifeLab);
   const original = startLifeWorld(registry, options());
   moves(original, 125);
   op(original, "hello");
-  original.setRate("offline", 30);
   const initial = original.snapshot();
   const loaded = forkSave(original,s=>new SimulationEngine(registry,s));
   assert.deepEqual(loaded.snapshot(), initial);
   const cache = readRuntimeCache(writeRuntimeCache({ checkpointWallMs: 100, snapshot: initial }));
-  const caughtUp = resumeCached(registry, cache, 100 + DAY_MS);
-  assert.equal(caughtUp.status, "restored");
-  assert.equal(caughtUp.advance.capped, true);
-  assert.equal(caughtUp.advance.advancedMs, 7 * DAY_MS);
+  const cached = new SimulationEngine(registry,cache.snapshot);
+  assert.deepEqual(cached.snapshot(),initial);
   original.advanceVirtual(7 * DAY_MS);
-  assert.deepEqual(caughtUp.engine.snapshot(), original.snapshot());
+  cached.advanceVirtual(7 * DAY_MS);
+  assert.deepEqual(cached.snapshot(),original.snapshot());
   assert.throws(() => new SimulationEngine(registry, startDebugWorld(createDebugRegistry(), monday).snapshot()), /规则集不匹配/);
   rejectAtomic(loaded,() => sendLifeInput(loaded, { type: "opportunity", id: "unknown", actor: "lead" }), /未知生命配置/);
   assert.deepEqual(loaded.snapshot(), initial);
@@ -324,7 +321,7 @@ test("每位初始化的角色必须独占一个匹配的唤醒，手动与缓�
     }
   };
   rejectEdits(saved,s=>new SimulationEngine(registry,readManualSave(writeManualSave(s))),cases,/唤醒/);
-  rejectEdits(saved,s=>resumeCached(registry,readRuntimeCache(writeRuntimeCache({checkpointWallMs:0,snapshot:s})),1000),cases,/唤醒/);
+  rejectEdits(saved,s=>new SimulationEngine(registry,readRuntimeCache(writeRuntimeCache({checkpointWallMs:0,snapshot:s})).snapshot),cases,/唤醒/);
   const unstarted = new SimulationEngine(registry, options()).snapshot();
   assert.deepEqual(new SimulationEngine(registry, unstarted).snapshot(), unstarted);
 });

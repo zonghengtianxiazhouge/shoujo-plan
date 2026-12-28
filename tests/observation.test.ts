@@ -1,4 +1,3 @@
-import { resumeCached } from "../src/app/session.ts";
 import { openMioSession } from "../src/app/mio-session.ts";
 import { directPower } from "../src/divine/runtime.ts";
 import { GRANT } from "../src/divine/protocol.ts";
@@ -17,15 +16,8 @@ import { observationCampus } from "../src/content/observation-campus.ts";
 import { playerRuntime as runtime } from "../src/player/runtime.ts";
 
 const afternoon = Date.UTC(2026, 11, 7, 16, 20);
-test("正式玩家读取存档的时刻不补算；独立模拟对照按离线倍率补算",()=>{
-  const lab=campusWorld(afternoon),sim=lab.start();
-  perform(sim,lab.life,{type:"rate",channel:"offline",rate:2});
-  const elapsed=4*MINUTE,wall=afternoon+elapsed;
-  const data=writeRuntimeCache({checkpointWallMs:afternoon,snapshot:sim.snapshot()});
-  const resumed=resumeCached(lab.registry,readRuntimeCache(data),wall,lab.restore);
-  assert.equal(resumed.status,"restored");
-  sim.catchUp(elapsed);
-  assert.deepEqual(sim.snapshot(),resumed.engine.snapshot());assert.equal(sim.nowMs,afternoon+2*elapsed);
+test("正式玩家读取存档时不补算",()=>{
+  const wall=afternoon+4*MINUTE;
   const source=runtime(new Date(afternoon),()=>0,undefined,false,true);
   try{
     const manual=source.save(),snapshot=readManualSave(manual);

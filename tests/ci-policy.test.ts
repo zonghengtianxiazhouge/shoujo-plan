@@ -82,7 +82,9 @@ test("同一变更在草稿、Ready、合并后的执行边界不同，研究不
     assert.equal(posix.matchesGlob(name,formal),!name.includes("research/"));
     assert.equal(posix.matchesGlob(name,research),name.includes("research/"));
   }
-  assert.doesNotMatch(scripts.check+" "+scripts["check:pr"],/research|test:ui|diagnose:/);
+  assert.doesNotMatch(scripts.check+" "+scripts["check:pr"],/research|test:ui|diagnose:|simulate:p4/);
+  assert.equal(ready("tools/p4-experiment.ts","tools/p4-review.ts"),"tests");
+  assert.doesNotMatch(readFileSync(".github/workflows/ci.yml","utf8"),/simulate:p4|shoujo-p4-evidence/);
 });
 
 test("单文件改动也独立触发 G0：观察、镜头、窗口、模型和存读；普通排版不打整包",()=>{

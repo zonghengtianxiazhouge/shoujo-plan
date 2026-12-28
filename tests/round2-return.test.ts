@@ -25,7 +25,7 @@ test("暂停或走时中休眠都不推进；重复唤醒、读档与正常跨�
   }finally{w.close();}
 });
 
-test("多段补算只从第一次离开的下一刻计，复位后零时长段不读档案",()=>{
+test("回顾范围从第一段开始后的下一刻计，复位后零时长段不读档案",()=>{
   const book=offlineReviewBook();
   const privateAndRoutine:ArchiveEntry[]=[
     {kind:"note",atMs:3,id:"life.action",payload:"喝水"},

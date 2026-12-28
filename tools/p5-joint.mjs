@@ -68,7 +68,6 @@ async function workshop(){
     current.advanceVirtual(111*MINUTE);
     await session.say("你好");
     const trip=ordinary.slice(from);
-    assert.ok(trip.some(x=>x.task==="understand"));
     assert.ok(trip.some(x=>x.task==="express"&&x.data.profile?.includes("新地点")));
     assert.equal(outcome(current,"secret-wish"),"fulfilled");
     privacy(current);

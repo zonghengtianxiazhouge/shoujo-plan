@@ -127,12 +127,6 @@ await Promise.all([
   write("seven-replay.json", { initial: seven.initial, directInputs: recorded, splitInputs: seven.splitInputs, roundtripAt: seven.roundtripAt, checkpointAfterInputs: seven.checkpointAfterInputs }),
   writeFile(`${root}/seven-days.jsonl`, seven.snapshot.journal.map((e) => JSON.stringify(e)).join("\n") + "\n", "utf8"),
 ]);
-const offline=startStoryWorld(registry,{startMs,seed:seeds[0]!});
-offline.setRate("offline",1);
-const restored=reload(offline,restore);
-assert.deepEqual(restored.catchUp(8*DAY_MS),{advancedMs:7*DAY_MS,capped:true});
-offline.advanceVirtual(7*DAY_MS);
-assert.deepEqual(restored.snapshot(),offline.snapshot());
 
 const long = [];
 const failure = [];
@@ -141,6 +135,6 @@ for (const [i, seed] of seeds.entries()) try {
 } catch (error) {
   failure.push({ seed, error: error instanceof Error ? error.stack : String(error) });
 }
-await write("summary.json", { startMs, seven: seven.stats, long, failure, offlineEqualsDirect: true });
-console.log(JSON.stringify({ seven: seven.stats, long, offlineEqualsDirect: true, failure }, null, 2));
+await write("summary.json", { startMs, seven: seven.stats, long, failure, splitEqualsDirect: seven.stats.equality });
+console.log(JSON.stringify({ seven: seven.stats, long, splitEqualsDirect: seven.stats.equality, failure }, null, 2));
 if (failure.length) process.exitCode = 1;

@@ -15,8 +15,6 @@ import { observeWorld } from "../src/observation/adapter.ts";
 import { episodeHighlights,liveMoments,publicBeats } from "../src/player/town-moments.ts";
 import { townChronicle } from "../src/player/town-chronicle.ts";
 import { offlineReviewBook } from "../src/player/offline-review.ts";
-import type { TaskRequest } from "../src/model/tasks.ts";
-import { recordedHearing } from "../src/model/speech-scope.ts";
 
 const life=town.config.life;
 type World=ReturnType<typeof town.start>;
@@ -77,16 +75,6 @@ test("同意约班主任后关闭图书馆：有失约，无会面",async t=>{
   const {e:loaded}=open(t,record(e));
   assert.ok(moment(loaded,"teacher-missed"));
   assert.equal(moment(loaded,"teacher-listened"),undefined);
-});
-
-test("区分否定、作业和只做自己的部分：本人同意不等于做完",async t=>{
-  const {e,s}=await interrupted(t);
-  for(const [line,accepted] of [["先把自己的作业写了吧。",false],["别填自己的那一栏。",false],["先把你自己的写了，别替她填。",true]] as const){
-    await s.say(line);
-    assert.equal(Boolean(moment(e,"episode-own")),accepted);
-    if(accepted)assert.equal(latestTurn(e).reply?.takeIdea,true);
-    assert.deepEqual(progress(e),[false,false,false]);
-  }
 });
 
 test("提出问题、排练、否定或命令：不泄漏同学原因，不获得行动许可",async t=>{
@@ -173,48 +161,6 @@ test("两人重约后从会合到签字再到课堂使用，各有独立依据",
     assert.match(latestTurn(next).reply!.text,pattern);
   }
   town.restore(readManualSave(record(next)));
-});
-
-for(const decision of [false,undefined,true])test("本人材料和采纳权限分开核对，takeIdea="+decision,async t=>{
-  const {e,s}=await interrupted(t);
-  const input=decision?"把你负责的内容誊上去，剩下那格空着。":suggestion;
-  const requests:TaskRequest[]=[];
-  s.ordinary({async respond(r){
-    requests.push(r);
-    const kind=decision===undefined?"request":"suggest";
-    const say=decision?"好。剩下那格她自己填，我只写我的。":decision===false?"我还没想好，先放着吧。":"我这就去。";
-    return {text:JSON.stringify(r.task==="understand"?
-      {items:[{kind,quote:input}],scope:"personal",idea:{key:"own",quote:input}}:{say,refs:[],takeIdea:decision})};
-  }});
-  await s.say(input);
-  const hear=requests.find(x=>x.task==="understand")!,reply=requests.find(x=>x.task==="express")!;
-  assert.equal(hear.data.original,input);
-  assert.ok(Object.hasOwn(hear.data.ideas as object,"own"));
-  assert.match(hear.system,/personal.*商量的问句/);
-  assert.match(reply.system,/takeIdea/);
-  assert.equal((reply.data.proposal as {key:string}).key,"own");
-  assert.match(JSON.stringify(reply.data.episode),/中途停了下来/);
-  assert.doesNotMatch(JSON.stringify(reply.data.episode),/饿|interrupt|分数|饱食|莉奈的心情/);
-  const turn=latestTurn(e);
-  if(decision===undefined){
-    assert.equal(turn.reply,null);
-    assert.equal(interactionView(e).jobs["v-"+turn.id]?.status,"failed");
-  }else assert.deepEqual([turn.reply?.mode,turn.reply?.takeIdea],["model",decision]);
-  const loaded=open(t,record(e));
-  assert.equal(Boolean(moment(loaded.e,"episode-own")),decision===true);
-  assert.equal(moment(loaded.e,"sheet-own"),undefined);
-  if(decision){
-    await loaded.until(at(16,20));
-    assert.deepEqual(progress(loaded.e),[true,false,false]);
-  }
-});
-
-test("未听取的安排与范围外原文不能伪造做法",()=>{
-  assert.throws(()=>recordedHearing({scope:"personal",items:[{kind:"ask",quote:"她怎么走了？"}],
-    idea:{key:"own",quote:"先填自己那栏"}},"她怎么走了？"),/原话/);
-  assert.throws(()=>recordedHearing({scope:"outside",items:[{kind:"suggest",quote:"先把自己那栏填了吧"}],
-    idea:{key:"own",quote:"先把自己那栏填了吧"}},"先把自己那栏填了吧。莉奈的，留着让她自己写。"),/原话/);
-
 });
 
 test("购书后同一进度分支选择是否留书签，读完一段才出现差异",async t=>{
