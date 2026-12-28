@@ -92,13 +92,19 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   if(input==="--local"){
     const untracked=git("ls-files","--others","--exclude-standard","-z");
     tracked.push(...untracked);
+    // Diff each layer separately: restoring a file in the worktree does not unstage it.
+    const diff=(...refs)=>git("diff","--no-renames","--name-only","-z",...refs,"--");
+    const staged=diff("--cached");
+    const working=new Set([...diff(),...untracked]);
+    const split=staged.filter(name=>working.has(name));
+    if(split.length)console.warn("同一文件有两版：只测工作区，未验证暂存版本。",...split);
     const base=spawnSync("git",["merge-base","origin/main","HEAD"],{encoding:"utf8"});
     if(base.error)throw base.error;
     if(base.status!==0){
       console.warn("No merge base with origin/main; running all formal tests.",base.stderr.trim());
       changed=null;
     }else{
-      changed=[...git("diff","--no-renames","--name-only","-z",base.stdout.trim(),"--"),...untracked];
+      changed=[...diff(base.stdout.trim(),"HEAD"),...staged,...working];
     }
   }else changed=paths(readFileSync(input,"utf8"));
   const {mode,tests}=planDraftTests(process.cwd(),changed,tracked);

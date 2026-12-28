@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, posix, resolve } from "node:path";
 import test from "node:test";
@@ -67,17 +67,33 @@ test("本地预览合并分支、已暂存、未暂存与新文件；无基线�
   await using work=await temporary("shoujo-ci-local-");
   const cwd=work.path;
   const git=(...args:string[])=>execFileSync("git",args,{cwd,encoding:"utf8"});
-  const list=()=>execFileSync(process.execPath,[resolve("tools/ci-draft-tests.mjs"),"--local","--list"],
-    {cwd,encoding:"utf8",stdio:"pipe"}).trim().split(/\s+/).slice(2);
+  const local=(...args:string[])=>{
+    const result=spawnSync(process.execPath,[resolve("tools/ci-draft-tests.mjs"),"--local",...args],{cwd,encoding:"utf8"});
+    assert.equal(result.status,0,result.stderr+result.stdout);
+    return result;
+  };
+  const list=()=>local("--list").stdout.trim().split(/\s+/).slice(2);
   const commit=()=>git("-c","user.name=Test","-c","user.email=test@example.invalid","-c","commit.gpgsign=false","commit","-qm","fixture");
   git("init","-q","-b","main");
   const tests=["a","b","c","d","e"].map(id=>"tests/"+id+".test.ts");
-  for(const file of tests)write(cwd,file,"throw Error('preview ran a test')");
+  for(const file of tests)write(cwd,file,file===tests[0]?"// baseline":"throw Error('preview ran a test')");
   git("add",".");
   commit();
   assert.deepEqual(list(),["fallback","5",...tests]);
   git("update-ref","refs/remotes/origin/main","HEAD");
   assert.deepEqual(list(),["none","0"]);
+
+  // The staged change survives a commit even when the net diff to HEAD is empty.
+  write(cwd,tests[0]!,"throw Error('staged regression')");
+  git("add",tests[0]!);
+  write(cwd,tests[0]!,"// baseline");
+  assert.equal(git("diff","--name-only","HEAD","--"),"");
+  assert.deepEqual(list(),["focused","1",tests[0]]);
+  const run=local();
+  assert.match(run.stdout,/Formal regression: focused 1 tests\/a\.test\.ts/);
+  assert.match(run.stderr,/只测工作区.*未验证暂存版本.*tests\/a\.test\.ts/);
+  assert.match(git("show",":"+tests[0]),/staged regression/);
+
   write(cwd,tests[0]!,"// committed");
   git("add",".");
   commit();

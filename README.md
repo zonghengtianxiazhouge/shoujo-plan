@@ -104,12 +104,14 @@ Windows x64、Node.js 24、Git LFS。安装或打包前先用 `node desktop/stor
 
 | 场景 | 执行 |
 | --- | --- |
-| 日常代码改动 | `npm run typecheck` 和 `npm run test:changed`。后者从本地 `origin/main` 的共同祖先算起，含分支提交、暂存、未暂存和未忽略的新文件。加 `-- --list` 只看选中哪些测试。桌面宿主另用 `npm run test:desktop`。 |
+| 日常代码改动 | `npm run typecheck` 和 `npm run test:changed`。后者合并分支提交（从本地 `origin/main` 的共同祖先算起）、暂存、未暂存和未忽略的新文件路径。加 `-- --list` 只看范围。桌面宿主另用 `npm run test:desktop`。 |
 | 界面与缓存 | `npm run test:ui` 串行检查正式菜单、六种尺寸、权能面板与实际结算、档案、玩家文案和双页并发写入。默认找 Edge，可用 `BROWSER_EXECUTABLE` 指定 Chromium。 |
 | 操作和恢复 | [Windows 专项](desktop/verify/README.md)使用隔离资料、本机模拟服务和本次 ZIP 解压出的程序。核对真实窗口、手动存读、重启和故障恢复。 |
 | 正式回归 | `npm test` 运行 `tests/*.test.ts`，`npm run check:pr` 另做类型检查。需要基础模拟时用 `npm run check`，已含类型检查、正式单测和内核、生活、故事模拟；不含下两行。 |
 | 长模拟 | `npm run simulate:town` 从周日 18:45 初遇走到 90 日观察点或提前终局；`npm run simulate:p1` 对照目标与危机。核对干预的实际到账、赴约或落空，以及跨过的每个午夜。 |
 | [青庭回放](tools/town-replay.ts) | `npm run replay:town` 用四组初遇来话各走七晚，比较连续运行与每晚午夜前存读的快照，逐人检查当天日记已完成且有正文。另从周日到周二早晨对照同学交谈、日结、次晨翻查和请求。均用替身服务。 |
+
+本地选测只运行工作区版本。同一文件暂存后又改动，即使改回原样也会选入并提示；提交前让工作区与要提交的版本一致再测。
 
 长模拟与回放按次写入 `dist/acceptance/{town,p1,replay,distance}/`。`latest-run.json` 指向最近尝试，进入该次目录看 `run.json` 的状态和提交；成功后才更新 `last-passed.json`。中断不能借用另一次的 `report.json`。
 
