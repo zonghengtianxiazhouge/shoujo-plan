@@ -104,17 +104,23 @@ Windows x64、Node.js 24、Git LFS。安装或打包前先用 `node desktop/stor
 
 | 场景 | 执行 |
 | --- | --- |
-| 日常改动 | 集中修改后做 `npm run typecheck` 和相关专项。`npm run check:pr` 跑类型检查和全部正式单测；桌面宿主用 `npm run test:desktop`。 |
+| 日常代码改动 | `npm run typecheck` 和 `npm run test:changed`。后者从本地 `origin/main` 的共同祖先算起，含分支提交、暂存、未暂存和未忽略的新文件。加 `-- --list` 只看选中哪些测试。桌面宿主另用 `npm run test:desktop`。 |
 | 界面与缓存 | `npm run test:ui` 串行检查正式菜单、六种尺寸、权能面板与实际结算、档案、玩家文案和双页并发写入。默认找 Edge，可用 `BROWSER_EXECUTABLE` 指定 Chromium。 |
 | 操作和恢复 | [Windows 专项](desktop/verify/README.md)使用隔离资料、本机模拟服务和本次 ZIP 解压出的程序。核对真实窗口、手动存读、重启和故障恢复。 |
-| 正式回归 | `npm test` 运行 `tests/*.test.ts`。需要基础模拟时用 `npm run check`，已含类型检查、正式单测和内核、生活、故事模拟；不含下两行。 |
+| 正式回归 | `npm test` 运行 `tests/*.test.ts`，`npm run check:pr` 另做类型检查。需要基础模拟时用 `npm run check`，已含类型检查、正式单测和内核、生活、故事模拟；不含下两行。 |
 | 长模拟 | `npm run simulate:town` 从周日 18:45 初遇走到 90 日观察点或提前终局；`npm run simulate:p1` 对照目标与危机。核对干预的实际到账、赴约或落空，以及跨过的每个午夜。 |
 | [青庭回放](tools/town-replay.ts) | `npm run replay:town` 用四组初遇来话各走七晚，比较连续运行与每晚午夜前存读的快照，逐人检查当天日记已完成且有正文。另从周日到周二早晨对照同学交谈、日结、次晨翻查和请求。均用替身服务。 |
 
 长模拟与回放按次写入 `dist/acceptance/{town,p1,replay,distance}/`。`latest-run.json` 指向最近尝试，进入该次目录看 `run.json` 的状态和提交；成功后才更新 `last-passed.json`。中断不能借用另一次的 `report.json`。
 
-草稿按影响范围快测。转 Ready 后，[模拟工作流](.github/workflows/ci.yml)对非文档改动跑正式单测，[核心变化](tools/ci-scope.mjs)另跑基础模拟、P5 联合检查、长模拟与回放。[Windows 工作流](.github/workflows/g0-windows.yml)按路径验收 ZIP 和实际启动。云端功能结果不代表实机性能。
+[模拟工作流](.github/workflows/ci.yml)对纯文档不跑游戏测试。代码改动做类型检查，草稿按依赖快测。转 Ready 后按[改动范围](tools/ci-scope.mjs)取最严一档：
 
-合并后只复用已成功的同仓非草稿 PR 证明，核对实际合并父提交、文件树、运行和尝试次数。代码改动缺证明时重跑正式单测。Codex 提交 PR，Dot 独立验收和合并。
+- 只改界面、3D 展示、指定连接配置或测试时，[按依赖选单测](tools/ci-draft-tests.mjs)。样式、动态资源覆盖整组；连接开关保留禁用和传输对照。只改独立研究不跑游戏单测。
+- 改构建、依赖、工作流或无法可靠选取时，跑全部正式单测。删除正式文件或找不到对应测试时也回到全套。
+- 改结算、心智、存读、核心会话或模拟入口，另跑基础模拟、P5 联合检查、长模拟、四路回放和跨日对照。手动触发或正式 PR 缺少可靠基线时同样跑这一档。
+
+[Windows 工作流](.github/workflows/g0-windows.yml)按路径验收 ZIP 和实际启动。云端功能结果不代表实机性能。
+
+合并后只复用已成功的同仓非草稿 PR 证明，核对实际合并父提交、文件树、运行和尝试次数。局部验证还须重新匹配改动范围。代码改动缺证明时重跑全部正式单测。Codex 提交 PR，Dot 独立验收和合并。
 
 **独立诊断**：`npm run test:research` 运行 `tests/research/*.test.ts`，不计入正式验收。按需用 `npm run diagnose:p4` 核对 [P4 回执](research/p4/README.md)，`npm run diagnose:persona` 验证[人格对照](research/persona/README.md)，`npm run diagnose:r-series` 跑 R 系列专项。[场景检片](docs/architecture/life3d.md#打开游戏)不替代 Windows 验收。

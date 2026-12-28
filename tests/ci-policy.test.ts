@@ -15,7 +15,7 @@ function write(root:string,file:string,text:string) {
   return path;
 }
 
-test("草稿由实际读者决定：文件改名、间接导入、资源、循环依赖和跨界面合并",async()=>{
+test("受影响的单测由实际读者决定：文件改名、间接导入、资源、循环依赖和跨界面合并",async()=>{
   await using work=await temporary("shoujo-ci-graph-");
   const tree={
     "src/life3d/rig.ts":"export const rig = 1",
@@ -53,7 +53,7 @@ test("草稿由实际读者决定：文件改名、间接导入、资源、循�
     assert.deepEqual(plan(path,"tests/d.test.ts"),{...focused("a","b","c","d","e"),mode:"fallback"});
 });
 
-test("正式测试根目录的 plan.json 读取者全部进入草稿选择，不依赖旧文件名或数量",()=>{
+test("正式测试根目录的 plan.json 读取者全部进入依赖选择，不依赖旧文件名或数量",()=>{
   const asset="assets/life3d/plan.json";
   const tests=readdirSync("tests").filter(name=>name.endsWith(".test.ts")).map(name=>"tests/"+name);
   const readers=tests.filter(path=>readFileSync(path,"utf8").includes("../"+asset));
@@ -63,18 +63,66 @@ test("正式测试根目录的 plan.json 读取者全部进入草稿选择，不
   assert.ok(plan.tests.every(file=>tests.includes(file)));
 });
 
+test("本地预览合并分支、已暂存、未暂存与新文件；无基线或删除时退回全量",async()=>{
+  await using work=await temporary("shoujo-ci-local-");
+  const cwd=work.path;
+  const git=(...args:string[])=>execFileSync("git",args,{cwd,encoding:"utf8"});
+  const list=()=>execFileSync(process.execPath,[resolve("tools/ci-draft-tests.mjs"),"--local","--list"],
+    {cwd,encoding:"utf8",stdio:"pipe"}).trim().split(/\s+/).slice(2);
+  const commit=()=>git("-c","user.name=Test","-c","user.email=test@example.invalid","-c","commit.gpgsign=false","commit","-qm","fixture");
+  git("init","-q","-b","main");
+  const tests=["a","b","c","d","e"].map(id=>"tests/"+id+".test.ts");
+  for(const file of tests)write(cwd,file,"throw Error('preview ran a test')");
+  git("add",".");
+  commit();
+  assert.deepEqual(list(),["fallback","5",...tests]);
+  git("update-ref","refs/remotes/origin/main","HEAD");
+  assert.deepEqual(list(),["none","0"]);
+  write(cwd,tests[0]!,"// committed");
+  git("add",".");
+  commit();
+  write(cwd,tests[1]!,"// staged");
+  git("add",".");
+  write(cwd,tests[2]!,"// unstaged");
+  write(cwd,"tests/new.test.ts","// new");
+  assert.deepEqual(list(),["focused","4",...tests.slice(0,3),"tests/new.test.ts"]);
+  git("rm","-q",tests[4]!);
+  assert.deepEqual(list(),["fallback","5",...tests.slice(0,4),"tests/new.test.ts"]);
+});
+
+test("连接开关改动保留禁用与传输对照；单改表单不会拖进全套",()=>{
+  const tracked=execFileSync("git",["ls-files","-z"],{encoding:"utf8"}).split("\0");
+  const plan=(file:string)=>planDraftTests(process.cwd(),[file],tracked);
+  const policy=plan("src/app/mio-connection.ts");
+  for(const name of ["model-off","model-entry","provider-api","mind-transport"])
+    assert.ok(policy.tests.includes("tests/"+name+".test.ts"),name);
+  const form=plan("src/player/model-fields.ts");
+  assert.equal(form.mode,"focused");
+  assert.ok(form.tests.includes("tests/model-entry.test.ts"));
+  assert.ok(form.tests.length<tracked.filter(file=>/^tests\/[^/]+\.test\.ts$/.test(file)).length);
+});
+
 test("同一变更在草稿、Ready、合并后的执行边界不同，研究不代替正式测试",()=>{
   const ready=(...paths:string[])=>simulationLevel(paths,"pull_request",false);
   const semantic=["src/app/mio-session.ts","src/adapters/mind-runner.ts","src/interaction/mind/runtime.ts",
-    "src/model/language.ts","src/app/model-policy.ts","src/player/mio.ts","src/player/narrator.ts",
+    "src/model/language.ts","src/storage/schemas.ts","src/player/mio.ts","src/player/runtime.ts","tests/fixtures/first-meeting.ts",
     "src/life/runtime.ts","tools/town-acceptance.ts","tools/town-replay.ts","tools/ci-evidence.ts"];
   for(const file of semantic){
     assert.equal(ready(file,"tests/research/trial.test.ts"),"full",file);
     assert.equal(simulationLevel([file],"pull_request",true),"draft");
     assert.equal(simulationLevel([file],"push",false),"tests");
   }
-  assert.equal(ready("src/life3d/lighting.ts"),"tests");
-  assert.equal(ready("research/persona/run.mjs","tests/research/persona.test.ts"),"tests");
+  for(const file of ["src/life3d/lighting.ts","assets/life3d/plan.json","src/player/model-fields.ts",
+    "src/app/model-policy.ts","src/app/mio-connection.ts","src/adapters/provider-api.ts","src/player/narrator.ts",
+    "tests/model-entry.test.ts","tests/fixtures/model-wire.ts","src/player/base.css"]){
+    assert.equal(ready(file,"README.md"),"focused",file);
+    assert.equal(ready(file,"src/storage/schemas.ts"),"full",file);
+    assert.equal(ready(file,"package.json"),"tests",file);
+    assert.equal(simulationLevel([file],"push",false),"tests",file);
+  }
+  for(const file of ["tools/ci-scope.mjs","desktop/preload.cjs","src/new.ts",".github/workflows/ci.yml"])
+    assert.equal(ready(file),"tests",file);
+  assert.equal(ready("research/persona/run.mjs","tests/research/persona.test.ts"),"focused");
   assert.equal(ready("docs/policy.md"),"docs");
   const {scripts}=JSON.parse(readFileSync("package.json","utf8"));
   const formal=scripts.test.match(/"([^"]+)"/)[1],research=scripts["test:research"].match(/"([^"]+)"/)[1];
@@ -120,7 +168,7 @@ test("实建并行合并：范围、Windows 检出和 Ready 凭据都使用同�
   };
   git("init","-q","-b","main");
   const stale=commit("README.md"),base=commit("src/life/runtime.ts");
-  for(const [file,level] of [["src/life3d/lighting.ts","tests"],["src/core/world.ts","full"]] as const){
+  for(const [file,level] of [["src/life3d/lighting.ts","focused"],["package.json","tests"],["src/core/world.ts","full"]] as const){
     git("switch","-q","--detach",stale);
     const head=commit(file);
     git("switch","-q","--detach",base);
@@ -141,6 +189,10 @@ test("实建并行合并：范围、Windows 检出和 Ready 凭据都使用同�
       {event:"pull_request",checkout:env.GITHUB_SHA,...merge,pr:17,runId:"41",attempt:"2"});
     assert.equal(windowsCheckout({},{...env,GITHUB_EVENT_NAME:"workflow_dispatch"},git).tree,tree);
     const dest=join(cwd,"proof-"+level+".json");
+    if(level!=="focused"){
+      proofTool("stamp",dest+".narrow","focused");
+      assert.ok(!existsSync(dest+".narrow"));
+    }
     proofTool("stamp",dest,level);
     const proof=JSON.parse(readFileSync(dest,"utf8"));
     const run={event:"pull_request",status:"completed",conclusion:"success",head_sha:head,head_repository:repo,id:41,run_attempt:2};
