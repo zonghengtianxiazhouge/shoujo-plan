@@ -63,3 +63,16 @@ test("only the current game origin and one strict child profile permit benchmark
   for(const location of ["file:///index.html","shoujo://other/index.html","shoujo://game/test.html"])assert.throws(()=>validate([profile],location));
   assert.throws(()=>validate([profile],url,"html"));
 });
+
+test("a school enrollment during program-only resume is diagnosed and rejected",()=>{
+  const input=fixture(1,359.75),seed=benchmarkCheckpoint(input),town=officialTown();
+  const engine=town.restore(seed.snapshot),session=bindMioSession(engine,town);
+  try{
+    session.ordinary({respond(){throw Error("unexpected model request");}});
+    session.enablePairs();
+    session.ordinary(undefined);
+    const timeline={id:"life-"+"7".repeat(32),parent:null,forkAt:null};
+    const raw=writeRuntimeCache({snapshot:engine.snapshot(),timeline,checkpointWallMs:input.nowMs+100});
+    assert.throws(()=>runtimeFixtureProof(seed,raw),/journal\[\d+\] pair\.edition vs mind\.v1\.online/);
+  }finally{session.close();}
+});

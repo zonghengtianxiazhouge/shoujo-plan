@@ -20,28 +20,28 @@ export async function startTown(page) {
 
 // Keep simulations and graphics checks on their original program-only
 // fixtures. Stop the temporary port via the same controls as the player.
-export async function disconnectFixture(page){
+export async function disconnectFixture(page,{remember=false}={}){
   const opening=page.locator(".opening-model");
   if(await opening.isVisible())await opening.click();
   else await settings(page,"models");
   await page.locator("#ordinary-status").filter({hasText:"真实模型已连接"}).waitFor();
-  // Release the ephemeral loopback profile too. Its port expires after entry.
+  // Release one-shot ports. Native recovery keeps a live, explicitly requested profile.
   const forget=page.locator("#ordinary-forget");
-  if(await forget.isVisible())await forget.click();
+  if(!remember&&await forget.isVisible())await forget.click();
   else await page.locator("#ordinary-off").click();
   await page.locator("#ordinary-status").filter({hasText:"离线示例"}).waitFor();
   await page.keyboard.press("Escape");
   await page.locator("#settings-models").waitFor({state:"hidden"});
 }
 
-export async function resumeTestTown(page){
+export async function resumeTestTown(page,{programOnly=false}={}){
   const start=page.locator("#town-start");
   await page.locator("#town-start:enabled").waitFor({timeout:60_000});
   assert.match(await start.innerText(),/继续/,"Runtime was not detected at launch");
   // Restoring must never seed a missing checkpoint like a fresh test. The
   // heading alone is present before a packaged client finishes starting:
   // don't spend the settings click deadline inside that startup interval.
-  await enterTestTown(page);
+  await enterTestTown(page,{programOnly});
   await page.locator("#page-heading").waitFor();
   if(page.url().startsWith("shoujo:"))await page.locator("#life-canvas[data-life-ready]").waitFor({timeout:65_000});
   await disconnectFixture(page);
