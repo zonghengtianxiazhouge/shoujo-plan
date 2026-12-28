@@ -98,7 +98,7 @@ export async function verifyTitleRecovery(app,tmp,mark){
     const offlineProbes=service.counts.probes-setupProbes;
     service.unavailable=true;
     await start.click();await error.waitFor();
-    assert.equal(await p.locator("#pair-online").isChecked(),false);
+    assert.equal(await p.locator("#pair-online").count(),0);
     await sleep(1100);
     await protectedState(original,1);
     const failedProbes=service.counts.probes-setupProbes;

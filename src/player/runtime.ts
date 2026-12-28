@@ -647,6 +647,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, checkpointSto
     inspectPerson,
     inspectDecisionDebug:(id:string)=>transparent && formal ? inspectTownPersonDebug(current,life(),id) : null,
     get archiveNotice() { return [archiveNotice,timelines?.warning||timelines?.notice].filter(Boolean).join(" "); },
+    get debugEngine(){return transparent?current:undefined;},
     get transparent(){return transparent;},
     setTransparent(value:boolean){transparent=formal && value;inspected=undefined;inspection=undefined;},
     archives: () => endingRecords().map(a=>{

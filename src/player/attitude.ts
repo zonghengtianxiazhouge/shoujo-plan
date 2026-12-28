@@ -24,6 +24,10 @@ const summary:Record<string,string>={
   wary_of_miracle:"相信你的能力，但不敢随便求助",leaning_on_miracle:"开始期盼你再出手"
 };
 
+export function describeAttitude(id:string){
+  return Object.hasOwn(summary,id)?summary[id]!:id;
+}
+
 export function hasHeardPlayer(engine:SimulationEngine){
   const at=engine.nowMs;
   return Object.values(interactionView(engine).turns).some(t=>t.actor==="lead"&&heardDialogue(t,at));

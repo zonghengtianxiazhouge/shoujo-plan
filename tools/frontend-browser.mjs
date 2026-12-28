@@ -25,7 +25,10 @@ export async function disconnectFixture(page){
   if(await opening.isVisible())await opening.click();
   else await settings(page,"models");
   await page.locator("#ordinary-status").filter({hasText:"真实模型已连接"}).waitFor();
-  await page.locator("#ordinary-off").click();
+  // Release the ephemeral loopback profile too. Its port expires after entry.
+  const forget=page.locator("#ordinary-forget");
+  if(await forget.isVisible())await forget.click();
+  else await page.locator("#ordinary-off").click();
   await page.locator("#ordinary-status").filter({hasText:"离线示例"}).waitFor();
   await page.keyboard.press("Escape");
   await page.locator("#settings-models").waitFor({state:"hidden"});

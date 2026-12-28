@@ -65,6 +65,9 @@ export function bindModelCenter(root:HTMLElement,locked:()=>boolean,changed?:()=
   }
   restore();
   return {
+    get schoolEnabled(){
+      return (["social","autonomy","daily","growth"] as const).some(task=>policy.rules[task]?.enabled!==false);
+    },
     get pending(){return !pending.hidden;},focusVoice,refresh,
     allowConnection(first=false){
       refresh();

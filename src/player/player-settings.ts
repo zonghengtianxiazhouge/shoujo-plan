@@ -1,3 +1,4 @@
+import {liveConsole} from "./live-console.ts";
 import { windGeneral, windSaves, windSettings } from "./wind-settings.ts";
 import { bindModelCenter,modelCenterHTML } from "./model-center.ts";
 import { schoolHTML,bindSchoolLife } from "./school-life.ts";
@@ -54,6 +55,7 @@ const disable = (element: HTMLButtonElement | HTMLInputElement, value: boolean) 
 };
 
 export function createSettingsPage(world: PlayerRuntime, getView: () => Observation, changed: (kind: "load" | "update") => void,initial?:ModelFields) {
+  const consoleView=liveConsole(world);
   const node = pageSection("settings");
   node.classList.add("settings-page");
   node.setAttribute("aria-label","设置");
@@ -181,6 +183,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   const windowView=windSettings(node,getView,setRate);
   input("transparent-mode").onchange=()=>{
     world.setTransparent(input("transparent-mode").checked);
+    consoleView.sync();
     changed("update");
   };
   button("pause-world").onclick = () => { void run("general",() => world.submit({type:"pause",paused:!getView().paused}).text); };
@@ -201,7 +204,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   }
 
   const {choices,readModelProfile,applyModelProfile,applyProvider,resetTask,touchedProfiles,services,
-    hasTypedKey,binding,clearKeys}=bindConnectionFields(node,channels,()=>profileVault,refresh,(channel,query)=>{
+    reusable,hasTypedKey,binding,clearKeys}=bindConnectionFields(node,channels,()=>profileVault,refresh,(channel,query)=>{
     if(pending||world.busy||world.ended)return;
     void run("models",async()=>{
       discovering=channel;
@@ -236,13 +239,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     }catch(error){return safeIssue(error,"未能沿用交流服务，请单独连接。");}
     finally{if(!disposed)refresh();}
   }
-  const school=bindSchoolLife(node,world,on=>{
-    if(on&&!center.allowConnection(false)){refresh();return;}
-    void run("models",async()=>{
-      await world.interact(game=>game.schoolLife.setActive(on),true);
-      return on?"":"已有记忆和约定不变。";
-    },on?"正在确认同学生活的连接…":"");
-  });
+  const school=bindSchoolLife(node,world);
   for (const channel of channels) {
     button(channel+"-restore").onclick=()=>{
       const saved=profileVault?.profiles[channel];
@@ -258,7 +255,6 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       applyProvider(channel,"deepseek");
       for(const [task] of taskRows[channel])resetTask(task);
       services(channel);
-      input(channel+"-remember").checked=false;
       if(!world.ended && world.game?.models[channel])await world.interact(game=>{
         game.disconnect(channel);
         if(channel==="ordinary")world.activate();
@@ -268,7 +264,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     button(channel + "-connect").onclick = () => {
       if (world.busy || pending || world.ended) return;
       if(!center.allowConnection(channel==="ordinary"&&world.opening))return;
-      const beginSchool=channel==="ordinary"&&school.selected();
+      const beginSchool=channel==="ordinary"&&center.schoolEnabled&&!!world.game?.canEnablePairs;
       void run("models", async () => {
         connecting = channel;
         let settingNote="";
@@ -282,7 +278,6 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
                 const profile=await profileBridge.rememberModel(channel,details);
                 profileVault.profiles[channel]=profile;
                 profileVault.unreadable=profileVault.unreadable.filter(lane=>lane!==channel);
-                input(channel+"-remember").checked=false;
                 settingNote="已加密记住这组设置。";
                 return savedModelCredential(channel,profile,"root");
               } catch {
@@ -291,7 +286,6 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
             }:undefined,beginSchool);
             clearKeys(channel);
             if (channel === "ordinary") {
-              if(beginSchool)settingNote+="本次已开启同学生活。";
               world.activate();
             }
           },channel === "ordinary");
@@ -373,6 +367,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     if (disposed) return;
     const game = world.game;
     const view = getView();
+    consoleView.sync();
     modelDebug?.refresh();
     if (game !== currentGame) {
       currentGame = game;
@@ -384,7 +379,6 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       services("ordinary");
       touchedProfiles.clear();
       for(const channel of channels){
-        input(channel+"-remember").checked=false;
         const saved=profileVault?.profiles[channel];
         if(saved)applyModelProfile(channel,saved);
       }
@@ -420,7 +414,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     button("pause-world").dataset.paused=String(view.paused);
     setText(button("pause-world"),view.paused ? "继续时间" : "暂停时间");
     disable(button("pause-world"),locked);
-    school.refresh(locked,view.time);
+    school.refresh(view.time);
     if(active==="models")center.refresh();
     for (const channel of channels) {
       const connected = game?.models[channel] ?? "";
@@ -441,6 +435,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       const frozen = world.ended || Boolean(connected) || connecting === channel || discovering === channel;
       for(const id of [channel,...taskRows[channel].map(([task])=>"task-"+task)]){
         for(const field of ["provider","protocol","effort"] as const)choices(id,field).disabled=frozen;
+        input(id+"-key").placeholder=reusable(channel,id)?"已加密记住，无需重填":"";
         for(const field of ["base","key","model"])disable(input(id+"-"+field),frozen);
         if(id!==channel)disable(input(id+"-effort-override"),frozen);
         disable(button(id+"-fetch-models"),locked || !game || Boolean(connected));
@@ -451,8 +446,6 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       const current=readModelProfile(channel);
       const matching=Boolean(saved && matchesModelProfile(current,saved));
       const savedInUse=matching && !hasTypedKey(current);
-      input(channel+"-remember").parentElement!.hidden=savedInUse||!!connected||!profileVault?.available;
-      disable(input(channel+"-remember"),locked || frozen || savedInUse || !profileVault?.available);
       const restore=button(channel+"-restore"), forget=button(channel+"-forget");
       restore.hidden=!saved||!!connected||savedInUse;
       forget.hidden=!saved && !damaged;
@@ -460,7 +453,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       disable(forget,working);
       setText(el(channel+"-remember-note"),damaged?"无法读取本机设置。可先忘记，再重新连接。":
         savedInUse?(connected?"已在本机记住":"已在本机记住，无需重填密钥。"):
-        saved?"本次未沿用已记住的密钥。重新勾选后才会替换。":"");
+        "连接成功后在本机加密保存。");
       el(channel+"-local-settings").hidden=shared||(!profileVault?.available||!!connected)&&!damaged&&!saved;
       setText(button(channel+"-connect"),savedInUse?"验证并重新连接":"验证并连接");
       setText(el(channel + "-status"),channel==="wish"&&!connected&&!connecting&&game?.aoniwa&&game.status.wish==="离线示例"?
@@ -508,6 +501,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     prepareClose(){importGeneration++;return pendingRun;}, destroy() {
     disposed = true;
     for (const id of [...channels,...allTasks.map(task=>"task-"+task)]) input(id + "-key").value = "";
+    consoleView.destroy();
     modelDebug?.destroy();
     sound.destroy();
     appearance.destroy();

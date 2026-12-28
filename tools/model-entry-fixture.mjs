@@ -70,7 +70,6 @@ export async function enterTestTown(page,{walk=false,service}={}){
     await page.locator("#ordinary-base").fill(local.url);
     await page.locator("#ordinary-model").fill(local.model);
     if(local.marker)await page.locator("#ordinary-key").fill(local.marker);
-    if(local.remember)await page.locator("#ordinary-remember").check();
     await page.locator("#ordinary-connect").click();
     await page.locator(".evening-page,#page-heading").first()
       .or(page.locator(".entry-sheet #ordinary-status[data-error]")).first().waitFor({timeout:60_000});

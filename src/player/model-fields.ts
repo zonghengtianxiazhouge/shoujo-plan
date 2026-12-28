@@ -1,6 +1,6 @@
 import {selectModelServices} from "../adapters/desktop-client.ts";
 import {matchesModelProfile,savedModelCredential} from "../adapters/model-profile.ts";
-import type {ModelCredential,ModelFields,ModelProfile,ModelProfileInput,ModelProfiles} from "../adapters/model-profile.ts";
+import type {ModelCredential,ModelFields,ModelProfileInput,ModelProfiles} from "../adapters/model-profile.ts";
 import {discoverProviderModels,providerEfforts,providerPresets,protocolLabels,protocols} from "../adapters/provider-api.ts";
 import type {ModelEffort,ModelProtocol,ProviderConnection} from "../adapters/provider-api.ts";
 import type {Channel,ProviderTask,TaskConnections} from "../app/mio-connection.ts";
@@ -30,10 +30,17 @@ export const effortNames:Record<ModelEffort,string>={
 // Silently selecting the first available value would change the request.
 export function showEfforts(select:HTMLSelectElement,service:ProviderConnection,model:string,selected:string,inherit?:string){
   const allowed=providerEfforts(service,model);
-  const choices=allowed.map(value=>new Option(effortNames[value],value));
+  const levels:ModelEffort[]=["default","low","medium","high","xhigh","max"];
+  if(selected==="none"||selected==="minimal")levels.push(selected);
+  const choices=levels.map(value=>{
+    const option=new Option(value+" · "+effortNames[value],value);
+    option.disabled=!allowed.includes(value);
+    if(option.disabled)option.text+=value===selected?"（请重选）":"（不可用）";
+    return option;
+  });
   if(inherit)choices.unshift(new Option(inherit,""));
   const invalid=!!selected&&!allowed.includes(selected as ModelEffort);
-  if(invalid){
+  if(invalid&&!levels.includes(selected as ModelEffort)){
     const old=new Option(effortNames[selected as ModelEffort]+"（请重选）",selected);
     old.disabled=true;choices.push(old);
   }
@@ -78,6 +85,7 @@ function taskFields(task:ProviderTask,label:string,title:boolean) {
 export function advancedSettings(title=false) {
   return `<details id="mc-advanced" class="settings-tasks settings-group">
     <summary>高级配置${title?'<span id="entry-routes"></span>':""}</summary>
+    ${title?`<p class="settings-help">${schoolCost}</p>`:""}
     <div id="${title?"entry":"ordinary"}-tasks">
       ${tasks.map(([task,label])=>taskFields(task,label,title)).join("")}
     </div>
@@ -95,17 +103,13 @@ export function entryFields() {
       <datalist id="ordinary-available"></datalist>
       <button type="button" id="ordinary-fetch-models">获取列表</button>
     </div>
+    ${effortField("ordinary")}
     <p id="ordinary-model-list-note" hidden></p>
     <details id="entry-endpoint"><summary>连接选项<span id="entry-host"></span></summary>
-      ${addressFields("ordinary")}${effortField("ordinary")}
+      ${addressFields("ordinary")}
     </details>
-    <div id="entry-school">
-      <label class="settings-toggle"><input type="checkbox" id="pair-online" aria-describedby="entry-school-cost"><span>本次开启同学生活</span></label>
-      <span id="entry-enrolled" hidden>本局曾开启</span>
-      <p id="entry-school-cost" hidden>${schoolCost} 读档或重连后需重新开启。</p>
-    </div>
     <div id="ordinary-local-settings" hidden>
-      <label class="settings-toggle"><input type="checkbox" id="ordinary-remember"><span>在这台电脑上加密记住</span></label>
+      <span id="ordinary-remember-note"></span>
       <button id="ordinary-restore" type="button">恢复设置</button>
       <button id="ordinary-forget" type="button">忘记设置</button>
     </div>
@@ -122,13 +126,12 @@ export function modelSection(channel: Channel, title: string) {
       ${keyField(channel)}
       <label class="settings-field"><span>模型 ID</span><input id="${channel}-model" value="deepseek-flash"
         list="${channel}-available" maxlength="192" spellcheck="false" autocomplete="off"></label>
-      ${listFields(channel)}
-      <details class="settings-tasks" id="${channel}-endpoint"><summary>地址、格式与思考等级</summary>
-        ${addressFields(channel,providerPresets.deepseek.baseURL)}${effortField(channel)}
+      ${effortField(channel)}${listFields(channel)}
+      <details class="settings-tasks" id="${channel}-endpoint"><summary>地址与格式</summary>
+        ${addressFields(channel,providerPresets.deepseek.baseURL)}
       </details>
     </details>
     <div class="local-model" id="${channel}-local-settings" hidden>
-      <label class="settings-toggle"><input type="checkbox" id="${channel}-remember"><span>在这台电脑上加密记住</span></label>
       <p id="${channel}-remember-note" class="settings-help" role="status"></p>
       <div class="settings-actions">
         <button type="button" id="${channel}-restore">恢复已记住的设置</button>
@@ -262,7 +265,6 @@ export function bindConnectionFields(node:HTMLElement,channels:readonly Channel[
     refreshEfforts(channel,saved);
     const endpoint=el<HTMLDetailsElement>(channel+"-endpoint");
     if(endpoint)endpoint.open=saved.root.provider?.preset==="custom";
-    input(channel+"-remember").checked=false;
   }
   function hasTypedKey(profile:ModelProfileInput) {
     return Boolean(profile.root.key)||Object.values(profile.tasks).some(row=>Boolean(row.key));
@@ -271,10 +273,17 @@ export function bindConnectionFields(node:HTMLElement,channels:readonly Channel[
     const saved=vault()?.profiles[channel];
     return saved && !hasTypedKey(input) && matchesModelProfile(input,saved)?saved:undefined;
   }
+  function reusable(channel:Channel,id:string){
+    const saved=vault()?.profiles[channel];
+    const slot=id===channel?"root":id.slice(5) as ProviderTask;
+    const prior=slot==="root"?saved?.root:saved?.tasks[slot];
+    const route=connection(id);
+    if(saved&&prior?.hasKey&&prior.provider?.baseURL===route.baseURL&&prior.provider.protocol===route.protocol&&
+      prior.model===input(id+"-model").value.trim())return savedModelCredential(channel,saved,slot);
+  }
   function profileDiscoveryKey(channel:Channel,id:string):ModelCredential {
     const typed=input(id+"-key").value.trim();
-    const saved=activeProfile(channel);
-    return saved?savedModelCredential(channel,saved,id===channel?"root":id.slice(5) as ProviderTask):typed;
+    return typed||(reusable(channel,id)??"");
   }
   function bindProvider(id:string,channel:Channel) {
     const isTask=id!==channel;
@@ -347,11 +356,10 @@ export function bindConnectionFields(node:HTMLElement,channels:readonly Channel[
     for(const [task] of taskRows[channel])bindProvider("task-"+task,channel);
     refreshEfforts(channel);
     for(const id of [channel,...taskRows[channel].map(([task])=>"task-"+task)]){
-      for(const field of ["provider","protocol","base","model","key","effort",...(id===channel?["remember"]:["effort-override"])]){
+      for(const field of ["provider","protocol","base","model","key","effort",...(id===channel?[]:["effort-override"])]){
         const control=el(id+"-"+field);
         for(const event of ["input","change"])control.addEventListener(event,()=>{
           touchedProfiles.add(channel);
-          if(field!=="remember" && vault()?.profiles[channel])input(channel+"-remember").checked=false;
           if(field==="provider")services(channel);
           if(field==="model"||field==="base"||field==="protocol"||field==="provider")refreshEfforts(channel);
           if(field==="effort")choices(id,"effort").setCustomValidity("");
@@ -362,21 +370,34 @@ export function bindConnectionFields(node:HTMLElement,channels:readonly Channel[
   }
   function binding(channel:Channel){
     const details=readModelProfile(channel), saved=activeProfile(channel,details);
-    const retain=vault()?.available && input(channel+"-remember").checked && !saved;
     const existing=vault()?.profiles[channel];
-    const missingKey=(row:ModelProfileInput["tasks"][ProviderTask],prior:ModelProfile["tasks"][ProviderTask])=>
-      !!(row?.provider && prior?.hasKey && !row.key && row.provider.baseURL===prior.provider?.baseURL);
-    if(!saved && existing && (missingKey(details.root,existing.root) ||
-      taskRows[channel].some(([task])=>missingKey(details.tasks[task],existing.tasks[task])))){
-      throw Error("这组设置有变化；请重新填写仍在用的密钥，或恢复已记住的设置。");
+    const store=vault();
+    const retain=store?.available&&!store.unreadable.includes(channel)&&!saved;
+    const reuse=existing&&!saved?existing.id:undefined;
+    function credential(slot:"root"|ProviderTask):ModelCredential{
+      const row=slot==="root"?details.root:details.tasks[slot];
+      const old=slot==="root"?existing?.root:existing?.tasks[slot];
+      if(row?.key||!existing||!old?.hasKey||!row?.provider||old.provider?.baseURL!==row.provider.baseURL)return row?.key??"";
+      const stored=reusable(channel,slot==="root"?channel:"task-"+slot);
+      if(!stored)throw Error("型号或协议已改变，请重新填写这条线路的密钥。");
+      return stored;
     }
-    const key:ModelCredential=saved?savedModelCredential(channel,saved,"root"):details.root.key;
+    const key=credential("root");
+    // Check inactive services too, so saving never silently drops their keys.
+    for(const [task] of taskRows[channel])if(details.tasks[task]?.provider)credential(task);
     const provider = connection(channel);
     const model = input(channel + "-model").value.trim();
     const overrides:TaskConnections={};
     for(const [task] of taskRows[channel]){
       const data=details.tasks[task];
-      if(!data||!input("task-"+task+"-enabled").checked)continue;
+      if(!data)continue;
+      if(!data.provider&&data.model){
+        const prior=existing?.tasks[task];
+        const service=data.using?credential(data.using):key;
+        if(typeof service!=="string"&&(!prior||prior.provider||prior.using!==data.using||prior.model!==data.model))
+          throw Error("任务型号已改变，请重新填写它所用服务的密钥。");
+      }
+      if(!input("task-"+task+"-enabled").checked)continue;
       const source=data.using?details.tasks[data.using]:data;
       if(data.using&&!source?.provider)throw Error("共用的服务已更改，请重新选择。");
       const {model:selected,effort:level}=data;
@@ -386,16 +407,16 @@ export function bindConnectionFields(node:HTMLElement,channels:readonly Channel[
         ...(selected?{model:selected}:{}),...(level===undefined?{}:{effort:level}),
         ...(data.using?{using:data.using}:{}),
         ...(route?{provider:{baseURL:route.baseURL,protocol:route.protocol},
-          key:saved?savedModelCredential(channel,saved,task):source?.key??""}:{}),
+          key:credential(data.using??task)}:{}),
       };
     }
     // Disabled tasks are never probed. Their services can still be explicitly shared.
     const routes=[provider,...Object.values(overrides).flatMap(task=>task.provider?[task.provider]:[])];
-    return {provider,model,key,overrides,details,retain,select:()=>selectModelServices(routes)};
+    return {provider,model,key,overrides,details:reuse?{...details,reuse}:details,retain,select:()=>selectModelServices(routes)};
   }
   function clearKeys(channel:Channel){
     for(const id of [channel,...taskRows[channel].map(([task])=>"task-"+task)])input(id+"-key").value="";
   }
   return {choices,readModelProfile,applyModelProfile,applyProvider,resetTask,touchedProfiles,services,
-    activeProfile,hasTypedKey,binding,clearKeys};
+    activeProfile,reusable,hasTypedKey,binding,clearKeys};
 }

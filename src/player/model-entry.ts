@@ -142,7 +142,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     <div class="entry-body">${modelCenterHTML}${entryFields()}</div>
     <footer>
       <output id="ordinary-status" role="status" aria-live="polite"></output>
-      <div class="entry-submit"><span>验证不含对话。交流和日记会发送相关经历。验证和使用可能计费。</span><button type="button" class="settings-primary" id="ordinary-connect"></button></div>
+      <div class="entry-submit"><span>验证不含对话。四人的相关经历会按任务发送，验证和使用可能计费。</span><button type="button" class="settings-primary" id="ordinary-connect"></button></div>
     </footer>`;
   sheet.hidden=true;
   root.append(sheet);
@@ -150,7 +150,6 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
   const input=(id:string)=>el<HTMLInputElement>("ordinary-"+id);
   const button=(id:string)=>el<HTMLButtonElement>("ordinary-"+id);
   const submit=button("connect"),status=el("ordinary-status");
-  const school=el<HTMLInputElement>("pair-online");
   let canStart=false;
   let vault:ModelProfiles|undefined,ready:Entry|undefined,busy=false;
   // A cancelled/failed attempt owns no world or grant. A later attempt must
@@ -168,7 +167,6 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     status.toggleAttribute("data-error",error);setText(status,text);
   }
   function refresh(){
-    el("entry-school-cost").hidden=!school.checked;
     const details=fields.readModelProfile("ordinary"),saved=vault?.profiles.ordinary;
     const damaged=vault?.unreadable.includes("ordinary"),active=fields.activeProfile("ordinary",details);
     const provider=details.root.provider!,preset=provider.preset;
@@ -177,11 +175,10 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     setText(el("entry-routes"),count?count+" 项":"");
     center.refresh();
     button("fetch-models").disabled=!preset;
-    input("key").placeholder=active?.root.hasKey?"已加密记住，无需重填":
+    input("key").placeholder=fields.reusable("ordinary","ordinary")?"已加密记住，无需重填":
       !preset||["ollama","lmstudio","custom"].includes(preset)?"无需密钥的服务可留空":"填写服务商提供的密钥";
     el("ordinary-local-settings").hidden=!vault?.available&&!damaged;
-    input("remember").disabled=!!active||!vault?.available;
-    input("remember").parentElement!.hidden=!!active||!vault?.available;
+    setText(el("ordinary-remember-note"),damaged?"请先忘记损坏的设置，再保存新配置":active?"已在本机加密保存":"连接成功后在本机加密保存");
     button("restore").hidden=!saved||!!active;
     button("forget").hidden=!saved&&!damaged;
     const quick=!!active&&!Object.values(active.tasks).some(row=>row.provider);
@@ -191,11 +188,11 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     const current=ready?.fields.root??active?.root;
     summary.hidden=!ready&&!quick;
     const caption=current?.model||"按任务配置";
-    if(current)setText(summary,ready?"已连接 · "+caption:"连接和使用模型可能计费");
+    if(current)setText(summary,ready?"已连接 · "+caption:"四人按任务使用模型，可能计费");
     change.hidden=!current;
     const route=current?.provider;
     setText(routeLabel,route?(presetName(route)??host(route.baseURL))+"  /  "+caption:"");
-    setText(editLabel,!el("entry-enrolled").hidden&&!school.checked?"　·　同学生活未开 · 更改":"　·　更改");
+    setText(editLabel,"　·　更改");
     change.title=routeLabel.textContent??"";
     setText(submit,(ready?"":"连接并")+(fresh?"开始":"继续"));
   }
@@ -212,8 +209,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     if(busy)return;
     fields.clearKeys("ordinary");
     if(vault?.profiles.ordinary)fields.applyModelProfile("ordinary",vault.profiles.ordinary);
-    input("remember").checked=false;
-    school.checked=false;discard();
+    discard();
     note("");card.hidden=false;sheet.hidden=true;
     refresh();start.focus({preventScroll:true});
   }
@@ -223,7 +219,7 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
     void query().then(message=>note(message)).finally(()=>{lock(false);refresh();});
   });
   const center=bindModelCenter(sheet,()=>busy,()=>{if(ready)discard();refresh();});
-  sheet.addEventListener("input",e=>{note("");if(ready)discard();if(e.target===school)refresh();});
+  sheet.addEventListener("input",()=>{note("");if(ready)discard();});
   sheet.addEventListener("change",e=>{
     if(e.target===el("ordinary-provider"))el("entry-endpoint").toggleAttribute("open",fields.choices("ordinary","provider").value==="custom");
   });
@@ -240,14 +236,12 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
       await bridge.forgetModel("ordinary");
       delete vault.profiles.ordinary;
       vault.unreadable=vault.unreadable.filter(lane=>lane!=="ordinary");
-      fields.clearKeys("ordinary");input("remember").checked=false;
+      fields.clearKeys("ordinary");
       discard();note("已忘记本机设置和密钥。");
     }catch{note("未能忘记本机设置，请重试。",true);}
     finally{lock(false);refresh();}
   };
   lock(true);
-  el("entry-school").hidden=!scope.canEnablePairs;
-  el("entry-enrolled").hidden=!scope.school;
   try{vault=await bridge?.modelProfiles();}catch{ /* Allow a manually typed connection. */ }
   if(vault?.profiles.ordinary)fields.applyModelProfile("ordinary",vault.profiles.ordinary);
   lock(false);refresh();
@@ -284,9 +278,9 @@ export async function verifiedOpening(root:HTMLElement,visit:(()=>Promise<void>)
               vault.unreadable=vault.unreadable.filter(lane=>lane!=="ordinary");
               return savedModelCredential("ordinary",profile,"root");
             }catch{notSaved=true;}
-          }:undefined,school.checked&&scope.canEnablePairs);
+          }:undefined,center.schoolEnabled&&scope.canEnablePairs);
           ready={connection,fields:displayFields(details),...(resume?{opening:false as const,resume}:{opening:true as const})};
-          fields.clearKeys("ordinary");input("remember").checked=false;
+          fields.clearKeys("ordinary");
         }
         if(notSaved){
           note("已连接，但未能加密保存。可直接继续，本次无需重新验证。",true);

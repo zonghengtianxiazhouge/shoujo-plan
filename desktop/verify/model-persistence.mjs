@@ -51,7 +51,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
   // controls on title, settings, then after the native restore.
   async function inspectFields(p,withWish){
     const expected={
-      "ordinary-base":base,"ordinary-key":"","task-express-model":models.express,
+      "ordinary-base":changedBase,"ordinary-model":models.changed,"ordinary-effort":"high","ordinary-key":"","task-express-model":models.express,
       "task-express-key":"","task-daily-provider":"use:express","task-daily-model":models.express,"task-daily-effort":"low"
     };
     if(withWish)Object.assign(expected,{"wish-base":wishBase,"wish-key":"","ordinary-protocol":"chat","task-express-effort":"low"});
@@ -64,7 +64,6 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
   async function bind(p,field,slot,url){
     for(const [part,value] of [["base",url],["model",models[slot]],["key",keys[slot]]])
       await p.locator("#"+field+"-"+part).fill(value);
-    if(!field.startsWith("task-")&&slot!=="changed")await p.locator("#"+field+"-remember").check();
   }
   function assertVerifications(from,expected){
     assert.deepEqual(validations.slice(from).sort(),expected.toSorted(),"Unexpected verification routes");
@@ -123,7 +122,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     await requireScene(p);
     if(await p.locator("#clock-pause").getAttribute("aria-pressed")!=="true")await p.locator("#clock-pause").click();
     await selectModels(p);
-    assert.ok(!await p.locator("#ordinary-remember").isChecked());
+    assert.equal(await p.locator("#ordinary-remember").count(),0);
     assert.deepEqual(counters,{root:0,express:0,wish:0,changed:0,unexpected:0});
     await expand(p,"ordinary-endpoint");
     await bind(p,"ordinary","root",base);
@@ -170,19 +169,20 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     const savedGame=await exportedNative(app,tmp);
     assert.ok(avoidSecrets([cache,webStorage,savedGame]),"Fixture credential must not be in web storage or game saves");
     const oldOrdinary=await readFile(rootFile), oldestWish=await readFile(wishFile);
-    await mark("editing-and-connecting-does-not-overwrite-saved-profile");
+    await mark("verified-edit-updates-only-ordinary-profile");
     await settings(p,"models");
     await p.locator("#ordinary-off").click();
     await p.locator("#ordinary-status").filter({hasText:"离线示例"}).waitFor();
     await bind(p,"ordinary","changed",changedBase);
+    await p.locator("#ordinary-effort").selectOption("high");
     const expressKey=p.locator("#task-express-key");
     await expressKey.evaluate(el=>{for(let d=el.closest("details");d;d=d.parentElement?.closest("details"))d.open=true;});
-    await expressKey.fill(keys.express);
-    assert.ok(!await p.locator("#ordinary-remember").isChecked());
+    assert.equal(await expressKey.inputValue(),"");
+    assert.equal(await p.locator("#ordinary-remember").count(),0);
     await p.locator("#ordinary-connect").click();
     await enabled(p,"ordinary");
-    assert.ok(oldOrdinary.equals(await readFile(rootFile)) && oldestWish.equals(await readFile(wishFile)),
-      "Connecting amended settings without a fresh opt-in must not overwrite either encrypted file");
+    assert.ok(!oldOrdinary.equals(await readFile(rootFile)) && oldestWish.equals(await readFile(wishFile)),
+      "Verified edits must replace only the ordinary profile");
     assertVerifications(3,["changed","express"]);
     const previous={...counters}, beforeReconnectProbes=validations.length;
     const close=requireCleanExit(await normalExit(app));
@@ -200,7 +200,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     assert.deepEqual(counters,previous,"Opening multi-service settings must not call a provider");
     await w.locator("#ordinary-connect").click();
     await w.locator("#page-heading").waitFor();
-    assertVerifications(beforeReconnectProbes,["root","express"]);
+    assertVerifications(beforeReconnectProbes,["changed","express"]);
     assert.equal(counters.wish,previous.wish);
     await requireScene(w);await mark("reopened-in-scene");
     await selectModels(w);
@@ -215,11 +215,11 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     await inspectFields(w,true);
     assert.deepEqual(counters,afterTitle,"Loading the game must not call a provider");
     await mark("explicit-reconnect-with-empty-password-fields");
-    await connected(next,"ordinary",base);
+    await connected(next,"ordinary",changedBase);
     await expand(w,"mc-advanced");await expand(w,"task-oracle-group");await expand(w,"wish-options");
     await connected(next,"wish",wishBase);
-    assertVerifications(beforeReconnectProbes+2,["root","express","wish"]);
-    assert.ok(counters.root>previous.root && counters.express>previous.express && counters.wish>previous.wish && counters.unexpected===0);
+    assertVerifications(beforeReconnectProbes+2,["changed","express","wish"]);
+    assert.ok(counters.changed>previous.changed && counters.express>previous.express && counters.wish>previous.wish && counters.unexpected===0);
     await mark("reconnected-saved-credential-rejects-echo");
     await verifyEchoBlocked(w,"我今天还有件新鲜事。");
     const repeatSave=await exportedNative(next,tmp);
@@ -233,7 +233,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     return {method:"packaged Windows DPAPI, two app processes with same isolated userData, loopback auth fixture",
       close,relaunchedWithoutCalls:true,manualLoadWithoutCalls:true,exactOrdinaryAndWishReuse:true,explicitTaskOverrideReused:true,
       forgettingOneLaneLeavesOtherConnected:true,encryptedFiles:true,webAndGameStorageCanaryAbsent:true,
-      firstConnectionAndRelaunchBlockEcho:echoInputs.length===2,noOverwriteWithoutNewOptIn:true,probes:validations.length,counters,validations};
+      firstConnectionAndRelaunchBlockEcho:echoInputs.length===2,verifiedEditsPersist:true,probes:validations.length,counters,validations};
   }finally{
     try{if(next)await closeGame(next);}finally{await new Promise(resolve=>server.close(resolve));}
   }
