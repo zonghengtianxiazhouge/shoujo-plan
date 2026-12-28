@@ -21,6 +21,6 @@
 ## 哪些结果可以相互比较
 
 - **正式回放**：`npm run replay:town` 从 18:45 的序幕开始。四组[固定来话](../../tests/fixtures/first-meeting.ts)各自重开，比较七次午夜前存读与连续推进，每晚逐人核对日记完成、正文及快照。另用同一组替身回应对照两条短路径：双方在相同时间断开、重连和授权，只有一方实际写出并读回手动档。检查周一听见的原话是否进入本人的日结，周二能否翻到，其他人是否拿不到私聊。没有调用真实服务。
-- **正式单测**：`npm test` 取 `tests/` 顶层；`npm run check` 另含类型检查和基础模拟。共用规则的回归仍在这里。开关、拒载、重启、原生读写用[本次 Windows 包](../../desktop/verify/README.md)验证。受控压力倍率不是玩家倍率。
+- **正式单测**：日常用 [`npm run test:changed`](../../README.md#构建与测试) 选取受影响的用例，`npm test` 跑 `tests/` 顶层全部文件；`npm run check` 另含类型检查和基础模拟。共用规则的回归仍在这里。开关、拒载、重启、原生读写用[本次 Windows 包](../../desktop/verify/README.md)验证。受控压力倍率不是玩家倍率。
 - **独立诊断**：`npm run test:research` 取 `tests/research/*.test.ts`，含对照组和独立协议。`npm run diagnose:p4` 核对历史回执；`npm run simulate:p4` 只运行旧协议的替身模拟，两者都不进正式回归。`npm run diagnose:persona` 检查人格实验与离线组装；`npm run diagnose:r-series` 只取 `r-series-*.test.ts`。诊断不授权付费或重启研究。
 - **证据**：长模拟和回放查 `dist/acceptance/` 下本次运行的提交、输入和状态，不能用其他运行的报告证明通过。阶段报告保留原条件；`npm run inspect:scenes` 只用于本机检片。

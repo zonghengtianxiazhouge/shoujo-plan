@@ -1,5 +1,5 @@
-// Only an optimization for draft PRs. Fail closed for deletions, configuration
-// changes and code with no known reader. Ready checks do not use this filter.
+// Shared by local work, drafts and eligible ready PRs. Deletions, configuration
+// changes and code with no known reader widen the selection to all formal tests.
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { posix as path, resolve } from "node:path";
@@ -42,6 +42,7 @@ export function planDraftTests(root,changedPaths,trackedPaths) {
   const all=trackedPaths.filter(name=>formal.test(name)&&present(name)).sort();
   if(!all.length) throw Error("No tracked formal tests");
   const fallback={mode:"fallback",tests:all};
+  if(changedPaths===null)return fallback;
   const changes=new Set(changedPaths.filter(name=>name&&!docs.test(name)&&!research.test(name)));
   if(!changes.size)return {mode:"none",tests:[]};
   for(const name of changes)if(!present(name)||!(/^(?:src|tools|tests)\//.test(name)&&code.test(name)||
@@ -69,8 +70,12 @@ export function planDraftTests(root,changedPaths,trackedPaths) {
     if(!entryPoints.length)return fallback;
     entryPoints.forEach(file=>affected.add(file));
   }
+  // Keep disabled-task and transport checks together across the connection boundary.
+  const connection=/^src\/(?:app\/(?:mio-connection|model-policy|model-meter)|adapters\/(?:provider-api|model-.*)|player\/model-entry)\.ts$/;
+  if([...changes].some(name=>connection.test(name)))
+    for(const test of all)if(/^tests\/(?:model-.*|provider-api|mind-transport)\.test\.ts$/.test(test))affected.add(test);
   // Set iteration visits newly added transitive readers exactly once, even
-  // when the source graph contains cycles. No test filename has special status.
+  // when the source graph contains cycles.
   for(const file of affected)for(const reader of readers.get(file))affected.add(reader);
   const tests=all.filter(name=>affected.has(name));
   return tests.length?{mode:"focused",tests}:fallback;
@@ -78,10 +83,33 @@ export function planDraftTests(root,changedPaths,trackedPaths) {
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const paths=text=>text.split("\0").filter(Boolean);
-  const tracked=execFileSync("git",["ls-files","-z"],{encoding:"utf8",maxBuffer:16*1024*1024});
-  const {mode,tests}=planDraftTests(process.cwd(),paths(readFileSync(process.argv[2],"utf8")),paths(tracked));
-  console.log("Draft regression:",mode,tests.length,...tests);
-  if(tests.length){
+  const [input,option,...extra]=process.argv.slice(2);
+  if(!input||extra.length||option!==undefined&&option!=="--list")
+    throw Error("Expected --local or a NUL-separated changed-path file, then optional --list");
+  const git=(...args)=>paths(execFileSync("git",args,{encoding:"utf8",maxBuffer:16*1024*1024}));
+  const tracked=git("ls-files","-z");
+  let changed;
+  if(input==="--local"){
+    const untracked=git("ls-files","--others","--exclude-standard","-z");
+    tracked.push(...untracked);
+    // Diff each layer separately: restoring a file in the worktree does not unstage it.
+    const diff=(...refs)=>git("diff","--no-renames","--name-only","-z",...refs,"--");
+    const staged=diff("--cached");
+    const working=new Set([...diff(),...untracked]);
+    const split=staged.filter(name=>working.has(name));
+    if(split.length)console.warn("同一文件有两版：只测工作区，未验证暂存版本。",...split);
+    const base=spawnSync("git",["merge-base","origin/main","HEAD"],{encoding:"utf8"});
+    if(base.error)throw base.error;
+    if(base.status!==0){
+      console.warn("No merge base with origin/main; running all formal tests.",base.stderr.trim());
+      changed=null;
+    }else{
+      changed=[...diff(base.stdout.trim(),"HEAD"),...staged,...working];
+    }
+  }else changed=paths(readFileSync(input,"utf8"));
+  const {mode,tests}=planDraftTests(process.cwd(),changed,tracked);
+  console.log("Formal regression:",mode,tests.length,...tests);
+  if(tests.length&&option!=="--list"){
     const result=spawnSync(process.execPath,["--test",...tests],{stdio:"inherit"});
     if(result.error)throw result.error;
     process.exitCode=result.status??1;
