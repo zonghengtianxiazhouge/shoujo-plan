@@ -24,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Reuse exact ready-PR unit acceptance after merge
+      - name: Reuse the verified ready-PR scope for the identical merge tree
         id: reuse
         if: github.event_name == 'push'
         env:
@@ -43,8 +43,7 @@ jobs:
           BASE: ${{ github.event.before }}
           DRAFT: ${{ github.event.pull_request.draft }}
         run: |
-          # Final acceptance keeps all unit tests; semantic changes retain long simulations.
-          # Drafts use focused dependency-based unit tests, not repeated full acceptance.
+          # Only allowlisted ready changes share the draft dependency selector.
           level=full
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             BASE="$(node tools/ci-proof.mjs base)" || BASE=
@@ -66,9 +65,10 @@ jobs:
           npm ci
           node --input-type=module -e "import {playerCSS} from './tools/player-theme.mjs'; await playerCSS(true)"
           case "$level" in
-            draft) npm run typecheck; node tools/ci-draft-tests.mjs "$RUNNER_TEMP/changed" ;;
+            draft|focused) npm run typecheck; node tools/ci-draft-tests.mjs "$RUNNER_TEMP/changed" ;;
             tests) npm run check:pr ;;
             full) npm run check ;;
+            *) echo "Unknown scope: $level" >&2; exit 1 ;;
           esac
       - name: Verify joint interactions
         if: steps.scope.outputs.level == 'full'
@@ -112,12 +112,12 @@ jobs:
           path: dist/p3-evidence/
           if-no-files-found: error
       - name: Record the verified merge tree
-        if: github.event_name == 'pull_request' && !github.event.pull_request.draft && (steps.scope.outputs.level == 'tests' || steps.scope.outputs.level == 'full')
+        if: github.event_name == 'pull_request' && !github.event.pull_request.draft && (steps.scope.outputs.level == 'focused' || steps.scope.outputs.level == 'tests' || steps.scope.outputs.level == 'full')
         env:
           LEVEL: ${{ steps.scope.outputs.level }}
         run: node tools/ci-proof.mjs stamp "$RUNNER_TEMP/simulation-proof.json" "$LEVEL"
       - uses: actions/upload-artifact@v6
-        if: github.event_name == 'pull_request' && !github.event.pull_request.draft && (steps.scope.outputs.level == 'tests' || steps.scope.outputs.level == 'full')
+        if: github.event_name == 'pull_request' && !github.event.pull_request.draft && (steps.scope.outputs.level == 'focused' || steps.scope.outputs.level == 'tests' || steps.scope.outputs.level == 'full')
         with:
           name: simulation-verified-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/simulation-proof.json

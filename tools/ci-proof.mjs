@@ -1,5 +1,6 @@
-// Reuse only a successful ready-PR unit-test result for the identical merge tree.
+// Reuse only the verified ready-PR scope for the identical merge tree.
 // A missing/expired/inaccessible proof is never a green shortcut.
+import {simulationLevel} from "./ci-scope.mjs";
 import {execFileSync} from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -19,7 +20,7 @@ export function acceptedRun(run, merge, repositoryId) {
     id(run.id) && id(run.run_attempt));
 }
 export function matchesProof(proof, merge, run) {
-  return proof?.version===1 && proof?.ready===true && ["tests","full"].includes(proof?.level) &&
+  return proof?.version===1 && proof?.ready===true && ["focused","tests","full"].includes(proof?.level) &&
     proof.base===merge.base && proof.head===merge.head && proof.tree===merge.tree &&
     proof.runId===String(run.id) && proof.attempt===String(run.run_attempt);
 }
@@ -62,10 +63,17 @@ export function windowsCheckout(payload, env, read=git) {
   if(!sha(tree))throw Error("Missing checkout tree");
   return {event,checkout,tree,runId,attempt};
 }
+// A focused result must never be used for a broader change, even on the same tree.
+function eligibleLevel(level,merge) {
+  if(level!=="focused")return level==="tests"||level==="full";
+  const files=execFileSync("git",["diff","--no-renames","--name-only","-z",merge.base,"HEAD","--"],
+    {encoding:"utf8",maxBuffer:16*1024*1024});
+  return simulationLevel(files.split("\0"),"pull_request",false)==="focused";
+}
 function writeProof(dest, level) {
   const payload=event();
   const merge=checkedPullMerge(payload,process.env);
-  if(!merge || payload.pull_request.draft!==false || !["tests","full"].includes(level) ||
+  if(!merge || payload.pull_request.draft!==false || !eligibleLevel(level,merge) ||
      !id(process.env.GITHUB_RUN_ID)||!id(process.env.GITHUB_RUN_ATTEMPT)) return;
   fs.writeFileSync(dest, JSON.stringify({version:1,ready:true,level,...merge,runId:process.env.GITHUB_RUN_ID,attempt:process.env.GITHUB_RUN_ATTEMPT})+"\n");
 }
@@ -82,8 +90,8 @@ function reuse() {
     try {
       gh("run","download",String(run.id),"--repo",repo,"--name",artifactName(run.run_attempt),"--dir",directory);
       const proof=JSON.parse(fs.readFileSync(path.join(directory,"simulation-proof.json"),"utf8"));
-      if (matchesProof(proof,merge,run)) {
-        console.log("Same tested merge tree; reused successful ready PR run "+run.id);
+      if (matchesProof(proof,merge,run)&&eligibleLevel(proof.level,merge)) {
+        console.log("Same merge tree; reused "+proof.level+" checks from ready PR run "+run.id);
         return true;
       }
     } catch { /* missing or invalid proof: keep looking */ }
@@ -108,4 +116,3 @@ if (process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta
     if (reused && process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"Simulation checks: **reused exact tested ready-PR tree**\n");
   } else throw new Error("Expected base, windows, stamp or reuse");
 }
-
