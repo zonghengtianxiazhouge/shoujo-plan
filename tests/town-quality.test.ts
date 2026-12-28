@@ -1,10 +1,27 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {PerspectiveCamera,Scene,RGFormat,type WebGLRenderer,type WebGLRenderTarget} from "three";
+import {PerspectiveCamera,Scene,RGFormat,ShaderChunk,ShaderLib,Vector3,
+ type WebGLProgramParametersWithUniforms,type WebGLRenderer,type WebGLRenderTarget} from "three";
+import {ink} from "../src/life3d/walk/surface.ts";
+import type {Daylight} from "../src/life3d/walk/daylight.ts";
 import {townQuality,pixelRatio,qualityValue,type Quality} from "../src/life3d/quality.ts";
 import {FrameQueue,SoftwareStill} from "../src/life3d/frame-queue.ts";
 import {WorkLight} from "../src/life3d/walk/pool.ts";
 import {Contact,townBuffers} from "../src/life3d/walk/contact.ts";
+
+test("实景材质接入当前 Three 的定向阴影，保留点光、聚光和其他材质的原始着色器",()=>{
+  const original=ShaderChunk.lights_fragment_begin;
+  const material=ink("architecture",{value:0},{value:new Vector3()},{uniforms:{}} as Daylight);
+  const shader={...ShaderLib.lambert!,uniforms:{}} as WebGLProgramParametersWithUniforms;
+  material.onBeforeCompile(shader,{} as WebGLRenderer);
+  material.dispose();
+  const fragment=shader.fragmentShader;
+  assert.match(fragment,/directionalLightShadow\.shadowIntensity \* sunCoverage\( vDirectionalShadowCoord\[ i \] \)/);
+  assert.ok(fragment.replace(" * sunCoverage( vDirectionalShadowCoord[ i ] )","").includes(original));
+  assert.doesNotMatch(ShaderChunk.lights_fragment_begin,/sunCoverage/);
+  assert.match(fragment,/surfaceGrain\(p,124\.6,footprint\)/);
+  assert.match(fragment,/surfaceGrain\(p\*blades,1\.,grassPixel\)/);
+});
 
 test("青庭町：只保留三档，未选择、旧模式和无效偏好都使用高清",()=>{
   assert.deepEqual(Object.entries(townQuality).map(([id,p])=>[id,p.label,p.shadow,p.reflections]),[
