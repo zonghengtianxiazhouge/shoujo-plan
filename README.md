@@ -85,15 +85,16 @@ Windows 可以勾选「在这台电脑上加密记住」。下次打开不用重
 
 ## 设计与开发文档
 
-**从最新 main 开发，只维护 Windows 3D。** 按要改的行为选一行。
+**只维护 Windows 3D。** 从最新 main 开发。按要改的行为选一行。设计原稿、[历次实测与研究记录](docs/archive/)和研究目录按当时版本查阅，不作现行规则。
 
 | 要改的行为 | 先看 | 核对结果 |
 | --- | --- | --- |
 | 生活、时钟、目标、约定与日记 | [生活与存读](docs/architecture/living-town.md) · [暂停与恢复](docs/architecture/scene-presentation-clock.md) | 当事人实际到场、各自知情、隔天有后果 |
-| 对话、旁白、人物成长 | [心智与初遇](docs/architecture/aoniwa-mind.md) | 四人共用一套规则；按本人、时刻和用途取材，区分听见、答应和履行 |
-| 连接、任务开关和计量 | [模型配置](docs/architecture/model-center.md) · [调试](docs/architecture/model-diagnostics.md) | 关闭不请求，实际用量不漏记、不重复 |
-| 3D 观察、探索与客户端 | [小镇地图](docs/architecture/town-map.md) · [桌面客户端](docs/architecture/g0-desktop.md) | 场景变化不改世界，能启动、存读、正常退出 |
-| 重构和清理 | [工程约定](AGENTS.md) · [正式入口与独立诊断](docs/architecture/retired-paths.md) | 同步修改调用、测试、构建和文档 |
+| 课表、商店、行动、事件 | [内容入口](docs/architecture/p6-town.md) · [日程与路程](docs/architecture/aoniwa-days.md) · [手账中的故事](docs/architecture/lived-stories.md) | 分清提议、同意、到场和履约 |
+| 对话、旁白、人物成长 | [心智与初遇](docs/architecture/aoniwa-mind.md) · [人物知情](docs/architecture/town-speaker-knowledge.md) | 四人共用一套规则；按本人、时刻和用途取材，区分听见、答应和履行 |
+| 连接、任务开关和计量 | [运行约束](docs/architecture/model-rules.md) · [模型配置](docs/architecture/model-center.md) · [调试](docs/architecture/model-diagnostics.md) | 关闭不请求，实际用量不漏记、不重复 |
+| 3D 观察、探索与客户端 | [小镇地图](docs/architecture/town-map.md) · [镜头](docs/architecture/observation-camera-v1.md) · [桌面客户端](docs/architecture/g0-desktop.md) | 场景变化不改世界，能启动、存读、正常退出 |
+| 重构和清理 | [工程约定](AGENTS.md) · [正式入口与独立诊断](docs/architecture/retired-paths.md) · [重放](docs/architecture/p0-p1.md) | 同步修改调用、测试、构建和文档 |
 
 ### 构建与测试
 
@@ -106,7 +107,7 @@ Windows x64、Node.js 24、Git LFS。安装或打包前先用 `node desktop/stor
 | 日常改动 | 集中修改后做 `npm run typecheck` 和相关专项。`npm run check:pr` 跑类型检查和全部正式单测；桌面宿主用 `npm run test:desktop`。 |
 | 界面与缓存 | `npm run test:ui` 串行检查正式菜单、六种尺寸、权能面板与实际结算、档案、玩家文案和双页并发写入。默认找 Edge，可用 `BROWSER_EXECUTABLE` 指定 Chromium。 |
 | 操作和恢复 | [Windows 专项](desktop/verify/README.md)使用隔离资料、本机模拟服务和本次 ZIP 解压出的程序。核对真实窗口、手动存读、重启和故障恢复。 |
-| 正式回归 | `npm test` 运行 `tests/*.test.ts`。需要基础模拟时用 `npm run check`，已含类型检查、正式单测和内核、生活、故事、P4 模拟；不含下两行。 |
+| 正式回归 | `npm test` 运行 `tests/*.test.ts`。需要基础模拟时用 `npm run check`，已含类型检查、正式单测和内核、生活、故事模拟；不含下两行。 |
 | 长模拟 | `npm run simulate:town` 从周日 18:45 初遇走到 90 日观察点或提前终局；`npm run simulate:p1` 对照目标与危机。核对干预的实际到账、赴约或落空，以及跨过的每个午夜。 |
 | [青庭回放](tools/town-replay.ts) | `npm run replay:town` 用四组初遇来话各走七晚，比较连续运行与每晚午夜前存读的快照，逐人检查当天日记已完成且有正文。另从周日到周二早晨对照同学交谈、日结、次晨翻查和请求。均用替身服务。 |
 

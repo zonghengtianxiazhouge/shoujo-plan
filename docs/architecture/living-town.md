@@ -67,5 +67,5 @@
 - `tests/p0-offline.test.ts`、`tests/presentation-clock.test.ts`、`tests/school-life.test.ts`：不补算、等待与时钟、同一次真实交谈机会在各档和跳时下保持一致。
 - `tests/mind-receipts.test.ts`、`tests/mind-knowledge.test.ts`、`tests/mind-agency.test.ts`、`tests/mind-reflection.test.ts`、`tests/diary-pages.test.ts`：本人决定和投递、隐私、邀约、跨日回忆、成长与日记来源。
 - `tests/storage.test.ts`、`tests/model-entry.test.ts`、`tests/story.test.ts`、`tests/p1-goals.test.ts`：坏档拒载不换局、标题交接、冻结前的亲历与已修改个人目标的读档。
-- `tests/school-director.test.ts`、`tests/school-watch.test.ts`、`tests/town.test.ts`：初遇后断开、同学登记和公开见闻、自然雨与手动覆盖。结构化场景及听闻机制另用 `tests/fixtures/mechanism-town.ts` 的独立规则集，不由模型连接选项切换，不作为正式局的决定或读档依据。
+- `tests/school-director.test.ts`、`tests/school-watch.test.ts`、`tests/town.test.ts`：初遇后断开、同学登记和公开见闻、自然雨与手动覆盖。受控场景另用 `tests/fixtures/mechanism-town.ts` 的独立规则集，不由模型连接选项切换，不作为正式局的决定或读档依据。
 - 客户端检查用独立用户目录和本机模拟服务；不能把受控模型回合当作真实模型的语感或自主选择比例。

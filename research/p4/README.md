@@ -1,6 +1,6 @@
 # 复看一条真实回复，不必再付费
 
-本页复核 P4 历史试验，不是正式回归中的 `simulate:p4`。在仓库根目录用 Node.js 24 运行：
+本页复核 P4 历史试验，与旧协议模拟 `simulate:p4` 一样独立于正式回归。在仓库根目录用 Node.js 24 运行：
 
 ```powershell
 npm run diagnose:p4

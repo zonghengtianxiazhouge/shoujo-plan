@@ -14,7 +14,7 @@
 ## 正式入口与检查点
 
 1. 沿 `src/life3d/desktop.ts` → `src/player/town-entry.ts` → `src/player/runtime.ts` → `src/app/town-session.ts` 追踪玩家能做的事。四人共用[心智规则](aoniwa-mind.md)，按本人、时刻和用途核对出处；程序决定什么已送达、什么已结算。独立机制夹具不能替代正式局。
-2. 构建用 `desktop/stage.mjs` 检查主脚本与步行线程的实际输出。正式同学请求走心智协议，双人研究夹具在 `tests/fixtures/`。预设场景应答、研究模块和测试夹具不得进包。共用的模拟规则仍需正式测试。
+2. 构建用 `desktop/stage.mjs` 检查主脚本与步行线程的实际输出。正式同学请求走心智协议。预设场景应答、研究模块和测试夹具不得进包。共用的模拟规则仍需正式测试。
 3. 存读比较同一初态的连续运行与中断读回，检查时钟、随机数、待办、历史和后续结果。跨日同时核对玩家看到的日期、人物能查到的日期及真正结算的时刻。
 4. 模型路由以现行七项开关和表单为准。界面检查复用正式导航、时钟、设置与权能控件；组件检查不代替 `desktop/verify/windows.mjs` 的成品验收。
 
@@ -22,5 +22,5 @@
 
 - **正式回放**：`npm run replay:town` 从 18:45 的序幕开始。四组[固定来话](../../tests/fixtures/first-meeting.ts)各自重开，比较七次午夜前存读与连续推进，每晚逐人核对日记完成、正文及快照。另用同一组替身回应对照两条短路径：双方在相同时间断开、重连和授权，只有一方实际写出并读回手动档。检查周一听见的原话是否进入本人的日结，周二能否翻到，其他人是否拿不到私聊。没有调用真实服务。
 - **正式单测**：`npm test` 取 `tests/` 顶层；`npm run check` 另含类型检查和基础模拟。共用规则的回归仍在这里。开关、拒载、重启、原生读写用[本次 Windows 包](../../desktop/verify/README.md)验证。受控压力倍率不是玩家倍率。
-- **独立诊断**：`npm run test:research` 取 `tests/research/*.test.ts`，含对照组和独立协议。`npm run diagnose:p4` 核对原始实验请求，与正式 `simulate:p4` 分开。`npm run diagnose:persona` 检查人格实验与离线组装；`npm run diagnose:r-series` 只取 `r-series-*.test.ts`。诊断不授权付费或重启研究。
+- **独立诊断**：`npm run test:research` 取 `tests/research/*.test.ts`，含对照组和独立协议。`npm run diagnose:p4` 核对历史回执；`npm run simulate:p4` 只运行旧协议的替身模拟，两者都不进正式回归。`npm run diagnose:persona` 检查人格实验与离线组装；`npm run diagnose:r-series` 只取 `r-series-*.test.ts`。诊断不授权付费或重启研究。
 - **证据**：长模拟和回放查 `dist/acceptance/` 下本次运行的提交、输入和状态，不能用其他运行的报告证明通过。阶段报告保留原条件；`npm run inspect:scenes` 只用于本机检片。

@@ -5,7 +5,7 @@
 
 **保留增强规则为试验选项。** 两款指定模型、每款两次重复均复现同一问题与修复：听到先夸人、再说“不许拒绝”，旧规则给澪加心情、加信任；增强规则记录两种信号，心情小幅下降，信任只微降，不登记安排。A 组的模型通常也懂得拒绝，故证据支持的是**程序结算与人物反应一致了**，不支持对白质量整体上升。
 
-[运行与存档契约](../../docs/architecture/r1-event-appraisal.md) · [FAtiMA 源码研究](../../docs/research/r1-fatima-source-study.md) ·
+[运行与存档契约](../../docs/archive/r1-event-appraisal.md) · [FAtiMA 源码研究](../../docs/research/r1-fatima-source-study.md) ·
 [留出对白盲读](evidence/holdout-blind.md)（读完看[分组键](evidence/holdout-key.json)）
 
 ## 怎么比

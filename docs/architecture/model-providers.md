@@ -20,5 +20,3 @@ Windows 由受信任的游戏窗口声明本次所选服务，主进程按地址
 本机替身回归见 `tests/provider-api.test.ts`、`tests/model-entry.test.ts`、`tests/model-off.test.ts` 及 [Windows 专项](../../desktop/verify/README.md)。协议验证与真实服务商的可用性、角色表现分开判断。
 
 协议文档：[OpenAI](https://developers.openai.com/api/reference/chat-completions/overview/) · [Anthropic](https://platform.claude.com/docs/en/build-with-claude/adaptive-thinking) · [DeepSeek](https://api-docs.deepseek.com/api/create-chat-completion/) · [Kimi](https://platform.kimi.com/docs/api/models-overview) · [GLM](https://docs.bigmodel.cn/cn/api/introduction) · [百炼](https://docs.modelstudio.console.alibabacloud.com/en/model-studio/base-url) · [Gemini](https://ai.google.dev/gemini-api/docs/openai) · [OpenRouter](https://openrouter.ai/docs/api/reference/overview) · [硅基流动](https://docs.siliconflow.cn/docs/userguide/quickstart) · [方舟](https://docs.volcengine.com/docs/ark/chat-api?lang=zh) · [Ollama](https://docs.ollama.com/api/openai-compatibility) · [LM Studio](https://lmstudio.ai/docs/developer/openai-compat)。
-
-历史[语义联想与个人回顾](voice-chapters.md)、[对照与限制](../research/voice-boundaries-2026-12-15.md)中的「理解」和逐角色拆配只用于解读当时的试验。

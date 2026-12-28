@@ -1,6 +1,6 @@
 # P1 · 三项实现的复现实验
 
-交付说明见 [完整报告](../../docs/architecture/p1-integration-report.md)。数据对应开发基线 `ed24c20efaa7361500a4e282b2a61f54e601ed9b` 上的 P1 实现。以下数据、命令与界面只对应当时的版本。
+交付说明见 [完整报告](../../docs/archive/p1-integration-report.md)。数据对应开发基线 `ed24c20efaa7361500a4e282b2a61f54e601ed9b` 上的 P1 实现。以下数据、命令与界面只对应当时的版本。
 
 ## 记录分工
 
