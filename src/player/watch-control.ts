@@ -18,7 +18,7 @@ export function watchControl(root:HTMLElement,world:PlayerRuntime,select:(id:str
     if(menu.matches(":popover-open"))menu.hidePopover();
     lines.hidden=true;lines.replaceChildren();
   }
-  function refresh(site:string|null|undefined,caption:boolean){
+  function refresh(site:string|null|undefined,caption:boolean,projection:boolean|"transition"){
     const w=world.watch;
     if(bound!==w){
       close();bound=w;previous="";cast.replaceChildren();places.replaceChildren();
@@ -41,7 +41,7 @@ export function watchControl(root:HTMLElement,world:PlayerRuntime,select:(id:str
       for(const b of menu.querySelectorAll<HTMLButtonElement>("button"))
         b.setAttribute("aria-pressed",String(b.dataset.watch===target));
     }
-    const added=w.sample(!!site,site??undefined);
+    const added=w.sample(!!site&&projection,site??undefined);
     const now=performance.now();
     if(!site||now-last>16000)lines.replaceChildren();
     if(added.length){

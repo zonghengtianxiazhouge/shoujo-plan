@@ -1,4 +1,4 @@
-// Use the same offline resource reader for distribution and inspection.
+// Load the inline resource reader only in the offline art inspection bundle.
 // Large GLBs must not make a second, base64-encoded trip as one CDP message;
 // the Chromium inspector will close the tab on messages larger than 100 MiB.
 import {open,readFile,mkdir} from 'node:fs/promises';

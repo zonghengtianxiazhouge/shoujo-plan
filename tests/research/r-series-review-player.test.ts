@@ -8,7 +8,7 @@ import type { TaskPort } from "../../src/model/tasks.ts";
 import { playerRuntime } from "../../src/player/runtime.ts";
 import { readManualRecord,readRuntimeCache,writeRuntimeCache } from "../../src/storage/schemas.ts";
 
-test("隔离试玩同时开启四人生活与有限演化，能真实交流、重开，正式入口仍用原存档",async()=>{
+function client(){
   let wall=Date.UTC(2026,11,6,18), raw:string|null=null;
   const store={read:()=>raw,write(value:string){raw=value;},readAuthority:async()=>raw,
     async compareAndWrite(expected:string|null,value:string){assert.equal(raw,expected);raw=value;}};
@@ -23,57 +23,61 @@ test("隔离试玩同时开启四人生活与有限演化，能真实交流、�
   }};
   const open=()=>playerRuntime(new Date(wall),()=>0,store,false,true,undefined,()=>wall,undefined,
     {turns:30,save:()=>true},{world:"r-series-review.v1",service});
+  return {open,calls,say,wait(hours:number){wall+=hours*3_600_000;},wall};
+}
+test("独立审阅四人局与正式存档互斥，不改正式规则",()=>{
+  const {open,wall}=client(),preview=open();
   const baseline=playerRuntime(new Date(wall),()=>0,undefined,false,true);
   const normal=baseline.save();
-  let rawTest:string;
-  const preview=open();
-  try {
-    const before=readManualRecord(preview.save());
-    const rules=before.snapshot.world.ruleset;
+  try{
+    const isolated=preview.save(),{snapshot,timeline}=readManualRecord(isolated);
+    const {ruleset,attributes}=snapshot.world;
     for(const edition of [recallRandomEdition,evolutionEdition,personaGrowthEdition,practiceTrialEdition])
-      assert.ok(rules.includes(edition),edition);
-    for(const actor of ["lead","shiori","rina","chinatsu"])
-      assert.deepEqual(before.snapshot.world.attributes[evolutionStateKey(actor)],{});
-    assert.equal(before.snapshot.world.attributes[recallBranchKey],before.timeline?.id);
-    assert.ok(!readManualRecord(normal).snapshot.world.ruleset.includes(evolutionEdition));
-    assert.throws(()=>preview.load(normal),/独立存档/u);
-
-    await preview.interact(game=>game.advance(3_600_000));
-    const beforeReply=calls.length;
-    const reply=await preview.interact(game=>game.say("我把窗开了一条缝。"));
-    assert.equal(reply.text,say);
-    assert.deepEqual(calls.slice(beforeReply),["understand","express"]);
-    await preview.interact(game=>game.advance(2*DAY_MS));
-    preview.submit({type:"pause",paused:true});
-    rawTest=preview.save();
-    const latest=readManualRecord(rawTest);
-    assert.equal(latest.snapshot.world.nowMs,before.snapshot.world.nowMs+3_600_000+2*DAY_MS);
-    const lived=new Set(latest.snapshot.journal.filter(r=>r.id==="life.action").map(r=>(r.payload as {actor:string}).actor));
-    assert.deepEqual([...lived].sort(),["chinatsu","lead","rina","shiori"]);
-    const history=latest.snapshot.world.attributes["interaction.world"] as InteractionState;
-    assert.ok(Object.values(history.turns).some(r=>r.reply?.text===say));
-    assert.throws(()=>baseline.load(rawTest),/另一个版本/u);
+      assert.ok(ruleset.includes(edition),edition);
+    for(const actor of ["lead","shiori","rina","chinatsu"])assert.deepEqual(attributes[evolutionStateKey(actor)],{});
+    assert.equal(attributes[recallBranchKey],timeline?.id);
+    const formal=readManualRecord(normal).snapshot.world.ruleset;
+    assert.ok(!formal.includes(evolutionEdition));
+    assert.throws(()=>preview.load(normal),/存档/);
+    assert.throws(()=>baseline.load(isolated),/存档/);
     baseline.load(normal);
-    assert.equal(readManualRecord(baseline.save()).snapshot.world.ruleset,readManualRecord(normal).snapshot.world.ruleset);
-  } finally {preview.close();baseline.close();}
-
-  const previousCalls=calls.length;
-  wall+=18*3_600_000;
-  const reopen=open();
-  try {
-    assert.equal(reopen.busy,false);
-    reopen.tick();
-    reopen.setTransparent(true);
-    await new Promise<void>(resolve=>setImmediate(resolve));
-    const restored=readManualRecord(reopen.save()), expected=readManualRecord(rawTest);
-    assert.deepEqual(restored.timeline,expected.timeline);
-    assert.equal(restored.snapshot.world.nowMs,expected.snapshot.world.nowMs);
-    assert.deepEqual(restored.snapshot.journal,expected.snapshot.journal);
-    assert.equal(calls.length,previousCalls);
-  } finally {reopen.close();}
+    assert.equal(readManualRecord(baseline.save()).snapshot.world.ruleset,formal);
+  }finally{preview.close();baseline.close();}
 });
 
-test("整合试玩保留前台进度与已写日记，不把离线或等模型变成后台请求",async t=>{
+test("对话后生活两天，暂停关窗十八小时不补走也不补请求",async()=>{
+  const {open,calls,say,wait}=client(),p=open();
+  const before=p.observe().time;
+  let saved:ReturnType<typeof readManualRecord>;
+  try{
+    await p.interact(g=>g.advance(3_600_000));
+    const from=calls.length,line=await p.interact(g=>g.say("我把窗开了一条缝。"));
+    assert.equal(line.text,say);
+    assert.deepEqual(calls.slice(from),["understand","express"]);
+    await p.interact(g=>g.advance(2*DAY_MS));
+    p.submit({type:"pause",paused:true});
+    saved=readManualRecord(p.save());
+    const {journal,world}=saved.snapshot;
+    assert.equal(world.nowMs,before+2*DAY_MS+3_600_000);
+    const actors=journal.filter(r=>r.id==="life.action").map(r=>(r.payload as {actor:string}).actor);
+    assert.deepEqual(new Set(actors),new Set(["chinatsu","lead","rina","shiori"]));
+    const history=world.attributes["interaction.world"] as InteractionState;
+    assert.ok(Object.values(history.turns).some(r=>r.reply?.text===say));
+  }finally{p.close();}
+  const count=calls.length;
+  wait(18);
+  const restored=open();
+  try{
+    assert.equal(restored.busy,false);
+    restored.tick();restored.setTransparent(true);
+    await new Promise<void>(r=>setImmediate(r));
+    const {snapshot,timeline}=readManualRecord(restored.save());
+    assert.deepEqual([snapshot.world.nowMs,timeline,calls.length],[saved.snapshot.world.nowMs,saved.timeline,count]);
+    assert.deepEqual(snapshot.journal,saved.snapshot.journal);
+  }finally{restored.close();}
+});
+
+test("等待模型的标志不触发后台请求；重开由前台推进，八篇日记都可读",async t=>{
   const network=t.mock.method(globalThis,"fetch",()=>{throw Error("离线不该发网络请求");});
   let wall=Date.UTC(2026,11,6,18), raw:string|null=null;
   const store={read:()=>raw,write(value:string){raw=value;}};
@@ -91,23 +95,20 @@ test("整合试玩保留前台进度与已写日记，不把离线或等模型�
   assert.equal(Object.values(old.pages).filter(page=>page.result).length,4);
   raw=writeRuntimeCache({...prior,offline:{mode:"model"}});
   wall+=DAY_MS;
-
-  const waiting=open();
-  try {
-    assert.equal(waiting.observe().time,prior.snapshot.world.nowMs);
-    assert.equal(waiting.busy,false);
-  } finally {waiting.close();}
-  const returning=open();
-  try {
-    assert.equal(returning.observe().time,prior.snapshot.world.nowMs);
-    await returning.advanceTime(DAY_MS);
-    const result=readManualRecord(returning.save()).snapshot, next=result.world.attributes["interaction.world"] as InteractionState;
-    assert.equal(result.world.nowMs,prior.snapshot.world.nowMs+DAY_MS);
-    for(const [id,page] of Object.entries(old.pages))assert.deepEqual(next.pages[id]?.result,page.result);
-    assert.equal(Object.values(next.pages).filter(page=>page.result?.mode==="mock").length,8,
-      JSON.stringify(Object.values(next.jobs).filter(j=>j.task==="daily").map(j=>[j.owner,j.status,j.error])));
-    assert.equal(readRuntimeCache(raw).offline,undefined);
-    assert.equal(calls,0);
-    assert.equal(network.mock.callCount(),0);
-  } finally {returning.close();}
+  for(const action of ["wait","advance"]){
+    const p=open();
+    try{
+      assert.equal(p.observe().time,prior.snapshot.world.nowMs);
+      assert.equal(p.busy,false);
+      if(action==="wait")continue;
+      await p.advanceTime(DAY_MS);
+      const {world}=readManualRecord(p.save()).snapshot;
+      assert.equal(world.nowMs,prior.snapshot.world.nowMs+DAY_MS);
+      const {pages}=world.attributes["interaction.world"] as InteractionState;
+      for(const [id,page] of Object.entries(old.pages))assert.deepEqual(pages[id]?.result,page.result);
+      assert.equal(Object.values(pages).filter(page=>page.result?.mode==="mock").length,8);
+      assert.equal(readRuntimeCache(raw).offline,undefined);
+    }finally{p.close();}
+  }
+  assert.deepEqual([calls,network.mock.callCount()],[0,0]);
 });

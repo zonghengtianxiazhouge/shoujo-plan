@@ -12,19 +12,18 @@ import { directPower } from "../src/divine/runtime.ts";
 import { graphDefinition } from "../src/interaction/story-graph.ts";
 import { MINUTE } from "../src/life/types.ts";
 import { knownBy } from "../src/story/ledger.ts";
-import { sendStoryInput, STORY, storyView } from "../src/story/runtime.ts";
+import { sendStoryInput, storyView } from "../src/story/runtime.ts";
 import { definition } from "../src/story/schema.ts";
 import type { NarrativeFact, StoryState } from "../src/story/types.ts";
-import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
+import { forkSave, advanceTogether, rejectAtomic, rejectEdits } from "./fixtures/world-contract.ts";
 
 const town = officialTown();
 type Days = Record<number,Support[]>;
-type Run = { gifts?:Record<number,number>; plans?:Days; closedPark?:boolean };
+type Run = { gifts?:Record<number,number>; plans?:Days };
 function play(e:SimulationEngine,from:number,until:number,r:Run) {
   for (let day=from;day<=until && !e.ended;day++) {
     e.advanceVirtual(DAY_MS);
     if (e.ended) break;
-    if (day===2 && r.closedPark) sendLifeInput(e,{type:"environment",place:"park",closed:true});
     const amount=r.gifts?.[day];
     if (amount) directPower(e,"funds-"+day,{operations:[{op:"gift",actor:"lead",key:"cny",quantity:amount}]});
     for (const key of r.plans?.[day] ?? []) {
@@ -41,41 +40,45 @@ const fact=(s:StoryState,tag:string):NarrativeFact => {
 };
 const reasons=(s:StoryState,f:NarrativeFact) => f.causes.map(c=>s.facts[Number(c.id.slice(2))]!);
 const heard=(s:StoryState,who:string) => knownBy(s,who,Number.MAX_SAFE_INTEGER).map(o=>o.tag);
-test("缺少现行危机标识的世界不走旧版结算",()=>{
-  const saved=town.start(19).snapshot();
-  delete (saved.world.attributes["town.life"] as Record<string,unknown>).crisisEdition;
-  assert.throws(()=>town.restore(saved),/危机定义版本/);
+
+test("当前危机存档恢复后连跑四周，前八日事实与完整排程不漂移",()=>{
+  const e=town.start(19);
+  e.advanceVirtual(8*DAY_MS);
+  const initial=storyView(e), restored=forkSave(e,town.restore);
+  assert.ok(crisisIds.every(id=>initial.definitions[id+"@2"]));
+  rejectEdits(e.snapshot(),town.restore,{
+    "删除现行规则":s=>{Reflect.deleteProperty(s.world.attributes["town.life"] as object,"crisisEdition");},
+  },/危机定义版本/);
+  advanceTogether(e,restored,28*DAY_MS);
+  assert.deepEqual(storyView(restored).facts.slice(0,initial.facts.length),initial.facts);
 });
 
-test("当前危机存读保留事实、队列和时钟，继续模拟与直接推进一致",()=>{
-  const live=town.start(19);
-  live.advanceVirtual(8*DAY_MS);
-  const saved=readManualSave(writeManualSave(live.snapshot())),e=town.restore(saved);
-  const original=saved.world.attributes[STORY] as StoryState;
-  assert.deepEqual(e.snapshot().journal,saved.journal);
-  assert.deepEqual(e.snapshot().world.events,saved.world.events);
-  assert.deepEqual(storyView(e),original);
-  assert.ok(crisisIds.every(id=>original.definitions[id+"@2"]));
-  for(const w of [live,e])w.advanceVirtual(28*DAY_MS);
-  assert.deepEqual(e.snapshot(),live.snapshot());
-  assert.deepEqual(storyView(e).facts.slice(0,original.facts.length),original.facts);
-});
-
-test("日结故事可以建议行动，模型与原始图均不能冒充正式证据或替危机结案",()=>{
-  const e=town.start(19), before=e.snapshot();
+test("正式证据只由实际经历产生，原始图、神权调整与撤回均无权替代",()=>{
+  const e=town.start(19);
   for (const tag of ["campus-safe","friend-returned","study-help","budget-week-family","class-pact-held"]) {
     const raw={id:"outside",version:1,entry:"a",deadline:6,size:"small",nodes:{a:{kind:"objective",start:0,end:6,
       branches:[{on:"done",next:"completed",tag}]}}};
-    assert.throws(()=>sendStoryInput(e,{op:"register",request:"outside",id:"outside",definition:raw}),/正式危机/);
+    rejectAtomic(e,()=>sendStoryInput(e,{op:"register",request:"outside",id:"outside",definition:raw}),/正式危机/);
   }
-  for (const id of crisisIds) assert.throws(()=>sendStoryInput(e,{op:"cancel",request:"skip",id}),/正式危机/);
-  assert.deepEqual(e.snapshot(),before);
+  e.advanceVirtual(6*DAY_MS);
+  for(const id of crisisIds){
+    rejectAtomic(e,()=>sendStoryInput(e,{op:"cancel",request:"skip",id}),/正式危机/);
+    for(const op of ["chain.cancel","chain.revise"]){
+      const action=op==="chain.cancel"?{op,target:id}:{op,target:id,node:"a",version:3,start:10,end:20};
+      rejectAtomic(e,()=>directPower(e,"edit",{operations:[{op:"gift",actor:"lead",key:"cny",quantity:1},action]}),/正式危机/);
+    }
+  }
+});
+
+test("模型只可提议辅导；非法副作用、过期请求和不完整分支都拒绝",()=>{
+  const e=town.start(19);
   const planner=town.options.storyPlanner!, job={id:"test-story",created:e.nowMs};
   const node={id:"m",kind:"activity",use:"tutoring",offerAt:940,window:[970,1040],next:{done:"completed"}};
-  assert.throws(()=>graphDefinition([{...node,effect:"studies-steady"}],planner,job,e.nowMs),/未注册/);
-  assert.throws(()=>graphDefinition([{...node,intervalDays:7}],planner,job,e.nowMs),/未知字段/);
-  assert.throws(()=>graphDefinition([node],planner,job,e.nowMs+DAY_MS),/过期/);
-  const compiled=JSON.stringify(graphDefinition([node],planner,job,e.nowMs));
+  const compile=(content:typeof node,at=e.nowMs)=>graphDefinition([content],planner,job,at);
+  assert.throws(()=>compile(Object.assign({},node,{effect:"studies-steady"})),/未注册/);
+  assert.throws(()=>compile(Object.assign({},node,{intervalDays:7})),/未知字段/);
+  assert.throws(()=>compile(node,e.nowMs+DAY_MS),/过期/);
+  const compiled=JSON.stringify(compile(node));
   assert.match(compiled,/proposal-activity-tutoring-done/);
   assert.doesNotMatch(compiled,/studies-steady|study-tutor-return/);
 
@@ -88,16 +91,24 @@ test("日结故事可以建议行动，模型与原始图均不能冒充正式�
   assert.throws(()=>definition(graph,cfg,limit),/互异/);
 });
 
-test("共读两次后在课堂实际互助，自己赶上进度；共读各有履约和亲历记录",()=>{
-  const e=town.start(19);
-  const s=play(e,1,21,{gifts:{4:405,29:100},plans:{6:["reading"],7:["reading"],8:["budget"],12:["reading"],14:["reading"],21:["reading"]}});
+const support:Run={gifts:{4:405},plans:{6:["reading"],7:["reading"],8:["budget"],12:["reading"],14:["reading"],21:["reading"]}};
+function readingWeek(){
+  const w=town.start(19);
+  play(w,1,7,support);
+  return w;
+}
+
+test("从首周共同阅读到独立追赶：证据需包含两次真实履约，个人财务仍保密",()=>{
+  const e=readingWeek();
+  const s=play(e,8,21,support);
+  for (const [outcome,cause] of [["studies-steady","study-independent"],["budget-steady","budget-week-reserve"],["campus-safe","class-peer-held"]] as const){
+    const settled=fact(s,outcome);
+    assert.ok(reasons(s,settled).some(f=>f.tag===cause&&f.at<=settled.at));
+  }
   assert.equal(townStats(e).teacherAt,null);
   assert.equal(townStats(e).tutorAt,null);
   assert.equal(s.archive["campus-crisis"]?.status,"completed");
   assert.equal(s.active["study-crisis"]?.status,"active");
-  assert.ok(reasons(s,fact(s,"studies-steady")).some(f=>f.tag==="study-independent"));
-  assert.ok(reasons(s,fact(s,"budget-steady")).some(f=>f.tag==="budget-week-reserve"));
-  assert.ok(reasons(s,fact(s,"campus-safe")).some(f=>f.tag==="class-peer-held"));
   const sessions=reasons(s,fact(s,"peer-study-circle")).filter(f=>f.tag==="shared-notes");
   assert.equal(sessions.length,2);
   assert.notEqual(sessions[0]!.id,sessions[1]!.id);
@@ -113,29 +124,22 @@ test("共读两次后在课堂实际互助，自己赶上进度；共读各有�
   assert.ok(!heard(s,"lead").includes("chi-distance-private"));
 });
 
-test("周六见面只约这一次，存读档保留双方决定；关园后还能保持距离",()=>{
-  const e=town.start(19);
-  const support:Run={gifts:{4:405},plans:{6:["reading"],7:["reading"],8:["budget"],12:["reading"],14:["reading"]}};
-  play(e,1,7,support);
+test("同一张周六预约存档分叉：如约倾听或因公园关闭保持距离，均只尝试一次",()=>{
+  const e=readingWeek(),loaded=forkSave(e,town.restore),closed=town.restore(e.snapshot());
   const pending=storyView(e).active["friendship-crisis"]!.slot;
   assert.ok(pending && pending.stage==="soft");
   assert.equal(pending.offer.intervalDays,undefined);
   assert.equal(new Date(pending.start).getUTCDay(),6);
   assert.ok(pending.start>e.nowMs);
-  const file=writeManualSave(e.snapshot());
-  const loaded=town.restore(readManualSave(file));
-  for (const world of [e,loaded])world.advanceVirtual(pending.end-world.nowMs+DAY_MS);
-  assert.deepEqual(loaded.snapshot(),e.snapshot());
+  advanceTogether(e,loaded,pending.end-e.nowMs,DAY_MS);
   const s=storyView(e);
   assert.equal(fact(s,"park-invite-done").chain,"friendship-crisis");
   assert.equal((s.active["friendship-crisis"]??s.archive["friendship-crisis"])?.visits["park-invite"],1);
   assert.ok(fact(s,"friend-heard"));
   assert.ok(heard(s,"chinatsu").includes("friend-heard-chi"));
   assert.ok(!heard(s,"rina").includes("friend-heard-chi"));
-
-  const closed=town.restore(readManualSave(file));
   sendLifeInput(closed,{type:"environment",place:"park",closed:true});
-  const diverted=play(closed,8,30,support);
+  const diverted=play(closed,8,30,{...support,plans:{...support.plans,21:[]}});
   assert.equal(fact(diverted,"park-invite-blocked").chain,"friendship-crisis");
   assert.equal(diverted.archive["friendship-crisis"]?.visits["park-invite"],1);
   assert.ok(!diverted.facts.some(f=>f.chain==="friendship-crisis" && f.tag==="park-invite-done"));
@@ -145,10 +149,14 @@ test("周六见面只约这一次，存读档保留双方决定；关园后还�
   assert.ok(!heard(diverted,"chinatsu").includes("friend-distance-kept"));
 });
 
-test("家庭周转要经过真实伙食，连续主动相约也只改变参与人的友谊",()=>{
-  const family=town.start(19), familyOffers:Days={};
-  for (let day=6;day<=12;day++) familyOffers[day]=["family"];
-  const s=play(family,1,16,{plans:familyOffers});
+function repeated(kind:Support,days:number,gifts:Record<number,number>={}){
+  const w=town.start(19), plans:Days={};
+  for(let d=6;d<=12;d++) plans[d]=[kind];
+  return play(w,1,days,{plans,gifts});
+}
+
+test("连续请求家庭周转只转一次，实际用餐与持续时间才是结案证据",()=>{
+  const s=repeated("family",16);
   const transfer=fact(s,"family-help"), used=fact(s,"meal-after-call"), week=fact(s,"budget-week-family");
   assert.ok(reasons(s,transfer).some(f=>f.tag==="appointment-started"));
   assert.ok(used.at>transfer.at && week.at-transfer.at>=(calibration.durableBudgetDays-1)*DAY_MS);
@@ -157,10 +165,11 @@ test("家庭周转要经过真实伙食，连续主动相约也只改变参与�
   assert.ok(s.active["campus-crisis"] && s.active["friendship-crisis"]);
   assert.equal(s.facts.filter(f=>f.tag==="family-help").length,1);
   assert.ok(!heard(s,"chinatsu").includes("family-help"));
+  assert.ok(!heard(s,"shiori").includes("family-help"));
+});
 
-  const f=town.start(19), visits:Days={};
-  for (let day=6;day<=12;day++) visits[day]=["friend"];
-  const more=play(f,1,15,{gifts:{4:205},plans:visits});
+test("友谊恢复来自跨日的两次实际交谈，同学只知道自己参与的部分",()=>{
+  const more=repeated("friend",15,{4:205});
   const meetings=reasons(more,fact(more,"friend-returned")).filter(p=>p.tag==="friend-heard");
   assert.equal(meetings.length,2);
   assert.notEqual(Math.floor(meetings[0]!.at/DAY_MS),Math.floor(meetings[1]!.at/DAY_MS));
@@ -169,9 +178,8 @@ test("家庭周转要经过真实伙食，连续主动相约也只改变参与�
   assert.ok(!heard(more,"shiori").includes("friend-returned-chi"));
 });
 
-
-test("同一次听老师建议、实际留在教室分工和只靠名册支持能走出不同的校园结果",()=>{
-  for (const [seed,expected] of [[83,"class-pact-held"],[20261206,"class-roster-held"]] as const) {
+for(const [seed,expected] of [[83,"class-pact-held"],[20261206,"class-roster-held"]] as const)
+  test("同一老师建议分流为真实分工或名册支持："+expected,()=>{
     const e=town.start(seed);
     for (let day=1;day<=19;day++) {
       if(expected==="class-roster-held"&&day===10){
@@ -188,7 +196,7 @@ test("同一次听老师建议、实际留在教室分工和只靠名册支持�
         directPower(e,id,supportPlan("teacher",e.nowMs,id));
       }
     }
-    const s=storyView(e), agreement=s.facts.find(f=>f.tag==="work-split-signed");
+    const s=storyView(forkSave(e,town.restore)), agreement=s.facts.find(f=>f.tag==="work-split-signed");
     const stable=fact(s,expected), classEvidence=reasons(s,stable)[0]!;
     assert.equal(classEvidence.place,"classroom");
     const support=reasons(s,classEvidence)[0]!;
@@ -208,5 +216,4 @@ test("同一次听老师建议、实际留在教室分工和只靠名册支持�
       assert.equal(agreement,undefined);
       assert.ok(!changes.actors.includes("rina"));
     }
-  }
 });

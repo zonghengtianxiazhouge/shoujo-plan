@@ -1,46 +1,60 @@
-import test from "node:test";
+import {test} from "node:test";
 import assert from "node:assert/strict";
-import {fixture,benchmarkCheckpoint} from "../verify/game.mjs";
 import {hostedRecovery,assertRecoveredCheckpoint,assertResumedCheckpoint} from "../verify/recovery.mjs";
+import {hostedWindows} from "../verify/ordinary-launch.mjs";
+import {fixture,benchmarkCheckpoint} from "../verify/game.mjs";
 import {officialTown} from "../../src/app/town-session.ts";
 import {bindMioSession} from "../../src/app/mio-session.ts";
 import {readRuntimeCache,writeRuntimeCache} from "../../src/storage/schemas.ts";
+import {resolve} from "node:path";
 
-test("renderer fault probe requires a disposable hosted Windows worker",()=>{
-  const hosted={GITHUB_ACTIONS:"true",RUNNER_ENVIRONMENT:"github-hosted",RUNNER_OS:"Windows"};
-  assert.ok(hostedRecovery("win32",hosted));
-  for(const env of [{},{...hosted,RUNNER_ENVIRONMENT:"self-hosted"},{...hosted,GITHUB_ACTIONS:"false"},{...hosted,RUNNER_OS:"Linux"}])
-    assert.equal(hostedRecovery("win32",env),false);
-  assert.equal(hostedRecovery("linux",hosted),false);
+test("native crash and zero-argument launch are confined to disposable Windows workers",()=>{
+  const ci={GITHUB_ACTIONS:"true",RUNNER_OS:"Windows",RUNNER_ENVIRONMENT:"github-hosted",RUNNER_TEMP:resolve("isolated")};
+  for(const gate of [hostedWindows,hostedRecovery]){
+    assert.equal(gate("win32",ci),true);
+    assert.equal(gate("linux",ci),false);assert.equal(gate("win32",{}),false);
+    for(const patch of [{GITHUB_ACTIONS:"false"},{RUNNER_OS:"Linux"},{RUNNER_ENVIRONMENT:"self-hosted"}])
+      assert.equal(gate("win32",{...ci,...patch}),false);
+  }
+  assert.equal(hostedWindows("win32",{...ci,RUNNER_TEMP:"relative"}),false);
 });
-test("recovery is exact before the player clicks; only one real connection may follow",()=>{
-  const town=officialTown(),e=town.start(undefined,"aoniwa-opening");
-  const session=bindMioSession(e,town),canary=fixture(1,686).data;
-  const port={async respond(){throw Error("No requests in this fixture");}};
-  session.ordinary(port);session.ordinary(undefined);e.setPaused(true);
-  const save=()=>writeRuntimeCache({checkpointWallMs:1234,snapshot:e.snapshot(),
-    timeline:{id:"life-"+"b".repeat(32),parent:null,forkAt:null}});
-  const before=save();session.ordinary(port);const after=save();
-  assert.ok(assertResumedCheckpoint(before,before,after,canary).beforeConnect.paused);
-  assert.throws(()=>assertResumedCheckpoint(before,after,after,canary),/differs/);
-  assert.throws(()=>assertResumedCheckpoint(before,before,before,canary),/differs/);
-  session.ordinary(undefined);session.ordinary(port);
-  assert.throws(()=>assertResumedCheckpoint(before,before,save(),canary),/differs/);
+
+const timeline={id:"life-"+"a".repeat(32),forkAt:null,parent:null};
+test("only the wall anchor may change while the recovered title awaits input",()=>{
+  const fx=fixture(120),manual=fixture(1,686).data;
+  const base={...readRuntimeCache(benchmarkCheckpoint(fx).text),timeline};
+  const committed=writeRuntimeCache(base);
+  const read=(next,marker=manual)=>assertRecoveredCheckpoint(committed,next,marker);
+  const reopened=writeRuntimeCache({...base,checkpointWallMs:base.checkpointWallMs+100});
+  const proof=read(reopened);
+  assert.equal(proof.timeMs,fx.nowMs);assert.ok(proof.paused&&proof.unforkedTimeline);
+  assert.equal(proof.canaryMatchesRuntime,false);assert.equal(proof.onlineRate,120);
+  assert.deepEqual(proof.random,base.snapshot.world.random);
+  assert.throws(()=>read(manual));assert.throws(()=>read(reopened,fx.data),/different world/);
+  for(const change of [
+    c=>{c.timeline=undefined;},
+    c=>{c.timeline.id="life-"+"b".repeat(32);},
+    c=>{c.snapshot.clock.paused=false;},
+    c=>{c.snapshot.world.random.state=(c.snapshot.world.random.state^1)>>>0;}
+  ]){
+    const altered=structuredClone(base);change(altered);
+    assert.throws(()=>read(writeRuntimeCache(altered)),/timeline|differs/);
+  }
 });
-test("recovery rejects a manual save, wrong timeline, wrong RNG and changed pause",()=>{
-  const fx=fixture(120),canary=fixture(1,686).data;
-  const seed=readRuntimeCache(benchmarkCheckpoint(fx).text);
-  const timeline={id:"life-"+"a".repeat(32),parent:null,forkAt:null};
-  const before=writeRuntimeCache({...seed,timeline});
-  const after=writeRuntimeCache({...seed,timeline,checkpointWallMs:seed.checkpointWallMs+100});
-  const proof=assertRecoveredCheckpoint(before,after,canary);
-  assert.equal(proof.paused,true);assert.equal(proof.docBornAt,undefined);
-  assert.deepEqual(proof.random,seed.snapshot.world.random);
-  assert.throws(()=>assertRecoveredCheckpoint(before,canary,canary),/shoujo\.debug\.cache/);
-  assert.throws(()=>assertRecoveredCheckpoint(before,after,fx.data),/different world/);
-  assert.throws(()=>assertRecoveredCheckpoint(before,writeRuntimeCache(seed),canary),/timeline/);
-  const w=seed.snapshot.world,clock=seed.snapshot.clock;
-  const tamper=snapshot=>writeRuntimeCache({...seed,timeline,snapshot});
-  assert.throws(()=>assertRecoveredCheckpoint(before,tamper({...seed.snapshot,clock:{...clock,paused:false}}),canary),/differs/);
-  assert.throws(()=>assertRecoveredCheckpoint(before,tamper({...seed.snapshot,world:{...w,random:{...w.random,state:(w.random.state^1)>>>0}}}),canary),/differs/);
+test("recovering a disconnected town does not reconnect until the player chooses Continue exactly once",()=>{
+  const town=officialTown(),engine=town.start(undefined,"aoniwa-opening"),session=bindMioSession(engine,town);
+  const port={respond(){throw Error("unexpected call");}},manual=fixture(1,686).data;
+  const save=()=>writeRuntimeCache({snapshot:engine.snapshot(),timeline,checkpointWallMs:1234});
+  try{
+    session.ordinary(port);session.ordinary(undefined);engine.setPaused(true);
+    const before=save();session.ordinary(port);const once=save();
+    session.ordinary(undefined);session.ordinary(port);const twice=save();
+    const attempts=[[before,before],[before,once],[once,once],[before,twice]];
+    for(const [title,play] of attempts){
+      const verify=()=>assertResumedCheckpoint(before,title,play,manual);
+      if(title===before&&play===once)assert.equal(verify().beforeConnect.paused,true);
+      else assert.throws(verify,/differs/);
+    }
+    assert.notEqual(before,once);assert.notEqual(once,twice);
+  }finally{session.close();}
 });

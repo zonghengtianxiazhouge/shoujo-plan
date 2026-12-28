@@ -26,18 +26,20 @@ function plan(activity:string){
   return e;
 }
 
-test("饮品、电影票和书缺一不排：保留本人来话，不接受后当刻失败",()=>{
-  for(const activity of ["sit-cafe","movie","read"]){
-    const e=plan(activity),entry=log(e).at(-1);
-    assert.ok(entry?.kind==="turn"&&entry.ignored==="plan_solo_custom");
-    assert.equal(entry.result?.say,"我想想。");
-    assert.ok(!entry.booking&&!storyView(e).inputs.some(x=>x.startsWith("pair-mind-")));
-    assert.ok(!Object.hasOwn(characterFrame(view(e),life,voice).data.可自定时间!,activity));
-    town.restore(e.snapshot());
+import {reload} from "./fixtures/mind-session.ts";
+
+for(const activity of ["sit-cafe","movie","read"])test(activity+" 缺少资源：计划入口和回执都拒绝，仍保留言语",()=>{
+  const e=plan(activity);
+  for(const state of [e,reload(e)]){
+    const entry=log(state).at(-1);
+    assert.ok(entry?.kind==="turn");
+    assert.deepEqual([entry.ignored,entry.result?.say,!!entry.booking],["plan_solo_custom","我想想。",false]);
+    assert.equal(storyView(state).inputs.filter(x=>x.startsWith("pair-mind-")).length,0);
+    assert.equal(Object.hasOwn(characterFrame(view(state),life,voice).data.可自定时间!,activity),false);
   }
 });
 
-test("检查本人和同伴的物资、占用和实际消耗时刻；预检不扣款也不扣物品",()=>{
+test("预检逐人确认饮品，不能借用同伴的存货；预检本身不消耗物资",()=>{
   const t=officialTown();
   t.registry.registerBehavior({id:"test.drink",run(ctx,actor){
     storyLifeEffects(t.config.life,ctx,String(actor),"test.drink",{resources:{coffee:1}});
@@ -45,39 +47,41 @@ test("检查本人和同伴的物资、占用和实际消耗时刻；预检不�
   const e=t.start(),slot={action:"sit-cafe",place:"cafe",time:at(6,19,11)};
   const issue=(...actors:string[])=>appointments(view(e),t.config.life)(slot,actors);
   e.runBehavior("test.drink","lead");
-  assert.equal(issue("lead"),null);
-  assert.equal(issue("lead","chinatsu"),"unavailable");
-  e.runBehavior("test.drink","chinatsu");
-  assert.equal(issue("lead","chinatsu"),null);
-  const p=lifeActor(view(e),"lead"),a=life.actions[slot.action]!;
-  assert.equal(p.resources.coffee,1);
-  const expiry=p.supplies!.held.coffee![0]!.until!;
-  assert.equal(activityShortage(p,a,expiry-a.minutes*MINUTE-1),undefined);
-  assert.equal(activityShortage(p,a,expiry-a.minutes*MINUTE),"coffee");
-  p.active[0]!.reserved.coffee=1;
-  assert.equal(activityShortage(p,a,slot.time),"coffee");
+  for(const hasBoth of [false,true]){
+    if(hasBoth)e.runBehavior("test.drink","chinatsu");
+    const before=e.snapshot();
+    assert.equal(issue("lead"),null);
+    assert.equal(issue("lead","chinatsu"),hasBoth?null:"unavailable");
+    assert.deepEqual(e.snapshot(),before);
+  }
+  const actor=lifeActor(view(e),"lead"),action=life.actions[slot.action]!;
+  const usableUntil=actor.supplies!.held.coffee![0]!.until!-action.minutes*MINUTE;
+  assert.deepEqual([-1,0,1].map(ms=>activityShortage(actor,action,usableUntil+ms)),[undefined,"coffee","coffee"]);
+  actor.active[0]!.reserved.coffee=1;
+  assert.equal(activityShortage(actor,action,slot.time),"coffee");
   assert.equal(lifeActor(view(e),"lead").resources.coffee,1);
 });
 
-test("比较伙食开支仅澪自己可排；读回后只有实际完成才产生预算实践",()=>{
-  const e=plan("make-budget"),r=view(e);
-  const options=(cue:Cue)=>itinerary(r,life,cue).some(a=>a.id==="make-budget");
-  assert.ok(options(voice));
-  assert.ok(!options({actor:"rina",scene:"solo",key:"me",reason:"自己考虑"}));
-  assert.ok(!options({actor:"lead",peer:"rina",scene:"peer",key:"ask",reason:"当面"}));
+test("算账仅澪独处可选：计划先于实践；两条时间线各记一次实际完成",()=>{
+  const e=plan("make-budget");
+  const scopes:Cue[]=[voice,{actor:"rina",scene:"solo",key:"me",reason:"自己考虑"},
+    {actor:"lead",peer:"rina",scene:"peer",key:"ask",reason:"当面"}];
+  assert.deepEqual(scopes.map(c=>itinerary(view(e),life,c).some(p=>p.id==="make-budget")),[true,false,false]);
   const turn=log(e).at(-1);
   assert.ok(turn?.kind==="turn"&&turn.booking);
   assert.equal(storyView(e).active[turn.booking.id]?.slot?.place,"room");
-  const practice=(e:ReturnType<typeof town.start>)=>ledger(view(e),life,"lead",log(e))
+  const practice=(world:typeof e)=>ledger(view(world),life,"lead",log(world))
     .filter(x=>x.chosen&&x.interest==="budget"&&x.tag==="make-budget");
-  assert.equal(practice(e).length,0);
-  const loaded=town.restore(e.snapshot());
-  loaded.advanceVirtual(at(6,19,34)-loaded.nowMs);
-  assert.equal(practice(loaded).length,1);
-  town.restore(loaded.snapshot());
+  const split=reload(e);
+  for(const state of [split,e]){
+    assert.equal(practice(state).length,0);
+    state.advanceVirtual(at(6,19,34)-state.nowMs);
+    assert.equal(practice(state).length,1);
+  }
+  assert.deepEqual(practice(reload(split)),practice(e));
 });
 
-test("出发准备结束后再次决定参加，恢复本人的场地等待，不代同伴表态",()=>{
+test("重新加入只改变本人的出发等待，保持同行者的决定",()=>{
   const t=officialTown(),life=t.config.life,id="pair-mind-visit";
   t.registry.registerBehavior({id:"test.confirmed",run(ctx){
     bookActivity(ctx,life,{actor:"lead",id:"mind-visit"},
@@ -93,12 +97,12 @@ test("出发准备结束后再次决定参加，恢复本人的场地等待，�
   e.advanceVirtual(at(6,18,40)-e.nowMs);
   const hold=(actor:string)=>lifeActor(view(e),actor).venueHold;
   assert.equal(hold("lead")?.origin,id);
-  const before=hold("chinatsu");
-  command(e,"test.response","no_show_"+id);
-  assert.equal(hold("lead"),undefined);
-  command(e,"test.response","rejoin_"+id);
-  const slot=storyView(e).active[id]!.slot!;
-  assert.deepEqual(hold("lead"),{origin:id,until:slot.depart+1});
-  assert.equal(slot.absent,undefined);
-  assert.deepEqual(hold("chinatsu"),before);
+  const other=structuredClone(hold("chinatsu"));
+  for(const [choice,attending] of [["no_show_",false],["rejoin_",true]] as const){
+    command(e,"test.response",choice+id);
+    const slot=storyView(e).active[id]!.slot!;
+    assert.deepEqual(hold("lead"),attending?{origin:id,until:slot.depart+1}:undefined);
+    assert.deepEqual(hold("chinatsu"),other);
+    if(attending)assert.equal(slot.absent,undefined);
+  }
 });

@@ -138,8 +138,8 @@ export function sharedMemory(book:VoiceBook,turns:Turn[],at:number){
     if(said){
       updateAddress(address,said,t.id,(id,replaced)=>{
         // Replacing a handle ends its use, not the whole memory of that
-        // evening. Explicit removals and legacy tapes keep the old boundary.
-        if(replaced&&t.receipt?.association!==undefined)replacedHandles.add(id);
+        // evening. Only explicit removals retire the memory itself.
+        if(replaced)replacedHandles.add(id);
         else retired.add(id);
       });
       if(said.denyDivine){

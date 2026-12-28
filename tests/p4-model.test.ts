@@ -1,76 +1,85 @@
-import assert from "node:assert/strict";
 import test from "node:test";
+import assert from "node:assert/strict";
 import { completionPort } from "../src/adapters/chat-completion.ts";
-import { diary, meanings, modelJson, storyChoice, voice } from "../src/model/language.ts";
-import { flashSettings, mockSettings, readModelConfig, requestFor, settingsFor } from "../src/model/tasks.ts";
+import { diary,meanings,modelJson,voice } from "../src/model/language.ts";
+import { flashSettings,mockSettings,readModelConfig,requestFor,settingsFor } from "../src/model/tasks.ts";
+import { chat,noNetwork } from "./fixtures/model-wire.ts";
 
-test("language boundary requires original quotes, scoped refs and exact fields", () => {
-  assert.deepEqual(meanings({ items: [] }, "今天坐一会儿"), []);
-  for (const raw of ['{"items":[],"op":"tell"}', '{"items":[{"kind":"money","quote":"你好"}]}',
-    '{"items":[{"kind":"care","quote":"很棒"}]}','{"items":[],"__proto__":{}}','```json\n{}\n```'])
-    assert.throws(() => meanings(modelJson(raw), "你好"));
-  assert.throws(() => voice({ text: "我听到了", refs: ["someone-else"] }, ["e1"]));
-  assert.throws(() => diary({ diary: "今天", refs: [], summaries: [{text:"经历",refs:[]}] }, []));
-  assert.throws(() => storyChoice({ candidate: "delete-save" }, ["offer"]));
-  assert.throws(() => modelJson('{"items":[],"it\\u0065ms":[]}'));
-  assert.throws(() => modelJson("[".repeat(25)+"0"+"]".repeat(25)));
-  assert.deepEqual(modelJson('{"text":"a \\\"quoted\\\" : b","refs":[]}'),{text:'a "quoted" : b',refs:[]});
+test("只处理本人原句中的语义，拒绝嵌套重复键、控制指令和超过深度的 JSON",()=>{
+  const sentence="今晚坐一会儿吗？",hear=(raw:string)=>meanings(modelJson(raw),sentence);
+  assert.deepEqual(hear('{"items":[{"kind":"ask","quote":"坐一会儿吗"}]}'),[{kind:"ask",quote:"坐一会儿吗"}]);
+  assert.deepEqual(hear('{"items":[]}'),[]);
+  for(const raw of ['{"items":[],"op":"tell"}','{"items":[],"__proto__":{}}',
+    '{"items":[{"kind":"spend","quote":"今晚"}]}','{"items":[{"kind":"ask","quote":"明天"}]}',
+    '{"items":[],"it\\u0065ms":[]}','{"items":[{"kind":"ask","kind":"ask","quote":"今晚"}]}',
+    "非 JSON 前缀 {}","[".repeat(25)+"0"+"]".repeat(25)])
+    assert.throws(()=>hear(raw));
+  assert.deepEqual(modelJson(JSON.stringify({text:'"quoted": { "x":2 }'})),{text:'"quoted": { "x":2 }'});
+});
+test("对白和摘要只能引用本次提供的证据",()=>{
+  const spoken={text:"停在第十页",refs:["r"]};
+  const page={diary:"晚自习",refs:["r"],summaries:[spoken]};
+  assert.deepEqual(voice(spoken,["r"]),spoken);
+  assert.deepEqual(diary(page,["r"]),page);
+  assert.throws(()=>voice(spoken,["s"]));
+  assert.throws(()=>voice({...spoken,refs:["r","r"]},["r"]));
+  for(const refs of [[],["s"]])assert.throws(()=>diary({...page,summaries:[{...spoken,refs}]},["r"]));
 });
 
-test("per-task model settings support plain JSON or JSON mode, exact official ID, credential stays inside adapter", async () => {
-  const local = { ...mockSettings, provider: "compatible" as const, baseURL: "http://localhost:3001/v1", model: "local-test" };
-  const config = { defaults: flashSettings, tasks: { express: local } };
-  const seen: string[] = [];
-  const port = completionPort(() => undefined, async (url, init) => {
-    const body = JSON.parse(String(init?.body));
-    seen.push(String(url));
-    assert.equal(body.model, "local-test");
-    assert.equal(body.response_format, undefined);
-    assert.equal(body.thinking, undefined);
-    assert.equal(init?.redirect, "error");
-    return Response.json({ choices: [{ finish_reason: "stop", message: { content: '{"text":"好","refs":[]}' } }],
-      usage: { prompt_tokens: 11, completion_tokens: 6 } });
+const compatible={...mockSettings,provider:"compatible" as const,baseURL:"http://localhost:3001/v1//chat/completions/",model:"reader"};
+const config=readModelConfig({defaults:flashSettings,tasks:{express:compatible,daily:{maxOutput:128}}});
+const express=requestFor(config,{task:"express",data:{input:"还好吗？"}});
+test("按任务绑定服务及凭证来源，官方和自建端的 JSON 要求分开",async()=>{
+  const origins:string[]=[];
+  const adapter=completionPort(origin=>{origins.push(origin);return "fixture-key";},async(url,init)=>{
+    const official=String(url).startsWith("https:");
+    const body=JSON.parse(String(init?.body));
+    assert.equal(init?.redirect,"error");
+    assert.equal(new Headers(init!.headers).get("authorization"),"Bearer fixture-key");
+    assert.doesNotMatch(String(init!.body),/fixture-key/);
+    assert.equal(String(url),official?"https://api.deepseek.com/chat/completions":"http://localhost:3001/v1/chat/completions");
+    assert.equal(body.model,official?"deepseek-flash":"reader");
+    assert.deepEqual(body.response_format,official?{type:"json_object"}:undefined);
+    assert.deepEqual(body.thinking,official?{type:"disabled"}:undefined);
+    assert.equal(body.max_tokens,official?128:compatible.maxOutput);
+    return Response.json(chat('{"refs":[]}',{prompt_tokens:11,completion_tokens:3}));
   });
-  const out = await port.respond(requestFor(config, { task: "express", data: {} }));
-  assert.deepEqual(out.usage, { input: 11, output: 6 });
-  assert.deepEqual(seen, ["http://localhost:3001/v1/chat/completions"]);
-  assert.equal(settingsFor(config, "daily").model, "deepseek-flash");
-  assert.throws(() => settingsFor({ defaults: { ...flashSettings, model: "deepseek-v4-flash" } }, "daily"));
-  assert.throws(() => settingsFor({ defaults: { ...local, baseURL: flashSettings.baseURL } }, "express"));
-  assert.throws(() => settingsFor({ defaults: { ...local, baseURL: "https://api.deepseek.com." } }, "express"));
-  assert.throws(() => readModelConfig({defaults:{apiKey:"fixture"}}));
-  assert.throws(() => readModelConfig({defaults:{},tasks:{other:{}}}));
-  const mixed=readModelConfig({defaults:{provider:"mock"},tasks:{daily:local,express:{maxOutput:128}}});
-  assert.equal(settingsFor(mixed,"daily").provider,"compatible");
-  assert.equal(settingsFor(mixed,"express").maxOutput,128);
-  assert.throws(() => requestFor(config, { task: "express", data: { text: "中".repeat(4000) } }));
-  const req = requestFor({ defaults: local }, { task: "daily", data: {} });
-  await assert.rejects(completionPort(() => undefined, async () => new Response("provider private error", { status: 429 }))
-    .respond(req), { message: "模型 HTTP 429" });
-  await assert.rejects(completionPort(() => undefined, async () => Response.json({ choices: [{ finish_reason: "length" }] }))
-    .respond(req), /被截断/);
-  await assert.rejects(completionPort(() => undefined, async () => new Response(" ".repeat(160_000))).respond(req), /响应无效/);
+  for(const req of [express,requestFor(config,{task:"daily",data:{}})]){
+    assert.deepEqual((await adapter.respond(req)).usage,{input:11,output:3});
+    assert.doesNotMatch(JSON.stringify(req),/fixture-key/);
+  }
+  assert.deepEqual(origins,["http://localhost:3001","https://api.deepseek.com"]);
 });
-
-test("任务端口与正式连接共用超时、读流释放和答复校验",async()=>{
-  const defaults={...mockSettings,provider:"compatible" as const,baseURL:"http://localhost:3001/v1//chat/completions/"};
-  const signal=new AbortController().signal;
-  const req={...requestFor({defaults},{task:"daily",data:{}}),signal};
-  for(const message of [{content:"  "},{content:"text",refusal:"declined"},{content:"text".repeat(35_000)}]){
-    const res=Response.json({choices:[{finish_reason:"stop",message}]});
-    await assert.rejects(completionPort(()=>undefined,async()=>res).respond(req),/响应无效/);
+test("模型伪装、密钥缺失、预算超限都在联网前拒绝",async()=>{
+  for(const baseURL of [flashSettings.baseURL,flashSettings.baseURL+".","https://user:pass@example.test","http://example.test"])
+    assert.throws(()=>settingsFor({defaults:{...compatible,baseURL}},"express"));
+  assert.throws(()=>settingsFor({defaults:{...flashSettings,model:"deepseek-v4-flash"}},"daily"));
+  assert.throws(()=>requestFor(config,{task:"express",data:{input:"中".repeat(4096)}}),/上下文预算/);
+  const port=completionPort(()=>undefined,noNetwork);
+  await assert.rejects(port.respond(requestFor(config,{task:"daily",data:{}})),/凭证/);
+  await assert.rejects(port.respond({...express,settings:mockSettings}),/离线/);
+});
+test("拒答、超长或半截回答不会部分交付，读流总能释放",async()=>{
+  const bad=[chat(" "),chat("半句",undefined,"length"),chat("超".repeat(17000)),
+    {choices:[{finish_reason:"stop",message:{content:"有内容",refusal:"拒绝"}}]}];
+  for(const res of [...bad.map(x=>Response.json(x)),new Response("a".repeat(160000))]){
+    const adapter=completionPort(()=>undefined,async()=>res);
+    await assert.rejects(adapter.respond(express),/响应无效/);
     assert.equal(res.body?.locked,false);
   }
-  let seen:RequestInit|undefined,endpoint="";
-  const port=completionPort(()=>undefined,async(url,init)=>{
-    seen=init;endpoint=String(url);
-    return new Promise<Response>((resolve,reject)=>{
-      const timer=setTimeout(()=>resolve(new Response("")),1500);
-      init?.signal?.addEventListener("abort",()=>{clearTimeout(timer);reject(Error());},{once:true});
-    });
-  });
-  await assert.rejects(port.respond({...req,settings:{...req.settings,timeoutMs:20}}),/超时/);
-  assert.equal(endpoint,"http://localhost:3001/v1/chat/completions");
-  assert.equal(seen?.signal?.aborted,true);
-  assert.equal(signal.aborted,false);
+  const privateError=completionPort(()=>undefined,async()=>new Response("private",{status:429}));
+  await assert.rejects(privateError.respond(express),{message:"模型 HTTP 429"});
+});
+test("超时只撤销这一笔传输，不能污染会话的取消开关",async()=>{
+  const parent=new AbortController(),sent:AbortSignal[]=[];
+  const port=completionPort(()=>undefined,async(_url,init)=>new Promise<Response>((resolve,reject)=>{
+    const signal=init!.signal!;
+    sent.push(signal);
+    const watchdog=setTimeout(()=>resolve(Response.json(chat("超时后"))),2000);
+    signal.addEventListener("abort",()=>{clearTimeout(watchdog);reject(signal.reason);},{once:true});
+  }));
+  await assert.rejects(port.respond({...express,signal:parent.signal,settings:{...compatible,timeoutMs:15}}),/超时/);
+  assert.equal(sent.length,1);
+  assert.equal(sent[0]!.aborted,true);
+  assert.equal(parent.signal.aborted,false);
 });

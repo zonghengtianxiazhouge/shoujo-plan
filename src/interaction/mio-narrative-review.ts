@@ -36,15 +36,13 @@ export function registerMioNarrativeReview(registry:SimulationRegistry) {
     if(!old)ctx.setAttribute(REVIEW,next);
   }});
 }
-export function withMioReviewSnapshot(snapshot:EngineSnapshot) {
+export function assertMioReview(snapshot:EngineSnapshot) {
   const log=snapshot.journal.filter(h=>h.kind==="behavior"&&h.id===MIO_REVIEW);
   const story=snapshot.world.attributes[STORY] as StoryState;
   const expected=log.length?approved(log[0]!.payload,story,log[0]!.atMs):null;
   if(log.some(h=>h.atMs>snapshot.world.nowMs||!sameJson(approved(h.payload,story,h.atMs),expected))||
-      !(snapshot.world.attributes[REVIEW]===undefined ? expected===null : sameJson(snapshot.world.attributes[REVIEW],expected)))
+      !sameJson(snapshot.world.attributes[REVIEW],expected))
     throw Error("澪的信念与存档审批记录不一致");
-  return snapshot.world.attributes[REVIEW]===undefined ?
-    {...snapshot,world:{...snapshot.world,attributes:{...snapshot.world.attributes,[REVIEW]:null}}} : snapshot;
 }
 export function mioHelpBeliefVersion(read:AttributeReader) {
   const record=read(REVIEW) as Approval|null;

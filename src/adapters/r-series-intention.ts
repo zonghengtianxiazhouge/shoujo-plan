@@ -2,7 +2,7 @@ import type { SimulationEngine } from "../core/engine.ts";
 import { json, sameJson } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
 import type { EngineSnapshot } from "../core/world.ts";
-import { approvedOffer, DELIVER_INTENTION, historicalOffers, intakeIntentionProof, intentionAdmission, intentionDraft, intentionEffect, intentionUnderstood,
+import { approvedOffer, DELIVER_INTENTION, intakeIntentionProof, intentionAdmission, intentionDraft, intentionEffect, intentionUnderstood,
   IntentRejected, licensedOffers, managedIntention, offeredTerms, STAGE_OFFER } from "../interaction/intention.ts";
 import type { IntentDelivery, OfferOption, OfferTerms, OfferWindow } from "../interaction/intention.ts";
 import { command } from "../interaction/runtime.ts";
@@ -142,9 +142,9 @@ export function assertDurableIntention(snapshot:EngineSnapshot,config:Interactio
     if(spoken.at!==receipt.committedAt || entry.at!==receipt.committedAt || work.timeline!==s.timeline || j.attempt!==work.attempt ||
         work.mode!==spoken.mode || cmd.mode!==work.mode || !sameJson(work.value,voice??{silence:true}) || !sameJson(cmd.draft,json(draft)) ||
         !sameJson(json(logged),json(delivery)) || !sameJson(cmd.terms,json(delivery.terms)) ||
-        cmd.admission!==entry.data.admission || cmd.admission!==undefined&&cmd.admission!==intentionAdmission ||
+        cmd.admission!==intentionAdmission || entry.data.admission!==intentionAdmission ||
         !sameJson(receipt.result,json({delivery,reply:t.reply,...(t.silence?{silence:t.silence}:{})}))) return invalid();
-    const offers=cmd.admission===intentionAdmission?licensedOffers(life,config,t):historicalOffers(life,config,t);
+    const offers=licensedOffers(life,config,t);
     intakeIntentionProof(cmd.verdict!,draft,offers,intentionUnderstood(t));
     const offer=approvedOffer(offers,delivery.intention),terms=delivery.terms,stage=staged.get(t.id);
     if(offer && terms) {

@@ -36,9 +36,11 @@ function player(service:TaskPort,funded=true){
       ...(funded?{budget:{ledger,purpose:"development"}}:{})});
   return {open,ledger,move(ms:number){clock+=ms;}};
 }
-
-test("一夜的四人：本人有依据才调用；可不提，串人拒收，不触碰已有日记",async t=>{
-  const network=t.mock.method(globalThis,"fetch",()=>{throw Error("反思工程测试不联网");});
+import {heldResponse} from "./held-response.ts";
+function untilMidnight(p:ReturnType<typeof playerRuntime>){
+  return nextVirtualMidnight(p.observe().time)-p.observe().time;
+}
+function scenario(){
   const tape:{actor:string;system:string;prompt:string;options:ReflectionOption[];result:unknown}[]=[];
   let first:ReflectionOption|undefined;
   const driver=player({async respond(r){
@@ -65,56 +67,55 @@ test("一夜的四人：本人有依据才调用；可不提，串人拒收，�
     tape.push({actor,system:r.system,prompt:r.prompt,options,result});
     return {text:JSON.stringify(result),usage:{input:100,output:16}};
   }});
-  const p=driver.open();
+  return {driver,tape,proposal:()=>first};
+}
+
+test("同一晚四篇日记，三次独立反思：本人提名、放弃、串人和缺证据分别记账",async t=>{
+  const network=t.mock.method(globalThis,"fetch",()=>{throw Error("反思工程测试不联网");});
+  const {driver,tape,proposal}=scenario(),p=driver.open();
   let record:ReturnType<typeof read>;
   try{
-    const firstMidnight=nextVirtualMidnight(p.observe().time);
-    driver.move(firstMidnight-p.observe().time);p.tick();
-    await p.settled();
+    const target=nextVirtualMidnight(p.observe().time);
+    driver.move(untilMidnight(p));p.tick();await p.settled();
     record=read(p);
-    assert.equal(record.snapshot.world.nowMs,firstMidnight);
-    assert.deepEqual(tape.map(x=>x.actor),["lead","chinatsu","shiori"]);
-    const {snapshot}=record, day=firstMidnight/DAY_MS-1;
-    const diaries=Object.values(state(snapshot).pages);
-    assert.equal(diaries.filter(d=>d.result?.mode==="mock").length,4);
-    assert.ok(diaries.every(d=>!Object.hasOwn(d.result!,"goal")));
+    const {snapshot}=record,first=proposal(),day=target/DAY_MS-1;
+    assert.ok(first);
+    assert.equal(snapshot.world.nowMs,target);
+    const pages=Object.values(state(snapshot).pages);
+    assert.equal(pages.length,4);
+    for(const {result} of pages)assert.ok(result?.mode==="mock"&&!Object.hasOwn(result,"goal"));
+    assert.deepEqual(tape.map(r=>r.actor),["lead","chinatsu","shiori"]);
     assert.deepEqual(jobs(snapshot).map(j=>[j.actor,j.status,j.error]),
       [["lead","done",null],["chinatsu","done",null],["shiori","failed","invalid"]]);
-    assert.ok(first);
     assert.deepEqual(reflection(snapshot,"lead"),{key:first.key,ref:first.ref,day,outlet:"reflection"});
+    for(const name of ["chinatsu","shiori","rina"])assert.equal(reflection(snapshot,name),null);
     const person=snapshot.world.attributes["life.person.lead"] as Person, life=officialTown().config.life;
     const rank=(p:Person)=>goalRanking(life.personal!.lead!,p,day+1,life.economy!.currency).find(g=>g.goal.key===first!.key)!;
     assert.equal(rank(person).motive,"自己回想后的打算");
     assert.equal(rank(person).score,rank({...person,development:{...person.development!,reflection:null}}).score+
       growthTuning.reflectionBonus);
-    assert.equal(reflection(snapshot,"chinatsu"),null);
-    assert.equal(reflection(snapshot,"shiori"),null);
-    assert.equal(reflection(snapshot,"rina"),null);
-    assert.equal(receipts(snapshot).length,2);
-    const ledger=await driver.ledger.read();
-    assert.equal(ledger.used.requests,3);
-    assert.equal(ledger.used.costMicros,0);
-    assert.ok(Object.values(ledger.roots).every(root=>root.lane==="reflection"&&root.virtualAt===firstMidnight));
-    assert.deepEqual(ledger.budget.opportunities.map(o=>o.terminal?.outcome),
+    const {budget,roots,used}=await driver.ledger.read();
+    assert.deepEqual([receipts(snapshot).length,used.requests,used.costMicros],[2,3,0]);
+    for(const r of Object.values(roots))assert.deepEqual([r.lane,r.virtualAt],["reflection",target]);
+    assert.deepEqual(budget.opportunities.map(row=>row.terminal?.outcome),
       ["reflection_proposed","reflection_no_candidate","invalid"]);
   }finally{p.close();}
-
   const resumed=driver.open();
   let later:Snapshot;
   try{
-    resumed.tick();
-    await resumed.settled();
-    assert.deepEqual(state(read(resumed).snapshot).pages,state(record.snapshot).pages);
-    assert.deepEqual(reflection(read(resumed).snapshot,"lead"),reflection(record.snapshot,"lead"));
+    resumed.tick();await resumed.settled();
+    const saved=read(resumed).snapshot;
+    assert.deepEqual(state(saved).pages,state(record.snapshot).pages);
+    assert.deepEqual(reflection(saved,"lead"),reflection(record.snapshot,"lead"));
     assert.equal(tape.length,3);
     const altered={...record.snapshot,journal:record.snapshot.journal.map(j=>j.id===reflectionNote&&
       (j.payload as {actor:string}).actor==="lead"?{...j,payload:json({...j.payload as object,actor:"shiori"})}:j)};
     assert.throws(()=>resumed.load(writeManualSave(altered,record.timeline)),/反思回执/u);
     await resumed.interact(g=>g.advance(DAY_MS));
     later=read(resumed).snapshot;
-    assert.equal(reflection(later,"lead"),null,"下一次原生活评估消耗候选，不能留成永久习惯");
-    for(const [k,v] of Object.entries(state(record.snapshot).pages))assert.deepEqual(state(later).pages[k],v);
-    assert.equal(tape.length,3,"显式快进没有补发反思");
+    assert.equal(reflection(later,"lead"),null,"下一次生活评估消耗本人的候选");
+    for(const [id,page] of Object.entries(state(saved).pages))assert.deepEqual(state(later).pages[id],page);
+    assert.equal(tape.length,3);
   }finally{resumed.close();}
   assert.equal(network.mock.callCount(),0);
   if(process.env.SHOUJO_REFLECTION_EVIDENCE)await writeFile(process.env.SHOUJO_REFLECTION_EVIDENCE,JSON.stringify({
@@ -122,7 +123,7 @@ test("一夜的四人：本人有依据才调用；可不提，串人拒收，�
   },null,2)+"\n",{flag:"wx"});
 });
 
-test("日记附带原协议的合法提名也不能偷走独立反思的车道",()=>{
+test("日记夹带看似合法的目标也不影响独立反思",()=>{
   const t=officialTown({rSeriesContext:{recentTurns:30},rSeriesPersona:true,rSeriesAppraisal:true,
     rSeriesHearing:true,rSeriesIntents:true,rSeriesReflection:true});
   const e=t.start(20261206,"aoniwa"), until=nextVirtualMidnight(e.nowMs);
@@ -134,74 +135,49 @@ test("日记附带原协议的合法提名也不能偷走独立反思的车道",
   const knownGoal=p.goalMenu!.find(g=>g.key==="home-meals");
   const meal=p.frame.evidence.find(x=>x.text.includes("完成了吃自己做的饭"));
   assert.ok(knownGoal&&meal);
-  const ticket={id:j.id,task:j.task,timeline:s.timeline};
-  const words="今晚自己做饭，趁热吃了。";
-  command(e,WORK,{op:"claim",...ticket,attempt:0,refs:[meal.ref]});
-  command(e,WORK,{op:"result",...ticket,attempt:1,mode:"mock",
-    value:{diary:words,refs:[meal.ref],summaries:[],goal:{key:knownGoal.key,ref:meal.ref}}});
-  assert.equal(interactionView(e).pages[j.id]!.result?.diary,words);
-  assert.equal(interactionView(e).jobs[r.id]!.status,"ready");
-  assert.equal(reflection(e.snapshot(),"lead"),null);
-  assert.equal(receipts(e.snapshot()).length,0);
+  const ticket={id:j.id,task:j.task,timeline:s.timeline},refs=[meal.ref];
+  const diary="今晚自己做饭，趁热吃了。";
+  const value={diary,refs,summaries:[],goal:{key:knownGoal.key,ref:meal.ref}};
+  command(e,WORK,{...ticket,op:"claim",attempt:0,refs});
+  command(e,WORK,{...ticket,op:"result",attempt:1,mode:"mock",value});
+  const after=interactionView(e);
+  assert.deepEqual([after.pages[j.id]!.result?.diary,after.jobs[r.id]!.status],[diary,"ready"]);
+  assert.deepEqual([reflection(e.snapshot(),"lead"),receipts(e.snapshot())],[null,[]]);
 });
 
-test("关闭后到达的候选不影响人物；原保留额不因存读而重开",async()=>{
-  let signal:AbortSignal|undefined, requests=0, enter!:()=>void, release!:(v:{text:string})=>void, raw="";
-  const called=new Promise<void>(resolve=>{enter=resolve;}), answer=new Promise<{text:string}>(resolve=>{release=resolve;});
-  const driver=player({async respond(r){
-    requests++;
-    signal=r.signal;
-    const [o]=r.data.reflectionOptions as ReflectionOption[];
-    raw=JSON.stringify({goal:{key:o!.key,ref:o!.ref}});
-    enter();
-    return answer;
-  }});
-  const p=driver.open();
-  driver.move(nextVirtualMidnight(p.observe().time)-p.observe().time);p.tick();
-  const finalizing=p.settled();
-  await Promise.race([called,finalizing.then(()=>{throw Error("没有走到反思在途关口");})]);
-  p.save();
-  p.close();
-  assert.equal(signal?.aborted,true);
-  release({text:raw});
-  await finalizing;
-  await p.settled();
-
-  const later=driver.open();
+test("关窗后到达的候选不落账；重启不会退回已占额度",async()=>{
+  const gate=heldResponse<{text:string}>();
+  let requests=0;
+  const driver=player({respond:r=>{requests++;return gate.respond(r);}}),p=driver.open();
+  driver.move(untilMidnight(p));p.tick();
+  const pending=p.settled(),req=await gate.reached(pending);
+  const {key,ref}=(req.data.reflectionOptions as ReflectionOption[])[0]!;
+  p.save();p.close();assert.equal(req.signal?.aborted,true);
+  gate.answer({text:JSON.stringify({goal:{key,ref}})});
+  await pending;await p.settled();
+  const reopened=driver.open();
   try{
-    await later.interact(g=>g.drain());
-    const s=read(later).snapshot;
-    assert.equal(requests,1);
-    assert.equal(receipts(s).length,0);
-    assert.equal(reflection(s,"lead"),null);
-    const ledger=await driver.ledger.read();
-    assert.equal(ledger.used.requests,1);
-    assert.equal(ledger.budget.opportunities[0]?.attempts[0]?.result?.verdict,"canceled");
-    assert.equal(ledger.budget.opportunities[0]?.terminal?.outcome,"interrupted");
-  }finally{later.close();}
+    await reopened.interact(g=>g.drain());
+    const {snapshot}=read(reopened),{budget,used}=await driver.ledger.read();
+    assert.deepEqual([requests,used.requests,receipts(snapshot),reflection(snapshot,"lead")],[1,1,[],null]);
+    const root=budget.opportunities[0]!;
+    assert.deepEqual([root.attempts[0]?.result?.verdict,root.terminal?.outcome],["canceled","interrupted"]);
+  }finally{reopened.close();}
 });
 
-test("无额度和快进按不同原因终止；旧整合入口不产生新任务",async()=>{
-  const unavailable:TaskPort={async respond(){throw Error("没有权限或不在前台不能派发");}};
-  for(const funded of [false,true]){
-    const driver=player(unavailable,funded), p=driver.open();
-    try{
-      const delta=nextVirtualMidnight(p.observe().time)-p.observe().time;
-      if(funded) await p.interact(g=>g.advance(delta));
-      else {driver.move(delta);p.tick();await p.settled();}
-      const {snapshot}=read(p);
-      assert.equal(jobs(snapshot).length,3);
-      assert.ok(jobs(snapshot).every(j=>j.status==="expired"));
-      assert.equal(Object.values(state(snapshot).pages).filter(d=>d.result).length,4);
-      assert.equal((await driver.ledger.read()).used.requests,0);
-      const skips=snapshot.journal.filter(j=>j.id===reflectionSkipNote);
-      assert.equal(skips.length,3);
-      assert.ok(skips.every(j=>(j.payload as {reason:string}).reason===(funded?"outside_foreground":"budget_required")));
-    }finally{p.close();}
-  }
-  const baseline=player(unavailable,false).open(false);
+for(const reason of ["disabled","outside_foreground","budget_required"] as const)test("不派发反思："+reason,async()=>{
+  let calls=0;
+  const driver=player({async respond(){calls++;throw Error("不应派发");}},reason==="outside_foreground");
+  const p=driver.open(reason!=="disabled");
   try{
-    await baseline.interact(g=>g.advance(nextVirtualMidnight(baseline.observe().time)-baseline.observe().time));
-    assert.deepEqual(jobs(read(baseline).snapshot),[]);
-  }finally{baseline.close();}
+    if(reason==="budget_required"){driver.move(untilMidnight(p));p.tick();await p.settled();}
+    else await p.interact(g=>g.advance(untilMidnight(p)));
+    const {snapshot}=read(p);
+    const skips=snapshot.journal.filter(j=>j.id===reflectionSkipNote);
+    const count=reason==="disabled"?0:3;
+    assert.deepEqual(jobs(snapshot).map(j=>j.status),Array(count).fill("expired"));
+    assert.deepEqual(skips.map(j=>(j.payload as {reason:string}).reason),Array(count).fill(reason));
+    assert.equal(Object.values(state(snapshot).pages).filter(d=>d.result).length,4);
+    assert.deepEqual([calls,(await driver.ledger.read()).used.requests],[0,0]);
+  }finally{p.close();}
 });

@@ -1,3 +1,4 @@
+import {heldResponse} from "./held-response.ts";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -68,24 +69,22 @@ async function prepare(driver_:ReturnType<typeof driver>){
   assert.equal(p.observe().time,start-1);
   return p;
 }
-
-test("一个自然种子对照：休息先实际完成；后续同一行动保留原因，不冒充模型改变行为",async t=>{
-  const network=t.mock.method(globalThis,"fetch",()=>{throw Error("计划夹具不得联网");});
-  const rows=[];
-  for(const propose of [false,true]){
-    const d=driver(r=>{const ids=choices(r);return reply({steps:propose?ids:[]});});
-    const p=await prepare(d);
-    let pending:ReturnType<typeof read>;
-    try{
-      d.move(p,start);
-      await p.settled();
-      pending=read(p);
-      const initial=pending.snapshot, f=state(initial).plans?.[id];
-      assert.equal(f?.anchor?.serial,111);
-      assert.equal(f?.result?.status,propose?"accepted":"no_candidate");
-      assert.equal(d.calls.filter(x=>x.kind==="plan").length,1);
-      assert.equal(facts(initial).filter(n=>(n.payload as Fact).serial===111&&(n.payload as Fact).actor==="shiori"&&
-        (n.payload as Fact).phase==="complete").length,0);
+const count=(d:ReturnType<typeof driver>)=>d.calls.filter(x=>x.kind==="plan").length;
+async function advance(d:ReturnType<typeof driver>,p:ReturnType<typeof d.open>,until:number){
+  d.move(p,until);await p.settled();return read(p);
+}
+async function observe(propose:boolean){
+  const d=driver(r=>{const ids=choices(r);return reply({steps:propose?ids:[]});});
+  const p=await prepare(d);
+  let pending:ReturnType<typeof read>;
+  try{
+    pending=await advance(d,p,start);
+    const initial=pending.snapshot,plan=state(initial).plans?.[id];
+    assert.deepEqual([plan?.anchor?.serial,plan?.result?.status,count(d)],[111,propose?"accepted":"no_candidate",1]);
+    assert.ok(!facts(initial).some(n=>{
+      const f=n.payload as Fact;
+      return f.serial===111&&f.actor==="shiori"&&f.phase==="complete";
+    }));
       if(propose){
         const edited={...initial,world:{...initial.world,attributes:{...initial.world.attributes,
           [localMindKey("shiori")]:json({...mind(initial),planning:{...mind(initial).planning,
@@ -93,72 +92,67 @@ test("一个自然种子对照：休息先实际完成；后续同一行动保�
         assert.throws(()=>p.load(writeManualSave(edited,pending.timeline)),/计划存档缺少|计划存档没有/u);
       }
     }finally{p.close();}
-    const resumed=d.open();
-    try{
-      assert.deepEqual(state(read(resumed).snapshot).plans?.[id],state(pending.snapshot).plans?.[id]);
-      if(propose)assert.equal(mind(read(resumed).snapshot).planning?.active?.serial,111);
-      d.move(resumed,restEnd);
-      await resumed.settled();
-      const middle=read(resumed);
-      d.move(resumed,musicEnd);
-      await resumed.settled();
-      const final=read(resumed);
-      assert.equal(mind(final.snapshot).planning?.active,undefined);
-      const expected=propose?[["already",0,111],["completed",0,111],["observed",1,112],["completed",1,112]]:[];
-      assert.deepEqual(trace(final.snapshot).map(n=>{const row=n as {state:string;step:number;serial:number};return [row.state,row.step,row.serial];}),expected);
-      const compare=final.snapshot.journal.filter(h=>h.id==="r-series.plan-compared");
-      assert.equal(compare.length,propose?1:0);
-      if(propose){const c=compare[0]!.payload as {without:unknown;selected:unknown};assert.deepEqual(c.selected,c.without);}
-      assert.equal(d.calls.filter(x=>x.kind==="plan").length,1);
-      const ledger=await d.ledger.read(), roots=Object.values(ledger.roots).filter(root=>root.lane==="plan");
-      assert.equal(roots.length,1);
-      assert.deepEqual([roots[0]?.actor,roots[0]?.virtualAt,roots[0]?.source],["shiori",start,id]);
-      assert.equal(ledger.used.costMicros,0);
-      rows.push({propose,pending,middle,final,wire:d.calls,ledger});
-    }finally{resumed.close();}
-  }
-  assert.deepEqual(facts(rows[0]!.final.snapshot),facts(rows[1]!.final.snapshot));
+  const resumed=d.open();
+  try{
+    const branch=read(resumed).snapshot;
+    assert.deepEqual(state(branch).plans?.[id],state(pending.snapshot).plans?.[id]);
+    if(propose)assert.equal(mind(branch).planning?.active?.serial,111);
+    const middle=await advance(d,resumed,restEnd),final=await advance(d,resumed,musicEnd);
+    assert.equal(mind(final.snapshot).planning?.active,undefined);
+    const rows=trace(final.snapshot) as {state:string;step:number;serial:number}[];
+    const recorded=rows.map(r=>[r.state,r.step,r.serial]);
+    assert.deepEqual(recorded,propose?[["already",0,111],["completed",0,111],["observed",1,112],["completed",1,112]]:[]);
+    const checks=final.snapshot.journal.filter(h=>h.id==="r-series.plan-compared");
+    assert.equal(checks.length,Number(propose));
+    for(const check of checks){
+      const {selected,without}=check.payload as {without:unknown;selected:unknown};
+      assert.deepEqual(selected,without);
+    }
+    const ledger=await d.ledger.read();
+    const roots=Object.values(ledger.roots).filter(r=>r.lane==="plan");
+    assert.deepEqual(roots.map(r=>[r.actor,r.virtualAt,r.source]),[["shiori",start,id]]);
+    assert.deepEqual([ledger.used.costMicros,count(d)],[0,1]);
+    return {propose,pending,middle,final,wire:d.calls,ledger};
+  }finally{resumed.close();}
+}
+
+test("休息后听音乐：计划和空白对照都由本人完成，计划不能认领改选",async t=>{
+  const network=t.mock.method(globalThis,"fetch",()=>{throw Error("计划夹具不得联网");});
+  const blank=await observe(false),planned=await observe(true);
+  for(const at of ["pending","middle","final"] as const)
+    assert.deepEqual(facts(planned[at].snapshot),facts(blank[at].snapshot));
   assert.equal(network.mock.callCount(),0);
-  await record("paired",{seed:20261206,actualModelCalls:0,pairedChoices:rows});
+  await record("paired",{seed:20261206,actualModelCalls:0,pairedChoices:[blank,planned]});
 });
 
-test("原动作已经结束时迟来的计划失效；不能把下一步直接写进世界",async()=>{
-  let enter!:()=>void, release!:(v:ReturnType<typeof reply>)=>void, accepted:string[]=[];
-  const entered=new Promise<void>(resolve=>{enter=resolve;}), hold=new Promise<ReturnType<typeof reply>>(resolve=>{release=resolve;});
-  const d=driver(async r=>{accepted=choices(r);enter();return hold;});
-  const p=await prepare(d);
+test("回答晚于休息结束：有调用、无结果、无计划",async()=>{
+  const gate=heldResponse<ReturnType<typeof reply>>(),d=driver(gate.respond),p=await prepare(d);
   try{
     d.move(p,start);
     const live=p.settled();
-    await Promise.race([entered,live.then(()=>{throw Error("没到达计划在途关口");})]);
-    d.move(p,restEnd);
-    release(reply({steps:accepted}));
+    const steps=choices(await gate.reached(live));
+    d.move(p,restEnd);gate.answer(reply({steps}));
     await live;
     const s=read(p).snapshot;
-    assert.equal(state(s).jobs[id]?.error,"intention_stale");
-    assert.equal(state(s).plans?.[id]?.result,undefined);
-    assert.deepEqual(trace(s),[]);
-    assert.equal(d.calls.filter(x=>x.kind==="plan").length,1);
-    assert.equal(mind(s).planning?.active,undefined);
+    assert.deepEqual([state(s).jobs[id]?.error,state(s).plans?.[id]?.result,trace(s),count(d),mind(s).planning?.active],
+      ["intention_stale",undefined,[],1,undefined]);
     await record("late",{seed:20261206,actualModelCalls:0,snapshot:s,wire:d.calls,ledger:await d.ledger.read()});
   }finally{p.close();}
 });
 
-test("名单外活动被拒；缺额度或快进只记原因，不发角色计划",async()=>{
+test("拒绝不在菜单中的下一步；无授权或快进应在派发前停止",async()=>{
   const rows=[];
-  for(const arm of ["invented","no-grant","fast"] as const){
+  for(const [arm,reason] of [["invented",null],["no-grant","budget_required"],["fast","outside_foreground"]] as const){
     const d=driver(r=>reply({steps:[choices(r)[0],"arrange-with-classmates"]}),arm!=="no-grant");
     const p=await prepare(d);
     try{
       if(arm==="fast")await p.interact(g=>g.advance(1));
-      else {d.move(p,start);await p.settled();}
+      else await advance(d,p,start);
       const s=read(p).snapshot;
-      assert.equal(state(s).jobs[id]?.status,arm==="invented"?"failed":"expired");
-      assert.equal(state(s).plans?.[id]?.result,undefined);
-      assert.deepEqual(trace(s),[]);
-      assert.equal(d.calls.filter(x=>x.kind==="plan").length,arm==="invented"?1:0);
-      if(arm!=="invented")assert.ok(s.journal.some(h=>h.id==="r-series.plan-skipped"&&
-        (h.payload as {reason:string}).reason===(arm==="fast"?"outside_foreground":"budget_required")));
+      assert.equal(count(d),reason?0:1);
+      assert.equal(state(s).jobs[id]?.status,reason?"expired":"failed");
+      assert.deepEqual([trace(s),state(s).plans?.[id]?.result],[[],undefined]);
+      if(reason)assert.ok(s.journal.some(h=>h.id==="r-series.plan-skipped"&&(h.payload as {reason:string}).reason===reason));
       rows.push({arm,snapshot:s,wire:d.calls,ledger:await d.ledger.read()});
     }finally{p.close();}
   }

@@ -197,7 +197,7 @@ export function settleHeard(life: LifeConfig, config: InteractionOptions, ctx: S
   const actual = (project(life, lifeActor(ctx, turn.actor), ctx.nowMs).immediate.ease ?? before) - before;
   const dependencyChange = settleListening(s,config,ctx,turn);
   turn.receipt = { at: ctx.nowMs, meanings: items, disposition: "", moodChange: actual, trustChange: delta, dependencyChange, chain: null };
-  if (appraisal.rules !== "heard-appraisal.legacy") turn.receipt.appraisal = appraisal;
+  if (appraisal.rules) turn.receipt.appraisal = appraisal;
   turn.receipt.disposition = handleChoice(life, config, ctx, s, turn);
   const moodWeight = Math.abs(actual) * .06, trustWeight = Math.abs(delta) * .08;
   const extra = items.some(x=>x.kind === "promise") || turn.choice ? .24 : 0;

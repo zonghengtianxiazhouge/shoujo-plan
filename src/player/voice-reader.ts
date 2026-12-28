@@ -27,7 +27,7 @@ export function voiceReading(book:VoiceBook,state:InteractionState,now:number){
   const newest=encounters.at(-1);
   const t=encounters.filter(t=>t.input!==null||t.topic===voiceTopic||t.encounter?.confiding).at(-1)??newest;
   if(!t)return [];
-  const v=voiceView(book,state,t,state.jobs["v-"+t.id]!.created), belief=v.prompt.life?.outlook??{};
+  const v=voiceView(book,state,t,state.jobs["v-"+t.id]!.created), belief=v.prompt.life.outlook;
   const rows=new Map<string,string>();
   const source=(id:string)=>{const p=state.turns[id];return (p?stamp(p.receipt?.at??p.at)+" · ":"")+id;};
   if(t!==newest)rows.set("最近的对话",source(t.id));
@@ -36,7 +36,7 @@ export function voiceReading(book:VoiceBook,state:InteractionState,now:number){
     rows.set("相处到哪儿",chapter.phase+(chapter.path?"-"+chapter.path:"")+"　"+chapter.titles.join(" · "));
     rows.set("进入这一段",chapter.reason+"　"+source(chapter.anchor));
   }
-  const personal=v.prompt.life?.personal;
+  const personal=v.prompt.life.personal;
   const assisted=t.receipt?.association;
   if(t.encounter?.confiding)rows.set("想找人说说话",t.silence?"这回没有开口。":t.reply?.text??"还在想。");
   if(assisted){

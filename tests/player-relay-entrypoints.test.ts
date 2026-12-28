@@ -1,35 +1,38 @@
-import assert from "node:assert/strict";
 import test from "node:test";
+import assert from "node:assert/strict";
 import { playerRelayOrigin } from "../src/adapters/player-relay.ts";
-import { discoverProviderModels, providerCompletion } from "../src/adapters/provider-api.ts";
+import { discoverProviderModels,providerCompletion,providerPresets } from "../src/adapters/provider-api.ts";
+import { chat,environment } from "./fixtures/model-wire.ts";
 
-test("仅本机 3D 检片页转发列表和对话，其他页面不借用转发通道",async()=>{
-  const config={protocol:"chat",baseURL:"https://api.deepseek.com"} as const;
-  const orig=Object.getOwnPropertyDescriptor(globalThis,"location");
-  try {
-    for (const [href,forward] of [
-      ["http://127.0.0.1:4176/life.html?meter",true],
-      ["http://127.0.0.1:4176/studio.html",false],["http://127.0.0.1:4176/cast.html",false],
-      ["file:///tmp/life.html",false],["https://example.com/life.html",false],
-      ["http://example.com/life.html",false],["https://127.0.0.1:4176/life.html",false],
-    ] as const) {
-      const location=new URL(href);
-      Object.defineProperty(globalThis,"location",{value:location,configurable:true});
-      assert.equal(playerRelayOrigin(),forward?location.origin:undefined);
-      const calls:URL[]=[];
-      const stub:typeof fetch=async (input,init)=>{
-        calls.push(new URL(String(input)));
-        return Response.json(init!.method==="GET"?{data:[{id:"deepseek-flash"}]}:
-          {choices:[{finish_reason:"stop",message:{content:"ok"}}]});
-      };
-      assert.deepEqual(await discoverProviderModels(config,"",undefined,stub),["deepseek-flash"]);
-      assert.equal((await providerCompletion(config,"deepseek-flash","","system","user",123,undefined,stub)).text,"ok");
-      const targets=["https://api.deepseek.com/models","https://api.deepseek.com/chat/completions"];
-      assert.deepEqual(calls.map(u=>u.href),targets.map(target=>forward?
-        location.origin+"/model/provider?"+new URLSearchParams({target}):target));
+const page="http://127.0.0.1:4176/life.html";
+test("仅 IPv4 回环上的独立检片文档有转发权限，不接受同名文件或路径前缀",()=>{
+  assert.equal(playerRelayOrigin(new URL(page+"?inspect#camera")),new URL(page).origin);
+  for(const invalid of [page+"/sub",page+"x",page.replace("life","other"),page.replace("127.0.0.1","localhost"),
+    "shoujo://game/index.html","https://127.0.0.1/life.html","http://127.0.0.1.example/life.html",
+    "https://example.test/life.html","file:///tmp/life.html"])
+    assert.equal(playerRelayOrigin(new URL(invalid)),undefined,invalid);
+});
+
+for(const relay of [true,false])test(relay?"列表和对话转发只携带目标地址":"普通页面不会把请求送回同源网站",async t=>{
+  const observed:URL[]=[];
+  environment(t,async(url,init)=>{
+    observed.push(new URL(String(url)));
+    return Response.json(init?.method==="GET"?{data:[{id:"deepseek-flash"}]}:chat("听到了"));
+  },undefined,relay?page+"?inspect":"https://elsewhere.test/life.html");
+  const p=providerPresets.deepseek;
+  const [model]=await discoverProviderModels(p,"fixture-key");
+  assert.equal(model,"deepseek-flash");
+  const reply=await providerCompletion(p,model,"fixture-key","仅据来话作答","你好",64);
+  assert.equal(reply.text,"听到了");
+  assert.equal(observed.length,2);
+  for(const [i,url] of observed.entries()){
+    const target="https://api.deepseek.com/"+(i?"chat/completions":"models");
+    assert.doesNotMatch(url.href,/fixture-key/);
+    if(!relay)assert.equal(url.href,target);
+    else{
+      assert.equal(url.origin,new URL(page).origin);
+      assert.equal(url.pathname,"/model/provider");
+      assert.deepEqual([...url.searchParams],[["target",target]]);
     }
-    assert.equal(playerRelayOrigin(new URL("shoujo://game/index.html")),undefined);
-  } finally {
-    if (orig) Object.defineProperty(globalThis,"location",orig); else Reflect.deleteProperty(globalThis,"location");
   }
 });

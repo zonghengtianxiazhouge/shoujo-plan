@@ -1,6 +1,6 @@
 // Run from the repository root after packaging the Windows 3D client.
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
-import {openGame,expectNavigation} from "./game.mjs";
+import {openGame,closeGame,expectNavigation} from "./game.mjs";
 import {walkTitle} from "./title-walk.mjs";
 import {checkpoint,go,resumeTestTown} from "../../tools/frontend-browser.mjs";
 import {scripts} from "../../tests/fixtures/first-meeting.ts";
@@ -11,11 +11,12 @@ import {officialTown} from "../../src/app/town-session.ts";
 import {interactionView} from "../../src/interaction/state.ts";
 import {mkdir} from "node:fs/promises";
 import {temporary} from "../storage.mjs";
-import {resolve} from "node:path";
+import {resolve,join} from "node:path";
 import assert from "node:assert/strict";
 
 await using job=await temporary("prologue-");
 const profile=job.path;
+const output=resolve(process.argv.find(arg=>arg.startsWith("--out="))?.slice(6)??"dist/life-evidence");
 const exe=resolve(process.env.SHOUJO_VERIFY_EXE??"desktop/release/win-unpacked/少女计划.exe");
 const app=await launch("electron",{exe,nativeViewport:true},profile);
 try{
@@ -24,8 +25,8 @@ try{
   p.setDefaultTimeout(7500);
   const shot=async name=>{
     if(!process.argv.includes("--screenshots"))return;
-    await mkdir("dist/life-evidence",{recursive:true});
-    await p.screenshot({path:"dist/life-evidence/"+name+".png",animations:"disabled"});
+    await mkdir(output,{recursive:true});
+    await p.screenshot({path:join(output,name+".png"),animations:"disabled"});
   };
   const start=p.locator("#town-start"),story=p.locator(".town-story-link"),walk=p.locator(".town-walk-link");
   await start.waitFor();
@@ -35,15 +36,27 @@ try{
   assert.ok(await walk.isVisible());
   await shot("title");
   const book=p.getByRole("dialog",{name:"序章"});
-  await story.click();
-  assert.equal(await book.locator("p").count(),7);
-  await shot("prologue");
-  await book.locator("p").last().scrollIntoViewIfNeeded();
-  await p.keyboard.press("Escape");
-  assert.ok(await story.evaluate(el=>el===document.activeElement));
-  await story.click();
-  assert.equal(await book.locator("div").evaluate(el=>el.scrollTop),0);
-  await book.getByRole("button",{name:"返回"}).click();
+  const readPrologue=async (control,escape)=>{
+    const saved=await checkpoint(p);
+    await control.click();await book.waitFor();
+    const pages=book.locator("p");
+    assert.equal(await pages.count(),7);
+    assert.equal(await book.locator("div").evaluate(el=>el.scrollTop),0);
+    const contents=await pages.allTextContents();
+    assert.ok(contents.every(text=>text.trim().length>0));
+    await pages.last().scrollIntoViewIfNeeded();
+    if(escape)await p.keyboard.press("Escape");else await book.getByRole("button",{name:"返回"}).click();
+    await book.waitFor({state:"hidden"});
+    assert.ok(await control.evaluate(el=>el===document.activeElement));
+    const after=await checkpoint(p);
+    if(saved===undefined)assert.equal(after,undefined);
+    else assert.deepEqual(readRuntimeCache(after).snapshot,readRuntimeCache(saved).snapshot);
+    return contents;
+  };
+  await story.click();await book.waitFor();await shot("prologue");
+  await p.keyboard.press("Escape");await book.waitFor({state:"hidden"});
+  const original=await readPrologue(story,true);
+  assert.deepEqual(await readPrologue(story,false),original);
   assert.equal(await p.locator("#time,canvas").count(),0);
   await walkTitle(p);
   await start.click();
@@ -107,13 +120,17 @@ try{
   assert.equal(await slip.isVisible(),false);
   assert.equal(await words.getAttribute("placeholder"),"和澪说点什么…");
   await outside();
-  await words.fill(scripts.H1[1]);await send.click();
-  await p.locator(".narrator-hint").filter({hasText:narrator.reminder}).waitFor();
-  assert.equal(await clock(),firstEvening);
-  assert.equal(await words.getAttribute("placeholder"),"和澪说点什么…");
-  await shot("reminder");
-  await words.fill(scripts.H1[2]);await send.click();
-  await p.locator(".narrator-hint").filter({hasText:narrator.farewell}).waitFor();
+  const actual=[edited?scripts["H2-privacy"][0]:scripts.H1[0],...scripts.H1.slice(1)];
+  for(const [round,hint] of [[1,narrator.reminder],[2,narrator.farewell]]){
+    await words.fill(actual[round]);await send.click();
+    await p.locator(".narrator-hint").filter({hasText:hint}).waitFor();
+    if(round===1){
+      await outside();
+      assert.equal(await clock(),firstEvening);
+      assert.equal(await words.getAttribute("placeholder"),"和澪说点什么…");
+      await shot("reminder");
+    }
+  }
   assert.equal(await stage.count(),0);
   await p.locator("#fold-chat").click();
   await p.waitForFunction(at=>Date.parse(document.querySelector("#time")?.dateTime)>at,firstEvening);
@@ -125,7 +142,7 @@ try{
     assert.equal(await p.locator("#player").getAttribute("data-page"),"observe");
   }
   const saved=await cache(),restored=officialTown().restore(saved);
-  assert.deepEqual(Object.values(interactionView(restored).turns).map(t=>t.input),[edited?scripts["H2-privacy"][0]:scripts.H1[0],...scripts.H1.slice(1)]);
+  assert.deepEqual(Object.values(interactionView(restored).turns).map(t=>t.input),actual);
   await shot("sandbox");
   await p.locator("#place-map").click();
   await p.locator("#player[data-page=town]").waitFor();
@@ -160,18 +177,25 @@ try{
   await p.locator("#replay-meeting").waitFor();
   const beforeReplay=await cache(),replay=p.locator("#meeting-replay");
   await p.locator("#replay-meeting").click();
-  for(const text of eveningPages){
+  for(const [i,text] of eveningPages.entries()){
+    assert.equal(await replay.getAttribute("data-screen"),String(i+1));
     assert.equal(await replay.locator(".meeting-page > p").innerText(),text);
-    await replay.locator(".meeting-next").click();
+    if(i%2===0)await replay.locator(".meeting-next").click();else await p.keyboard.press("ArrowRight");
   }
-  assert.equal(await replay.locator(".meeting-then p").innerText(),narrator.worries.join("、"));
-  assert.equal(await replay.locator(".meeting-heard").innerText(),edited?scripts["H2-privacy"][0]:scripts.H1[0]);
-  assert.ok((await replay.innerText()).includes(narrator.farewell));
-  await p.keyboard.press("Escape");
+  const checkMeeting=async()=>{
+    assert.equal(await replay.getAttribute("data-screen"),"narrator");
+    assert.equal(await replay.locator(".meeting-then p").innerText(),narrator.worries.join("、"));
+    assert.equal(await replay.locator(".meeting-heard").innerText(),actual[0]);
+    assert.deepEqual(await replay.locator(".meeting-page > p").allTextContents(),[...narrator.before,...narrator.after,narrator.farewell]);
+  };
+  await checkMeeting();
+  await replay.locator(".meeting-prev").click();
+  assert.equal(await replay.locator(".meeting-page > p").innerText(),eveningPages.at(-1));
+  await replay.locator(".meeting-skip").click();await checkMeeting();
+  await p.keyboard.press("Escape");await replay.waitFor({state:"hidden"});
   assert.deepEqual(await cache(),beforeReplay);
-  await p.locator("#settings-general .town-story-link").click();
-  assert.equal(await book.locator("p").count(),7);
-  await p.keyboard.press("Escape");await p.keyboard.press("Escape");
+  assert.deepEqual(await readPrologue(p.locator("#settings-general .town-story-link"),true),original);
+  await p.keyboard.press("Escape");
   await p.reload({waitUntil:"domcontentloaded"});
   await walkTitle(p);
   await resumeTestTown(p);await p.locator("#ask-narrator").waitFor();
@@ -180,4 +204,4 @@ try{
   assert.deepEqual(errors,[]);
   requireCleanExit(await normalExit(app));
   console.log("3D 开场：五屏、公寓空闲、时钟、"+(edited?"改稿":"原稿")+"首发、纸条、解锁与验证后续玩通过。");
-}finally{await app.close();}
+}finally{await closeGame(app);}

@@ -3,6 +3,18 @@ import { PerspectiveCamera, Vector3, type Object3D } from "three";
 const up=new Vector3(0,1,0), feet=new Vector3(),head=new Vector3();
 const right=new Vector3(),vertical=new Vector3(),out=new Vector3(),centre=new Vector3(),q=new Vector3();
 const points:Array<Vector3>=[];
+// A mounted actor may still be outside a cropped or freely moved camera.
+// Use the posed upper torso, not the (often hidden) seated character's feet.
+export function inFrame(camera:PerspectiveCamera,actor:Object3D|undefined){
+  if(!actor)return false;
+  for(let node:Object3D|null=actor;node;node=node.parent)if(!node.visible)return false;
+  const joint=actor.getObjectByName("head");
+  (joint??actor).getWorldPosition(q);
+  q.y+=joint?-.18:1;
+  camera.updateMatrixWorld();
+  q.project(camera);
+  return Math.abs(q.x)<=1&&Math.abs(q.y)<=1&&Math.abs(q.z)<=1;
+}
 /** Fit the actual observer group, keeping original scene placements and seated heights. */
 export function frameCast(camera:PerspectiveCamera,actors:readonly Object3D[],classroom:boolean,maxDistance=Infinity){
   if(actors.length<2)return 0;

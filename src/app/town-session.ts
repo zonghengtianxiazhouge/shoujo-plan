@@ -24,7 +24,6 @@ import { crisisInputGuards } from "../content/town/crises.ts";
 import { townLife } from "../content/town/life.ts";
 import { assertTownRestore, bootTown, contextualGrant, installTown, observeTown, townEnding, townStart, townRules, TownSaveError } from "../content/town/simulation.ts";
 import { lessonChoices, schoolActivity, schoolWords, weatherAtSchool } from "../content/town/school.ts";
-import { rSeriesContextEdition } from "../interaction/recent-dialogue.ts";
 import { claims, daily, initial, invite, opening } from "../content/town/stories.ts";
 import { townStoryPlanner } from "../content/town/story-planner.ts";
 import { afterEpisodeStep, linkedStories, observeEpisodes,storyEnabled } from "../content/town/episodes.ts";
@@ -58,24 +57,15 @@ export function assembleTown(life:LifeConfig,options:InteractionOptions,trial?:T
   const planning=variant?.planning;
   options.cards = townCards;
   if(!options.rSeriesContext)options.scenes=townScenes;
-  // The expression comparison also supplies a revision to its control arm,
-  // which has no language rules. Keep both on their original observation pool.
+  // Include the explicit control arm in the same observation pool as the three language variants.
   const languageTrial=variant?.languageTrial;
   if(!options.rSeriesContext&&!languageTrial)options.voiceBook=townVoiceBook;
   const study=variant ? {storyEdition:options.rSeriesContext?undefined:languageTrial?1 as const:2 as const} : undefined;
   options.personas = Object.fromEntries(castIds.map(id => [id,{identity:cardIdentity(townCards[id]),interests:"",habits:"",values:""}]));
   options.claims = {...claims,...readingWords,...(options.scenes?eventWords:{}),...schoolWords,...options.claims};
   options.memory.aliases.push(["千夏","旧朋友","疏远"],["伙食","生活费","周转"],["莉奈","聊天记录","传言","流言","截取"],["诗织","阅读笔记","借书"]);
-  options.activities = {reading:{actor:"lead",action:"library-read",place:"library"},
-    shelf:{actor:"shiori",action:"shop-display",place:"bookstore"}, park:{actor:"chinatsu",action:"park-run",place:"park"}};
   options.storyPlanner = townStoryPlanner(life);
   Object.assign(options.claims,plannerClaims(options.storyPlanner));
-  options.stories = {
-    "check-groceries":invite({id:"plan-groceries",action:"staples",place:"supermarket",actors:["lead"],
-      start:965,latest:1200,interest:"budget",base:14}),
-    "saturday-books":invite({id:"plan-bookshop",action:"shop-display",place:"bookstore",actors:["shiori"],
-      start:995,latest:1140,interest:"detective",base:14}),
-  };
   options.offers.read = invite({id:"read-with-player",action:"library-read",place:"library",actors:["lead"],
     start:0,latest:1350,interest:"detective",base:33});
   const school=options.schoolPair,schoolGate=school&&schoolConsent(school);
@@ -129,18 +119,7 @@ export function assembleTown(life:LifeConfig,options:InteractionOptions,trial?:T
     if(opening)beginMeeting(engine);
     return engine;
   }, restore(snapshot:EngineSnapshot) {
-    if (snapshot.world.ruleset.endsWith(".r-series-appraisal.v1"))
-      throw new TownSaveError("这是旧 R1 试验档，请用原研究版本读取；不会自动补算往事。");
-    if (snapshot.world.ruleset !== def.registry.id) {
-      if (snapshot.world.ruleset.includes("."+rSeriesContextEdition))
-        throw new TownSaveError("这是另一个版本的 R 系列长对话试验存档，请从相应试验入口打开。");
-      if (options.rSeriesContext)
-        throw new TownSaveError("长对话试验使用独立存档。已有的正式小镇存档请从正式入口打开。");
-    }
-    if (snapshot.world.ruleset===def.registry.id) {
-      assertTownRestore(snapshot,life,study);
-      if(trialSave)snapshot=trialSave.migrate(snapshot);
-    }
+    if (snapshot.world.ruleset===def.registry.id) assertTownRestore(snapshot,life,study);
     const engine=def.restore(snapshot, history => {
       if (school) {
         checkAppointments(snapshot, school, history);

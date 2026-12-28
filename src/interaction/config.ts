@@ -54,7 +54,7 @@ export function validateOptions(life: LifeConfig, c: InteractionOptions) {
         ![-1,0,1].includes(r.valence)))) throw Error("本人亲历评价配置无效");
   if (c.languageRules !== undefined && (!expressionModes.includes(c.languageRules) || !c.actorClaimView ||
       !c.languageEditions || Object.keys(c.languageEditions).length!==1 ||
-      Object.entries(c.languageEditions).some(([who,e])=>c.cards?.[who]!==e.dossier.identity || ![1,2].includes(e.contextVersion) ||
+      Object.entries(c.languageEditions).some(([who,e])=>c.cards?.[who]!==e.dossier.identity || e.contextVersion!==(c.languageRules==="profile"?1:2) ||
         !/^[a-z0-9-]+\.v[1-9]\d*$/u.test(e.version)))) throw Error("动态角色卡试验规则集无效");
   const m = c.memory;
   for (const x of [m.reinforcement,m.recentFraction,m.cueFloor,m.importanceWeight,m.strengthWeight,m.relevanceWeight,m.maxChance])
@@ -99,7 +99,5 @@ export function validateOptions(life: LifeConfig, c: InteractionOptions) {
     }
   }
   for (const k of Object.keys(c.offerCues)) if (!Object.hasOwn(c.offers,k)) throw new Error("提议缺少对应安排");
-  for (const a of Object.values(c.activities)) if (!Object.hasOwn(life.actors,a.actor) || !Object.hasOwn(life.actions,a.action) ||
-    !Object.hasOwn(life.places,a.place)) throw new Error("候选活动引用无效");
   if (c.storyPlanner) validateStoryPlanner(c.storyPlanner,life);
 }

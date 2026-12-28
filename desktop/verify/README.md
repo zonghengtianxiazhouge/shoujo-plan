@@ -1,6 +1,6 @@
 # G0 真实桌面验收
 
-验收对象是当前 Windows ZIP 解压出的客户端。日常运行 `node desktop/verify/windows.mjs --exe "$exe"` 只开一次临时客户端检查基本交互；按改动用 `--only functional --functional-scope model` 等单项替代。长测只用于发布或指定排查。Node 24+、项目根目录 `npm ci`、Windows 10/11 登录且未锁屏的桌面。用普通权限运行。工具只操作自行启动的进程、专用临时 profile 及临时存档，模拟凭证仅发往本机假服务；不会打开玩家的浏览器档案或使用真实 API。关闭游戏、更新程序和其他 GPU 负载，接交流电。不要在测试时切去别的窗口。
+验收对象是当前 Windows ZIP 解压出的客户端。日常检查用 `node desktop/verify/windows.mjs --exe "$exe" --only functional --functional-scope interaction`，按改动替换范围。长测只用于发布或指定排查。Node 24+、项目根目录 `npm ci`、Windows 10/11 登录且未锁屏的桌面。用普通权限运行。工具只操作自行启动的进程、专用临时 profile 及临时存档，模拟凭证仅发往本机假服务；不会打开玩家的浏览器档案或使用真实 API。关闭游戏、更新程序和其他 GPU 负载，接交流电。不要在测试时切去别的窗口。
 
 ## 分开看两份报告
 
@@ -9,6 +9,7 @@
 - **云端 Windows**：`G0 packaged Windows` 对正式 ZIP 做零参数启动、崩溃恢复和 `--only cloud`。崩溃恢复和功能检查用 Windows 自带的 D3D11 WARP（`--graphics software`），验证真实场景出帧、暂停、窗口、24× 跨日、系统文件框、模型凭证隔离、关窗后不补算。另核对资源清单、缺件后原地重试和禁用 WebGL 后的提示与退出。CI 产物 `shoujo-G0-windows-evidence/cloud/report.json` 标记 `hardware: not-assessed`，不替代显卡实测。
 - **真实显卡 Windows**：解压本次 ZIP。定位问题用 smoke，发布验收用 full，无需每次两者都跑。两种预设都保留首次进入游戏后 55 秒内可见画布完成 GPU 工作、真实鼠标切换与新帧、1280×720 / DPR 1 青庭町高清 60 帧上限采样、四档应用缩放和原生窗口检查。只接受实际 WebGL 后端，缺失、软件回退或采样条件不符都会失败。四档是应用模拟，不替代物理高 DPI 显示器。
 - **看结果**：`report.json` 的 `acceptance` 区分 `smoke-only`、`failed` 和 `awaiting-human-review`。full 在客户端各测一次 1× / 120×（每段 45 秒）和单独 900 秒耐久；交付时附同包标识、主报告和 `dpi/` 下的报告、场景截图，人工对照画质与操作。只有云端或短测报告时，硬件验收仍未完成。临时诊断用下方单项参数，不能覆盖正式预设。
+- **逐窗口退出**：核对 `report.json` 的 `exits` 和 `failures`。每个受跟踪窗口都要确认正常退出；强制结束、信号、异常退出码或未收到退出证据都使整组失败。故障注入要同时查预期的故障和恢复后的窗口，不能用业务检查成功代替进程退出。
 
 ```powershell
 # 从仓库根目录运行，指向本次 ZIP 解压出来的实际游戏程序。以下按需选一条。
@@ -20,7 +21,7 @@ node desktop/verify/windows.mjs --exe "$exe" --only gpu --mode full --out dist/g
 默认使用 `desktop/release/win-unpacked/少女计划.exe`。`--exe` 也可指定当前 ZIP 完整解压后的 `少女计划.exe`，同目录必须保留 `resources/app.asar` 和 `resources/game-assets`。正式 `--only gpu` 和 `--only cloud` 不接受自定画质、帧率、尺寸或时长。
 
 - `--only functional`：验证三维首帧、翻页重绘、暂停、24× 跨日、窗口、上下文恢复、草稿、原生存读和重启。单项可加 `--functional-scope`，范围见下方。模型页拒绝脚本点击，通过真实按钮访问本机模拟服务；核查临时密钥不进入手动档、运行记录、localStorage 或 sessionStorage。
-- `--functional-scope native-files`：在普通窗口中对照导入导出的完整快照、毫秒时刻与时间显示。在同一窗口导入当前程序生成的分工场景，验证「靠近看」、结算后的「观看这一幕」及手动读回不重复播放，不使用帧率探针。
+- `--functional-scope native-files`：在普通窗口中对照原生存读前后的完整快照、毫秒时刻与时间显示。由当前程序建立分工场景，单人近景不得当作两人同框，两人确实入镜后验证「靠近看」、结算后的「观看这一幕」和手动读回不重复播放。此项不用帧率探针。
 - `--functional-scope assets`：临时副本缺少澪的 GLB 时应返回 404，重试仍失败；补回原件后可在同一局重新载入，不多发验证请求。仅另一个独立进程禁用硬件和软件 WebGL。点击提示框中的退出后，该进程必须自行以 0 退出。只关页面、超时清理或强退均失败。
 - `--only perf`：只测客户端。120× 是保留给独立压力样本的引擎速率，正式玩法最高 24×。`smoke` 默认 1×、120× 各 8 秒，只测工具链，不能下性能结论。`full` 每个速率 45 秒；含功能的 full 运行另用新进程做 900 秒 120× 耐久采样。`--only perf` 不含耐久或功能；用 `--pairs N` 设置客户端重复次数，`--seconds N` 设置每段秒数。
 - 独立 Node 计算/证据守卫测试：`node --test desktop/test/verify*.test.mjs`。结果不等同于 GUI 验收。
@@ -91,7 +92,7 @@ node desktop/verify/windows.mjs --exe "$exe" --out desktop/verify-output/restart
 
 仅在 GitHub 托管的临时 Windows runner 上可将 `hardware` 换成 `swiftshader`。该命令不会跑性能对照或 15 分钟耐久。它用新测试档启动正式 EXE，写入已核实的 1× 暂停世界；关闭真实游戏窗口后，以 Win32 进程句柄和 Node 退出码双重核实退出。重启到标题时完整引擎快照和时间线必须不变。每次点击继续后，用引擎重放一次模型连接和一次断开，再比对完整快照，不过滤日志。随后确认设置中没有离线倍率，在 1× 运行态再次正常关闭。只观察关窗时已完成的 IndexedDB 写入事务，不用关窗前读到的表盘时间代替。等待至少 2.6 秒后重开，标题页原始进度必须与最后一次已提交的运行记录逐字相同；连接后只允许本次运行耗时内的进度。只在两次关闭及两次恢复都成功后通过。查 `report.json` 的 `checks[name=restart-isolated-profile]` 及 `runs[].profileLabel`。
 
-`--functional-scope all`（默认）分别在新进程/独立临时档依次完成 `interaction`、`native-files`、`title-recovery`、`model`、`model-persistence`、`restart`、`endurance`、`assets`；单项失败不阻挡其他项。smoke 默认不做耐久，专跑耐久时须给 `--soak-seconds` 或选 full。功能验收用的重启档不再被 120× 的性能/耐久采样改变；
+`--functional-scope all`（默认）分别在新进程/独立临时档依次完成 `interaction`、`native-files`、`title-recovery`、`model`、`model-persistence`、`restart`、`endurance`、`assets`；单项失败不阻挡其他项。smoke 默认不做耐久，专跑耐久时须给 `--soak-seconds` 或选 full。功能验收用的重启档不再被 120× 的性能/耐久采样改变。
 
 ### 标题拒载和恢复
 
@@ -99,7 +100,9 @@ node desktop/verify/windows.mjs --exe "$exe" --out desktop/verify-output/restart
 node desktop/verify/windows.mjs --exe "$exe" --out desktop/verify-output/title-recovery --only functional --functional-scope title-recovery --graphics software
 ```
 
-此项也随 `--only cloud` 运行。在独立临时档检查旧进度、档案和时间线不阻止新版开局且原样保留。记住回环服务后，在新槽分别注入非字符串、破损 JSON、读库异常、上一代封装和缺少当前校园规则的进度。检查标题显示后进度失效、离线恢复、原生文件框拒绝旧档都不探测模型、不开局、不覆盖原件。选到当前档后先让连接失败，再重试成功；核对实机时钟和导出档的分支来源、分支时刻，重开仍保留原件。见 `report.json` 的 `protected-title-recovery` 和 `protected-title.png`。首次记住服务的探测单独计数。
+此项随 `--only cloud` 运行。先对照 `app.asar` 中的构建号。用现场生成的进度和手动档构造非字符串、JSON 破损、读库异常、类别不符和数据损坏五组反例。记住回环服务的首次探测单独计数。进度异常、选档、拒绝无效文件时不能探测、走时、创建替代世界或覆盖原件。选到有效手动档后，先让连接失败，再重试成功；核对时钟、导出档的分支来源与分支时刻。重开后核对原件。见 `report.json` 的 `protected-title-recovery` 和 `protected-title.png`。
+
+隔离的首周、序幕与初遇专项可分别运行 `node desktop/verify/first-week.mjs --screenshots --out=dist/qa/week`、`node desktop/verify/prologue.mjs --out=dist/qa/prologue`、`node desktop/verify/meeting-replay.mjs --listen --compact --out=dist/qa/meeting`。每次指定独立输出目录。
 
 ### 模型连接和本机记忆
 

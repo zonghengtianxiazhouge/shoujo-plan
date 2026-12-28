@@ -136,6 +136,32 @@ async function fitPreview(page,session,{width,height}){
   timer.unref();
   return ()=>clearInterval(timer);
 }
+function stopOwnedTree(pid){
+  const killer=spawn("taskkill",["/PID",String(pid),"/T","/F"],{stdio:"ignore",windowsHide:true});
+  return boundedChild(killer,6_000,"Owned game tree cleanup");
+}
+
+// A successful taskkill is cleanup, never a successful game exit. The host
+// itself allows eight seconds for the final checkpoint before prompting.
+export async function finishChild(cp,timeout=10_000,stopTree=stopOwnedTree){
+  const alive=()=>Boolean(cp.pid&&cp.exitCode===null&&cp.signalCode===null);
+  const deadline=performance.now()+timeout;
+  while(alive()&&performance.now()<deadline)await sleep(100);
+  const forced=alive();
+  let treeKill;
+  if(forced){
+    try{
+      const {code,signal}=await stopTree(cp.pid);
+      treeKill={code,signal,unverified:code!==0||signal!==null};
+    }catch(e){
+      treeKill={timedOut:e.timedOut===true,unverified:true};
+    }
+    if(treeKill.unverified&&alive())try{cp.kill();}catch{}
+    cp.stderr?.destroy();cp.unref?.();
+  }
+  return {forced,killed:cp.killed,nodeExitCode:cp.exitCode,nodeSignal:cp.signalCode,...(treeKill?{treeKill}:{})};
+}
+
 export async function launch(kind,opts,profile){
   if(kind!=="electron")throw Error("Only the packaged Windows client can be launched");
   await mkdir(profile,{recursive:true});
@@ -149,28 +175,23 @@ export async function launch(kind,opts,profile){
   if(opts.nativeAccessibility)args.push("--force-renderer-accessibility");
   const spawnAt=Date.now(),startMono=performance.now();
   const cp=spawn(opts.exe,args,{stdio:["ignore","ignore","pipe"],windowsHide:false});
+  const recordExit=opts.watchExit?.(cp.pid);
   let earlyError,endpoint;
   cp.once("error",e=>earlyError=e);
   cp.stderr.setEncoding("utf8");let tail="";
   cp.stderr.on("data",s=>{tail=(tail+s).slice(-1600);endpoint??=tail.match(/DevTools listening on (ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/[\da-f-]+)/i)?.[1];});
-  let browser,stopPreview,closed=false;
-  const close=async()=>{
-    if(closed)return;closed=true;
+  let browser,stopPreview,closing;
+  // A restart closes the first process before opening the next one. The
+  // outer finally must see the same evidence, not issue a second close.
+  const close=()=>closing??=finish();
+  async function finish(){
     stopPreview?.();
     if(browser?.isConnected())try{await Promise.race([(async()=>{const cdp=await browser.newBrowserCDPSession();await cdp.send("Browser.close");})(),sleep(2500)]);}catch{}
-    const waitUntil=Date.now()+4000;while(cp.pid&&cp.exitCode===null&&cp.signalCode===null&&Date.now()<waitUntil)await sleep(100);
-    const forced=Boolean(cp.pid&&cp.exitCode===null&&cp.signalCode===null);
-    let treeKill=null;
-    if(forced){
-      // cp is this launch closure's original child, still not observed exited.
-      const killer=spawn("taskkill",["/PID",String(cp.pid),"/T","/F"],{stdio:"ignore",windowsHide:true});
-      try{const {code,signal}=await boundedChild(killer,6_000,"Owned game tree cleanup");treeKill={code,signal};}
-      catch(e){treeKill={timedOut:e.timedOut===true,unverified:true};try{cp.kill();}catch{}}
-    }
+    const exit=await finishChild(cp);
+    recordExit?.(exit);
     if(browser?.isConnected())await Promise.race([browser.close().catch(()=>{}),sleep(2500)]);
-    if(forced){cp.stderr?.destroy();cp.unref?.();}
-    return {forced,...(treeKill?{treeKill}:{})};
-  };
+    return exit;
+  }
   try{
     while(!endpoint){
       if(earlyError)throw earlyError;

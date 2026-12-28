@@ -1,18 +1,15 @@
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
 import { officialTown } from "../../src/app/town-session.ts";
 import { readManualSave,writeManualSave } from "../../src/storage/schemas.ts";
 import { startTown, loadFile, go, manualSave, hitClick } from "../frontend-browser.mjs";
-import { browserRun, out } from "./harness.mjs";
+import { browserRun, out, report } from "./harness.mjs";
 import { sceneSamples } from "./samples.mjs";
 import { SCENE_STORY_FOCUS } from "../../src/life3d/story-focus.ts";
 
 const world=officialTown();
-const {shower}=sceneSamples("shower");
-function save(minutes,paused){
-  const e=world.start();e.advanceVirtual(minutes*60000);
-  e.setPaused(paused);return writeManualSave(e.snapshot());
-}
+const {prepare,shower,wash,walk:journey}=sceneSamples("prepare","shower","wash","walk");
+const trip=world.restore(readManualSave(journey.file));
+trip.setPaused(false);
 await browserRun(async(page,base)=>{
   page.setDefaultTimeout(65000);
   const q=s=>page.locator(s), current=()=>page.evaluate(()=>window.current);
@@ -32,7 +29,7 @@ await browserRun(async(page,base)=>{
   const shots={};
   const initial=await seen(()=>window.current?.action==="prepare" && window.current.camera.mode==="auto");
   console.log("real main observer",initial.place,initial.action);
-  await settled(save(0,true),()=>window.current?.action==="prepare"&&window.current.paused);
+  await settled(prepare.file,()=>window.current?.action==="prepare"&&window.current.paused);
   await snap("01-auto");shots.auto=(await current()).camera;
   console.log("before save");const baseline=await manualSave(page);console.log("saved");await go(page,"observe");
   console.log("free input");await mode("free");await seen(()=>window.current?.camera.mode==="free");
@@ -49,14 +46,20 @@ await browserRun(async(page,base)=>{
   await page.waitForFunction(before=>window.current?.frame==="fixed"&&Math.abs(window.current.camera.fov-before.fov)<.015&&
     window.current.camera.eye.every((v,i)=>Math.abs(v-before.eye[i])<.002),shots.fixed,{timeout:60000});
   assert.deepEqual(readManualSave(await manualSave(page)),readManualSave(baseline));await go(page,"observe");
-  console.log("verify private");const bath=await settled(shower.file,()=>window.current?.action==="shower"&&window.current.camera.mode==="privacy");
-  assert.equal(bath.visible,false);assert.deepEqual(bath.props,[]);assert.equal(bath.position,null);
-  await panel();assert.ok(await q(".scene-lenses").isHidden());await panel(false);
-  await story(true);await snap("04-privacy");assert.equal((await current()).frame,"life");
-  shots.private=bath.camera;
-  assert.equal(await q("#explore-town").isVisible(),false);
-  assert.equal(await q("#hud-action").textContent(),"浴室门关着");
-  const walk=await settled(save(815,false),()=>window.current?.family==="walk"&&window.current?.camera.mode==="auto");
+  for(const sample of [shower,wash]){
+    const bath=await settled(sample.file,()=>window.current?.camera.mode==="privacy"&&!window.current.visible);
+    assert.equal(bath.action,sample.action);
+    assert.deepEqual(bath.props,[]);assert.deepEqual(bath.ink,[]);assert.equal(bath.position,null);
+    await panel();assert.ok(await q(".scene-lenses").isHidden());await panel(false);
+    await story(true);await snap(sample===shower?"04-privacy":"04-wash");
+    assert.equal((await current()).frame,"life");
+    await story(false);
+    shots[sample.action]=bath.camera;
+    assert.equal(await q("#explore-town").isVisible(),false);
+    assert.equal(await q("#hud-action").textContent(),"浴室门关着");
+  }
+  shots.private=shots.shower;
+  const walk=await settled(writeManualSave(trip.snapshot()),()=>window.current?.family==="walk"&&window.current?.camera.mode==="auto");
   assert.ok(await q("#explore-town").isVisible());
   const place=await q("#hud-place").boundingBox(),camera=await q("#scene-camera-toggle").boundingBox();
   assert.ok(place.x+place.width<=camera.x||camera.y+camera.height<=place.y,"Route and compass overlap the camera button");
@@ -70,6 +73,6 @@ await browserRun(async(page,base)=>{
   const menu=await q("#scene-camera-panel").boundingBox();
   assert.ok(menu.x>=0&&menu.x+menu.width<=page.viewportSize().width,"Portrait camera menu is clipped");
   await snap("07-portrait-menu");await panel(false);
-  await writeFile(out+"/camera-evidence.json",JSON.stringify(shots,null,2)+"\n");
+  await report("camera-evidence",shots);
   console.log("Passed camera controls, private scene, lens restore, identical formal save, fixed travelling actor, portrait resize");
 },{width:960,height:640});

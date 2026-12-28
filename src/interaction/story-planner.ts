@@ -122,15 +122,16 @@ export function freezeStoryFrame(story: StoryState, report: Daily, p: StoryPlann
   return {version:1,factSlots:p.limits.factSlots,facts:selectFacts(story,report,p.limits.factSlots),plans};
 }
 
-export function assertStoryFrames(s: InteractionState, story: StoryState, _planner?: StoryPlanner) {
+export function assertStoryFrames(s: InteractionState, story: StoryState, planner: StoryPlanner) {
   if (!s.storyFrames) return;
   for (const [key,frame] of Object.entries(s.storyFrames)) {
     row(frame,"version factSlots facts plans","已保存的故事规划材料");
     const job = s.jobs[key], report = story.reports.find(r => String(r.day) === job?.owner);
     if (!job || job.task !== "story" || !report || frame.version !== 1) throw new Error("故事规划快照缺少来源日结");
-    integer(frame.factSlots,"已保存规划事实槽",0,16);
-    if (!sameJson(frame.facts,selectFacts(story,report,frame.factSlots)) || !Array.isArray(frame.plans) ||
-        frame.plans.length > 8 || new Set(frame.plans.map(p => p.id)).size !== frame.plans.length) throw new Error("故事规划的冻结证据无效");
+    const {factSlots,planSlots}=planner.limits;
+    if (frame.factSlots!==factSlots || !sameJson(frame.facts,selectFacts(story,report,factSlots)) ||
+        !Array.isArray(frame.plans) || frame.plans.length>planSlots ||
+        new Set(frame.plans.map(p => p.id)).size!==frame.plans.length) throw new Error("故事规划的冻结证据无效");
     for (const p of frame.plans) {
       row(p,"id version node latest opens deadline step","已保存的未来计划");
       const c = story.active[p.id] ?? story.archive[p.id];

@@ -30,12 +30,10 @@ test('窗面全部在墙后时不交镜像；遮挡失效后的同一机位不�
   getRenderTarget(){return null;},setRenderTarget(){},autoClear:true,render(){draws++;},
  } as unknown as T.WebGLRenderer;
  try{
-  windows.view(render,scene,cam,true,new Uint8Array([1]));
-  assert.equal(draws,0);assert.equal(uniforms.frontPlane.value.w,0);
-  windows.view(render,scene,cam,false,new Uint8Array([0]));
-  assert.equal(draws,1);assert.ok(uniforms.frontPlane.value.w>0);
-  windows.view(render,scene,cam,true,undefined);
-  assert.equal(draws,2);
+  for(const [refresh,bits,expected] of [[true,[1],0],[false,[0],1],[true,null,2]] as const){
+   windows.view(render,scene,cam,refresh,bits?new Uint8Array(bits):undefined);
+   assert.deepEqual([draws,uniforms.frontPlane.value.w>0],[expected,expected>0]);
+  }
  }finally{windows.dispose();shape.dispose();}
 });
 
@@ -70,17 +68,17 @@ test('倒影只剔除窗内所有可采样射线都被实墙遮住的物体，�
  try{
   const filter=windowCover(eye)!;
   assert.ok(filter);
-  assert.equal(filter.hides(box(0,0,-7)),true);
-  assert.equal(filter.hides(box(0,0,-5)),false);
-  assert.equal(filter.hides(box(0,0,-7,2)),false);
-  assert.equal(filter.covers(new T.Sphere(new T.Vector3(0,0,-8),1)),true);
-  assert.equal(filter.covers(new T.Sphere(new T.Vector3(0,0,-7),.8)),false);
-  assert.equal(windowCover(main),undefined);
-  assert.equal(windowCover(eye.clone()),undefined);
-  const view=frustum(eye);
-  assert.equal(windowCover(view),filter);
-  view.planes[4]!.constant+=.00001;
-  assert.equal(windowCover(view),undefined);
+  const boxes=[box(0,0,-7),box(0,0,-5),box(0,0,-7,2)];
+  assert.deepEqual(boxes.map(b=>filter.hides(b)),[true,false,false]);
+  const cover=(z:number,r:number)=>filter.covers(new T.Sphere(new T.Vector3(0,0,z),r));
+  assert.deepEqual([cover(-8,1),cover(-7,.8)],[true,false]);
+  for(const other of [main,eye.clone()])assert.equal(windowCover(other),undefined);
+  for(let i=0;i<6;i++){
+   const view=frustum(eye);
+   assert.equal(windowCover(view),filter);
+   view.planes[i]!.constant+=.00001;
+   assert.equal(windowCover(view),undefined,"plane "+i);
+  }
  }finally{close();}
  assert.equal(windowCover(eye),undefined);
  assert.equal(windowCover(frustum(eye)),undefined);
@@ -89,14 +87,13 @@ test('倒影只剔除窗内所有可采样射线都被实墙遮住的物体，�
 test('多块玻璃、贴边采样和双线性邻点越过墙顶时，保留仍可能露出的树冠',()=>{
  const {eye,open}=setup();
  // Wall top is at slope 1.96/6. Only the second pane sees past it.
- for(const panes of [[box(0,0,-2),box(0,.9,-2)],[box(0,.63,-2,.01)]]){
+ for(const panes of [[box(0,0,-2),box(0,.9,-2)],[box(0,.9,-2),box(0,0,-2)],[box(0,.63,-2,.01)]]){
   const close=open(panes);
   try{
    const filter=windowCover(eye)!;
    assert.ok(filter);
-   assert.equal(filter.hides(box(0,4,-10)),false);
-   assert.equal(filter.hides(box(0,3.2,-10,.4)),false);
-   assert.equal(filter.hides(box(0,1,-10)),true);
+   const top=[box(0,4,-10),box(0,3.2,-10,.4),box(0,1,-10)];
+   assert.deepEqual(top.map(sample=>filter.hides(sample)),[false,false,true]);
    assert.equal(filter.covers(new T.Sphere(new T.Vector3(0,3,-10),.15)),false);
   }finally{close();}
  }
@@ -110,10 +107,9 @@ test('只有整条越墙缝隙都被实际顶板挡住时才收紧倒影视野�
   const close=open(panes,1024,height);
   try{
    const filter=windowCover(eye)!;
-   assert.equal(filter.hides(box(0,4,-10)),closed);
-   assert.equal(filter.covers(new T.Sphere(new T.Vector3(0,4,-10),.25)),closed);
-   assert.equal(filter.hides(box(0,1.8,-4)),false);
-   assert.equal(filter.hides(box(0,1,-10)),true);
+   const high=[filter.hides(box(0,4,-10)),filter.covers(new T.Sphere(new T.Vector3(0,4,-10),.25))];
+   const low=[filter.hides(box(0,1.8,-4)),filter.hides(box(0,1,-10))];
+   assert.deepEqual({high,low},{high:[closed,closed],low:[false,true]});
   }finally{close();}
  }
 });
@@ -138,15 +134,18 @@ test('窗面裁掉整段和道路两端，不影响同一视锥的后续绘制�
   bank.onAfterRender(render,scene,eye,g,bank.material,group);
   return range;
  }
- const close=open([box(0,0,-2),box(0,.9,-2)]);
- const view=frustum(eye);
- try{
-  assert.ok(bank.intersectsFrustum(view)&&!other.intersectsFrustum(view));
-  assert.deepEqual(draw(),{start:2*span,count:span});
- }finally{close();}
- assert.ok(other.intersectsFrustum(view));
- assert.deepEqual(draw(),{start:0,count:6*span});
- assert.deepEqual(g.drawRange,{start:0,count:Infinity});
+ for(let pass=0;pass<2;pass++){
+  const release=open([box(0,0,-2),box(0,.9,-2)]);
+  const view=frustum(eye);
+  try{
+   assert.deepEqual([bank,other].map(m=>m.intersectsFrustum(view)),[true,false]);
+   assert.deepEqual(draw(),{start:2*span,count:span});
+  }finally{release();}
+  assert.ok(other.intersectsFrustum(view));
+  assert.deepEqual(draw(),{start:0,count:6*span});
+  assert.deepEqual(g.drawRange,{start:0,count:Infinity});
+  assert.equal(g.index!.array,indices);
+ }
 });
 
 test('旋转实例按实测轮廓剔除；未扫完、斜面移动、风摆和切换精细度都保留可能露出的顶点',()=>{
@@ -181,20 +180,21 @@ test('旋转实例按实测轮廓剔除；未扫完、斜面移动、风摆和�
   const close=openWindow(scene,main,frustum(main),eye,eye.projectionMatrix,[],1024,576);
   try{return draw();}finally{close();}
  }
- assert.deepEqual(mirror(),[true,true]);
- for(let i=0;i<16;i++)mirror();
- assert.deepEqual(mirror(),[false,true]);
+ const warming=Array.from({length:18},()=>mirror());
+ assert.deepEqual(warming[0],[true,true]);
+ assert.deepEqual(warming.at(-1),[false,true]);
  assert.deepEqual(draw(),[true,true]);
- scene.overrideMaterial=new T.MeshBasicMaterial();
- assert.deepEqual(mirror(),[true,true]);
- scene.overrideMaterial=null;mat.displacementMap=new T.Texture();
- assert.deepEqual(mirror(),[true,true]);
- mat.displacementMap=null;
- assert.deepEqual(mirror(yaw,.25),[true,true]);
- assert.deepEqual(mirror(yaw+.09),[true,true]);
+ const overrides=[
+  ()=>{scene.overrideMaterial=new T.MeshBasicMaterial();return mirror();},
+  ()=>{scene.overrideMaterial=null;mat.displacementMap=new T.Texture();return mirror();},
+  ()=>{mat.displacementMap=null;return mirror(yaw,.25);},
+  ()=>mirror(yaw+.09),
+ ];
+ for(const frame of overrides)assert.deepEqual(frame(),[true,true]);
  assert.deepEqual(mirror(),[false,true]);
  town.update(40,-5);
- for(let i=0;i<9;i++)assert.deepEqual(mirror(),[true,true]);
+ const switched=Array.from({length:9},()=>mirror());
+ assert.ok(switched.every(([a,b])=>a&&b));
 });
 
 test("倒影轮廓在空闲片继续测量；忙时照绘、换裁切面重算、销毁时撤销",t=>{
@@ -227,12 +227,14 @@ test("倒影轮廓在空闲片继续测量；忙时照绘、换裁切面重算�
   callbacks.delete(id);
   task({timeRemaining:()=>ms,didTimeout:false});
  }
- assert.equal(draw(),false);pump(0);
- assert.equal(draw(),false);pump(4);
- assert.equal(draw(),true);
- near.constant=.01;assert.equal(draw(),false);
- near.normal.set(1,0,0);near.constant=-.6;
- assert.equal(draw(),false);assert.equal(callbacks.size,1);
+ const measurements=[draw()];
+ for(const idle of [0,4]){pump(idle);measurements.push(draw());}
+ assert.deepEqual(measurements,[false,false,true]);
+ for(const [normal,constant] of [[new T.Vector3(0,0,1),.01],[new T.Vector3(1,0,0),-.6]] as const){
+  near.set(normal,constant);
+  assert.equal(draw(),false);
+ }
+ assert.equal(callbacks.size,1);
  mesh.dispose();assert.equal(callbacks.size,0);
  g.dispose();
 });
@@ -242,12 +244,20 @@ test('眼平面、近裁剪、材质替换、透明或未投递的墙均不能�
  const check=(pane=box(0,0,-2))=>{
   const close=open([pane]);
   try{assert.equal(windowCover(eye),undefined);}finally{close();}
+  assert.equal(windowCover(frustum(eye)),undefined);
  };
  check(box(0,0,0));
- eye.near=6;check();eye.near=.025;
- scene.overrideMaterial=new T.MeshBasicMaterial();check();scene.overrideMaterial=null;
- wing.material.transparent=true;check();wing.material.transparent=false;
- wing.visible=false;check();wing.visible=true;
- wing.material.depthWrite=false;check();wing.material.depthWrite=true;
+ const changes:((bad:boolean)=>void)[]=[
+  bad=>{eye.near=bad?6:.025;},
+  bad=>{scene.overrideMaterial=bad?new T.MeshBasicMaterial():null;},
+  bad=>{wing.material.transparent=bad;},
+  bad=>{wing.visible=!bad;},
+  bad=>{wing.material.depthWrite=!bad;},
+ ];
+ for(const apply of changes){
+  apply(true);check();apply(false);
+  const release=open([box(0,0,-2)]);
+  try{assert.ok(windowCover(eye));}finally{release();}
+ }
  wing.intersectsFrustum=()=>false;check();
 });

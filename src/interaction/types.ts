@@ -97,7 +97,7 @@ export type InteractionOptions = {
   personaGrowth?: PersonaGrowthCatalog;
   readonly appraisalRules?: typeof experimentalAppraisal;
   rSeriesAppraisals?: ExperienceRules;
-  rSeriesHearing?:true | "admission";
+  rSeriesHearing?:true;
   rSeriesIntents?:Readonly<Record<string,{label:string;request:RegExp}>>;
   readonly languageRules?: ExpressionMode;
   languageEditions?: Readonly<Record<string,LanguageEdition>>;
@@ -108,8 +108,7 @@ export type InteractionOptions = {
     temperamentWeight: number; listeningReplies: string[]; supportiveOffers: string[]; descriptions: [string, string, string] };
   cards?: Record<string, CharacterCard>;
   personas: Record<string, Persona>; claims: Record<string, string>; offers: Record<string, Json>; offerCues: Record<string, string[]>;
-  activities: Record<string, {actor: string; action: string; place: string}>;
-  stories: Record<string, Json>; memory: MemoryPolicy;
+  memory: MemoryPolicy;
   trustThreshold: number; adviceTrustAdjustment: number; replyWindowMin: number; deferMin: number; initiativeMinute: number;
   cooldownMin: number; quiet: [number, number]; moodScale: number; relationScale: number;
   bands: [number, number]; descriptions: [string, string, string];

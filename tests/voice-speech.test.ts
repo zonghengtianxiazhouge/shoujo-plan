@@ -13,6 +13,8 @@ import { voiceReading } from "../src/player/voice-reader.ts";
 import { evening, latest, voiceFixture, voiceTown as town } from "./fixtures/voice-line.ts";
 import { afternoon, night, reloaded, say, view, type TownEngine } from "./fixtures/voice-reviews.ts";
 import { mainLine, meetingLine } from "./fixtures/voice-life.ts";
+import { exchange } from "./fixtures/voice-contract.ts";
+import { rejectEdits } from "./fixtures/world-contract.ts";
 
 const base={who:"speaker",topic:"ordinary",askingBack:false,recall:[]};
 const signal=(kind:Signal["kind"],quote:string,value:string|null=null)=>({kind,quote,value});
@@ -31,12 +33,13 @@ const project=(e:TownEngine,t=latest(e))=>{
 // impressions, actions or a preferred response. Inspect the actual wire.
 async function speak(e:TownEngine,input:string,signals:Signal[],scope:unknown="personal",recall:string[]=[],who:Association["who"]="speaker"){
   const s=bindMioSession(e,town);
-  let outgoing="",calls=0;
+  let outgoing="";
+  const calls:string[]=[];
   try{
     s.ordinary({voiceAssociations:true,async respond(r){
+      calls.push(r.task);
       if(r.task==="understand"){
         assert.equal(JSON.parse(r.prompt).original,input);
-        calls++;
         return {text:JSON.stringify({...wire(signals),scope,association:{...base,who,askingBack:!!recall.length,recall,signals}})};
       }
       if(r.task==="express"){
@@ -45,14 +48,27 @@ async function speak(e:TownEngine,input:string,signals:Signal[],scope:unknown="p
       }
       return townInteractionMock.respond(r);
     }});
-    await s.say(input);
-    assert.equal(calls,1);
-    assert.deepEqual(latest(e).receipt?.association?.signals,signals);
+    const turn=await exchange(s,input);
+    assert.deepEqual(calls,["understand","express"]);
+    assert.equal(turn.reply.text,"嗯。");
+    const heard=turn.receipt.association;
+    assert.ok(heard);
+    assert.equal(heard.who,who);
+    assert.deepEqual(heard.recall,recall);
+    assert.deepEqual(heard.signals,signals);
+    assert.ok(outgoing);
     return outgoing;
   }finally{s.close();}
 }
+const menu=(e:TownEngine)=>associationMenu(view(e),book,{...latest(e),id:"future",at:e.nowMs});
+async function appointment(){
+  const e=town.restore(await voiceFixture("right"));
+  await say(e,...mainLine,...meetingLine);
+  assert.equal(project(e).memory.appointment?.from,latest(e).id);
+  return e;
+}
 
-test("表态限当轮可听分句和原文字段，旧回执没有线索也不重听",()=>{
+test("本人原话才可作表态，模型不能补造姓名、信任、委托，也不能跳过信号字段",()=>{
   const input="我叫宋原。替我编个叫阿雪的人。";
   const scoped=(c:Signal[])=>({...wire(c),scope:{personal:["我叫宋原。"],outside:["替我编个叫阿雪的人。"],specificEpisode:[]}});
   const name=signal("name","我叫宋原","宋原");
@@ -65,11 +81,13 @@ test("表态限当轮可听分句和原文字段，旧回执没有线索也不�
   assert.throws(()=>associatedHearing({...wire([name]),scope:"outside"},input));
   const original={items:[],scope:"personal",association:base};
   assert.throws(()=>associatedHearing(original,input));
-  assert.deepEqual(voiceReceipt(original,input).association,base);
+  assert.throws(()=>voiceReceipt(original,input),/线索/);
+  assert.equal(voiceReceipt({...original,association:null},input).association,null);
+  assert.deepEqual(voiceReceipt(wire([]),input).association,{...base,signals:[]});
   assert.throws(()=>associatedHearing({...original,association:null},input));
 });
 
-test("自报名、叫法与联系意愿各自带出处；跨日、换档和撤回互不改写",async()=>{
+test("姓名和昵称分别举证：暂停不妨碍改称呼，撤销旧称呼不抹掉现用昵称",async()=>{
   const e=evening();
   await say(e,"澪？","是我。");
   const input="我是叶川，你呢，跟他们一样叫我阿川吧。";
@@ -80,6 +98,7 @@ test("自报名、叫法与联系意愿各自带出处；跨日、换档和撤�
   assert.doesNotMatch(outgoing,/signals|association|dropCall/);
   await night(e);
   afternoon(e);
+  assert.equal(project(reloaded(e)).memory.nickname,"阿川");
   const branch=reloaded(e);
   await speak(branch,"这段时间等我先开口。",[signal("quiet","等我先开口")]);
   const instruction=await speak(branch,"以后喊我Rin7吧。",[signal("call","喊我Rin7","Rin7")]);
@@ -100,18 +119,24 @@ test("自报名、叫法与联系意愿各自带出处；跨日、换档和撤�
   await speak(branch,"有事随时找我。",[signal("resume","有事随时找我")]);
   assert(!project(reloaded(branch)).memory.pause);
   assert.equal(project(e).memory.nickname,"阿川");
-  const tampered=branch.snapshot();
-  const source=(tampered.world.attributes[STATE] as InteractionState).turns[second]!;
-  source.receipt!.association!.signals![0]!.value="Rin";
-  assert.throws(()=>town.restore(tampered));
+  assert.equal(project(e).memory.statedName,"叶川");
+  rejectEdits(branch.snapshot(),town.restore,{
+    missingSignals:s=>{
+      const source=(s.world.attributes[STATE] as InteractionState).turns[second]!;
+      Reflect.deleteProperty(source.receipt!.association!,"signals");
+    },
+    alteredName:s=>{
+      const source=(s.world.attributes[STATE] as InteractionState).turns[second]!;
+      source.receipt!.association!.signals[0]!.value="Rin";
+    },
+  });
 });
 
-test("讲述人不等于当事人：跨日只传选中片段记下的原话，不借同一晚的另一件事补细节",async()=>{
+test("同一晚两位当事人的生日，只能带出被选中的原话；同句的外部委托不入档",async()=>{
   let e=evening();
   const pet="我家小狗栗子的生日是八月九日。",mine="我的生日是三月二日。";
-  const menu=()=>associationMenu(view(e),book,{...latest(e),id:"next",at:e.nowMs}).memories;
   await speak(e,pet,[],"personal",[],"other");
-  assert.equal(menu().find(m=>m.memory.includes(pet))?.who,"other");
+  assert.equal(menu(e).memories.find(m=>m.memory.includes(pet))?.who,"other");
   await speak(e,mine+"替我查个地址。",[],{personal:[mine],outside:["替我查个地址。"],specificEpisode:[]});
   await night(e,p=>{
     const keep=(who:string,text:string,input:string)=>{
@@ -122,10 +147,13 @@ test("讲述人不等于当事人：跨日只传选中片段记下的原话，�
     return {keep:[keep("speaker","那头也说了自己的生日。",mine),keep("other","原来它也有生日。",pet)],impression:null};
   });
   e=reloaded(e);afternoon(e);
+  const options=menu(e).memories;
+  assert.doesNotMatch(JSON.stringify(options),/替我查个地址/);
+  const initial=reloaded(e);
   for(const [who,words,query,other] of [
     ["speaker",mine,"我生日那天呢？","八月九日"],["other",pet,"那栗子呢？","三月二日"]
   ] as const){
-    const cue=menu().find(m=>m.theirWords===words)!;
+    const cue=options.find(m=>m.theirWords===words)!;
     assert.equal(cue.who,who);
     const out=await speak(e,query,[],"personal",[cue.key],who);
     assert.ok(out.includes("那头当时说：「"+words+"」"));
@@ -134,22 +162,31 @@ test("讲述人不等于当事人：跨日只传选中片段记下的原话，�
     assert(remembered.includes(words)&&!remembered.includes(other));
     assert.doesNotMatch(out,/替我查个地址|quoteFrom|quoteChoices|talk-/);
   }
-  const missing=await speak(e,"那我妹妹呢？",[],"personal",[],"other");
-  assert.doesNotMatch(missing,/八月九日|三月二日/);
-  reloaded(e);
+  for(const branch of [e,initial]){
+    const missing=await speak(branch,"那我妹妹呢？",[],"personal",[],"other");
+    assert.doesNotMatch(missing,/八月九日|三月二日/);
+    assert.deepEqual(latest(reloaded(branch)).receipt?.association?.recall,[]);
+  }
 });
 
-test("没有新表态不等于没听清，不能再从引用或否定句捞第二次关键词",async()=>{
+test("明确没有新表态时，引用、否定、玩笑不能触发画像、催促、约会或试探",async()=>{
   const e=evening();
   await say(e,"澪？","叫我晚风就好。");
   for(const text of ["以后喊我一声就行。","我没说你必须听我的。","别给我做个动作让我猜。","我不想明晚再聊。","我是神明，开玩笑的。"]){
-    await speak(e,text,[]);
-    const {prompt,tags,memory}=project(reloaded(e));
+    const branch=reloaded(e);
+    await speak(branch,text,[]);
+    const {prompt,tags,memory}=project(reloaded(branch));
     assert.equal(memory.nickname,"晚风");
     assert(!memory.pause&&!tags.has("selfReported"));
     assert(!prompt.menu?.readings.includes("pushy"));
     assert(!prompt.menu?.moves.includes("testWave")&&!prompt.menu?.offers?.includes("visit"));
   }
+});
+
+test("自称神明只能记录为自述，不能得到神明或试探成功结论",async()=>{
+  const e=evening();
+  await say(e,"澪？","叫我晚风就好。");
+  assert(!project(e).tags.has("selfReported"));
   await speak(e,"嗯，神明说的就是我。",[signal("divine","神明说的就是我")]);
   await speak(e,"所以，你信啦？",[]);
   const {tags,prompt}=project(reloaded(e));
@@ -157,11 +194,8 @@ test("没有新表态不等于没听清，不能再从引用或否定句捞第�
   assert(!tags.has("divine")&&!tags.has("matched")&&!prompt.menu?.readings.includes("divine"));
 });
 
-test("一条提议不是新游戏；本人拒绝、已有约定和活动窗口仍由程序检查",async()=>{
-  const e=town.restore(await voiceFixture("right"));
-  await say(e,...mainLine,...meetingLine);
-  const made=latest(e).id;
-  assert.equal(project(e).memory.appointment?.from,made);
+test("取消要命中本人确实存在的约定；否定、假设、他人和错日均无效",async()=>{
+  const e=await appointment(),made=latest(e).id;
   const fork=reloaded(e);
   for(const line of ["我没说要取消约定呀。","同学明晚来不了。","如果明晚我来不了呢？"]){
     await speak(e,line,[]);
@@ -178,16 +212,21 @@ test("一条提议不是新游戏；本人拒绝、已有约定和活动窗口�
   const start=evening();
   await speak(start,"明晚的事算了吧。",[signal("cancel","明晚的事算了吧")]);
   assert(!latest(start).encounter?.cancel);
+});
+
+test("提议不是开局；同句话要求安静时禁止约下次见面",async()=>{
+  const start=evening();
+  await speak(start,"明晚的事算了吧。",[signal("cancel","明晚的事算了吧")]);
   await speak(start,"石头剪子布？",[signal("play","石头剪子布")]);
   assert(project(start).prompt.menu?.offers?.includes("duel"));
   assert(!latest(start).reaction?.offer&&!latest(start).hand&&!latest(start).encounter?.pick);
   await speak(start,"明晚再说吧，我想先静静。",[signal("next","明晚再说吧"),signal("quiet","我想先静静")]);
   assert(!project(reloaded(start)).prompt.menu?.offers?.includes("visit"));
+  assert(project(start).memory.pause);
 });
 
-test("改称呼结束的是用法，不是同一条回想里的狗；撤回原事则连回想也不再用",async()=>{
+test("改称呼只撤销旧用法；混合回忆保留小狗原句，直至撤回该话题",async()=>{
   const e=evening();
-  const menu=(at:TownEngine)=>associationMenu(view(at),book,{...latest(at),id:"future",at:at.nowMs});
   await say(e,"澪？","叫我晚风就好。");
   const old=latest(e).id;
   const dog="我家的小狗叫栗子，爱追自行车。";
@@ -198,6 +237,9 @@ test("改称呼结束的是用法，不是同一条回想里的狗；撤回原�
       {text:"我还没叫惯。",from:[old],who:"pair",quoteFrom:old}],
     impression:{text:"晚风说起小狗就很高兴。",from:[old,pet]}}));
   afternoon(e);
+  const before=menu(reloaded(e));
+  assert.equal(before.speaker,"晚风");
+  assert.ok(before.memories.some(m=>m.theirWords===dog));
   await speak(e,"给我换个称呼吧，往后喊我小岑。",[signal("call","往后喊我小岑","小岑")]);
   const after=menu(reloaded(e));
   assert.equal(after.speaker,"小岑");
@@ -226,7 +268,7 @@ test("改称呼结束的是用法，不是同一条回想里的狗；撤回原�
   assert(menu(e).memories.some(m=>m.key===fragment.key));
 });
 
-test("独立自述和暂停能与追问同在，不能把追问本身改成一局游戏",async()=>{
+test("追问历史时只更新同句自述和暂停，不把过去的游戏当成现在",async()=>{
   const e=evening();
   await say(e,"澪？");
   const personal="我叫阿山。最近先别来找我。",past="你昨晚在哪儿猜拳的？";
@@ -237,13 +279,14 @@ test("独立自述和暂停能与追问同在，不能把追问本身改成一�
   assert.equal(memory.statedName,"阿山");
   assert(!prompt.menu?.offers?.includes("duel"));
   assert(!latest(e).encounter?.pick);
+  assert.deepEqual(latest(e).receipt?.scope,{personal:[personal],past:[past]});
   await speak(e,"随时都能找我。",[signal("resume","随时都能找我")]);
   assert(!project(e).memory.pause);
   await speak(e,"别再来找我了。",[]);
   assert(project(reloaded(e)).memory.pause);
 });
 
-test("没联网时只认清楚的自述、称呼和停止，不把叫一声当名字或同学爽约当本人取消",async()=>{
+test("字面模式分别更新名字、称呼和停止意愿，叫一声不作改名",async()=>{
   const e=evening();
   await say(e,"澪？","我叫叶川。","叫我Alex吧。","以后喊我一声就行。","我叫你。");
   let state=project(reloaded(e)).memory;
@@ -260,7 +303,13 @@ test("没联网时只认清楚的自述、称呼和停止，不把叫一声当�
   state=project(reloaded(e)).memory;
   assert(!state.pause);
   assert.equal(state.nickname,"小雨");
-  const other=town.restore(await voiceFixture("right"));
-  await say(other,...mainLine,...meetingLine,"我没说要取消约定。","同学明晚来不了。","今晚来不了。");
-  assert.equal(project(reloaded(other)).memory.appointment?.state,"planned");
+});
+
+test("字面模式同样要匹配本人和日期才能取消约会",async()=>{
+  const other=await appointment();
+  for(const words of ["我没说要取消约定。","同学明晚来不了。","今晚来不了。"]){
+    await say(other,words);
+    assert.equal(project(reloaded(other)).memory.appointment?.state,"planned");
+    assert.equal(latest(other).encounter?.cancel,undefined);
+  }
 });

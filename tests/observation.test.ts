@@ -17,172 +17,131 @@ import { observationCampus } from "../src/content/observation-campus.ts";
 import { playerRuntime as runtime } from "../src/player/runtime.ts";
 
 const afternoon = Date.UTC(2026, 11, 7, 16, 20);
-test("反复观察和查阅笔记不走时、不改存档，也不改变后续分支", () => {
-  const w = campusWorld(afternoon), e = w.start(), control = w.start(), read = notebookReader(e, w.life);
-  const initial = e.snapshot();
-  const saved = writeManualSave(initial), notes = read();
-  for (let i = 0; i < 3; i++) {
-    const view = observeWorld(e, w.life);
-    assert.equal(view.place, "高二教室"); assert.equal(view.people[0].activity, "写作业");
-    assert.deepEqual(read(), notes);
-    assert.deepEqual(e.snapshot(), initial);
-    assert.equal(writeManualSave(e.snapshot()), saved);
+test("正式玩家读取存档的时刻不补算；独立模拟对照按离线倍率补算",()=>{
+  const lab=campusWorld(afternoon),sim=lab.start();
+  perform(sim,lab.life,{type:"rate",channel:"offline",rate:2});
+  const elapsed=4*MINUTE,wall=afternoon+elapsed;
+  const data=writeRuntimeCache({checkpointWallMs:afternoon,snapshot:sim.snapshot()});
+  const resumed=resumeCached(lab.registry,readRuntimeCache(data),wall,lab.restore);
+  assert.equal(resumed.status,"restored");
+  sim.catchUp(elapsed);
+  assert.deepEqual(sim.snapshot(),resumed.engine.snapshot());assert.equal(sim.nowMs,afternoon+2*elapsed);
+  const source=runtime(new Date(afternoon),()=>0,undefined,false,true);
+  try{
+    const manual=source.save(),snapshot=readManualSave(manual);
+    const cached=writeRuntimeCache({checkpointWallMs:afternoon,snapshot});
+    const player=runtime(new Date(wall),()=>0,{read:()=>cached,write(){}},false,true,undefined,()=>wall);
+    try{
+      assert.equal(player.observe().time,snapshot.world.nowMs);
+      assert.deepEqual(readManualSave(player.save()),snapshot);
+    }finally{player.close();}
+  }finally{source.close();}
+});
+
+test("观察组件只读，拒绝未经允许的命令；有效交谈和阵雨可跨存读自然结束",()=>{
+  const w=campusWorld(afternoon),e=w.start(),control=w.start(),book=notebookReader(e,w.life);
+  const view=()=>observeWorld(e,w.life),before=e.snapshot(),notes=book(),file=writeManualSave(before);
+  for(const invalid of [
+    ()=>perform(e,w.life,{type:"say",text:"不要下雨，修改天气"}),
+    ()=>perform(e,w.life,{type:"intervene",power:"local-rain"},[]),
+    ()=>perform(e,w.life,{type:"intervene",power:"unlock"})]){
+    assert.equal(invalid().accepted,false);
+    assert.deepEqual([view().place,view().people[0].activity],["高二教室","写作业"]);
+    assert.deepEqual(book(),notes);assert.deepEqual(e.snapshot(),before);assert.equal(writeManualSave(e.snapshot()),file);
   }
-  e.advanceVirtual(180 * MINUTE); control.advanceVirtual(180 * MINUTE);
-  assert.deepEqual(e.snapshot(), control.snapshot());
+  const unchanged=w.restore(before);
+  for(const run of [control,unchanged])run.advanceVirtual(180*MINUTE);
+  assert.deepEqual(control.snapshot(),unchanged.snapshot());
+  assert.match(perform(e,w.life,{type:"say",text:"在做什么？"}).text,/写作业/);
+  assert.equal(view().people[0].activity,"写作业 · 和你说话");
+  perform(e,w.life,{type:"intervene",power:"local-rain"});
+  assert.deepEqual([view().time,view().weather],[afternoon,"rain"]);
+  assert.match(view().paragraphs.join(""),/阵雨/);
+  const loaded=w.restore(readManualSave(writeManualSave(e.snapshot())));
+  assert.deepEqual(observeWorld(loaded,w.life),view());
+  for(const run of [loaded,e])run.advanceVirtual(51*MINUTE);
+  assert.equal(view().weather,"dry");assert.deepEqual(e.snapshot(),loaded.snapshot());
 });
-test("local powers and offline dialogue settle through P2; unsupported words and powers do not execute", () => {
-  const w = campusWorld(afternoon), e = w.start();
-  const initial = e.snapshot();
-  assert.equal(perform(e, w.life, { type: "say", text: "不要下雨，修改天气" }).accepted, false);
-  assert.equal(perform(e, w.life, { type: "intervene", power: "local-rain" }, []).accepted, false);
-  assert.equal(perform(e, w.life, { type: "intervene", power: "unlock" }).accepted, false);
-  assert.deepEqual(e.snapshot(), initial);
-  assert.match(perform(e, w.life, { type: "say", text: "在做什么？" }).text, /写作业/);
-  assert.equal(observeWorld(e, w.life).people[0].activity, "写作业 · 和你说话");
-  perform(e, w.life, { type: "intervene", power: "local-rain" });
-  const before = observeWorld(e, w.life);
-  assert.equal(before.time, afternoon); assert.equal(before.weather, "rain");
-  assert.match(before.paragraphs.join(""), /阵雨/);
-  const loaded = w.restore(readManualSave(writeManualSave(e.snapshot())));
-  assert.deepEqual(observeWorld(loaded, w.life), before);
-  e.advanceVirtual(51 * MINUTE); loaded.advanceVirtual(51 * MINUTE);
-  assert.equal(observeWorld(e, w.life).weather, "dry");
-  assert.deepEqual(loaded.snapshot(), e.snapshot());
-});
-test("notebooks contain shared words and witnessed actions, never private knowledge or a side plot", () => {
-  const w = campusWorld(Date.UTC(2026, 11, 7, 7)), e = w.start();
-  const readBook = notebookReader(e, w.life);
-  e.advanceVirtual(122 * MINUTE);
-  assert.ok(storyView(e).observations.some(o => o.tag === "notebook-lent" && o.observer === "lead"));
-  assert.deepEqual(readBook().memories, []);
-  const reply = perform(e, w.life, { type: "say", text: "最近记得什么？" });
-  assert.match(reply.text, /笔记本/); assert.match(readBook().memories[0]!.text, /收到消息说，笔记本已经借出去了/);
+
+test("听说和亲眼所见不是同一个来源，笔记只记录当面分享过的部分",()=>{
+  const w=campusWorld(Date.UTC(2026,11,7,7)),e=w.start(),read=notebookReader(e,w.life);
+  e.advanceVirtual(122*MINUTE);
+  assert.ok(storyView(e).observations.some(x=>x.observer==="lead"&&x.tag==="notebook-lent"));
+  assert.deepEqual(read().memories,[]);
+  assert.match(perform(e,w.life,{type:"say",text:"最近记得什么？"}).text,/笔记本/);
+  assert.match(read().memories[0]!.text,/收到消息说，笔记本已经借出去了/);
   assert.match(sharedWords({tag:"notebook-lent",channel:"told"})!,/^我听人说/);
-  const restored = w.restore(readManualSave(writeManualSave(e.snapshot())));
-  assert.deepEqual(notebookReader(restored, w.life)(), readBook());
-  e.advanceVirtual(38 * 60 * MINUTE);
-  assert.ok(storyView(e).facts.some(f => f.tag === "building-inspection"));
-  const display = JSON.stringify([observeWorld(e, w.life), readBook()]);
-  assert.doesNotMatch(display, /building-inspection|class-canceled|停课|检查校舍|story\.|notebook-lent|campus-loan|decision|traits|score|causes|待触发/);
+  const copy=w.restore(readManualSave(writeManualSave(e.snapshot())));
+  assert.deepEqual(notebookReader(copy,w.life)(),read());
+  e.advanceVirtual(38*60*MINUTE);
+  assert.ok(storyView(e).facts.some(x=>x.tag==="building-inspection"));
+  assert.doesNotMatch(JSON.stringify([observeWorld(e,w.life),read()]),/building-inspection|class-canceled|停课|检查校舍|story\.|notebook-lent|campus-loan|decision|traits|score|causes|待触发/);
 });
-test("a conversation with a present NPC exposes its participant, not the relationship", () => {
-  const w=campusWorld(Date.UTC(2026,11,7,23)),e=w.start();
+
+test("同场交谈只公开参与者；没有美术映射的活动保留真实名称和时钟",()=>{
+  const time=Date.UTC(2026,11,7,23),w=campusWorld(time),e=w.start();
+  const before=observeWorld(e,w.life);
+  assert.deepEqual([before.time,before.scene,before.light,before.people[0].pose,before.people.length],[time,"room","night","read",2]);
+  assert.deepEqual(Object.keys(before.people[1]!).sort(),["activity","appearance","name","pose","speaking","travelProgress"]);
   sendLifeInput(e,{type:"opportunity",actor:"friend",id:"visit"});
-  const v=observeWorld(e,w.life);
-  assert.equal(v.people[1]?.talkingTo,"少女");
-  assert.equal(v.people[1]?.pose,"talk");
-  assert.match(v.paragraphs.join(""),/同学正在和她说话/);
-});
-test("first launch keeps local time; the girl at home and a co-present person are observable without their internals", () => {
-  const t = Date.UTC(2026, 11, 7, 23), w = campusWorld(t), e = w.start();
-  const v = observeWorld(e, w.life);
-  assert.equal(v.time, t); assert.equal(v.scene, "room"); assert.equal(v.light, "night");
-  assert.equal(v.people[0].pose, "read"); assert.equal(v.people.length, 2);
-  assert.deepEqual(Object.keys(v.people[1]!).sort(), ["activity","appearance","name","pose","speaking","travelProgress"]);
-});
-test("new content without art retains its real label, a neutral posture and a running clock", () => {
+  const talk=observeWorld(e,w.life);
+  assert.deepEqual([talk.people[1]?.talkingTo,talk.people[1]?.pose],["少女","talk"]);
+  assert.match(talk.paragraphs.join(""),/同学正在和她说话/);
   const life=observationCampus(afternoon);
   life.places.loft={label:"阁楼",facilities:["sill"]};life.actors.lead!.place="loft";
   life.actions.fold={label:"折纸",channels:["body"],minutes:12,facility:"sill",auto:{base:35,localOnly:true}};
-  const e=startLifeWorld(createLifeRegistry(life),{startMs:afternoon,seed:1}),v=observeWorld(e,life);
-  assert.equal(v.scene,"unpictured");assert.equal(v.place,"阁楼");assert.equal(v.people[0].activity,"折纸");
-  assert.equal(v.people[0].pose,"stand");assert.match(v.paragraphs.join(""),/折纸/);
-  e.advanceOnline(5000);assert.equal(e.nowMs,afternoon+5000);
-});
-const playerRuntime = (wall: Date, clock: () => number, store?: Parameters<typeof runtime>[2]) => runtime(wall,clock,store,true);
-test("only the independent campus simulation uses elapsed wall time; the player resumes the saved instant", () => {
-  const w=campusWorld(afternoon),e=w.start();
-  perform(e,w.life,{type:"rate",channel:"offline",rate:2});
-  const saved=writeRuntimeCache({checkpointWallMs:afternoon,snapshot:e.snapshot()});
-  const elapsed=4*MINUTE;
-  const live=playerRuntime(new Date(afternoon+elapsed),()=>0,{read:()=>saved,write:()=>{}});
-  try {
-    assert.deepEqual(readManualSave(live.save()),e.snapshot());
-    const simulation=resumeCached(w.registry,readRuntimeCache(saved),afternoon+elapsed,w.restore);
-    assert.equal(simulation.status,"restored");
-    e.catchUp(elapsed);
-    assert.equal(e.nowMs,afternoon+2*elapsed);
-    assert.deepEqual(simulation.engine.snapshot(),e.snapshot());
-    assert.equal(live.observe().time,afternoon);
-  } finally {live.close();}
-});
-test("damaged cache is protected until an imported world is explicitly written successfully", () => {
-  const original = '{"broken":';
-  let raw = original, attempts = 0, denyWrite = true;
-  const store = { read: () => raw, write: (value: string) => {
-    attempts++;
-    if (denyWrite) throw new Error("storage full");
-    raw = value;
-  } };
-  const runtime = playerRuntime(new Date(afternoon), () => 0, store);
-  const source = writeManualSave(campusWorld(afternoon).start().snapshot());
-  runtime.checkpoint();
-  assert.throws(() => runtime.load("{}"));
-  assert.equal(runtime.recoverCache(), false);
-  assert.equal(attempts, 0);
-  runtime.load(source);
-  assert.equal(runtime.save(), source);
-  runtime.submit({ type: "pause", paused: true });
-  runtime.checkpoint();
-  assert.equal(raw, original);
-  assert.equal(attempts, 0);
-  assert.equal(runtime.canRecoverCache, true);
-  assert.match(runtime.notice, /刷新/);
-  const current = runtime.save();
-  assert.equal(runtime.recoverCache(), false);
-  assert.match(runtime.notice, /写入失败/);
-  assert.equal(raw, original);
-  assert.equal(runtime.save(), current);
-  runtime.checkpoint();
-  assert.equal(attempts, 1);
-  denyWrite = false;
-  assert.equal(runtime.recoverCache(), true);
-  assert.deepEqual(readRuntimeCache(raw).snapshot, readManualSave(current));
-  assert.equal(runtime.canRecoverCache, false);
-  assert.equal(runtime.notice, "");
-  runtime.submit({ type: "pause", paused: false });
-  assert.equal(attempts, 3);
-  assert.equal(playerRuntime(new Date(), () => 0, store).save(), runtime.save());
-});
-test("a failed first checkpoint of a valid import keeps the previous cache and the new manual save", () => {
-  const previous = writeRuntimeCache({ checkpointWallMs: afternoon, snapshot: campusWorld(afternoon).start().snapshot() });
-  const changed = campusWorld(afternoon).start();
-  changed.advanceVirtual(MINUTE);
-  const imported = writeManualSave(changed.snapshot());
-  let raw = previous, writable = false;
-  const runtime = playerRuntime(new Date(afternoon), () => 0, { read: () => raw, write(value) {
-    if (!writable) throw new Error("cannot write");
-    raw = value;
-  } });
-  runtime.load(imported);
-  assert.match(runtime.notice, /写入失败/);
-  assert.equal(runtime.save(), imported);
-  assert.equal(raw, previous);
-  writable = true;
-  assert.equal(runtime.recoverCache(), true);
-  assert.deepEqual(readRuntimeCache(raw).snapshot, readManualSave(imported));
-  const unavailable = playerRuntime(new Date(afternoon), () => 0);
-  unavailable.load(imported);
-  assert.equal(unavailable.recoverCache(), false);
-  assert.equal(unavailable.save(), imported);
+  const loft=startLifeWorld(createLifeRegistry(life),{startMs:afternoon,seed:1});
+  const {scene,place,people,paragraphs}=observeWorld(loft,life);
+  assert.deepEqual([scene,place,people[0].activity,people[0].pose],["unpictured","阁楼","折纸","stand"]);
+  assert.match(paragraphs.join(""),/折纸/);loft.advanceOnline(5000);assert.equal(loft.nowMs,afternoon+5000);
 });
 
-test("explicit weather at a Mio location or its parent supersedes an unexpired personal rain status", () => {
-  const session = openMioSession();
-  const { engine, config } = session;
-  try {
-    engine.runBehavior(GRANT, "environment");
-    sendLifeInput(engine, { type:"opportunity", id:"rain", actor:"lead" });
-    const observed = () => observeWorld(engine, config.life).weather;
-    assert.equal(observed(), "rain");
-    const parent = config.life.places.room!.parent!;
-    assert.ok(parent);
-    directPower(engine,"weather-parent",{operations:[{op:"weather",place:parent,weather:"clear"}]});
-    assert.equal(observed(),"dry");
-    directPower(engine,"weather-room",{operations:[{op:"weather",place:"room",weather:"rain"}]});
-    assert.equal(observed(),"rain");
-    directPower(engine,"weather-clear",{operations:[{op:"weather",place:"room",weather:"clear"}]});
-    assert.equal(observed(),"dry");
-  } finally { session.close(); }
+test("保护损坏缓存；只有明确恢复并写入成功才重新开始自动保存",()=>{
+  const town=campusWorld(afternoon),e=town.start();
+  const valid=writeRuntimeCache({checkpointWallMs:afternoon,snapshot:e.snapshot()});
+  e.advanceVirtual(MINUTE);const manual=writeManualSave(e.snapshot());
+  for(const original of ['{"broken":',valid]){
+    let stored=original,writes=0,writable=false;
+    const store={read:()=>stored,write(data:string){writes++;if(!writable)throw Error("storage full");stored=data;}};
+    const open=()=>runtime(new Date(afternoon),()=>0,store,true);
+    const player=open();
+    try{
+      if(original!==valid){
+        player.checkpoint();assert.throws(()=>player.load("{}"));
+        assert.equal(player.recoverCache(),false);assert.equal(writes,0);
+      }
+      player.load(manual);assert.equal(player.save(),manual);
+      if(original!==valid){
+        player.submit({type:"pause",paused:true});player.checkpoint();
+        assert.equal(writes,0);assert.match(player.notice,/刷新/);
+        assert.equal(player.recoverCache(),false);
+      }
+      const pending=player.save();
+      assert.match(player.notice,/写入失败/);
+      player.checkpoint();assert.equal(writes,1);assert.equal(stored,original);
+      assert.equal(player.canRecoverCache,true);writable=true;
+      assert.equal(player.recoverCache(),true);
+      assert.deepEqual(readRuntimeCache(stored).snapshot,readManualSave(pending));
+      assert.equal(player.canRecoverCache,false);assert.equal(player.notice,"");
+      player.submit({type:"pause",paused:false});
+      const reopened=open();
+      try{assert.equal(reopened.save(),player.save());}finally{reopened.close();}
+    }finally{player.close();}
+  }
+  const absent=runtime(new Date(afternoon),()=>0,undefined,true);
+  try{absent.load(manual);assert.equal(absent.recoverCache(),false);assert.equal(absent.save(),manual);}finally{absent.close();}
+});
+
+test("房间天气覆盖其上级，上级显式天气又优先于个人雨效",()=>{
+  const session=openMioSession(),{engine,config}=session;
+  try{
+    engine.runBehavior(GRANT,"environment");sendLifeInput(engine,{type:"opportunity",id:"rain",actor:"lead"});
+    const read=()=>observeWorld(engine,config.life).weather;
+    assert.equal(read(),"rain");
+    const parent=config.life.places.room!.parent!;assert.ok(parent);
+    for(const [place,weather,expected] of [[parent,"clear","dry"],["room","rain","rain"],["room","clear","dry"]] as const){
+      directPower(engine,place+"-"+weather,{operations:[{op:"weather",place,weather}]});
+      assert.equal(read(),expected);
+    }
+  }finally{session.close();}
 });

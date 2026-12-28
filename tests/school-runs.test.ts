@@ -58,29 +58,50 @@ function draw(scene:T.Scene,mesh:T.Mesh,camera:T.Camera,material:T.Material,insi
  return ranges;
 }
 
-test("the school, its near mask and each override keep the indexed order and final short run",()=>{
- const g=geometry(),index=g.index,{scene,wing,mask,coating,cover}=school(g),camera=view(3);
- const kept=[[block,block],[11*block,block],[30*block,3]];
- cover.update(camera.position);assert.ok(mask.visible);
- assert.deepEqual(draw(scene,mask,camera,coating),kept);
- cover.update(new T.Vector3(0,20,0));assert.ok(!mask.visible);
- for(const m of [wing.material,lamp,depth])assert.deepEqual(draw(scene,wing,camera,m),kept);
- assert.deepEqual(draw(scene,wing,view(11),lamp),[[18*block,block]]);
- assert.deepEqual(draw(scene,wing,view(7),depth),[[0,0]]);
- assert.deepEqual(draw(scene,wing,new T.ArrayCamera(),wing.material),[[0,Infinity]]);
- assert.equal(g.index,index);assert.equal(g.groups.length,0);assert.deepEqual(g.drawRange,{start:0,count:Infinity});
+function full(g:T.BufferGeometry){
+  assert.deepEqual(g.drawRange,{start:0,count:Infinity});
+  assert.deepEqual(g.groups,[]);
+}
+const kept=[[block,block],[11*block,block],[30*block,3]];
+for(const mode of ["material","lamp","depth","mask"] as const)test(mode+"：同一索引按镜头保留原顺序，末段不足整块也要绘制",()=>{
+  const g=geometry(),index=g.index;
+  const {scene,wing,mask,cover,coating}=school(g);
+  const object=mode==="mask"?mask:wing;
+  const material={material:wing.material,lamp,depth,mask:coating}[mode];
+  const front=view(3);
+  cover.update(front.position);
+  assert.ok(mask.visible);
+  assert.deepEqual(draw(scene,object,front,material),kept);
+  cover.update(new T.Vector3(0,20,0));
+  assert.equal(mask.visible,false);
+  assert.equal(g.index,index);
+  full(g);
 });
 
-test("a borrowed school restores a nested range and an extra draw failure leaves the full shell available",()=>{
- const g=geometry(),a=school(g),b=school(g,20);
- const outer=draw(a.scene,a.wing,view(3),a.wing.material,()=>{
-  assert.deepEqual(draw(b.scene,b.mask,view(28),b.coating),[[18*block,block]]);
-  assert.deepEqual(g.drawRange,{start:block,count:block});
- });
- assert.deepEqual(outer,[[block,block],[11*block,block],[30*block,3]]);
- assert.throws(()=>draw(b.scene,b.wing,view(20),depth,undefined,true),/extra draw/);
- assert.deepEqual(g.drawRange,{start:0,count:Infinity});
- g.setDrawRange(9,12);
- assert.deepEqual(draw(a.scene,a.wing,view(3),depth),[[9,12]]);
- assert.deepEqual(g.drawRange,{start:9,count:12});
+test("远翼、空隙、多目相机不会复用上个视锥的范围",()=>{
+  const g=geometry(),{scene,wing}=school(g);
+  for(const [camera,mat,expected] of [
+    [view(11),lamp,[[18*block,block]]],[view(7),depth,[[0,0]]],
+    [new T.ArrayCamera(),wing.material,[[0,Infinity]]],[view(3),depth,kept],
+  ] as const){
+    assert.deepEqual(draw(scene,wing,camera,mat),expected);
+    full(g);
+  }
+});
+
+test("同一几何体嵌套借用，额外绘制失败后的下一次渲染仍有效",()=>{
+  const g=geometry(),first=school(g),second=school(g,20);
+  function nested(){
+    const before={...g.drawRange};
+    assert.deepEqual(before,{start:block,count:block});
+    assert.deepEqual(draw(second.scene,second.mask,view(28),second.coating),[[18*block,block]]);
+    assert.deepEqual(g.drawRange,before);
+  }
+  assert.deepEqual(draw(first.scene,first.wing,view(3),first.wing.material,nested),kept);
+  assert.throws(()=>draw(second.scene,second.wing,view(20),depth,undefined,true),/extra draw/);
+  full(g);
+  assert.deepEqual(draw(first.scene,first.wing,view(3),depth),kept);
+  g.setDrawRange(9,12);
+  assert.deepEqual(draw(first.scene,first.wing,view(3),depth),[[9,12]]);
+  assert.deepEqual(g.drawRange,{start:9,count:12});
 });

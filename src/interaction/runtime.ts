@@ -47,7 +47,7 @@ export function createInteractionRegistry(life: LifeConfig, stories: StoryOption
   const versions = [life.id,config.appraisalRules === experimentalAppraisal ? experimentalAppraisal : "",
     config.languageRules ? `r2.${Object.values(config.languageEditions!)[0]!.version}.${config.languageRules}` : "",
     config.rSeriesContext ? rSeriesContextEdition : "",config.personaDossiers ? dossierEdition : "",
-    config.rSeriesAppraisals ? rSeriesAppraisalEdition : "",config.rSeriesHearing ? hearingEdition(config.rSeriesHearing) : "",
+    config.rSeriesAppraisals ? rSeriesAppraisalEdition : "",config.rSeriesHearing ? hearingEdition : "",
     config.rSeriesNaturalBoundary?knowledgeBoundaryEdition:"",
     config.rSeriesIntents ? intentionEdition : "",
     config.rSeriesRecall ? [recallEdition,config.rSeriesRecall,config.recallVocabulary?.id].filter(Boolean).join(".") : "",

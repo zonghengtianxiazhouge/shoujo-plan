@@ -8,6 +8,7 @@ import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {parseArgs} from "node:util";
 import {launch,ps} from "./process.mjs";
+import {watchExits,finishChecks} from "./functional-plan.mjs";
 import {ownedDialog} from "./native-ui.mjs";
 import {openGame,returnToScene} from "./game.mjs";
 import {hitClick,revealControl,settings} from "../../tools/frontend-browser.mjs";
@@ -62,6 +63,25 @@ export async function verifySaveProbe(p,d,remainingMs){
   assert.ok(await p.locator("#save-file").isEnabled(),"Save is still pending after Cancel");
   return {...d,cancelled:true};
 }
+export async function readNativeMenus(app,stem,helper=ps){
+  const helperBudgetMs=36_000,file=stem+"-probe.json",keyboard=app.page.keyboard;
+  await app.page.bringToFront();
+  await rm(file,{force:true});
+  await keyboard.press("F10");
+  let state;
+  try{
+    state=JSON.parse(await helper("window-modes.ps1",[app.cp.pid,"menus",stem],helperBudgetMs));
+    assert.ok(state.ownerVerified===true&&state.maximized&&state.dpi>0&&
+      ["游戏","窗口"].every(key=>rectFits(state.menus?.[key],state.monitor)),
+      "Expected both native menus within the monitor");
+    return state;
+  }catch(e){
+    // The helper saves UIA evidence before its optional title capture.
+    const partial=state??await readFile(file,"utf8").then(JSON.parse).catch(()=>null);
+    e.nativeDiagnostic={...e.nativeDiagnostic,helperTimedOut:e.timedOut===true,helperBudgetMs,partial};
+    throw e;
+  }finally{await keyboard.press("Escape").catch(()=>{});}
+}
 export async function runDpi(argv){
   const options=parseArgs({args:argv,options:{exe:{type:"string"},out:{type:"string"},graphics:{type:"string"},native:{type:"boolean"}}}).values;
   const exe=resolve(options.exe??"desktop/release/win-unpacked/少女计划.exe"),out=resolve(options.out??"dist/g0-dpi"),graphics=options.graphics??"hardware";
@@ -76,24 +96,10 @@ export async function runDpi(argv){
       const run={requestedScale:scale,checks:[]};report.runs.push(run);let app;
       const check=async(n,fn)=>{try{const detail=await fn();run.checks.push({name:n,status:"pass",detail});return detail;}catch(e){run.checks.push({name:n,status:"fail",error:e.message?.split("\n")[0],...(e.nativeDiagnostic?{nativeDiagnostic:e.nativeDiagnostic}:{})});report.failures.push(scale+":"+n);return null;}finally{await flush();}};
       try{
-        app=await launch("electron",{exe,graphics,scaleOverride:scale,nativeViewport:true,nativeAccessibility:true,out},join(tmp,"profile-"+scale));const p=app.page;
-        const win=await check("native-maximized-window-and-menu",async()=>{
-          await p.bringToFront();await p.keyboard.press("F10");
-          const stem=join(out,"dpi-"+scale+"-menu"),helperBudgetMs=36_000;
-          // Keep cold PowerShell startup and the title-only capture outside the
-          // seven-second in-helper UIA search budget. Never pass on a screenshot.
-          await rm(stem+"-probe.json",{force:true});
-          let v;
-          try{v=JSON.parse(await ps("window-modes.ps1",[app.cp.pid,"menus",stem],helperBudgetMs));}
-          catch(e){
-            const partial=await readFile(stem+"-probe.json","utf8").then(JSON.parse).catch(()=>null);
-            e.nativeDiagnostic={...e.nativeDiagnostic,helperTimedOut:e.timedOut===true,helperBudgetMs,partial};
-            throw e;
-          }finally{await p.keyboard.press("Escape").catch(()=>{});}
-          run.nativeWindow=v;
-          assert.ok(v.ownerVerified===true&&v.maximized&&v.dpi>0&&["游戏","窗口"].every(k=>rectFits(v.menus[k],v.monitor)),"Expected both native menus within the monitor");
-          return v;
-        });
+        app=await launch("electron",{exe,graphics,scaleOverride:scale,nativeViewport:true,nativeAccessibility:true,out,
+          watchExit:watchExits(report,"dpi-"+scale)},join(tmp,"profile-"+scale));const p=app.page;
+        run.nativeWindow=await check("native-maximized-window-and-menu",
+          ()=>readNativeMenus(app,join(out,"dpi-"+scale+"-menu")));
         await app.session.send("Network.enable");await app.session.send("Network.setBlockedURLs",{urls:["http://*","https://*"]});
         let three=true;try{run.startup=await openGame(app);}catch(e){if(!e.frameDiagnostic)throw e;run.firstFrameDiagnostic=e.frameDiagnostic;three=false;report.failures.push(scale+":first-3d");}
         await check("same-formal-game-and-device-pixel-screenshot",async()=>{
@@ -121,12 +127,12 @@ export async function runDpi(argv){
         });
         if(three)await check("return-to-rendered-scene",async()=>{
           await returnToScene(p,24_000);return {rendered:true};});
-        run.observedDpr=await p.evaluate(()=>devicePixelRatio);run.osWindowDpi=run.nativeWindow?.dpi??win?.dpi??null;
+        run.observedDpr=await p.evaluate(()=>devicePixelRatio);run.osWindowDpi=run.nativeWindow?.dpi??null;
         run.scope=scale==="native"?(run.osWindowDpi>96&&run.observedDpr>1?"native-high-dpi":"native-normal-or-undetermined"):"simulation-only";
       }catch(e){run.error=e.message?.split("\n")[0];report.failures.push(scale+":startup-or-driver");}finally{await app?.close();await flush();}
     }
   }catch(e){report.failures.push(e.message);}
-  finally{report.status=report.failures.length?"failed-or-unverified":"pass";await flush();}
+  finally{report.status=finishChecks(report)==="completed"?"pass":"failed-or-unverified";await flush();}
   return report;
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){

@@ -65,7 +65,7 @@
 }
 @media(forced-colors:active){#player.town-opening button{border:1px solid ButtonText}}
 
-#player[data-wind] :is(#watch-menu,#conversation-log,#custom-speed,#scene-camera-panel,#scene-recovery){
+#player.scene-first :is(#watch-menu,#conversation-log,#scene-camera-panel,#scene-recovery){
  --ui-ink:var(--milk);--ui-muted:#e1dbe6;--ui-strong:var(--gold);--ui-line:var(--hair);
  --ui-accent:var(--gold);--ui-workspace:#ffffff0d;--ui-message:#f0d5a61c;
  --ui-surface:#393447;--ui-button:var(--gold);--ui-on-button:#372d3d;--ui-danger:#ffbdb0;
@@ -74,37 +74,35 @@
  box-shadow:0 9px 36px #22193236;scrollbar-color:#f7e4d993 transparent;
  font:415 var(--wind-small)/1.55 var(--sans);letter-spacing:.045em
 }
-#player[data-wind] :is(#watch-menu h3,#conversation-log h2,#speed-heading,#scene-error){
+#player.scene-first :is(#watch-menu h3,#conversation-log h2,#scene-error){
  font:500 clamp(18px,1.36vw,26px)/1.6 var(--sans);letter-spacing:.15em;clip-path:none;
  color:var(--gold);background:none;padding:0;display:flex;gap:14px;align-items:center
 }
-#player[data-wind] :is(#watch-menu h3,#conversation-log h2,#speed-heading,#scene-error)::after{
+#player.scene-first :is(#watch-menu h3,#conversation-log h2,#scene-error)::after{
  content:"";width:clamp(45px,6vw,110px);height:1px;background:linear-gradient(90deg,#f5e1c6aa,transparent)
 }
-#player[data-wind] :is(#conversation-log,#custom-speed,#scene-recovery)::backdrop{background:#27203466}
-#player[data-wind] :is(#watch-menu,#custom-speed,#conversation-log,#scene-camera-panel,#scene-recovery) button{
+#player.scene-first :is(#conversation-log,#scene-recovery)::backdrop{background:#27203466}
+#player.scene-first :is(#watch-menu,#conversation-log,#scene-camera-panel,#scene-recovery) button{
  color:var(--milk);font:425 var(--wind-small)/1.45 var(--sans);letter-spacing:.045em;
  min-height:40px;background:none;border-radius:5px;border:0;box-shadow:none
 }
-#player[data-wind] :is(#watch-menu,#custom-speed,#conversation-log,#scene-camera-panel,#scene-recovery) button:is(:hover,:focus-visible,[aria-pressed=true],.ui-primary){
+#player.scene-first :is(#watch-menu,#conversation-log,#scene-camera-panel,#scene-recovery) button:is(:hover,:focus-visible,[aria-pressed=true],.ui-primary){
  color:var(--gold);background:#ffe7d11a
 }
-#player[data-wind] :is(#watch-menu,#custom-speed,#conversation-log,#scene-camera-panel,#scene-recovery) button:focus-visible{outline:1px solid var(--gold);outline-offset:-1px}
-#player[data-wind] :is(#watch-menu p,#conversation-log .message-meta,#conversation-log .message-delivery,#speed-help){font-size:var(--wind-small);color:var(--ui-muted)}
-#player[data-wind] #watch-menu button{border-bottom:1px solid #ede6f41f}
-#player[data-wind] #watch-menu button[aria-pressed=true]{border-bottom-color:var(--gold)}
-#player[data-wind] #conversation-log .message-text{font:425 var(--wind-text)/1.65 var(--sans);color:var(--milk);border-radius:8px}
-#player[data-wind] #conversation-log #conversation-close{font-size:var(--wind-small)}
-#player[data-wind] #custom-speed input{color:var(--milk);border:1px solid var(--hair);background:#ffffff09;border-radius:4px;box-shadow:none}
-#player[data-wind] #custom-speed input:focus-visible{outline:1px solid var(--gold)}
-#player[data-wind] #scene-camera-panel{width:min(336px,calc(100vw - 24px));max-height:calc(100dvh - 150px)}
-#player[data-wind] #scene-camera-hint{font-size:14px;line-height:1.6;color:var(--ui-muted)}
-#player[data-wind] #scene-camera-panel .camera-legend{font:500 var(--wind-small) var(--sans);color:var(--gold)}
-#player[data-wind] #scene-camera-panel select{font:420 var(--wind-small) var(--sans)}
-#player[data-wind] #conversation-history .talk-unread{background:var(--gold)}
-#player[data-wind] #scene-composer #composer-status:not(:empty){color:var(--milk);text-shadow:var(--shadow);background:#312940b5}
+#player.scene-first :is(#watch-menu,#conversation-log,#scene-camera-panel,#scene-recovery) button:focus-visible{outline:1px solid var(--gold);outline-offset:-1px}
+#player.scene-first :is(#watch-menu p,#conversation-log .message-meta,#conversation-log .message-delivery){font-size:var(--wind-small);color:var(--ui-muted)}
+#player.scene-first #watch-menu button{border-bottom:1px solid #ede6f41f}
+#player.scene-first #watch-menu button[aria-pressed=true]{border-bottom-color:var(--gold)}
+#player.scene-first #conversation-log .message-text{font:425 var(--wind-text)/1.65 var(--sans);color:var(--milk);border-radius:8px}
+#player.scene-first #conversation-log #conversation-close{font-size:var(--wind-small)}
+#player.scene-first #scene-camera-panel{width:min(336px,calc(100vw - 24px));max-height:calc(100dvh - 150px)}
+#player.scene-first #scene-camera-hint{font-size:14px;line-height:1.6;color:var(--ui-muted)}
+#player.scene-first #scene-camera-panel .camera-legend{font:500 var(--wind-small) var(--sans);color:var(--gold)}
+#player.scene-first #scene-camera-panel select{font:420 var(--wind-small) var(--sans)}
+#player.scene-first #conversation-history .talk-unread{background:var(--gold)}
+#player.scene-first #scene-composer #composer-status:not(:empty){color:var(--milk);text-shadow:var(--shadow);background:#312940b5}
 
-#player[data-wind] #page-observe[data-3d] #reply-preview:not([data-silent]){
+#player.scene-first #page-observe #reply-preview:not([data-silent]){
  --balloon-ink:#342e3d;--speaker:#824c35;--wash:#fff9f1f2;
  text-shadow:none;background:var(--wash);padding:13px 21px 16px;gap:4px;border-radius:15px;
  color:var(--balloon-ink);filter:drop-shadow(0 4px 15px #25182c35);
@@ -119,21 +117,21 @@
  & .voice-answers button{color:var(--balloon-ink);background:#99521a10;border-color:#8254364a}
  & .voice-answers button:is(:hover,:focus-visible){color:var(--speaker);background:#99521a22}
 }
-#player[data-wind] #page-observe[data-3d] #reply-preview[data-speaker=player]:not([data-silent]){
+#player.scene-first #page-observe #reply-preview[data-speaker=player]:not([data-silent]){
  --balloon-ink:var(--milk);--speaker:var(--gold);--wash:#2b263bdc;border-radius:15px 15px 3px 15px
 }
 @media(max-width:480px){
- #player[data-wind] #watch-menu{padding:14px}
- #player[data-wind] #watch-menu button{font-size:14px}
- #player[data-wind] .wind-tools .scene-tools{position:static}
- #player[data-wind] #scene-camera-panel{left:50%;translate:-50%}
+ #player.scene-first #watch-menu{padding:14px}
+ #player.scene-first #watch-menu button{font-size:14px}
+ #player.scene-first .wind-tools .scene-tools{position:static}
+ #player.scene-first #scene-camera-panel{left:50%;translate:-50%}
 }
 
-#player[data-wind] #scene-recovery{width:min(430px,calc(100vw - 32px));padding:28px;gap:16px}
+#player.scene-first #scene-recovery{width:min(430px,calc(100vw - 32px));padding:28px;gap:16px}
 #scene-recovery :is(h2,p){margin:0}
 #scene-recovery p{font:400 16px/1.7 var(--sans)}
 #scene-recovery > div{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-#player[data-wind] #scene-recovery button{padding:8px 12px;font-size:16px}
-#player[data-wind] #scene-recovery #scene-retry{background:var(--gold);color:#372d3d}
-#player[data-wind] #scene-recovery #scene-retry:is(:hover,:focus-visible){background:#fff1cd;outline-offset:3px}
+#player.scene-first #scene-recovery button{padding:8px 12px;font-size:16px}
+#player.scene-first #scene-recovery #scene-retry{background:var(--gold);color:#372d3d}
+#player.scene-first #scene-recovery #scene-retry:is(:hover,:focus-visible){background:#fff1cd;outline-offset:3px}
 #scene-exit{margin-left:auto}

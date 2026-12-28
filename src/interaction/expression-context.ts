@@ -34,7 +34,7 @@ export function initiativeRefs(s:InteractionState, turn:Turn, at:number) {
 export function canKeepSilent(config: InteractionOptions, turn: Turn, s?:InteractionState, job?:Job, story?:StoryState) {
   if(config.voiceBook?.actor===turn.actor&&turn.encounter&&
     (turn.encounter.confiding||ordinaryVoice(turn)||s&&job&&
-      voiceView(config.voiceBook,s,turn,job.created).prompt.life?.readback))return true;
+      voiceView(config.voiceBook,s,turn,job.created).prompt.life.readback))return true;
   if(config.rSeriesNaturalBoundary&&job&&story&&!turn.choice&&!turn.receipt?.chain&&
     actorKeepsTopic(turn,story,heardDialogue(turn,job.created)))return true;
   if(config.rSeriesIntents && managedIntention(config,turn)) {
@@ -44,7 +44,7 @@ export function canKeepSilent(config: InteractionOptions, turn: Turn, s?:Interac
   }
   const edition = config.languageEditions?.[turn.actor];
   if (config.languageRules!=="intent" || !edition) return false;
-  if (turn.input===null) return edition.contextVersion===2 && Boolean(s && job &&
+  if (turn.input===null) return Boolean(s && job &&
     !initiativeRefs(s,turn,job.created).some(ref=>job.refs.includes(ref)));
   const scope = turn.receipt?.scope;
   return !turn.choice && !turn.receipt?.chain && scope!==undefined &&
@@ -69,7 +69,7 @@ function reliableSignals(turn:Turn, data:ModelInput["data"]): Meaning[] {
   ];
 }
 
-function cueFor(turn:Turn, data:ModelInput["data"], revision:1|2): CorpusCue {
+function cueFor(turn:Turn, data:ModelInput["data"]): CorpusCue {
   const affect = frozenAffect(turn.frame!.profile);
   const original = typeof data.personalRemainder==="string" ? data.personalRemainder : data.input;
   const meanings = data.outside===true || typeof original!=="string" ? [] :
@@ -77,10 +77,8 @@ function cueFor(turn:Turn, data:ModelInput["data"], revision:1|2): CorpusCue {
   const appraisal=turn.receipt?.appraisal;
   const dimensions=appraisal?.dimensions;
   const pressure = (dimensions?.pressure ?? 0)>0;
-  const disagreement = pressure || (revision===1 ?
-    meanings.some(m=>["criticize","arrange","request","suggest"].includes(m.kind)) :
-    (appraisal?.rules===subjectiveAppraisal ? appraisal.evidence.signals : appraisal?.evidence??[])
-      .some(m=>m.kind==="criticize" && typeof original==="string" && original.includes(m.quote)));
+  const disagreement = pressure || (appraisal?.rules===subjectiveAppraisal ? appraisal.evidence.signals : appraisal?.evidence??[])
+    .some(m=>m.kind==="criticize" && typeof original==="string" && original.includes(m.quote));
   const warmth = meanings.some(m=>["care","praise","comfort","promise"].includes(m.kind));
   const curious = meanings.some(m=>m.kind==="ask");
   const initiative = turn.input===null;
@@ -112,9 +110,8 @@ export function compileExpression(config:InteractionOptions, turn:Turn, data:Mod
   const d = edition.dossier;
   const corePersona = {native:d.native, learned:d.learned, boundaries:d.boundaries, voice:d.voice, knowledge:d.knowledge};
   if (mode==="profile") return {...data,r2Context:1,corePersona,personalBeliefs:[...Object.values(d.beliefs)]};
-  const revision = edition.contextVersion;
-  const opening = turn.input===null && revision===2;
-  const cue = cueFor(turn,data,revision);
+  const opening = turn.input===null;
+  const cue = cueFor(turn,data);
   if (opening) cue.motives = ["分享"];
   const p = [...data.profile as Json[]];
   // Keep physical availability, immediate mood, interlocutor, place, action
@@ -128,14 +125,14 @@ export function compileExpression(config:InteractionOptions, turn:Turn, data:Mod
     cue.situation==="主动" ? d.beliefs.sharing : cue.relation==="戒备" ? d.beliefs.contact : undefined;
   // Memory probes and non-personal tasks get no fictional precedent.
   const personal = data.outside!==true && !Object.hasOwn(data,"personalRemainder") && !turn.choice && !turn.receipt?.chain;
-  const examples = personal && !opening ? retrieveLanguageSamples(edition.samples,cue,revision===2 ? reliableSignals(turn,data) : undefined)
+  const examples = personal && !opening ? retrieveLanguageSamples(edition.samples,cue,reliableSignals(turn,data))
     .map(s=>({scene:s.scene,dialogue:s.dialogue})) : [];
   const compiled = {...data};
   if (opening) {
     delete compiled.topic;
     compiled.evidence = (data.evidence as {ref:string;text:string}[]).filter(e=>openingRefs.includes(e.ref));
   }
-  return {...compiled,profile:p,r2Context:revision,corePersona,
+  return {...compiled,profile:p,r2Context:edition.contextVersion,corePersona,
     ...(opening ? {r2Initiative:{refs:[...openingRefs],silence:mode==="intent"}} : {}),
     ...(belief ? {personalBeliefs:[belief]} : {}),
     ...(examples.length ? {fictionalExamples:examples} : {}),

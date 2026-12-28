@@ -10,8 +10,7 @@ import { MINUTE } from "../src/life/types.ts";
 import type { Person } from "../src/life/types.ts";
 import type { Json } from "../src/core/json.ts";
 import { campusLife } from "../src/content/story-lab.ts";
-import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
-
+import { rejectAtomic, rejectEdits, forkSave, advanceTogether } from "./fixtures/world-contract.ts";
 const op = (...operations: Json[]) => ({ operations });
 const rain = { op: "weather", place: "room", weather: "rain" };
 const coins = { op: "resource", actor: "lead", key: "coins", delta: 2 };
@@ -19,40 +18,98 @@ function setup(config = divineLab()) {
   const registry = createDivineRegistry(config);
   return { config, registry, world: startStoryWorld(registry, labStart) };
 }
-test("stage grants persist, repeated direct powers have no cooldown, witnessed facts use P3 local knowledge", () => {
-  const { config, registry, world } = setup();
-  assert.deepEqual(divineView(world).powers, ["observe", "communicate"]);
-  assert.throws(() => directPower(world, "no", op(rain)));
-  world.runBehavior(GRANT, "environment");
-  const before = world.attribute("life.person.lead");
-  directPower(world, "rain-a", op(rain));
-  assert.deepEqual(world.attribute("life.person.lead"), before);
-  assert.ok(knownBy(storyView(world), "lead", world.nowMs).some((o) => o.tag === "divine-weather"));
-  directPower(world, "rain-b", op({ ...rain, weather: "clear" }));
-  directPower(world, "remote", op({ ...rain, place: "shop" }));
-  assert.equal(knownBy(storyView(world), "lead", world.nowMs).filter((o) => o.tag === "divine-weather").length, 2);
-  world.runBehavior(GRANT, "resources");
-  directPower(world, "coins", op(coins));
-  const saved = writeManualSave(world.snapshot());
-  const restored = restoreDivine(registry, config, readManualSave(saved));
-  directPower(restored, "coins", op(coins));
-  assert.equal(writeManualSave(restored.snapshot()), saved);
-  assert.throws(() => directPower(restored, "coins", op({ ...coins, delta: -1 })));
-  assert.ok(divineView(restored).powers.includes("weather"));
+
+test("授予不含冷却：同地两次天气均目击，远处一次只有客观记录",()=>{
+  const {world:w,config,registry}=setup();
+  const restore=(data:ReturnType<typeof w.snapshot>)=>restoreDivine(registry,config,data);
+  assert.deepEqual(divineView(w).powers,["observe","communicate"]);
+  rejectAtomic(w,()=>directPower(w,"rain",op(rain)),/解锁/);
+  w.runBehavior(GRANT,"environment");
+  const actor=w.attribute("life.person.lead");
+  const events=[rain,{...rain,weather:"clear"},{...rain,place:"shop"}];
+  for(const [i,event] of events.entries()){
+    directPower(w,"sky-"+i,op(event));
+    const state=storyView(w);
+    assert.equal(state.facts.filter(f=>f.tag==="divine-weather").length,i+1);
+    assert.equal(knownBy(state,"lead",w.nowMs).filter(o=>o.tag==="divine-weather").length,Math.min(i+1,2));
+    assert.deepEqual(w.attribute("life.person.lead"),actor);
+  }
+  rejectAtomic(w,()=>directPower(w,"grant",op(coins)),/解锁/);
+  w.runBehavior(GRANT,"resources");
+  const receipt=directPower(w,"grant",op(coins));
+  const copy=forkSave(w,restore);
+  assert.deepEqual(directPower(copy,"grant",op(coins)),receipt);
+  assert.deepEqual(copy.snapshot(),w.snapshot());
+  rejectAtomic(copy,()=>directPower(copy,"grant",op({...coins,delta:-1})),/不一致/);
+  assert.ok(divineView(copy).powers.includes("weather"));
+  const foreign=startStoryWorld(createStoryRegistry(campusLife()),labStart);
+  assert.throws(()=>restore(foreign.snapshot()),/规则集/);
 });
-test("full rollback includes fact, knowledge, future queue, dynamic catalog, RNG and operation receipt", () => {
-  const { world } = setup(); world.runBehavior(GRANT, "final");
-  const before = writeManualSave(world.snapshot());
-  const ops = (workshopPlan() as { operations: Json[] }).operations;
-  assert.throws(() => directPower(world, "atomic", op(rain, ...ops, { ...coins, delta: -999 })));
-  assert.equal(writeManualSave(world.snapshot()), before);
+
+test("批内目录和计划共同回滚；改正后同一请求可履约一次",()=>{
+  const {world:w,registry,config}=setup();
+  w.runBehavior(GRANT,"final");
+  const steps=(workshopPlan() as {operations:Json[]}).operations;
+  const run=(...tail:Json[])=>directPower(w,"craft",op(rain,...steps,...tail));
+  rejectAtomic(w,()=>run({...coins,delta:-999}));
+  assert.equal(outcome(w,"craft"),"unknown");
+  run();
+  const life=divineLife(w,config.life);
+  assert.ok(life.edges.some(edge=>edge.to==="annex"));
+  assert.equal(life.actions.craft?.facility,"workbench");
+  w.advanceVirtual(11*MINUTE);
+  assert.equal(storyView(w).active["divine.workshop"]?.slot?.stage,"soft");
+  assert.equal(outcome(w,"craft"),"pending");
+  const copy=forkSave(w,s=>restoreDivine(registry,config,s));
+  advanceTogether(w,copy,1540*MINUTE);
+  assert.equal(outcome(w,"craft"),"fulfilled");
+  assert.equal((w.attribute("life.person.lead") as Person).resources.bookmark,1);
+  assert.ok(storyView(w).facts.some(f=>f.tag==="appointment-started"));
+  run();
+  assert.deepEqual(w.snapshot(),copy.snapshot());
 });
-test("protected and indirect writes reject, only exactly bound opt-in extension operates", () => {
-  const config = divineLab();
-  config.policy.stages.extra = ["extension.study"];
-  config.policy.extensions.attributes["extension.study"] = { actor: "lead", key: "knowledge" };
-  const { world } = setup(config);
-  world.runBehavior(GRANT, "final"); world.runBehavior(GRANT, "extra");
+
+test("授予、按档开关与绑定三者缺一不可；关闭后不影响普通授权和已完成操作",()=>{
+  const {world:w,registry,config}=setup();
+  const restore=(s:ReturnType<typeof w.snapshot>)=>restoreDivine(registry,config,s);
+  const base=w.snapshot(), replay=forkSave(w,restore);
+  assert.equal(divineView(w).extensionsEnabled,false);
+  const study=(id:string,extra:Record<string,Json>={})=>directPower(w,id,op({op:studyPower,delta:2,...extra}));
+  const query=()=>freezeQueries(w,config,"preview","f".repeat(64));
+  const knowledge=()=>(w.attribute("life.person.lead") as Person).attributes.knowledge!;
+  w.runBehavior(SET_EXTENSIONS,true);
+  w.runBehavior(GRANT,"resources");
+  rejectAtomic(w,()=>study("learn"),/解锁/);
+  assert.deepEqual(query()({topic:"powers",path:["extensions"]}),{rows:[],next:null});
+  w.runBehavior(GRANT,"fixture-study");
+  assert.deepEqual(query()({topic:"powers",path:["extensions",studyPower,"key"]}),{value:"knowledge"});
+  rejectAtomic(w,()=>study("learn",{key:"trust"}));
+  const before=knowledge();
+  study("learn");
+  assert.equal(knowledge(),before+2);
+  const other=forkSave(w,restore);
+  w.runBehavior(SET_EXTENSIONS,false);
+  rejectAtomic(w,()=>study("learn-more"),/开关已关闭/);
+  rejectAtomic(w,()=>w.runBehavior(SET_EXTENSIONS,{enabled:true}),/布尔/);
+  assert.equal(divineView(other).extensionsEnabled,true);
+  assert.ok(divineView(w).powers.includes(studyPower));
+  directPower(w,"coins",op(coins));
+  for(const row of w.snapshot().journal.slice(base.journal.length)){
+    if(row.kind==="behavior"&&[COMMIT,GRANT,SET_EXTENSIONS].includes(row.id)) replay.runBehavior(row.id,row.payload);
+  }
+  assert.deepEqual(w.snapshot(),replay.snapshot());
+  assert.equal(divineView(forkSave(w,restore)).extensionsEnabled,false);
+  rejectEdits(w.snapshot(),restore,{
+    "删除设置":s=>{Reflect.deleteProperty(s.world.attributes[STATE] as object,"extensionsEnabled");},
+    "只改状态":s=>{(s.world.attributes[STATE] as Record<string,Json>).extensionsEnabled=true;},
+    "执行时未启用":s=>{Object.assign(s,{journal:s.journal.filter(e=>e.id!==SET_EXTENSIONS||e.payload!==true)});},
+  });
+});
+
+test("完整授权不等于可直接写人物、伪造活动或篡改意愿",()=>{
+  const {world}=setup();
+  world.runBehavior(GRANT,"final");
+  world.runBehavior(GRANT,"fixture-study");
   const chain = (effects: Json[]) => ({ op: "chain.create", id: "x", version: 1, deadline: 10,
     steps: [{ kind: "occasion", start: 1, end: 8, effects }] });
   for (const bad of [
@@ -62,74 +119,5 @@ test("protected and indirect writes reject, only exactly bound opt-in extension 
     { op: "activity", id: "a", label: "a", place: "room", minutes: 2, phases: [{ mood: { ease: 9 } }] },
     { op: "person", id: "npc", label: "NPC", place: "room", memory: ["false"] },
     { op: "schedule", id: "forced", actor: "lead", activity: "divine-chat", place: "room", days: [1], start: 0, window: 5 },
-  ]) {
-    const before = world.snapshot();
-    assert.throws(() => directPower(world, "bad", op(bad as Json)));
-    assert.deepEqual(world.snapshot(), before);
-  }
-  const enabled = setup(config).world; enabled.runBehavior(GRANT, "extra");
-  enabled.runBehavior(SET_EXTENSIONS, true);
-  const attr = () => (enabled.attribute("life.person.lead") as Person).attributes.knowledge!;
-  const before = attr();
-  directPower(enabled, "extra", op({ op: "extension.study", delta: 2 }));
-  assert.equal(attr(), before + 2);
-  assert.throws(() => directPower(enabled, "redirect", op({ op: "extension.study", delta: 2, key: "trust" })));
-});
-test("extension settings belong to one save, preserve legacy bytes and replay independently from grants", () => {
-  const { config, registry, world } = setup();
-  const original = world.snapshot();
-  assert.equal(Object.hasOwn(original.world.attributes[STATE] as Record<string, Json>, "extensionsEnabled"), false);
-  const legacy = restoreDivine(registry, config, readManualSave(writeManualSave(original)));
-  assert.equal(divineView(legacy).extensionsEnabled, false);
-  assert.deepEqual(legacy.snapshot(), original);
-  const change = op({ op: studyPower, delta: 1 });
-  const needsSetting = () => directPower(world, "study", change);
-  const read = () => freezeQueries(world, config, "preview", "f".repeat(64));
-  world.runBehavior(SET_EXTENSIONS, true);
-  world.runBehavior(GRANT, "resources");
-  assert.throws(needsSetting, /解锁/);
-  assert.deepEqual(read()({ topic: "powers", path: ["extensions"] }), { rows: [], next: null });
-  world.runBehavior(GRANT, "fixture-study");
-  assert.deepEqual(read()({ topic: "powers", path: ["extensions", studyPower, "key"] }), { value: "knowledge" });
-  needsSetting();
-  const active = restoreDivine(registry, config, world.snapshot());
-  assert.equal(divineView(active).extensionsEnabled, true);
-  world.runBehavior(SET_EXTENSIONS, false);
-  const off = world.snapshot();
-  assert.throws(() => directPower(world, "new-study", change), /开关已关闭/);
-  assert.throws(() => world.runBehavior(SET_EXTENSIONS, { enabled: true }), /布尔/);
-  assert.deepEqual(world.snapshot(), off);
-  assert.equal(divineView(active).extensionsEnabled, true);
-  assert.equal(divineView(restoreDivine(registry, config, off)).extensionsEnabled, false);
-  assert.equal(divineView(world).powers.includes(studyPower), true);
-  directPower(world, "ordinary-resource", op(coins));
-  const forged = structuredClone(off);
-  (forged.world.attributes[STATE] as Record<string, Json>).extensionsEnabled = true;
-  assert.throws(() => restoreDivine(registry, config, forged), /设置记录/);
-  for (const entry of world.snapshot().journal.slice(original.journal.length)) {
-    if (entry.kind === "behavior" && [GRANT, SET_EXTENSIONS, COMMIT].includes(entry.id)) legacy.runBehavior(entry.id, entry.payload);
-  }
-  assert.deepEqual(legacy.snapshot(), world.snapshot());
-});
-test("registered place, facility, item and activity participate in an autonomous cross-day P3 chain", () => {
-  const { config, registry, world } = setup();
-  world.runBehavior(GRANT, "final"); directPower(world, "craft", workshopPlan());
-  const life = divineLife(world, config.life);
-  assert.ok(life.edges.some((edge) => edge.to === "annex"));
-  assert.equal(life.actions.craft?.facility, "workbench");
-  assert.equal(outcome(world, "craft"), "pending");
-  world.advanceVirtual(11 * MINUTE);
-  const s = storyView(world).active["divine.workshop"];
-  assert.ok(s?.slot, JSON.stringify(s?.decision)); assert.equal(s.slot.stage, "soft");
-  const loaded = restoreDivine(registry, config, readManualSave(writeManualSave(world.snapshot())));
-  for (const e of [world, loaded]) e.advanceVirtual(1540 * MINUTE);
-  assert.deepEqual(loaded.snapshot(), world.snapshot());
-  assert.equal(outcome(world, "craft"), "fulfilled", JSON.stringify(storyView(world).archive["divine.workshop"]?.decision));
-  assert.equal((world.attribute("life.person.lead") as Person).resources.bookmark, 1);
-  assert.ok(storyView(world).facts.some((f) => f.tag === "appointment-started"));
-});
-test("P3 cannot be loaded into another world", () => {
-  const { config, registry } = setup();
-  const old = startStoryWorld(createStoryRegistry(campusLife()), labStart);
-  assert.throws(()=>restoreDivine(registry,config,old.snapshot()),/规则集/);
+  ]) rejectAtomic(world,()=>directPower(world,"batch",op(coins,bad as Json)));
 });

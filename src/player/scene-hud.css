@@ -10,70 +10,33 @@ html[data-text-shell] #player.scene-first {
   display:block; padding:0; width:100%; height:100svh; height:100dvh; min-height:0; overflow:clip;
 }
 .scene-first #scene-stage,.scene-first #page-observe {position:absolute;inset:0;width:100%;height:100%;min-height:0;border:0;border-radius:0;margin:0}
-.scene-first #page-observe[data-3d],.scene-first .life-scene {padding:0;border-radius:0;overflow:hidden}
+.scene-first #page-observe,.scene-first .life-scene {padding:0;border-radius:0;overflow:hidden}
 .scene-first .life-scene figcaption {display:none}
 .scene-first .life-scene::after {display:none}
 .scene-first .scene-visually-hidden {position:absolute;width:1px;height:1px;padding:0;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .scene-first .scene-hud,.scene-first #scene-bottom-right,.scene-first .town-notices,.scene-first .shell-compose {position:absolute;z-index:5}
 .scene-first .scene-hud .icon,.scene-first #scene-hud-toggle .icon {width:19px;height:19px;flex:none}
-.scene-first :is(#scene-facts,#scene-transport,.hud-round) {
+.scene-first :is(#scene-transport,.hud-round) {
   color:var(--hud-ink);border:1px solid var(--hud-line);background:var(--hud-bg);
   box-shadow:var(--hud-shadow);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
 }
-.scene-first #scene-facts {top:var(--edge-y);left:var(--edge-x);border-radius:4px 12px 12px 4px;padding:10px 18px 11px 24px;
-  max-width:min(19rem,calc(100vw - 22rem));pointer-events:none}
-.scene-first #scene-facts::before {
-  content:"";position:absolute;left:9px;top:-1px;width:8px;height:33px;
-  background:var(--ui-accent);clip-path:polygon(0 0,100% 0,100% 100%,50% 85%,0 100%);
-}
-.scene-dateline {display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 9px;line-height:1.2;font-variant-numeric:tabular-nums}
-.scene-first #date,.scene-first #weather {display:inline-flex;align-items:center;gap:3px;color:var(--hud-sub);font-size:11px;letter-spacing:.04em;font-weight:450}
-.scene-first #time {font-size:16px;line-height:1;letter-spacing:.055em;font-weight:650;color:var(--hud-light)}
-.scene-first #weather .icon {width:12px;height:12px}
-.scene-first #hud-place {margin:5px 0 0;font:600 clamp(17px,1.6vw,24px)/1.3 var(--serif);color:var(--hud-ink);letter-spacing:.055em;overflow-wrap:anywhere}
-.scene-first #hud-action {margin:3px 0 0;color:var(--hud-sub);font-size:12px;line-height:1.4;letter-spacing:.05em}
-.scene-first #scene-nav-home {top:var(--edge-y);right:var(--edge-r)}
 .scene-first #scene-transport,.scene-first #scene-bottom-right {display:flex;align-items:center;gap:3px}
 .scene-first #scene-transport,.scene-first .hud-round {border-radius:999px}
 .scene-first #scene-transport {padding:3px}
-/* Give the clock the two strokes of Mio's hair clip. On scenery, only the
-   four corners have a wash of shadow. Never tint an unobstructed camera. */
 @media (forced-colors:none) {
-  .scene-first #scene-facts {
-    color:var(--hud-ink);border:0;box-shadow:none;background:transparent;
-    backdrop-filter:none;-webkit-backdrop-filter:none;padding:0;
-  }
-  .scene-first #scene-facts {padding:1px 0 0}
-  .scene-first .scene-dateline {gap:4px 10px;padding-bottom:6px;position:relative}
-  .scene-first .scene-dateline::after {
-    content:"";position:absolute;inset:auto 0 0;height:1px;
-    background:linear-gradient(90deg,var(--hud-light),transparent);
-  }
-  .scene-first #scene-facts::before {
-    top:auto;left:1px;bottom:7px;width:13px;height:3px;background:none;
-    border-block:1px solid var(--hud-light);clip-path:none;transform:rotate(-24deg);
-  }
-  .scene-first #time {font:normal clamp(25px,2.3vw,34px)/1 Georgia,serif;letter-spacing:.012em}
-  .scene-first #date,.scene-first #weather {font-size:13px;letter-spacing:.04em}
-  .scene-first #hud-place {margin-top:7px}
-  .scene-first #hud-action {padding-left:21px;letter-spacing:.085em;font-size:13px}
-  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden]) #scene-stage::after {
+  .scene-first:not([data-hud-hidden]) #scene-stage::after {
     content:"";position:absolute;inset:0 0 auto;height:clamp(160px,25vh,270px);z-index:1;pointer-events:none;
     background:radial-gradient(ellipse 34% 99% at left top,#1f1429a6,#22132169 46%,transparent),
       radial-gradient(ellipse 31% 85% at right top,#251929ad,#21172869 51%,transparent);
   }
-  .scene-first:has(#page-observe[data-3d]) #scene-facts {text-shadow:0 1px 2px #261427,0 1px 6px #281830}
-  .scene-first:has(#page-observe[data-3d]) #scene-nav-home .icon,
-  .scene-first:has(#page-observe[data-3d]) :is(#scene-bottom-right,#scene-bottom-left,#scene-camera-toggle) svg {
+  .scene-first :is(#scene-bottom-right,#scene-bottom-left,#scene-camera-toggle) svg {
     filter:drop-shadow(0 1px 2px #220f1f) drop-shadow(0 0 3px #200e2270);
   }
   @media(max-width:760px) {
-    .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden]) #scene-stage::after {
+    .scene-first:not([data-hud-hidden]) #scene-stage::after {
       background:radial-gradient(ellipse 63% 96% at left top,#201327bc,#24162d70 54%,transparent),
         radial-gradient(ellipse 60% 65% at right top,#211528b8,#1b122370 48%,transparent);
     }
-    .scene-first #time {font-size:21px}
-    .scene-first #date {font-size:11px}
   }
 }
 .scene-first #scene-transport button,.scene-first #speed,.scene-first .hud-round {
@@ -95,7 +58,7 @@ html[data-text-shell] #player.scene-first {
 .scene-first :is(.scene-hud,#scene-bottom-right) :is(button,select):focus-visible,.scene-first .hud-round:focus-visible {outline:2px solid #fff2c3;outline-offset:2px}
 .scene-first #scene-bottom-right > .hud-round {position:relative;inset:auto}
 .scene-first .life-scene .scene-notice {border-radius:0}
-.scene-first[data-hud-hidden] :is(.scene-hud,.scene-tools,.scene-reply,.scene-self-reply,.observe-inspection,.town-notices,.observation-reviews,.shell-compose) {display:none!important}
+.scene-first[data-hud-hidden] :is(.scene-hud,.scene-tools,.scene-reply,.observe-inspection,.town-notices,.observation-reviews,.shell-compose) {display:none!important}
 .scene-first .town-notices {top:calc(var(--edge-y) + 100px);left:var(--edge-x);width:min(23rem,calc(100% - var(--edge-x) - var(--edge-r)));pointer-events:none}
 .scene-first .town-notices > :not([hidden]) {pointer-events:auto}
 .scene-first .town-discovery,.scene-first .runtime-notice {margin:0 0 5px;border:1px solid var(--hud-line);background:var(--hud-bg);color:var(--hud-sub);border-radius:12px;padding:5px 9px;font-size:12px}
@@ -117,23 +80,15 @@ html[data-text-shell] #player.scene-first {
 .scene-first #model-waiting button {color:#ffe8b8;text-decoration:underline}
 .scene-first #scene-composer:has(#retry-send:not([hidden])) .composer-status{visibility:hidden}
 .scene-first:has(#model-waiting:not([hidden])) .composer-status {visibility:hidden}
-.scene-first #page-observe[data-3d] .scene-reply,.scene-first .scene-self-reply {position:absolute;inset:auto auto calc(var(--edge-b) + 86px) 50%;transform:translateX(-50%);margin:0;z-index:3;
+.scene-first #page-observe .scene-reply {position:absolute;inset:auto auto calc(var(--edge-b) + 86px) 50%;transform:translateX(-50%);margin:0;z-index:3;
   width:max-content;max-width:min(37rem,65%);border-radius:16px 16px 16px 4px}
-.scene-first .scene-self-reply {bottom:calc(var(--edge-b) + 90px);padding:7px 12px;background:var(--hud-bg);color:var(--hud-ink);font-size:14px}
-.scene-first #page-observe[data-3d]>.observe-inspection {right:var(--edge-r);bottom:calc(var(--edge-b) + 53px)}
+.scene-first #page-observe>.observe-inspection {right:var(--edge-r);bottom:calc(var(--edge-b) + 53px)}
 @media(max-width:900px) {
  .scene-first .shell-compose {bottom:calc(var(--edge-b) + 56px);width:min(39rem,calc(100% - 32px))}
- .scene-first[data-chat-open] #page-observe[data-3d] .scene-reply,.scene-first[data-chat-open] .scene-self-reply {bottom:calc(var(--edge-b) + 127px)}
- .scene-first #page-observe[data-3d] .scene-reply,.scene-first .scene-self-reply {max-width:min(40rem,calc(100% - 50px))}
- .scene-first .scene-sheet .page-host {grid-area:unset}
+ .scene-first[data-chat-open] #page-observe .scene-reply {bottom:calc(var(--edge-b) + 127px)}
+ .scene-first #page-observe .scene-reply {max-width:min(40rem,calc(100% - 50px))}
 }
 @media(max-width:640px) {
- .scene-first #scene-facts {max-width:calc(100vw - 175px)}
- .scene-first #scene-facts::before {bottom:6px}
- .scene-first #hud-place {font-size:16px}
- .scene-first #hud-action {font-size:12px}
- .scene-first .scene-dateline {gap:3px 5px}
- .scene-first #weather {display:none}
  .scene-first .hud-round {min-height:37px;min-width:37px;padding-inline:8px}
  .scene-first #scene-hud-toggle {min-width:37px;width:37px}
  .scene-first #scene-talk-toggle span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -144,18 +99,8 @@ html[data-text-shell] #player.scene-first {
  .scene-first #scene-transport button {width:31px;min-width:30px}
  .scene-first #speed {min-width:51px}
  .scene-first .town-notices {top:calc(var(--edge-y) + 90px)}
- .scene-first .scene-sheet {width:calc(100vw - 10px);height:calc(100dvh - 24px)}
- .scene-first .sheet-bar {gap:5px;min-height:48px}
 }
-@media(max-height:480px) {
- .scene-first #scene-facts {padding-block:1px}
- .scene-first #hud-place {font-size:16px;margin-top:1px}
- .scene-first #hud-action {font-size:11px;margin-top:0}
- .scene-first .scene-sheet {height:calc(100dvh - 12px)}
- .scene-first .sheet-bar {min-height:42px;padding-block:2px}
-}
-@media(prefers-reduced-motion:reduce){.scene-first .scene-sheet[open]{animation:none}}
-@media(forced-colors:active){.scene-first :is(#scene-facts,#scene-transport,.hud-round) {background:Canvas;color:CanvasText;border:1px solid ButtonText;backdrop-filter:none}}
+@media(forced-colors:active){.scene-first :is(#scene-transport,.hud-round) {background:Canvas;color:CanvasText;border:1px solid ButtonText;backdrop-filter:none}}
 
 .scene-first dialog>#model-waiting {position:sticky;align-self:flex-end;margin:6px;bottom:6px;right:6px}
 
@@ -170,7 +115,7 @@ html[data-text-shell] #player.scene-first {
     --scene-floor-left:rgb(64 83 110 / .26);
     --scene-floor-right:rgb(42 69 91 / .30);
   }
-  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden]) .life-scene::after {
+  .scene-first:not([data-hud-hidden]) .life-scene::after {
     content:"";display:block;position:absolute;inset:auto 0 0;height:clamp(135px,26vh,235px);
     z-index:1;pointer-events:none;box-shadow:none;
     background:
@@ -178,50 +123,50 @@ html[data-text-shell] #player.scene-first {
       radial-gradient(ellipse 65% 90% at 0% 100%,var(--scene-floor-left),transparent 88%),
       radial-gradient(ellipse 69% 92% at 100% 100%,var(--scene-floor-right),transparent 88%);
   }
-  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden])
+  .scene-first:not([data-hud-hidden])
     :is(#scene-transport,#scene-bottom-right > .hud-round,.scene-tools #scene-camera-toggle) {
     background:transparent;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
   }
-  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden])
+  .scene-first:not([data-hud-hidden])
     #scene-transport {padding:0}
-  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden])
+  .scene-first:not([data-hud-hidden])
     :is(#scene-transport button,#speed,#scene-hud-toggle) {
     min-height:44px;min-width:44px;color:var(--hud-sub);background:transparent;box-shadow:none;text-shadow:0 1px 4px #080e15;
   }
-  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden])
+  .scene-first:not([data-hud-hidden])
     :is(#scene-transport button,#scene-hud-toggle):is(:hover,:focus-visible) {
     color:var(--hud-ink);background:rgb(255 255 255 / .13);
   }
-  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden])
+  .scene-first:not([data-hud-hidden])
     #clock-pause[aria-pressed="true"] {color:var(--hud-light)}
-  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden]) .scene-tools #scene-camera-toggle {width:44px;height:44px}
-  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden])
+  .scene-first:not([data-hud-hidden]) .scene-tools #scene-camera-toggle {width:44px;height:44px}
+  .scene-first:not([data-hud-hidden])
     .scene-tools #scene-camera-toggle:is(:hover,:focus-visible,[aria-expanded="true"]) {background:rgb(255 255 255 / .13)}
-  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden]) #scene-hud-toggle {width:44px}
-  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden]) #scene-talk-toggle {
+  .scene-first:not([data-hud-hidden]) #scene-hud-toggle {width:44px}
+  .scene-first:not([data-hud-hidden]) #scene-talk-toggle {
     min-width:44px;min-height:44px;color:#fff8ec;
   }
-  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden])
+  .scene-first:not([data-hud-hidden])
     #scene-talk-toggle:is(:hover,:focus-visible,[aria-expanded="true"]) {background:rgb(239 226 200 / .28)}
-  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden]) #scene-live-cue {min-height:44px;color:var(--hud-light)}
-  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden])
+  .scene-first:not([data-hud-hidden]) #scene-live-cue {min-height:44px;color:var(--hud-light)}
+  .scene-first:not([data-hud-hidden])
     #scene-live-cue:is(:hover,:focus-visible) {background:rgb(255 255 255 / .13)}
 }
 @media(max-width:360px) and (forced-colors:none) {
-  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden]) #scene-live-cue {
+  .scene-first:not([data-hud-hidden]) #scene-live-cue {
     position:absolute;bottom:48px;right:0;
   }
 }
 
 /* Leave the operator labels to the controls' accessible names and hover hints.
    Sheets, typed dialogue and text observation still have their reading labels. */
-.scene-first:has(#page-observe[data-3d]) :is(
+.scene-first :is(
   #scene-talk-toggle > span
 ) {
   position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
 }
-.scene-first:has(#page-observe[data-3d]) #scene-talk-toggle {padding-inline:0}
-.scene-first:has(#page-observe[data-3d]) #hud-place {
+.scene-first #scene-talk-toggle {padding-inline:0}
+.scene-first #hud-place {
   font-size:clamp(16px,1.5vw,22px);letter-spacing:.06em;
 }
 
@@ -229,62 +174,62 @@ html[data-text-shell] #player.scene-first {
 /* Replies are subtitles on the stage. A single bottom fade also backs the
    reply line, keeping her face, gesture and the player's draft together. */
 @media (forced-colors:none) {
-  .scene-first:has(#page-observe[data-3d]) {--dialogue-width:min(44rem,calc(100vw - 35rem))}
-  .scene-first:has(#page-observe[data-3d]):not([data-hud-hidden]):is([data-chat-open],:has(#reply-preview:not([hidden]))) .life-scene::after {
+  .scene-first {--dialogue-width:min(44rem,calc(100vw - 35rem))}
+  .scene-first:not([data-hud-hidden]):is([data-chat-open],:has(#reply-preview:not([hidden]))) .life-scene::after {
     height:min(64dvh,calc(15rem + 22dvh));
     background:linear-gradient(0deg,#211526f5 1%,#2c192cdc 24%,#2c192c91 46%,#301a2b40 67%,transparent 90%);
   }
-  .scene-first #page-observe[data-3d] .scene-reply {
+  .scene-first #page-observe .scene-reply {
     width:var(--dialogue-width);max-width:calc(100vw - 34px);padding:0 7px;gap:6px 10px;
     bottom:calc(var(--edge-b) + 65px);border:none;border-radius:0;background:transparent;
     box-shadow:none;color:#fffaf0;text-shadow:0 1px 4px #211223;
   }
-  .scene-first[data-chat-open] #page-observe[data-3d] .scene-reply {bottom:calc(var(--edge-b) + 78px + var(--extra-lines,0px))}
-  .scene-first #page-observe[data-3d] .scene-reply strong {
+  .scene-first[data-chat-open] #page-observe .scene-reply {bottom:calc(var(--edge-b) + 78px + var(--extra-lines,0px))}
+  .scene-first #page-observe .scene-reply strong {
     align-self:center;gap:16px;color:#ffe0ad;font:600 23px/1.4 var(--serif);letter-spacing:.15em
   }
-  .scene-first #page-observe[data-3d] .scene-reply strong::after {
+  .scene-first #page-observe .scene-reply strong::after {
     flex:1;height:1px;background:linear-gradient(90deg,#ffdfaa9c,#ffdfaa1a);
     transform:none;border:0;
   }
-  .scene-first #page-observe[data-3d] .scene-reply p {
+  .scene-first #page-observe .scene-reply p {
     grid-column:1/-1;font:500 var(--ui-prose-size)/1.65 var(--serif);letter-spacing:.04em;
     text-shadow:0 1px 2px #1a1024,0 1px 8px #1a1024;
   }
-  .scene-first #page-observe[data-3d] .scene-reply button {
+  .scene-first #page-observe .scene-reply button {
     grid-row:1;min-height:34px;padding:2px 4px;align-self:center;
     font:500 14px var(--serif);letter-spacing:.11em;background:none;color:#f2dfcc;text-shadow:inherit;
   }
-  .scene-first #page-observe[data-3d] .scene-reply button:hover {color:white;text-decoration:underline}
-  .scene-first:has(#page-observe[data-3d]) .shell-compose {width:var(--dialogue-width);overflow:visible}
-  .scene-first:has(#page-observe[data-3d]) #dialogue.dialogue-composer:where(:not([data-writing])) {
+  .scene-first #page-observe .scene-reply button:hover {color:white;text-decoration:underline}
+  .scene-first .shell-compose {width:var(--dialogue-width);overflow:visible}
+  .scene-first #dialogue.dialogue-composer:where(:not([data-writing])) {
     background:none;color:#fff9ef;border:none;border-bottom:1px solid #ffe5be91;
     box-shadow:none;border-radius:0;padding:0 0 3px;gap:10px;
   }
-  .scene-first:has(#page-observe[data-3d]) #dialogue.dialogue-composer:where(:not([data-writing])):focus-within {border-color:#ffe3b9}
-  .scene-first:has(#page-observe[data-3d]) #words {
+  .scene-first #dialogue.dialogue-composer:where(:not([data-writing])):focus-within {border-color:#ffe3b9}
+  .scene-first #words {
     max-height:min(12vh,6rem);color:#fff8ed;caret-color:#ffce85;border-radius:0;
     font-family:var(--serif);font-size:max(17px,var(--ui-body-size));letter-spacing:.05em;
   }
-  .scene-first:has(#page-observe[data-3d]) #words::placeholder {color:#ede1d5;opacity:.9}
-  .scene-first:has(#page-observe[data-3d]) #dialogue:where(:not([data-writing])) button {
+  .scene-first #words::placeholder {color:#ede1d5;opacity:.9}
+  .scene-first #dialogue:where(:not([data-writing])) button {
     border:0;background:none;box-shadow:none;color:#ffe1b6;padding-inline:6px;
     font:550 16px var(--serif);letter-spacing:.12em;
   }
-  .scene-first:has(#page-observe[data-3d]) #dialogue .talk-unread {background:#ffae9a}
-  .scene-first:has(#page-observe[data-3d]) #dialogue .icon {width:21px;height:21px}
-  .scene-first:has(#page-observe[data-3d]) #dialogue:where(:not([data-writing])) button:is(:hover,:focus-visible) {color:#fff;outline-color:#ffe1b6}
+  .scene-first #dialogue .talk-unread {background:#ffae9a}
+  .scene-first #dialogue .icon {width:21px;height:21px}
+  .scene-first #dialogue:where(:not([data-writing])) button:is(:hover,:focus-visible) {color:#fff;outline-color:#ffe1b6}
   @media(max-width:960px) {
-    .scene-first:has(#page-observe[data-3d]) {--dialogue-width:min(39rem,calc(100vw - 34px))}
-    .scene-first:has(#page-observe[data-3d]) .shell-compose {bottom:calc(var(--edge-b) + 56px)}
-    .scene-first #page-observe[data-3d] .scene-reply p {font-size:calc(var(--ui-prose-size) - 2px)}
-    .scene-first #page-observe[data-3d] .scene-reply strong {font-size:20px}
-    .scene-first:has(#page-observe[data-3d]) .shell-compose {width:min(39rem,calc(100vw - 86px));left:calc(50% + 24px)}
-    .scene-first #page-observe[data-3d] .scene-reply {bottom:calc(var(--edge-b) + 103px)}
-    .scene-first[data-chat-open] #page-observe[data-3d] .scene-reply {bottom:calc(var(--edge-b) + 129px + var(--extra-lines,0px))}
+    .scene-first {--dialogue-width:min(39rem,calc(100vw - 34px))}
+    .scene-first .shell-compose {bottom:calc(var(--edge-b) + 56px)}
+    .scene-first #page-observe .scene-reply p {font-size:calc(var(--ui-prose-size) - 2px)}
+    .scene-first #page-observe .scene-reply strong {font-size:20px}
+    .scene-first .shell-compose {width:min(39rem,calc(100vw - 86px));left:calc(50% + 24px)}
+    .scene-first #page-observe .scene-reply {bottom:calc(var(--edge-b) + 103px)}
+    .scene-first[data-chat-open] #page-observe .scene-reply {bottom:calc(var(--edge-b) + 129px + var(--extra-lines,0px))}
   }
   @media(max-width:460px) {
-    .scene-first:has(#page-observe[data-3d]) #dialogue .send-button span {position:absolute;clip-path:inset(50%);width:1px;height:1px}
+    .scene-first #dialogue .send-button span {position:absolute;clip-path:inset(50%);width:1px;height:1px}
   }
 }
 
@@ -350,8 +295,8 @@ html[data-text-shell] #player.scene-first {
   #player #dialogue[data-writing] {padding-right:10px;gap:3px}
   #player #dialogue[data-writing] button {padding:4px}
 }
-.scene-first:has(#page-observe[data-3d]) .talk-about {color:#fff0d4;text-shadow:0 1px 4px #211427,0 1px 9px #211427}
-.scene-first:has(#page-observe[data-3d]) .talk-about span {border-color:#f9d593}
+.scene-first .talk-about {color:#fff0d4;text-shadow:0 1px 4px #211427,0 1px 9px #211427}
+.scene-first .talk-about span {border-color:#f9d593}
 .scene-first :is(#ask-about-this,#open-still,.talk-about button):is(:hover,:focus-visible) {outline-offset:4px;filter:brightness(1.18)}
 #offline-review .review-ask {
   display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;min-height:36px;cursor:pointer;
@@ -486,7 +431,7 @@ html[data-text-shell] #player.scene-first {
 .scene-first #page-observe #reply-preview[data-silent] p {
   grid-column:1;grid-row:1;align-self:center;font:500 18px/1.6 var(--serif);letter-spacing:.055em
 }
-.scene-first #page-observe[data-3d] #reply-preview[data-silent] p {color:#ffebce}
+.scene-first #page-observe #reply-preview[data-silent] p {color:#ffebce}
 #reply-preview .voice-answers {display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:4px 0}
 #reply-preview .voice-answers[hidden],#reply-preview .voice-answers button[hidden] {display:none}
 .scene-first #page-observe #reply-preview .voice-answers button {
@@ -494,17 +439,17 @@ html[data-text-shell] #player.scene-first {
   border:1px solid var(--ui-brass);border-radius:8px;color:var(--ui-strong);background:transparent
 }
 .scene-first #reply-preview .voice-answers button:hover {background:#ac6e2021;text-decoration:none}
-.scene-first #page-observe[data-3d] #reply-preview .voice-answers button {
+.scene-first #page-observe #reply-preview .voice-answers button {
   border-color:#ffddb380;color:#ffedd5;background:#281b29b8;backdrop-filter:blur(8px);text-shadow:none
 }
-.scene-first #page-observe[data-3d] #reply-preview .voice-answers .voice-answer:is(:hover,:focus-visible) {
+.scene-first #page-observe #reply-preview .voice-answers .voice-answer:is(:hover,:focus-visible) {
   background:#ffebc9;color:#4c2831;border-color:#ffebc9;text-decoration:none
 }
-.scene-first #page-observe[data-3d] #reply-preview .voice-answers :is(.voice-again,.voice-caption) {
+.scene-first #page-observe #reply-preview .voice-answers :is(.voice-again,.voice-caption) {
   border-color:transparent;background:none;backdrop-filter:none;font-size:14px;padding-inline:5px;text-shadow:0 1px 4px #211223
 }
 .scene-first #reply-preview .voice-again {margin-left:auto}
-.scene-first #page-observe[data-3d] #reply-preview .voice-answers :is(.voice-again,.voice-caption):hover {text-decoration:underline}
+.scene-first #page-observe #reply-preview .voice-answers :is(.voice-again,.voice-caption):hover {text-decoration:underline}
 @media (max-width:660px) {
   .scene-first #reply-preview .voice-answers:not([hidden]) {display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(4em,1.2fr);gap:4px}
   .scene-first #page-observe #reply-preview .voice-answers button {grid-area:auto;padding:4px 2px;font-size:15px}
@@ -527,7 +472,7 @@ html[data-text-shell] #player.scene-first {
 .voice-sketch figcaption {text-align:center;font:21px/1.35 var(--mio-pen);letter-spacing:.06em}
 #reply-preview .voice-sketch {grid-column:1/-1;justify-self:center;max-width:min(192px,23dvh);margin:12px}
 @media(min-width:960px) and (min-height:600px){
-  #page-observe[data-3d] #reply-preview .voice-sketch{position:absolute;left:calc(100% - 30px);bottom:110%;width:clamp(145px,17vw,230px);max-width:calc(50vw - 282px)}
+  #page-observe #reply-preview .voice-sketch{position:absolute;left:calc(100% - 30px);bottom:110%;width:clamp(145px,17vw,230px);max-width:calc(50vw - 282px)}
 }
 .scene-talk-log .shared-voice,.scene-talk-log .debug-voice {min-height:40px;font-size:1rem}
 .scene-talk-log h2{margin-right:auto}

@@ -1,5 +1,5 @@
-// Each listed job is sequential and has its own fresh game process and profile.
-// The one exception by design is the restart job relaunching its OWN profile.
+// Jobs own separate profiles; a restart or persistence job may reopen its
+// own profile but every launched host must finish cleanly.
 const io=["native-files","title-recovery","model","model-persistence"];
 const cases=["interaction",...io,"restart","endurance","assets"];
 export const nativeOnlyJob=role=>io.includes(role);
@@ -11,6 +11,30 @@ export function functionalPlan(scope="all",soakSeconds=0){
 }
 export async function runFunctionalJobs(names,runOne,onError){
   for(const name of names)try{await runOne(name);}catch(error){await onError(name,error);}
+}
+
+export function cleanGameExit(exit){
+  return exit?.forced===false&&exit.killed===false&&exit.nodeExitCode===0&&
+    exit.nodeSignal===null&&!exit.treeKill;
+}
+
+// Register at spawn, not at successful attachment. An expected renderer
+// fault (missing WebGL/asset) never excuses a failed host shutdown.
+export function watchExits(report,role){
+  return pid=>{
+    const window={role,pid,status:"pending"};
+    (report.exits??=[]).push(window);
+    return exit=>{
+      window.exit=exit;
+      window.status=cleanGameExit(exit)?"clean":"failed";
+    };
+  };
+}
+export function finishChecks(report){
+  for(const [index,window] of (report.exits??[]).entries()){
+    if(window.status!=="clean")report.failures.push(window.role+"-window-"+(index+1)+"-exit-"+window.status);
+  }
+  return report.failures.length?"failed":"completed";
 }
 
 // A routine local run opens a single Windows client.

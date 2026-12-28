@@ -1,5 +1,11 @@
 import { integer, record } from "../core/json.ts";
 
+export function fields(input:unknown,label:string,allowed:readonly string[]){
+  const data=record(input,label);
+  if(Object.keys(data).some(key=>!allowed.includes(key)))throw new TypeError(label+"含有无法识别的字段");
+  return data;
+}
+
 export interface Versioned<T> {
   readonly kind: string;
   readonly version: number;
@@ -27,10 +33,9 @@ export class VersionedCodec<T, Encoded = T> {
 
   decode(input: unknown): T {
     const envelope = record(input, "数据封装");
-    if (envelope.kind !== this.#kind) throw new TypeError(`需要 ${this.#kind} 格式`);
-    const version = integer(envelope.version, "数据版本", 1);
-    if (version > this.#version) throw new Error(`${this.#kind} v${version} 来自更新版本`);
-    if (version < this.#version) throw new Error(this.#kind + " 来自旧版本，当前开发版不再支持");
+    if (envelope.kind !== this.#kind || envelope.version !== this.#version ||
+        !Object.hasOwn(envelope,"data") || Object.keys(envelope).length!==3)
+      throw new TypeError("存档格式不正确。");
     return this.#parse(envelope.data);
   }
 }

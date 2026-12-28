@@ -1,18 +1,18 @@
 // Opt-in billable exercise. Only controlled fictional scenes; never opens a game save.
 import {mkdir,writeFile,readFile} from "node:fs/promises";
 import {join} from "node:path";
-import {providerPresets,providerPayload,providerCompletion} from "../src/adapters/provider-api.ts";
+import {providerCompletion} from "../src/adapters/provider-api.ts";
+import {config,model,payload,replay} from "./mind-replay.ts";
 import {characterSystem} from "../src/content/town/mind-prompts.ts";
 import {turnResult} from "../src/interaction/mind/protocol.ts";
 
 const out=process.argv[2];
 if(!out||!process.env.OPENAI_API_KEY)throw Error("需要输出目录和已授权的环境连接");
 await mkdir(out); // Never bill a run that would overwrite earlier evidence.
-const model="gpt-6.2-sol",config={...providerPresets.openai,effort:"medium"};
 let count=0;
 export async function send(name,request){
   const {system,prompt,signal,settings}=request;
-  const {body,url}=providerPayload(config,model,system,prompt,settings.maxOutput,[],true);
+  const {body,url}=payload(request);
   if(url.href!=="https://api.openai.com/v1/responses"||body.store!==false||body.reasoning?.effort!=="medium")throw Error("模型参数与授权不符");
   const audit={name,request:body};
   const index=++count;
@@ -59,18 +59,13 @@ if(process.argv[3]==="v24"){
   const archive=process.argv[6],positions=new Map();
   const deliver=async(name,r)=>{
     const id=name.replace(/-lead-(voice|judge)$/u,"");
-    if(!archive||positions.get(id)===null)return send(name,r);
+    if(!archive)return send(name,r);
     const prior=JSON.parse(await readFile(join(archive,id+".json"),"utf8"));
     const i=positions.get(id)??0,n=prior.requests[i]?.n;
-    if(Number.isSafeInteger(n)){
-      const audit=JSON.parse(await readFile(join(archive,String(n).padStart(3,"0")+".json"),"utf8"));
-      const {body}=providerPayload(config,model,r.system,r.prompt,r.settings.maxOutput,[],true);
-      if(audit.name===name&&JSON.stringify(audit.request)===JSON.stringify(body)&&audit.sent&&audit.http===200&&
-        audit.model===model&&audit.effort==="medium"&&audit.status==="completed"&&audit.raw){
-        positions.set(id,i+1);console.log("同请求复用",name,n);return {text:audit.raw,replayed:n};
-      }
-    }
-    positions.set(id,null);return send(name,r);
+    if(!Number.isSafeInteger(n)||n<=0)throw Error("指定回放缺少原始请求，停止本组");
+    const audit=JSON.parse(await readFile(join(archive,String(n).padStart(3,"0")+".json"),"utf8"));
+    const text=replay(audit,name,r);
+    positions.set(id,i+1);console.log("同请求复用",name,n);return {text,replayed:n};
   };
   await trial24(out,deliver,Number(process.argv[4]),process.argv[5],process.argv[7]==="--join-last");
 }else if(["v22","v23"].includes(process.argv[3])){
@@ -85,12 +80,9 @@ if(process.argv[3]==="v24"){
   const deliver=async(name,r)=>{
     if(replayed===prefix)return send(name,r);
     const prior=JSON.parse(await readFile(join(archive,String(++replayed).padStart(3,"0")+".json"),"utf8"));
-    const {body}=providerPayload(config,model,r.system,r.prompt,r.settings.maxOutput,[],true);
-    if(prior.name!==name||!prior.sent||JSON.stringify(prior.request)!==JSON.stringify(body)||
-       prior.http!==200||prior.status!=="completed"||prior.model!==model||prior.effort!=="medium"||!prior.raw)
-      throw Error("断点前请求或回执不一致，停止回放");
+    const text=replay(prior,name,r);
     if(replayed===prefix)console.log("已核对并复用",replayed,"次回执");
-    return {text:prior.raw};
+    return {text};
   };
   await trial22(out,deliver,Number(process.argv[4]),process.argv[5],process.argv[3]);
 }else if(["v21","v21-chat","v21-opening"].includes(process.argv[3])){
@@ -160,9 +152,9 @@ if(process.argv[3]==="v24"){
           do{
             prior=JSON.parse(await readFile(join(archive,String(++replayed).padStart(3,"0")+".json"),"utf8"));
           }while(label==="关门"&&prior.name.startsWith("正常-"));
-          if(prior.name!==name||prior.status!=="completed"||prior.effort!=="medium"||prior.model!==model)throw Error("旧回执与场合不符");
+          const text=replay(prior,name,r);
           console.log("回放",replayed,name);
-          return {text:prior.raw};
+          return {text};
         }
         return await send(name,r);
       }

@@ -1,7 +1,5 @@
 import { dateIndex } from "./wind-index.ts";
-import { print, readingPrint } from "./album.ts";
 import { icon } from "./icons.ts";
-import { postcard, stampDate } from "./folio-elements.ts";
 import { publicArchiveKinds, fullArchiveKinds } from "./archive-presentation.ts";
 import { DAY_MS } from "../core/clock.ts";
 import { maxImportChars } from "../storage/timeline.ts";
@@ -16,7 +14,7 @@ function button(id:string,label:string) {
   const b=element("button","ui-button",label);b.type="button";b.id=id;return b;
 }
 
-export function createDateArchive(world:PlayerRuntime,wind=false) {
+export function createDateArchive(world:PlayerRuntime) {
   const node=element("section","archive-reader");
   const branch=element("select"),date=element("input"),kind=element("select");branch.id="archive-branch";date.id="archive-date";date.type="date";
   kind.id="archive-kind";let full:boolean|undefined;
@@ -33,17 +31,15 @@ export function createDateArchive(world:PlayerRuntime,wind=false) {
   const notice=element("p","settings-help");notice.id="archive-import-note";notice.setAttribute("role","status");
   const index=element("aside","archive-index"),page=element("article","archive-leaf");
   const heading=element("h3"),reader=element("header","archive-date-heading");
-  const picker=element("label","archive-date-pick"),picture=element("figure","archive-print"),map=postcard();
+  const picker=element("label","archive-date-pick");
   const paper=element("div","archive-paper"),explain=element("details","archive-source");
   heading.className="folio-date";date.setAttribute("aria-label","日期");
   picker.append(heading,date);reader.append(picker);
   explain.append(element("summary","","时间线说明"),info);
-  const days=wind?dateIndex("选择档案日期",day=>chooseDay(day),"history"):undefined;
-  if(days){
-    const files=element("details","archive-files");
-    files.append(element("summary","","档案管理"),actions,explain);
-    index.append(element("h2","wind-heading","生活档案"),days.list,reader,files,notice);
-  }else index.append(reader,picture,actions,notice,explain);
+  const days=dateIndex("选择档案日期",day=>chooseDay(day),"history");
+  const files=element("details","archive-files");
+  files.append(element("summary","","档案管理"),actions,explain);
+  index.append(element("h2","wind-heading","生活档案"),days.list,reader,files,notice);
   const visibility=element("p","archive-visibility");
   visibility.hidden=true;
   const eye=()=>{
@@ -68,7 +64,7 @@ export function createDateArchive(world:PlayerRuntime,wind=false) {
     const choices=book.choices(), selected=choices.find(c=>c.key===selectedId)??choices[0]!;
     selectedId=selected.key;
     // Current first, then newest to oldest. Only retained records count, including day exports.
-    const label=(c:typeof selected)=>c.live?"当前时间线":"历史 "+(choices.length-choices.indexOf(c));
+    const label=(c:typeof selected)=>c.live?"当前时间线":"历史 "+(choices.length-choices.indexOf(c))+(c.unsaved?" · 待导出":"");
     const options=choices.map(c=>[c.key,label(c)+" · "+isoDate(c.through)+(c.live?"":" "+timeLabel(c.through))] as const);
     const key=JSON.stringify(options);
     if (choicesKey!==key) {branch.replaceChildren(...options.map(([id,text])=>new Option(text,id)));choicesKey=key;}
@@ -78,15 +74,13 @@ export function createDateArchive(world:PlayerRuntime,wind=false) {
     date.min=isoDate(selected.from);date.max=isoDate(selected.through);
     if (selectedDate && (selectedDate<date.min || selectedDate>date.max)) selectedDate="";
     const chosen=selectedDate||date.max;
-    if(days){
-      const from=Date.parse(date.min),to=Date.parse(date.max);
-      const start=Math.min(to,Math.max(5*DAY_MS+from,Date.parse(chosen)+2*DAY_MS));
-      const dates=Array.from({length:6},(_,i)=>start-i*DAY_MS).filter(at=>at>=from).map(isoDate);
-      days.show(dates,chosen,undefined,selected.live?date.max:undefined);
-      reader.hidden=to-from<6*DAY_MS;
-      dateButtons.hidden=from===to;
-      setText(heading,"跳至日期　"+chosen);
-    }else stampDate(heading,chosen,true);
+    const from=Date.parse(date.min),to=Date.parse(date.max);
+    const start=Math.min(to,Math.max(5*DAY_MS+from,Date.parse(chosen)+2*DAY_MS));
+    const dates=Array.from({length:6},(_,i)=>start-i*DAY_MS).filter(at=>at>=from).map(isoDate);
+    days.show(dates,chosen,undefined,selected.live?date.max:undefined);
+    reader.hidden=to-from<6*DAY_MS;
+    dateButtons.hidden=from===to;
+    setText(heading,"跳至日期　"+chosen);
     if (document.activeElement!==date || !date.value) date.value=chosen;
     earlier.disabled=chosen===date.min;later.disabled=chosen===date.max;latest.disabled=!selectedDate;
     const origin=selected.origin;
@@ -106,11 +100,6 @@ export function createDateArchive(world:PlayerRuntime,wind=false) {
       // Printed matter belongs to the active life only. Imported timelines
       // cannot borrow a picture from a different world on the same date.
       const items=selected.live?world.scrapbook().filter(leaf=>leaf.day===chosen).flatMap(leaf=>leaf.items):[];
-      const recent=wind?[]:items.slice().reverse();
-      const photo=recent.find(i=>i.art)??recent.find(i=>i.site);
-      picture.hidden=!photo;
-      if(photo)picture.replaceChildren(photo.art?print(photo.art):readingPrint(photo)??map(photo.site),
-        element("figcaption","",(photo.place??"小镇")+"　"+timeLabel(photo.at)));
       const privateCount=rows.filter(e=>e.visibility).length;
       visibility.hidden=!privateCount;
       if(privateCount)visibility.replaceChildren(eye(),"仅全知视角可见");
@@ -144,7 +133,7 @@ export function createDateArchive(world:PlayerRuntime,wind=false) {
     if (!book) return;
     try {
       const suffix=day===undefined?"时间线":isoDate(day*DAY_MS);
-      const exported=await downloadFile("少女计划-"+suffix+".json",book.file(selectedId,day));
+      const exported=await book.exportFile(selectedId,day,text=>downloadFile("少女计划-"+suffix+".json",text));
       message=exported?"":"已取消。";refresh();
     } catch{message="档案下载失败，请重试。";refresh();}
   }
@@ -161,7 +150,7 @@ export function createDateArchive(world:PlayerRuntime,wind=false) {
     refresh();
   };
   // A scrapbook date belongs to the current life even if an imported timeline
-  // is open. Ordinary bookmark switches do not change the reader's selection.
+  // is open. Ordinary page switches do not change the reader's selection.
   function selectLiveDay(day:string){
     const live=book?.choices().find(choice=>choice.live);
     if(!live||day<isoDate(live.from)||day>isoDate(live.through))return false;

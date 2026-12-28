@@ -3,7 +3,7 @@ import type { InteractionOptions } from "../interaction/types.ts";
 
 export function interactionDefaults(): InteractionOptions {
   return {
-    personas:{},claims:{},activities:{},offers:{},stories:{},
+    personas:{},claims:{},offers:{},
     offerCues: { read: ["一起看书","一起读书"] },
     memory: { ...baselineMemory, aliases: [["海报","宣传画"],["颜料","底色","画材"],["同桌","同学"],["停课","课取消","不上课"]] },
     trustThreshold: 45, adviceTrustAdjustment: 4, deferMin: 25, replyWindowMin: 240, initiativeMinute: 17 * 60 + 10,

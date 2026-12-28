@@ -1,4 +1,4 @@
-import {mkdtemp,readFile,stat} from "node:fs/promises";
+import {mkdtemp,readFile,lstat} from "node:fs/promises";
 import {join} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {readManualSave} from "../../src/storage/schemas.ts";
@@ -6,10 +6,13 @@ import {recordAction} from "../../tools/frontend-browser.mjs";
 import {ownedDialog} from "./native-ui.mjs";
 export async function exportedNative(app,tmp){
   const p=app.page;await recordAction(p,"save");
+  return observeNativeExport(p,tmp,path=>ownedDialog(app,"save",path,()=>p.locator("#save-file").click()));
+}
+export async function observeNativeExport(p,tmp,save){
   // Each real export has a private empty folder. Preserve the product's own
   // suggested name instead of relying on WM_SETTEXT updating the shell's model.
   const dir=await mkdtemp(join(tmp,"native-save-")),suggestion="少女计划-朝仓澪存档.json",path=join(dir,suggestion);
-  const inspect=async file=>{try{const f=await stat(file);return {exists:true,bytes:f.size,regular:f.isFile()};}
+  const inspect=async file=>{try{const f=await lstat(file);return {exists:true,bytes:f.size,regular:f.isFile()&&f.nlink===1};}
     catch(e){if(e.code==="ENOENT")return {exists:false};return {exists:null,error:e.code??e.name};}};
   const official=()=>Promise.race([p.evaluate(()=>{
     const s=document.querySelector("#settings-note")?.textContent?.trim()??"";
@@ -17,11 +20,11 @@ export async function exportedNative(app,tmp){
   }).catch(()=>"unavailable"),sleep(900).then(()=>"unavailable")]);
   let outcome,parseType=null;
   try{
-    await ownedDialog(app,"save",path,()=>p.locator("#save-file").click());
+    await save(path);
     const deadline=Date.now()+10_000;
     do{
       outcome=await inspect(path);
-      if(outcome.error)break;
+      if(outcome.error||(outcome.exists&&!outcome.regular))break;
       if(outcome.regular&&outcome.bytes>0){
         try{const v=await readFile(path,"utf8");readManualSave(v);return v;}
         catch(e){parseType=e.code??e.name;break;}

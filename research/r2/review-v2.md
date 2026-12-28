@@ -1,6 +1,6 @@
 # R2 v2 复审：先有线索，再聊那件事
 
-2026-12-04，修订同一 PR #53。正式方案、B 组和原 C/D v1 不动；现在的 C/D 默认使用 v2，`--revision=1` 仍可复现原试验版本。[新版盲评](evidence/review-v2/blind.md)分别列模型原文与实际送达；评完再开[索引](evidence/review-v2/answer-key.json)和[指标](evidence/review-v2/metrics.json)。
+2026-12-04，修订同一 PR #53。正式方案、B 组和原 C/D v1 不动；现在的 C/D 默认使用 v2，当时的实验版本留在历史提交，当前脚本不再提供版本切换。[新版盲评](evidence/review-v2/blind.md)分别列模型原文与实际送达；评完再开[索引](evidence/review-v2/answer-key.json)和[指标](evidence/review-v2/metrics.json)。
 
 ## 主动开口：最终发出的材料说了算
 
@@ -27,8 +27,7 @@
 有线索、预算裁剪和主动沉默已由程序测试覆盖，未在本次真实模型复测中遇到。Sol low 的整套结果仍是 v1；新版自然度和更长时间的人格漂移仍由后续独立试玩判断。
 
 ```powershell
-node research/r2/run.mjs program research/r2/review-program opening door wall envelope --revision=2
-node research/r2/run.mjs luna research/r2/review-luna opening door wall envelope --revision=2
+node research/r2/run.mjs program research/r2/review-program opening door wall envelope
 ```
 
 类型检查、85 项相关测试、P0/P1 历史重放与正式 HTML 离线冒烟通过。正式入口继续读取原来的请求和存档。

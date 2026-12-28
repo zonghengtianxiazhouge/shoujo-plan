@@ -14,7 +14,7 @@ const runs=await Promise.all(dirs.map(async dir=>({
 assert.equal(new Set(runs.map(r=>r.manifest.preset.model)).size,2);
 for(const {manifest,calls,trials} of runs) {
   assert.equal(manifest.suite,"spoken-v01");
-  assert.equal(manifest.languageRevision,2);
+  assert.deepEqual(manifest.languageRules,{A:"control",D:"intent"});
   assert.deepEqual(manifest.arms,["A","D"]);
   assert.deepEqual(manifest.scenes,spokenScenes);
   assert.equal(trials.length,48);

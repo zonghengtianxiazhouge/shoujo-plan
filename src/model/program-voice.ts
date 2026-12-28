@@ -1,16 +1,8 @@
 import type { Json } from "../core/json.ts";
 import { row } from "../story/schema.ts";
 
-const legacyEdition="r-series-program-voice.v1";
 export const programVoiceEdition="r-series-program-voice.v2";
-const historicalLines=[
-  {id:"private-01",kind:"private",text:"这个我不想说。"},
-  {id:"private-02",kind:"private",text:"这事先别提了吧。"},
-  {id:"private-03",kind:"private",text:"我不想聊这个。"},
-  {id:"surprise-01",kind:"surprise",text:"真的吗…？"},
-  {id:"surprise-02",kind:"surprise",text:"诶，还有这回事？"},
-] as const; // Read already delivered v1 receipts; never offer these lines again.
-const unchangedLines=[
+export const programVoiceLines=[
   {id:"recall-01",kind:"recall",text:"啊…有这件事吗…",light:true},
   {id:"recall-02",kind:"recall",text:"我完全没有印象了…"},
   {id:"recall-03",kind:"recall",text:"我不记得有这种事情发生"},
@@ -24,9 +16,6 @@ const unchangedLines=[
   {id:"unseen-05",kind:"not_told",text:"她没跟我提过。"},
   {id:"unknown-01",kind:"unknown",text:"这个我不清楚。"},
   {id:"unknown-02",kind:"unknown",text:"不知道诶。",light:true},
-] as const;
-
-export const programVoiceLines=[...unchangedLines,
   {id:"unknown-03",kind:"unknown",text:"嗯？这我答不上来。",light:true},
   {id:"unknown-04",kind:"unknown",text:"这个呀……我不知道。",light:true},
   {id:"unknown-05",kind:"unknown",text:"唔，我不清楚。"},
@@ -47,11 +36,9 @@ export const programVoiceLines=[...unchangedLines,
 
 export type Situation=typeof programVoiceLines[number]["kind"];
 export type ProgramVoiceRequest={kind:"unknown"|"recall";ref:string|null;pick?:string};
-type LegacyKind=typeof historicalLines[number]["kind"];
-type LegacyRequest={kind:ProgramVoiceRequest["kind"]|LegacyKind;ref:string|null};
-export type ProgramVoiceReceipt=
-  |{edition:typeof programVoiceEdition;id:string;kind:Situation;request:ProgramVoiceRequest}
-  |{edition:typeof legacyEdition;id:string;kind:Situation|LegacyKind;request:LegacyRequest};
+export type ProgramVoiceReceipt={
+  edition:typeof programVoiceEdition;id:string;kind:Situation;request:ProgramVoiceRequest;
+};
 
 const pickID=(v:Json|undefined)=>typeof v==="string"&&/^[a-z-]+-\d{2}$/u.test(v);
 export function readProgramRequest(raw:Json, options?:Json):ProgramVoiceRequest|undefined {
@@ -72,14 +59,12 @@ export function readProgramRequest(raw:Json, options?:Json):ProgramVoiceRequest|
 
 export function readProgramVoice(raw:Json, text:string):ProgramVoiceReceipt {
   const o=row(raw,"edition id kind request","程序原话回执");
-  const older=o.edition===legacyEdition;
-  const request=row(o.request,older?"kind ref":"kind ref pick","程序原话来源");
-  const line=(older ? [...unchangedLines,...historicalLines] : programVoiceLines).find(p=>p.id===o.id);
-  if(!line||!older&&o.edition!==programVoiceEdition||line.kind!==o.kind||line.text!==text||
-    !["unknown","recall",...older?["private","surprise"]:[]].includes(String(request.kind))||
+  const request=row(o.request,"kind ref pick","程序原话来源");
+  const line=programVoiceLines.find(p=>p.id===o.id);
+  if(!line||o.edition!==programVoiceEdition||line.kind!==o.kind||line.text!==text||
+    (request.kind!=="unknown"&&request.kind!=="recall")||
     (request.kind==="recall"?typeof request.ref!=="string"||!/^m-\d+$/u.test(request.ref):request.ref!==null)||
     request.pick!==undefined&&(!pickID(request.pick)||request.pick!==line.id))
     throw Error("程序原话版本、文字或出处不符");
-  return older ? {edition:legacyEdition,id:line.id,kind:line.kind,request:request as LegacyRequest} :
-    {edition:programVoiceEdition,id:line.id,kind:line.kind as Situation,request:request as ProgramVoiceRequest};
+  return {edition:programVoiceEdition,id:line.id,kind:line.kind,request:request as ProgramVoiceRequest};
 }

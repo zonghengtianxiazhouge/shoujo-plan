@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {workTableFixture} from "../../tests/fixtures/observation-work-table.ts";
 import {readManualSave,writeManualSave} from "../../src/storage/schemas.ts";
-import {playObservation} from "../../tools/observation-live-browser.mjs";
+import {playObservation,verifyWorkTableFraming} from "../../tools/observation-live-browser.mjs";
 import {exportedNative} from "./manual-json-observation.mjs";
 import {restore,requireScene} from "./game.mjs";
 
@@ -16,6 +16,7 @@ export async function verifyLiveObservation(app,tmp,mark){
   await restore(app,writeManualSave(run.snapshot()),tmp);
   assert.equal(await cue.isVisible(),false,"读档页不能作证");
   await requireScene(p);
+  await verifyWorkTableFraming(p,mark);
   const settled=await playObservation(p,fact.at,mark);
   const saved=await exportedNative(app,tmp),snapshot=readManualSave(saved);
   assert.equal(snapshot.world.nowMs,settled);

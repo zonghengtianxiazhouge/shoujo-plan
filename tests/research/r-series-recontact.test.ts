@@ -13,6 +13,7 @@ import type { TaskPort,TaskRequest } from "../../src/model/tasks.ts";
 import { playerRuntime } from "../../src/player/runtime.ts";
 import { localLifeMechanisms } from "../../src/r3/local-life.ts";
 import { readRuntimeCache,writeRuntimeCache } from "../../src/storage/schemas.ts";
+import {heldResponse} from "./held-response.ts";
 
 const text="有件事想跟你聊聊。";
 const branch={id:"life-00000000000000000000000000000019",parent:null,forkAt:null};
@@ -68,69 +69,63 @@ function foreground(snapshot:EngineSnapshot,service:TaskPort) {
   }};
 }
 
-test("试验局独立推进 2/12/40 小时，玩家恢复只处理当前意愿；多一次唤醒不是多一次动机",async()=>{
+const line={text:JSON.stringify({say:text,refs:[],intention:{decision:"none",offerRef:null}})};
+test("前台恢复：仿真已推进的小时不再补时，每次额外唤醒都和原轨对照",async t=>{
   const {normal,extra,scheduled,app}=start();
-  const rows=[];
-  for(const hours of [2,12,40])for(const [control,initial] of [[false,normal],[true,extra]] as const){
-    const calls:(Pick<TaskRequest,"task"|"prompt"|"system">&{history:TaskRequest["history"]|null})[]=[];
-    const p=app(initial,hours,{async respond(req){
-      calls.push({task:req.task,prompt:req.prompt,system:req.system,history:req.history??null});
-      return {text:JSON.stringify({say:text,refs:[],intention:{decision:"none",offerRef:null}})};
+  const probe=async(initial:EngineSnapshot,hours:number)=>{
+    const calls:Pick<TaskRequest,"task"|"prompt"|"system"|"history">[]=[];
+    const p=app(initial,hours,{async respond(r){
+      const {task,prompt,system,history}=r;
+      calls.push({task,prompt,system,...(history?{history}:{})});
+      return line;
     }});
-    try {
+    try{
       await p.wakeAfter(hours);
-      const before=p.read();
-      assert.equal(calls.length,0);
-      assert.deepEqual(state(before).turns,{});
-      const pending=state(before).intents.lead;
+      const before=p.read(),pending=state(before).intents.lead;
+      assert.deepEqual([calls.length,state(before).turns],[0,{}]);
       assert.equal(pending?.at,scheduled+(hours===40?DAY_MS:0));
-      await p.world.interact(g=>g.drain()); // Explicit return to the foreground, not a timer in the closed interval.
-      const after=p.read(), turns=Object.values(state(after).turns);
-      assert.deepEqual(calls.map(c=>c.task),hours===2?["express"]:[]);
-      assert.equal(turns.length,hours===2?1:0);
-      assert.ok(Object.values(state(after).memories).flat().every(m=>m.source!=="heard"),"没有替玩家补来话");
-      if(hours===2){
-        assert.equal(turns[0]!.input,null);
-        assert.equal(turns[0]!.reply?.text,text);
-        assert.equal(turns[0]!.reply?.at,scheduled+hours*HOUR);
-      }else assert.ok(!Object.values(state(after).jobs).some(j=>j.task==="express"),"当前无联系意愿不是表达失败");
-      rows.push({hours,oneExtraWake:control,pending,initial,offlineBeforeForeground:before,afterForeground:after,calls});
-    } finally {p.world.close();}
+      await p.world.interact(g=>g.drain());
+      const after=p.read(),{turns,jobs,memories}=state(after);
+      assert.ok(Object.values(memories).flat().every(m=>m.source!=="heard"));
+      assert.deepEqual(calls.map(r=>r.task),hours===2?["express"]:[]);
+      assert.deepEqual(Object.values(turns).map(r=>[r.input,r.reply?.text,r.reply?.at]),
+        hours===2?[[null,text,scheduled+hours*HOUR]]:[]);
+      if(hours>2)assert.ok(!Object.values(jobs).some(j=>j.task==="express"));
+      return {hours,oneExtraWake:initial===extra,pending,initial,offlineBeforeForeground:before,afterForeground:after,calls};
+    }finally{p.world.close();}
+  };
+  const rows=[];
+  for(const hours of [2,12,40]){
+    const baseline=await probe(normal,hours),duplicate=await probe(extra,hours);
+    assert.deepEqual(baseline.pending,duplicate.pending);
+    assert.deepEqual(baseline.calls.map(c=>c.task),duplicate.calls.map(c=>c.task));
+    t.diagnostic(hours+" h: "+baseline.calls.length+" 次前台机会");
+    rows.push(baseline,duplicate);
   }
   await record("return",{scope:"program time and deterministic dialogue port; not real model",seed:19,scheduled,rows,externalModelRequests:0});
 });
 
-test("同一可联系回合：本人可以沉默，玩家提前关闭则迟到草稿不可送达",async()=>{
+test("沉默是本人选择，关闭中的回答则不能成为沉默或对话",async()=>{
   const {normal,app}=start();
   const silent=app(normal,2,{async respond(){return {text:'{"silence":true}'};}});
   let silence:EngineSnapshot;
-  try {
-    await silent.wakeAfter(2);
-    await silent.world.interact(g=>g.drain());
+  try{
+    await silent.wakeAfter(2);await silent.world.interact(g=>g.drain());
     silence=silent.read();
-    const [t]=Object.values(state(silence).turns);
-    assert.equal(t?.input,null);
-    assert.equal(t?.reply,null);
-    assert.ok(t?.silence);
-  } finally {silent.world.close();}
-
-  let signal:AbortSignal|undefined;
-  let enter!:()=>void, release!:(result:{text:string})=>void;
-  const ready=new Promise<void>(resolve=>{enter=resolve;}), delayed=new Promise<{text:string}>(resolve=>{release=resolve;});
-  const closing=app(normal,2,{async respond(r){signal=r.signal;enter();return delayed;}});
-  try {
+    assert.deepEqual(Object.values(state(silence).turns).map(v=>[v.input,v.reply,!!v.silence]),[[null,null,true]]);
+  }finally{silent.world.close();}
+  const gate=heldResponse<typeof line>(),closing=app(normal,2,gate);
+  try{
     await closing.wakeAfter(2);
     const work=closing.world.interact(g=>g.drain());
-    await Promise.race([ready,work.then(()=>{throw Error("关闭夹具未到达可联系机会");})]);
+    const {signal}=await gate.reached(work);
     const waiting=closing.world.game!.journal().conversation.at(-1);
     assert.ok(waiting?.id.startsWith("initiative-")&&!waiting.reply);
-    closing.world.close();
-    assert.ok(signal?.aborted);
-    release({text:JSON.stringify({say:text,refs:[],intention:{decision:"none",offerRef:null}})});
-    await work;
+    closing.world.close();assert.ok(signal?.aborted);
+    gate.answer(line);await work;
     const closed=closing.read();
-    assert.ok(Object.values(state(closed).turns).every(t=>t.input===null&&t.reply===null&&!t.silence));
-    assert.doesNotMatch(writeRuntimeCache({snapshot:closed,checkpointWallMs:0}),/有件事想跟你聊聊/u);
+    assert.ok(Object.values(state(closed).turns).every(r=>r.input===null&&r.reply===null&&!r.silence));
+    assert.ok(!writeRuntimeCache({snapshot:closed,checkpointWallMs:0}).includes(text));
     await record("silence-and-close",{scope:"controlled silence and delayed local draft",externalModelRequests:0,
       silence,waiting,closed,providerSignalAborted:signal.aborted,lateDraft:text});
   } finally {closing.world.close();}

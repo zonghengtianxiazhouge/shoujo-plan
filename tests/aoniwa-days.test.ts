@@ -15,6 +15,7 @@ import { sendLifeInput } from "../src/life/runtime.ts";
 import { MINUTE, type Fact,type Person,type Stock } from "../src/life/types.ts";
 import { observeWorld } from "../src/observation/adapter.ts";
 import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
+import { advanceTogether, forkSave, rejectEdits } from "./fixtures/world-contract.ts";
 
 const town=officialTown(),life=town.config.life;
 const start=()=>town.start(undefined,"aoniwa");
@@ -28,7 +29,48 @@ const save=(e:Game)=>readManualSave(writeManualSave(e.snapshot()));
 const actions=(e:Game)=>e.snapshot().journal.filter(h=>h.id==="life.action")
   .map(h=>({at:h.atMs,...h.payload as Fact}));
 
-test("四人两个教学周，不干预：有准备和结算的午饭，下午上完课；取消上午课不等于必须先去学校",()=>{
+function atTime(when:number) {
+  const world=start();
+  time(world,when);
+  return world;
+}
+
+// The observer must be passive. Save once at a visible phase, then compare
+// the continuous world with a reader resuming just before the next change.
+function cross(e:Game,due:number) {
+  const fork=forkSave(e,town.restore);
+  const delta=due-e.nowMs;
+  assert.ok(delta>0);
+  time(e,due);
+  fork.advanceVirtual(delta-1);
+  fork.advanceVirtual(1);
+  assert.deepEqual(fork.snapshot(),e.snapshot());
+  return fork;
+}
+
+type Actions=ReturnType<typeof actions>;
+function inspectDay(actor:string,day:number,starts:Actions,done:Actions,after:Set<string>) {
+  const todays=done.filter(x=>dayNumber(x.at)===day);
+  assert.ok(todays.filter(x=>["milk","pudding"].includes(x.action)).length<=1);
+  assert.ok(todays.filter(x=>["riverside","street-walk","park-bench"].includes(x.action)).length<3);
+  if ([0,6].includes(weekDay(day))) return;
+  const noon=day*DAY_MS+720*MINUTE,bell=noon+90*MINUTE;
+  const meals=todays.filter(h=>h.at>=noon&&h.at<bell&&eating.includes(h.action));
+  assert.equal(meals.length,1,actor+" "+day);
+  const meal=meals[0]!,before=done.filter(h=>h.at<meal.at);
+  if(meal.action==="eat-lunch")assert.equal(before.at(-1)?.action,"buy-lunch");
+  else assert.ok(before.some(h=>["cook","cook-fresh","buy-bento"].includes(h.action)));
+  for (const step of starts.filter(h=>h.at>=noon&&h.at<bell)) {
+    if (step.destination&&matches(life,step.place,"school")) assert.ok(matches(life,step.destination,"school"));
+    if (step.at>=meal.at&&!["idle","walk"].includes(step.action)) after.add(step.action);
+  }
+  const lesson=starts.find(h=>h.at===bell&&h.action==="afternoon-class");
+  assert.ok(lesson);
+  assert.equal(todays.find(h=>h.serial===lesson.serial)?.at,bell+150*MINUTE);
+  return meal.place;
+}
+
+test("四人两周的因果账：备餐、休息、上课、放学和居家活动各有来由",()=>{
   const e=start(),first=dayNumber(e.nowMs);
   e.advanceVirtual(12*DAY_MS);
   const facts=actions(e);
@@ -73,25 +115,8 @@ test("四人两个教学周，不干预：有准备和结算的午饭，下午�
       assert.ok(!["convenience","bookstore","cafe","river","park","street","cinema"].includes(f.destination!));
     }
     for(let day=first+1;day<=first+12;day++){
-      const snacks=done.filter(x=>dayNumber(x.at)===day&&["milk","pudding"].includes(x.action));
-      assert.ok(snacks.length<=1);
-      const errands=done.filter(x=>dayNumber(x.at)===day&&["riverside","street-walk","park-bench"].includes(x.action));
-      assert.ok(errands.length<3);
-      if(!weekDay(day)||weekDay(day)===6)continue;
-      const noon=day*DAY_MS+720*MINUTE,bell=noon+90*MINUTE;
-      const a=done.filter(h=>h.at>=noon&&h.at<bell&&eating.includes(h.action));
-      assert.equal(a.length,1,actor+" "+day);
-      meals++;sites.add(a[0]!.place);
-      const before=done.filter(h=>h.at<a[0]!.at);
-      if(a[0]!.action==="eat-lunch")assert.equal(before.at(-1)?.action,"buy-lunch");
-      else assert.ok(before.some(h=>["cook","cook-fresh","buy-bento"].includes(h.action)));
-      for(const h of starts.filter(h=>h.at>=noon&&h.at<bell)){
-        if(h.destination&&matches(life,h.place,"school"))assert.ok(matches(life,h.destination,"school"));
-        if(h.at>=a[0]!.at&&h.action!=="idle"&&h.action!=="walk")after.add(h.action);
-      }
-      const lesson=starts.find(h=>h.at===bell&&h.action==="afternoon-class");
-      assert.ok(lesson);
-      assert.equal(done.find(h=>h.serial===lesson.serial)?.at,bell+150*MINUTE);
+      const place=inspectDay(actor,day,starts,done,after);
+      if (place) {meals++;sites.add(place);}
     }
   }
   assert.equal(meals,40);
@@ -104,25 +129,28 @@ test("四人两个教学周，不干预：有准备和结算的午饭，下午�
   assert.ok(lunch.at<exam.at+23*MINUTE);
 });
 
-test("临时提前的铃声：明明够下楼，却不够买、吃、回来，宁可留在原地",()=>{
-  const e=start();
-  time(e,at(11,59));
+test("午饭须为买、吃、回班全程留时间，不能只算下楼",()=>{
+  const e=atTime(at(11,59));
   sendLifeInput(e,{type:"schedule",actor:"rina",day:dayNumber(e.nowMs),id:"afternoon-class",
     override:{start:732,window:150,place:"classroom"}});
   time(e,at(12,4));
   const p=person(e,"rina");
   assert.equal(view(e).location,"classroom");
   assert.ok(p.decision!.candidates.some(c=>c.source.endsWith("→buy-lunch")&&c.reason==="not-enough-time"));
-  time(e,at(12,12));
+  cross(e,at(12,12));
   assert.equal(view(e).action?.id,"afternoon-class");
 });
 
-test("同一页小说：只有能吃到、又会挤掉午饭的情况下才先放下",()=>{
-  const e=start(),day=monday+2*DAY_MS;
-  time(e,day+719*MINUTE);
-  const same=save(e);
-  const trace=(bell:number,closed=false)=>{
-    const f=town.restore(same);
+test("同一页小说与午餐的取舍只看时间窗、供应；不篡改阅读偏好分",()=>{
+  const day=monday+2*DAY_MS;
+  const page=save(atTime(day+719*MINUTE));
+  const scores=new Set<number|null>();
+  for (const [bell,closed,expected] of [
+    [810,false,["read","buy-lunch","eat-lunch"]],
+    [770,false,["buy-lunch","eat-lunch"]],
+    [770,true,["read"]]
+  ] as const) {
+    const f=town.restore(page);
     if(bell!==810)sendLifeInput(f,{type:"schedule",actor:"shiori",id:"afternoon-class",
       day:dayNumber(day),override:{start:bell,window:150,place:"classroom"}});
     if(closed)sendLifeInput(f,{type:"environment",place:"canteen",closed:true});
@@ -132,20 +160,16 @@ test("同一页小说：只有能吃到、又会挤掉午饭的情况下才先�
     time(f,day+bell*MINUTE);
     assert.equal(view(f,"shiori").action!.id,"afternoon-class");
     const done=actions(f).filter(h=>h.actor==="shiori"&&h.phase==="complete"&&h.at>=day+720*MINUTE);
-    return {choice,activities:done.filter(h=>["read","buy-lunch","eat-lunch"].includes(h.action)).map(h=>h.action)};
-  };
-  const normal=trace(810),short=trace(770),shut=trace(770,true);
-  assert.deepEqual(normal.activities,["read","buy-lunch","eat-lunch"]);
-  assert.deepEqual(short.activities,["buy-lunch","eat-lunch"]);
-  assert.deepEqual(shut.activities,["read"]);
-  assert.equal(short.choice.reason,"last-window");
-  assert.equal(short.choice.score,normal.choice.score);
-  assert.equal(shut.choice.score,normal.choice.score);
+    const finished=done.filter(h=>["read","buy-lunch","eat-lunch"].includes(h.action));
+    assert.deepEqual(finished.map(h=>h.action),expected);
+    if (bell===770&&!closed) assert.equal(choice.reason,"last-window");
+    scores.add(choice.score);
+  }
+  assert.equal(scores.size,1);
 });
 
-test("在楼梯上暂停、存读与显式模拟：步数不倒退，不重复点单。拒收伪造里程",()=>{
-  const e=start();
-  time(e,at(12,3));
+test("楼梯暂停与读档：禁用实验倍率，保留原有里程，篡改距离会被拒绝",()=>{
+  const e=atTime(at(12,3));
   const before=view(e);
   assert.deepEqual(before.journey?.nodes,["classroom","canteen"]);
   assert.equal(before.journey?.metres,110.5);
@@ -156,9 +180,12 @@ test("在楼梯上暂停、存读与显式模拟：步数不倒退，不重复�
   const file=save(e),loaded=town.restore(file);
   assert.equal(loaded.paused,true);
   assert.deepEqual(view(loaded),before);
-  const edited=file.world.attributes["life.person.rina"] as Person;
-  edited.active.find(r=>r.route)!.route!.legs![0]!.metres=1;
-  assert.throws(()=>town.restore(file),/出发路程/);
+  rejectEdits(file,town.restore,{
+    "缩短路程": s=>{
+      const edited=s.world.attributes["life.person.rina"] as Person;
+      edited.active.find(r=>r.route)!.route!.legs![0]!.metres=1;
+    }
+  },/出发路程/);
   e.setPaused(false);loaded.setPaused(false);
   const next=at(13,31);
   assert.equal(loaded.catchUp(10000).advancedMs,0,"新存档不带走试验倍率");
@@ -170,38 +197,38 @@ test("在楼梯上暂停、存读与显式模拟：步数不倒退，不重复�
   assert.deepEqual(loaded.snapshot(),e.snapshot());
 });
 
-test("下楼时锁食堂：走到门口折返，不买单，不把人丢回讲台",()=>{
-  const e=start();time(e,at(12,3));
+test("下楼时锁食堂：抵达后才折返，往返都不是传送，也没有账单",()=>{
+  const e=atTime(at(12,3));
   const out=view(e),money=person(e,"rina").resources.cny;
   sendLifeInput(e,{type:"environment",place:"canteen",closed:true});
   assert.deepEqual(view(e).journey,out.journey);
-  time(e,out.action!.due);
+  cross(e,out.action!.due);
   const back=view(e);
   assert.equal(back.location,null);
   assert.deepEqual(back.journey?.nodes,["canteen","classroom"]);
   assert.equal(back.journey?.legProgress,0);
-  time(e,back.action!.due);
+  cross(e,back.action!.due);
   assert.equal(view(e).location,"classroom");
   assert.equal(person(e,"rina").resources.cny,money);
   assert.equal(actions(e).filter(h=>h.actor==="rina"&&h.action==="buy-lunch").length,0);
 });
 
-test("早市先付款再入袋，吃过再扣一片。次日换货不改家中面包的日期",()=>{
-  const e=start();time(e,at(7,25));
+test("早市收银前一毫秒重启：入袋四片，早餐只扣一片，次日不随店里换货延长保质期",()=>{
+  const e=atTime(at(7,25));
   const run=view(e,"lead").action!;
   assert.equal(run.id,"loaf");
   time(e,run.due-1);
   const before=person(e,"lead"),stock=(e.attribute(MARKET) as Stock).loaf![0]!;
   assert.equal(before.place,"bakery");
   assert.equal(before.resources.slice??0,0);
-  const read=town.restore(save(e));
-  read.advanceVirtual(1);
+  const read=forkSave(e,town.restore);
+  advanceTogether(e,read,1);
   const got=person(read,"lead"),food=view(read,"lead").action!;
   assert.equal(before.resources.cny!-got.resources.cny!,4);
   assert.equal(got.resources.slice,4);
   assert.equal(food.id,"eat-bread");
   assert.ok(food.seat?.startsWith("bread-"));
-  time(read,food.due);
+  advanceTogether(e,read,food.due-read.nowMs);
   assert.equal(person(read,"lead").resources.slice,3);
   const trip=view(read,"lead").journey!;
   assert.equal(trip.nodes[0],"bakery");
@@ -215,13 +242,12 @@ test("早市先付款再入袋，吃过再扣一片。次日换货不改家中�
   assert.deepEqual(eat.map(f=>f.place),["bakery","room"]);
 });
 
-test("三餐包：走到超市不等于买到；一笔售价、三份食材，共用货架上的真实到期日",()=>{
-  const e=start();time(e,at(16,18));
+test("超市三餐包：只在付款时刻减少一件库存并取得三份同期限材料",()=>{
+  const e=atTime(at(16,18));
   const stock=()=>(e.attribute(MARKET) as Stock).pantry![0]!;
   const before=person(e,"lead"),pack=stock();
   assert.equal(view(e,"lead").action?.id,"pantry");
-  const loaded=town.restore(save(e));
-  time(e,view(e,"lead").action!.due);time(loaded,e.nowMs);
+  const loaded=cross(e,view(e,"lead").action!.due);
   const p=person(e,"lead");
   assert.equal(before.resources.cny!-p.resources.cny!,15);
   assert.equal(p.resources["raw-basic"]!-before.resources["raw-basic"]!,3);
@@ -230,76 +256,73 @@ test("三餐包：走到超市不等于买到；一笔售价、三份食材，�
   assert.deepEqual(person(loaded,"lead"),p);
 });
 
-test("一班人不是同时到窗口。空窗没有排队，体育课那天有人提前到",()=>{
+test("食堂波次：席位不重复，服务时段有序，空窗与周末不排队",()=>{
   const calls=lunchWave(1);
   assert.equal(new Set(calls.map(c=>c.seat)).size,15);
-  for(const [i,c] of calls.entries()){
-    assert.ok(c.ready<c.served&&c.served<c.leave);
-    if(i)assert.ok(c.served>calls[i-1]!.served);
+  let previous=-Infinity;
+  for(const {ready,served,leave} of calls) {
+    assert.ok(ready<served&&served<leave);
+    assert.ok(previous<served);
+    previous=served;
   }
-  assert.equal(lunchWait(1,710),0);
+  for(const [day,minute] of [[1,710],[1,748],[0,726]] as const)
+    assert.equal(lunchWait(day,minute),0);
   assert.ok(lunchWait(1,726)>1);
-  assert.equal(lunchWait(1,748),0);
-  assert.equal(lunchWait(0,726),0);
   assert.ok(lunchWave(2).some(c=>c.ready<720));
 });
 
-test("等餐、同桌和分桌都看现场，换视角或读档不会重新排座，不会自动算作约会",()=>{
-  const e=start();
-  time(e,at(12,5));
+test("换视角和读档保留实际排队、座位与同桌关系，重叠座位拒绝恢复",()=>{
+  const e=atTime(at(12,5));
   const waiting=view(e),first=waiting.present.find(p=>p.id==="chinatsu")!;
   assert.ok(waiting.action?.queue&&first.queue);
   assert.ok(first.queue.due<waiting.action.due);
   assert.equal(first.queue.due,view(e,"chinatsu").action!.due);
-  time(e,at(12,12));
+  const alternate=cross(e,at(12,12));
   const rina=view(e),other=view(e,"chinatsu");
   const seat=rina.action!.seat;
   assert.ok(seat&&other.action?.seat&&seat!==other.action.seat);
   assert.deepEqual(other.action.partners,[]);
   assert.equal(other.present.find(p=>p.id==="rina")!.seat,seat);
   assert.equal(rina.present.find(p=>p.id==="chinatsu")!.seat,other.action.seat);
-  const snap=save(e);
-  assert.deepEqual(view(town.restore(snap)),rina);
-  (snap.world.attributes["life.person.chinatsu"] as Person).active.find(r=>r.seat)!.seat=seat;
-  assert.throws(()=>town.restore(snap),/座位重复/);
-  const opposite=(affinity:number)=>new Map([["east-window",affinity]]);
-  assert.equal(takeSeat(opposite(65),67,61,.2),"east-hall");
-  assert.equal(takeSeat(opposite(19),67,61,.2),"west-window");
-  assert.equal(takeSeat(opposite(32),25,33,-.8),"west-window");
-  assert.equal(takeSeat(opposite(32),67,61,.8),"east-hall");
+  assert.deepEqual(view(alternate),rina);
+  assert.deepEqual(view(alternate,"chinatsu"),other);
+  rejectEdits(e.snapshot(),town.restore,{
+    "抢占座位": s=>{(s.world.attributes["life.person.chinatsu"] as Person).active.find(r=>r.seat)!.seat=seat;}
+  },/座位重复/);
+  for (const [affinity,social,ease,outward,expected] of [
+    [65,67,61,.2,"east-hall"],[19,67,61,.2,"west-window"],[32,25,33,-.8,"west-window"],[32,67,61,.8,"east-hall"]
+  ] as const) assert.equal(takeSeat(new Map([["east-window",affinity]]),social,ease,outward),expected);
 });
 
-test("同一盒饭，天台开门可以带走吃，关门就换个地方。餐具、座位、结算跟着本人",()=>{
-  const a=start();
-  time(a,at(11,59));
-  const b=town.restore(save(a));
-  const lunchbox=person(a,"lead").resources["packed-meal"]!;
+test("同一盒饭只消耗一次：天台关闭改变用餐地点与设施而非付款记录",()=>{
+  const original=atTime(at(11,59)),lunchbox=person(original,"lead").resources["packed-meal"]!;
   assert.ok(lunchbox>0);
-  sendLifeInput(b,{type:"environment",place:"rooftop",closed:true});
-  time(b,at(12,10));time(a,b.nowMs);
-  for(const [day,where,facility] of [[a,"rooftop","bench"],[b,"classroom","desk"]] as const){
+  const file=save(original);
+  for(const [where,facility] of [["rooftop","bench"],["classroom","desk"]] as const){
+    const day=town.restore(file);
+    if (where==="classroom") sendLifeInput(day,{type:"environment",place:"rooftop",closed:true});
+    time(day,at(12,10));
     const frame=view(day,"lead");
     assert.equal(frame.location,where);
     assert.equal(frame.action?.facility,facility);
     assert.equal(frame.action?.id,"eat-home");
     assert.equal(!!frame.action?.seat,where==="rooftop");
-    const loaded=town.restore(save(day));
-    time(loaded,frame.action!.due);
+    const loaded=cross(day,frame.action!.due);
     assert.equal(person(loaded,"lead").resources["packed-meal"],lunchbox-1);
     assert.equal(actions(loaded).filter(a=>a.action==="buy-lunch"&&a.actor==="lead").length,0);
   }
 });
 
-test("同一声集合铃，分批走、分批收操；社团之前不出校采购，练完不连跑公园",()=>{
-  const e=start();
-  time(e,at(72+19));
+test("四人分批热身和收操，社团之前不出校，练完不连跑公园",()=>{
+  const e=atTime(at(72+19));
   const own=actions(e).filter(f=>f.phase==="start");
   const pe=own.filter(f=>f.action==="walk"&&f.destination==="field"&&f.at>=at(24+10,55)&&f.at<at(24+11,10));
-  assert.equal(pe.length,4);
-  assert.ok(new Set(pe.map(f=>f.at)).size>1);
   const exits=own.filter(f=>f.action==="walk"&&f.place==="field"&&f.at>=at(24+11,50)&&f.at<at(24+12));
-  assert.equal(exits.length,4);
-  assert.ok(new Set(exits.map(f=>f.at)).size>1);
+  for(const group of [pe,exits]) {
+    assert.equal(group.length,4);
+    assert.equal(new Set(group.map(f=>f.actor)).size,4);
+    assert.ok(new Set(group.map(f=>f.at)).size>1);
+  }
   for(const f of pe){
     const pupil=own.filter(x=>x.actor===f.actor&&x.at>f.at&&x.at<at(24+12));
     assert.ok(pupil.some(x=>x.action==="warm-up"&&x.place==="field"));
@@ -312,13 +335,13 @@ test("同一声集合铃，分批走、分批收操；社团之前不出校采�
   for(const f of club.filter(f=>f.destination&&f.at<at(48+16,20)))assert.ok(matches(life,f.destination!,"school"));
 });
 
-test("临时改自习：已经出发的走回来，热身不算上过体育；跨过铃声仍能自习",()=>{
-  const e=start(),t=(m:number)=>at(24+11,m),roster=Object.keys(life.actors);
-  time(e,t(6.3));
+test("出发中或热身时下雨：先折返，再自习，不记作已跑体育课",()=>{
+  const t=(m:number)=>at(24+11,m),roster=Object.keys(life.actors);
+  const e=atTime(t(6.3));
   const leaving=roster.find(actor=>view(e,actor).journey?.nodes.at(-1)==="field");
   assert.ok(leaving);
   assert.equal(view(e,"lead").location,"classroom");
-  const early=town.restore(save(e));
+  const early=forkSave(e,town.restore);
   directPower(early,"weather-hall",{operations:[{op:"weather.override",place:"classroom",weather:"rain"}]});
   assert.equal(view(early,leaving).location,null);
   time(early,t(13));
@@ -332,8 +355,7 @@ test("临时改自习：已经出发的走回来，热身不算上过体育；�
   directPower(e,"weather-field",{operations:[{op:"weather.override",place:"field",weather:"rain"}]});
   time(e,t(10));
   assert.deepEqual(view(e,"lead").journey?.nodes,["field","classroom"]);
-  const loaded=town.restore(save(e));
-  time(loaded,t(50));
+  const loaded=cross(e,t(50));
   for(const actor of roster){
     const facts=storyView(loaded).facts.filter(f=>f.actors.includes(actor));
     assert.equal(facts.filter(f=>f.tag==="pe-rain").length,1);
@@ -343,9 +365,8 @@ test("临时改自习：已经出发的走回来，热身不算上过体育；�
   }
 });
 
-test("咖啡店：先到的先取，另一人没付款不拿杯。两次观察和读档还是原位",()=>{
-  const e=start();
-  time(e,at(16,12));
+test("咖啡取餐排队，先到先取；未付款的顾客不能先拿杯",()=>{
+  const e=atTime(at(16,12));
   const first=view(e,"chinatsu").action!,second=view(e).action!;
   assert.equal(first.id,"buy-coffee");
   assert.equal(second.id,first.id);
@@ -357,10 +378,9 @@ test("咖啡店：先到的先取，另一人没付款不拿杯。两次观察�
   assert.equal(line.action!.id,"buy-coffee");
   assert.equal(line.present.find(p=>p.id==="chinatsu")!.session!.started,serving.started);
   assert.equal(person(e,"rina").resources.coffee??0,0);
-  const restored=town.restore(save(e));
+  const restored=forkSave(e,town.restore);
   assert.deepEqual(view(restored),line);
-  time(e,second.due+2950);
-  time(restored,e.nowMs);
+  advanceTogether(e,restored,second.due-e.nowMs,2950);
   const a=view(e,"chinatsu"),b=view(e);
   assert.ok(a.action?.seat&&b.action?.seat&&a.action.seat!==b.action.seat);
   for(const v of [a,b]){
@@ -375,22 +395,20 @@ test("咖啡店：先到的先取，另一人没付款不拿杯。两次观察�
   for(const id of ["chinatsu","rina"])assert.equal(person(e,id).resources.coffee,0);
 });
 
-test("同一家超市：选购能并行，付款占用真实的一分钟。离开收银台才扣钱取货",()=>{
-  // In seed 231, a preceding order finished exactly 454,667 ms
-  // after arrival. Converting minutes back must not persist 514666.999…
-  assert.equal(spanMs(checkoutMinutes(8,[454667/MINUTE])),514667);
-  assert.equal(spanMs(checkoutMinutes(8,[454667/MINUTE,574667/MINUTE])),514667);
-  assert.equal(spanMs(checkoutMinutes(8,[454667/MINUTE,574666/MINUTE])),634666);
-  assert.equal(checkoutMinutes(5,[7,3]),5);
-  assert.equal(checkoutMinutes(5,[7.25,5,4]),6);
-  assert.equal(checkoutMinutes(5,[6.25,5.5]),7.25);
+test("收银冲突按精确毫秒计费：相差一毫秒也要推迟到下一空档",()=>{
+  for (const [slots,expected] of [
+    [[454667],514667],[[454667,574667],514667],[[454667,574666],634666]
+  ] as const) assert.equal(spanMs(checkoutMinutes(8,slots.map(ms=>ms/MINUTE))),expected);
+  for (const [slots,expected] of [[[7,3],5],[[7.25,5,4],6],[[6.25,5.5],7.25]] as const)
+    assert.equal(checkoutMinutes(5,[...slots]),expected);
+});
+
+test("三人选购可并行，结账占用一分钟，只有最后一刻才扣钱取货",()=>{
   const e=town.start(5,"aoniwa");
   time(e,at(18,38));
   const people=["shiori","chinatsu","rina"];
   const queue=people.map(id=>view(e,id).action!);
-  assert.equal(queue[2]!.id,"fresh");
-  assert.equal(queue[0]!.id,"pantry");
-  assert.equal(queue[1]!.id,"pantry");
+  assert.deepEqual(queue.map(a=>a.id),["pantry","pantry","fresh"]);
   for(const [i,a] of queue.entries()){
     for(const other of queue.slice(0,i))assert.ok(a.due-other.due>=tillMinute*MINUTE);
     for(const who of people){
@@ -406,8 +424,7 @@ test("同一家超市：选购能并行，付款占用真实的一分钟。离�
   time(e,till);
   assert.equal(money(),paid);
   assert.equal(person(e,"rina").resources["raw-fresh"]??0,before);
-  const r=town.restore(save(e));
-  time(e,queue[2]!.due);time(r,e.nowMs);
+  const r=cross(e,queue[2]!.due);
   assert.ok(money()!<paid!);
   assert.equal(person(e,"rina").resources["raw-fresh"],before+1);
   assert.deepEqual(person(e,"rina").resources,person(r,"rina").resources);

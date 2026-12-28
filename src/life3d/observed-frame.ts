@@ -57,4 +57,15 @@ export class ObservedFrame {
     // reached the screen; a stalled canvas cannot keep earning new sightings.
     return !!this.painted&&this.completedAt===last.time&&!this.gl.isContextLost()&&samePublicScene(this.painted,current);
   }
+  visibility(last:Observation,current:Observation){
+    if(this.matches(last,current))return true;
+    // The next action hasn't been submitted yet. Hold just this interval,
+    // never a missing draw, a move, a privacy cut, or a different subject.
+    const a=last.town,b=current.town;
+    if(a&&b&&a.id===b.id&&last.station===current.station&&a.location&&a.location===b.location&&
+       !a.journey&&!b.journey&&!shotFor(b).private&&
+       (a.action?.serial!==b.action?.serial||a.action?.id!==b.action?.id)&&this.matches(last,last))
+      return "transition" as const;
+    return false;
+  }
 }

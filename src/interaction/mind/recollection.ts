@@ -55,7 +55,9 @@ export function recallPool(sources:Source[],at:number,touched=new Map<string,{co
   const roots=new Map(sources.map(s=>[s.id,s]));
   const result:Source[]=[];
   for(const s of sources){
-    if(s.at>at)continue;
+    // The archive keeps offline examples. They are neither personal speech
+    // for the next prompt nor quotations she can look up or rehearse.
+    if(s.example||s.at>at)continue;
     const days=(at-s.at)/DAY_MS;
     const detail=s.kind==="card"&&s.salient&&!s.quote_id?21:s.kind==="speech"||s.kind==="mind"?3:7;
     const oldQuote=s.source_ids?.some(id=>{

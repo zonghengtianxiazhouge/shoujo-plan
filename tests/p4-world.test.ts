@@ -32,35 +32,46 @@ function lab(trust = 21, window = 240) {
 }
 function latch<T>() { let resolve!: (v:T) => void; const promise = new Promise<T>(r => {resolve=r}); return {promise, resolve}; }
 
-test("plain chat and grounded compound meanings settle once; repeated or quoted requests cannot transfer claims", async () => {
-  const {engine,begin,runner} = lab(70);
-  engine.advanceVirtual(2*HOUR);
-  const old = json(storyView(engine).observations);
-  const calls: string[] = [];
-  const service = runner({async respond(q) {
-    calls.push(q.task);
-    if (q.task === "understand" && String(q.data.original).includes("转述"))
-      return {text:JSON.stringify({items:[{kind:"request",quote:"转述"}]})};
-    return interactionMock.respond(q);
-  }});
-  begin("quiet","一起听雨吧");
-  await service.run();
-  assert.deepEqual(calls,["understand","express"]);
-  assert.deepEqual(view(engine).turns.quiet!.receipt!.meanings,[]);
-  begin("kind","辛苦啦，我答应明天等你。"); await service.run();
-  const receipt=view(engine).turns.kind!.receipt!;
-  assert.deepEqual(receipt.meanings.map(x=>x.kind),["care","promise"]);
-  assert.ok(receipt.moodChange>0 && receipt.trustChange>0);
-  begin("quoted","如果我说‘转述’，你会怎么理解？"); await service.run();
-  assert.deepEqual(storyView(engine).observations,old);
-  begin("quoted","如果我说‘转述’，你会怎么理解？"); await service.run();
-  assert.equal(calls.length,6);
-  assert.throws(()=>begin("quoted","另一个输入"));
-  service.close();
+type Lab=ReturnType<typeof lab>;
+function checkpoint({life,registry,options,engine}:Lab){
+  const payload=writeManualSave(engine.snapshot());
+  const other=restoreInteractionWorld(registry,life,options,readManualSave(payload));
+  assert.deepEqual(other.snapshot(),engine.snapshot());
+  return other;
+}
+function wire(l:Lab,respond:TaskPort["respond"]=q=>interactionMock.respond(q),ms=2000){
+  const sent:TaskRequest[]=[];
+  const service=l.runner({async respond(q){sent.push(q);return respond(q);}},ms);
+  async function chat(...args:Parameters<Lab["begin"]>){
+    l.begin(...args);
+    await service.run();
+    return view(l.engine).turns[args[0]]!;
+  }
+  return {chat,service,sent};
+}
+
+test("收到一句话才理解一次，相同键重试不多发；假设性转述没有动作权限",async t=>{
+  const l=lab(70);
+  l.engine.advanceVirtual(2*HOUR);
+  const observations=json(storyView(l.engine).observations);
+  const {chat,service,sent}=wire(l,async q=>
+    q.task==="understand"&&String(q.data.original).includes("转述")?
+      {text:JSON.stringify({items:[{kind:"request",quote:"转述"}]})}:interactionMock.respond(q));
+  t.after(()=>service.close());
+  assert.deepEqual((await chat("quiet","一起听雨吧")).receipt!.meanings,[]);
+  const {meanings,moodChange,trustChange}=(await chat("kind","辛苦啦，我答应明天等你。")).receipt!;
+  assert.deepEqual(meanings.map(m=>m.kind),["care","promise"]);
+  assert.ok(moodChange>0&&trustChange>0);
+  const quote="如果我说‘转述’，你会怎么理解？";
+  const first=await chat("quoted",quote);
+  assert.deepEqual(await chat("quoted",quote),first);
+  assert.throws(()=>l.begin("quoted","另一个输入"));
+  assert.deepEqual(sent.map(x=>x.task),Array(3).fill(["understand","express"]).flat());
+  assert.deepEqual(storyView(checkpoint(l)).observations,observations);
 });
 
-test("actor-local claims retain source, consent and willingness are independent, no hidden cause in either model input", async () => {
-  const {engine,begin,runner} = lab(70);
+test("通知先归本人；重发、越权编号不增加转述，模型看不到幕后事实",async t=>{
+  const l=lab(70), {engine}=l;
   sendStoryInput(engine,{op:"register",id:"notice-test",request:"notice-start",definition:
     {id:"public-notice",version:1,entry:"secret",deadline:20,size:"small",nodes:{
       secret:{kind:"objective",start:0,end:1,branches:[{on:"done",tag:"secret-inspection",next:"notify"}]},
@@ -69,116 +80,148 @@ test("actor-local claims retain source, consent and willingness are independent,
     }}});
   engine.advanceVirtual(2*MINUTE);
   const known=knownBy(storyView(engine),"lead",engine.nowMs).find(x=>x.tag==="class-canceled")!;
-  const data: TaskRequest[]=[];
-  const service=runner({async respond(q) {data.push(q);return interactionMock.respond(q);}});
-  begin("ask","她知道停课的原因了吗？"); await service.run();
-  assert.equal(knownBy(storyView(engine),"friend",engine.nowMs).length,0);
-  const pick: Choice={type:"relay",to:"friend",observation:known.id};
-  begin("relay","请帮我转述那条通知。",pick); await service.run();
-  begin("again","请帮我再转达。",pick); await service.run();
-  assert.match(view(engine).turns.relay!.receipt!.disposition,/已经转述/);
-  assert.match(view(engine).turns.again!.receipt!.disposition,/先前已收到/);
-  assert.deepEqual(knownBy(storyView(engine),"friend",engine.nowMs).map(x=>[x.tag,x.channel,x.from]),[["class-canceled","told","lead"]]);
-  assert.doesNotMatch(JSON.stringify(data.map(r=>r.data)),/secret-inspection|closureDraft|幕后|f-\d/);
-  begin("badref","请转述",{...pick,observation:"k-623"}); await service.run();
-  assert.match(view(engine).turns.badref!.receipt!.disposition,/没有收到过/);
-  service.close();
-  const low=lab();
-  low.engine.advanceVirtual(2*HOUR);
-  low.begin("refusal","请转述",{type:"relay",observation:"k-0",to:"friend"});
-  low.engine.advanceVirtual(80*MINUTE);
-  const slow=low.runner(); await slow.run();
-  assert.match(view(low.engine).turns.refusal!.receipt!.disposition,/不愿/); slow.close();
+
+  const {service,sent,chat}=wire(l);
+  t.after(()=>service.close());
+  const friend=()=>knownBy(storyView(engine),"friend",engine.nowMs);
+  await chat("ask","她知道停课的原因了吗？");
+  assert.deepEqual(friend(),[]);
+  const relay:Choice={type:"relay",to:"friend",observation:known.id};
+  for(const [id,observation,outcome] of [["badref","k-623",/没有收到过/],["relay",known.id,/已经转述/],["again",known.id,/先前已收到/]] as const){
+    const record=await chat(id,"请帮我转述那条通知。",{...relay,observation});
+    assert.match(record.receipt!.disposition,outcome);
+    assert.equal(friend().length,id==="badref"?0:1);
+  }
+  const restored=checkpoint(l);
+  assert.deepEqual(knownBy(storyView(restored),"friend",restored.nowMs).map(({tag,channel,from})=>[tag,channel,from]),
+    [["class-canceled","told","lead"]]);
+  for(const request of sent)assert.doesNotMatch(JSON.stringify(request.data),/secret-inspection|closureDraft|幕后|f-\d/);
 });
 
-test("one prompt may suggest a real P3 appointment; action is decided by P3 and later executed by P2", async () => {
-  const {engine,begin,runner}=lab(70);
-  begin("ask","我们一起看书吗？");
-  const service=runner(); await service.run();
-  assert.equal(view(engine).turns.ask!.receipt!.chain,null);
-  begin("offer","我们一起看书吗？",{type:"offer",key:"read"}); await service.run();
-  const receipt=view(engine).turns.offer!.receipt!;
-  assert.equal(receipt.chain,"offer-offer");
-  const story=storyView(engine);
-  assert.ok(story.active["offer-offer"] || story.archive["offer-offer"]);
+test("有了转述许可，本人仍能拒绝",async t=>{
+  const l=lab(), {service}=wire(l);
+  t.after(()=>service.close());
+  l.engine.advanceVirtual(2*HOUR);
+  l.begin("refusal","请转述",{type:"relay",observation:"k-0",to:"friend"});
+  l.engine.advanceVirtual(80*MINUTE);
+  await service.run();
+  assert.match(view(l.engine).turns.refusal!.receipt!.disposition,/不愿/);
+});
+
+test("问句不能排约；明确选择后只建故事，读档推进才等到结果",async t=>{
+  const l=lab(70),{service,chat}=wire(l);
+  t.after(()=>service.close());
+  const line="我们一起看书吗？";
+  assert.equal((await chat("ask",line)).receipt!.chain,null);
+  const receipt=(await chat("offer",line,{type:"offer",key:"read"})).receipt!;
+  const key="offer-offer";
+  assert.equal(receipt.chain,key);
   assert.match(receipt.disposition,/接受|未确定/);
-  assert.ok(!story.facts.some(f=>f.tag==="reading-done"));
-  engine.advanceVirtual(8*HOUR);
-  assert.ok(storyView(engine).archive["offer-offer"]); service.close();
+  const fork=checkpoint(l), at=storyView(fork);
+  assert.ok(at.active[key]||at.archive[key]);
+  assert.equal(at.facts.some(f=>f.tag==="reading-done"),false);
+  for(const e of [fork,l.engine])e.advanceVirtual(8*HOUR);
+  assert.ok(storyView(fork).archive[key]);
+  assert.deepEqual(fork.snapshot(),l.engine.snapshot());
 });
 
-test("low trust can defer during a class; high trust starts both stages without interrupting the action", async () => {
-  for (const high of [false,true]) {
-    const l=lab(high ? 70 : 10); l.engine.advanceVirtual(130*MINUTE);
-    l.begin("class","你好"); const r=l.runner(); await r.run();
-    assert.equal(view(l.engine).jobs["u-class"]!.status, high ? "done" : "waiting");
-    if (!high) { l.engine.advanceVirtual(60*MINUTE); await r.run(); }
-    assert.ok(view(l.engine).turns.class!.reply);
-    r.close();
+for(const trust of [10,70])test("上课时的回应窗口按关系决定，等待不多答，信任="+trust,async t=>{
+  const l=lab(trust),{service,sent,chat}=wire(l);
+  t.after(()=>service.close());
+  l.engine.advanceVirtual(130*MINUTE);
+  await chat("class","你好");
+  assert.equal(view(l.engine).jobs["u-class"]!.status,trust===70?"done":"waiting");
+  l.engine.advanceVirtual(60*MINUTE);
+  await service.run();
+  assert.ok(view(l.engine).turns.class!.reply);
+  assert.equal(sent.filter(x=>x.task==="understand").length,1);
+});
+
+test("表达引用幽灵记忆时只重试表达，不重算听取和信任；无模型重放到同一份存档",async t=>{
+  const l=lab(70);
+  let reject=true;
+  const {service,sent,chat}=wire(l,async q=>reject&&q.task==="express"?
+    {text:'{"text":"偷看","refs":["m-ghost"]}'}:interactionMock.respond(q));
+  t.after(()=>service.close());
+  await chat("fail","辛苦啦！");
+  function hearing(){
+    const state=view(l.engine), {receipt,rolls}=state.turns.fail!;
+    return json({receipt,rolls,trust:state.trust.lead});
   }
-});
-
-test("expression failure preserves hearing, retries reuse recall, accepted inputs replay without a model", async () => {
-  const l=lab(70); let bad=true, calls=0;
-  const r=l.runner({async respond(q) { calls++; return q.task==="express" && bad ? {text:'{"text":"偷看","refs":["m-ghost"]}'} : interactionMock.respond(q); }});
-  l.begin("fail","辛苦啦！"); await r.run();
-  let s=view(l.engine);
-  assert.equal(s.jobs["v-fail"]!.status,"failed");
-  assert.equal(s.jobs["v-fail"]!.error,"invalid");
-  const settled=json(s.turns.fail!.receipt), rolls=json(s.turns.fail!.rolls), trust=s.trust.lead;
-  bad=false; r.retry("v-fail"); await r.run(); s=view(l.engine);
-  assert.deepEqual(s.turns.fail!.receipt,settled); assert.deepEqual(s.turns.fail!.rolls,rolls);
-  assert.equal(s.trust.lead,trust); assert.equal(calls,3); r.close();
-  const snapshot=l.engine.snapshot();
-  const restored=restoreInteractionWorld(l.registry,l.life,l.options,readManualSave(writeManualSave(snapshot)));
-  assert.deepEqual(restored.snapshot(),snapshot);
-  const replay=startInteractionWorld(l.registry,start);
-  for(const h of snapshot.journal.filter(h=>h.kind==="behavior" && [WORK,BEGIN].includes(h.id))) {
-    replay.advanceVirtual(h.atMs-replay.nowMs); command(replay,h.id,h.payload);
+  const failed=view(l.engine).jobs["v-fail"]!,once=hearing();
+  assert.deepEqual([failed.status,failed.error],["failed","invalid"]);
+  reject=false;
+  service.retry("v-fail");
+  await service.run();
+  assert.deepEqual(hearing(),once);
+  assert.deepEqual(sent.map(x=>x.task),["understand","express","express"]);
+  const recorded=checkpoint(l).snapshot(), replay=startInteractionWorld(l.registry,start);
+  for(const h of recorded.journal){
+    if(h.kind!=="behavior"||![WORK,BEGIN].includes(h.id))continue;
+    replay.advanceVirtual(h.atMs-replay.nowMs);
+    command(replay,h.id,h.payload);
   }
-  assert.deepEqual(replay.snapshot(),snapshot);
+  assert.deepEqual(replay.snapshot(),recorded);
 });
 
-test("concurrent actor calls, timeout, delayed payload, session switch and persisted in-flight recovery",async()=>{
-  const l=lab(70), entered=latch<void>(), delayed=latch<{text:string}>(); let stalled=true;
-  const r=l.runner({async respond(q){
-    if(stalled && q.task==="understand" && q.data.original==="一号"){entered.resolve();return delayed.promise;}
+test("一人超时不阻塞同学；恢复在途工作后独立重试，两边均不接收旧答复",async t=>{
+  const l=lab(70), entered=latch<void>(), delayed=latch<{text:string}>();
+  let block=true;
+  const {service}=wire(l,async q=>{
+    if(block&&q.task==="understand"&&q.data.original==="一号"){
+      entered.resolve();
+      return delayed.promise;
+    }
     return interactionMock.respond(q);
-  }},50);
-  l.begin("one","一号"); l.begin("two","你好",null,"friend");
-  const finished=r.run(); await entered.promise; l.engine.advanceVirtual(2*MINUTE);
-  const saved=l.engine.snapshot();
-  await finished; const failed=view(l.engine);
+  },50);
+  t.after(()=>service.close());
+  l.begin("one","一号");l.begin("two","你好",null,"friend");
+  const round=service.run();
+  await entered.promise;
+  l.engine.advanceVirtual(2*MINUTE);
+  const inFlight=writeManualSave(l.engine.snapshot());
+  await round;
+  const failed=view(l.engine);
   assert.equal(failed.jobs["u-one"]!.error,"timeout");
   assert.ok(failed.turns.two!.reply);
-  stalled=false; r.retry("u-one"); await r.run();
-  const before=view(l.engine); delayed.resolve({text:'{"items":[{"kind":"praise","quote":"一号"}]}'});
+  block=false;
+  const fork=restoreInteractionWorld(l.registry,l.life,l.options,readManualSave(inFlight));
+  const other=new InteractionRunner(fork,l.options,{defaults:mockSettings},{mock:interactionMock});
+  t.after(()=>other.close());
+  other.recoverInterrupted();
+  for(const [e,r] of [[l.engine,service],[fork,other]] as const){
+    r.retry("u-one");await r.run();
+    assert.ok(view(e).turns.one!.reply);
+  }
+  const copies=()=>[l.engine,fork].map(e=>writeManualSave(e.snapshot()));
+  const before=copies();
+  delayed.resolve({text:'{"items":[{"kind":"praise","quote":"一号"}]}'});
   await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(view(l.engine),before); r.close();
-  const clone=restoreInteractionWorld(l.registry,l.life,l.options,saved);
-  const res=new InteractionRunner(clone,l.options,{defaults:mockSettings},{mock:interactionMock});
-  res.recoverInterrupted(); res.retry("u-one"); await res.run();
-  assert.ok(view(clone).turns.one!.reply); res.close();
+  assert.deepEqual(copies(),before);
 });
 
-test("calendar freezes per-day evidence, ungenerated pages survive offline, mock results immutable; reject P3 saves without injecting claims", async()=>{
-  const l=lab(70); l.begin("earlier","辛苦啦。");
-  let service=l.runner(); await service.run(); service.close();
+test("三天离线形成六页独立冻结资料，补写每页一次，不能载入纯故事世界",async t=>{
+  const l=lab(70), {service,chat}=wire(l);
+  await chat("earlier","辛苦啦。");
+  service.close();
   l.engine.advanceVirtual(DAY_MS);
-  const pending=view(l.engine), first=Object.keys(pending.pages).find(k=>pending.pages[k]!.actor==="lead")!;
-  assert.equal(pending.pages[first]!.result,null);
+  const first=Object.entries(view(l.engine).pages).find(([,p])=>p.actor==="lead")!;
+  assert.equal(first[1].result,null);
   l.begin("future","明天的新暗号仙人掌");
-  l.engine.advanceVirtual(DAY_MS*2);
-  const frozen=view(l.engine).pages[first]!.frame;
-  const calls: TaskRequest[]=[];
-  service=l.runner({async respond(q){calls.push(q);return interactionMock.respond(q);}});
-  await service.run(); const s=view(l.engine);
-  assert.equal(Object.keys(s.pages).length,6);
-  assert.equal(calls.filter(q=>q.task==="daily").length,6);
-  assert.ok(Object.values(s.pages).every(p=>p.result?.mode==="mock"));
-  assert.doesNotMatch(JSON.stringify(frozen),/仙人掌/);
-  const written=json(s.pages[first]!.result); await service.run(); assert.deepEqual(view(l.engine).pages[first]!.result,written);
-  const p3=startStoryWorld(createStoryRegistry(campusLife(),campusStories()),start);
-  p3.advanceVirtual(DAY_MS*2);
-  assert.throws(()=>restoreInteractionWorld(l.registry,l.life,l.options,p3.snapshot())); service.close();
+  l.engine.advanceVirtual(2*DAY_MS);
+  const fork=checkpoint(l);
+  const {service:writer,sent}=wire({...l,engine:fork,runner:(port=interactionMock)=>new InteractionRunner(fork,l.options,{defaults:mockSettings},{mock:port})});
+  t.after(()=>writer.close());
+  await writer.run();
+  const pages=view(fork).pages;
+  assert.deepEqual(pages[first[0]]!.frame,first[1].frame);
+  assert.doesNotMatch(JSON.stringify(pages[first[0]]!.frame),/仙人掌/);
+  assert.equal(Object.keys(pages).length,6);
+  assert.ok(Object.values(pages).every(p=>p.result?.mode==="mock"&&p.result.diary.trim()));
+  await writer.run();
+  assert.deepEqual(view(fork).pages,pages);
+  assert.equal(sent.filter(q=>q.task==="daily").length,6);
+  const stories=startStoryWorld(createStoryRegistry(campusLife(),campusStories()),start);
+  stories.advanceVirtual(2*DAY_MS);
+  assert.throws(()=>restoreInteractionWorld(l.registry,l.life,l.options,stories.snapshot()));
 });

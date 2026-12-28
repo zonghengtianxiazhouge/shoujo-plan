@@ -26,3 +26,12 @@
   .power-dialog .power-grid { grid-template-columns:minmax(0,1fr); }
   .power-dialog .power-card { padding:12px; }
 }
+#player #panel .power-controls .ui-button:focus-visible{outline:3px solid var(--edge-coral);outline-offset:-4px}
+#player #panel .power-controls .ui-button:disabled{opacity:.6}
+#player #panel .power-card:not(#power-weather) .power-controls{margin-top:3dvh;gap:2dvh;position:relative}
+#player #panel .power-card:not(#power-weather) .power-card-heading .icon{width:1.6em;height:1.6em}
+#player #panel .power-card:not(#power-weather) .power-card-heading h3{margin:0;letter-spacing:.06em}
+#player #panel .power-card:not(#power-weather) .power-card-heading small{color:var(--accent);letter-spacing:.06em}
+#player #panel .power-fields{gap:1em}
+#player #panel .power-card #gift-custom[open] summary{margin-bottom:1em}
+#player #panel #wish-form{gap:1em}

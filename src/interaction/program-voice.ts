@@ -28,16 +28,6 @@ function ownProof(s:InteractionState,t:Turn,j:Job,story:StoryState,heard:string,
     (kind!=="not_told"||typeof data.speaker==="string"&&data.speaker.length>=2&&heard.includes(data.speaker));
 }
 
-function surprised(s:InteractionState,t:Turn,heard:string) {
-  const m=t.receipt?.meanings??[];
-  if(!t.frame||frozenAffect(t.frame.profile).relation!=="熟悉"||/[?？]/u.test(heard)||
-    !/(?:没想到|原来|竟然|居然|刚听说|刚知道)/u.test(heard)||
-    m.some(x=>["ask","arrange","request","suggest","promise"].includes(x.kind)))return false;
-  const ids=Object.keys(s.turns), prior=ids.slice(0,ids.indexOf(t.id));
-  return m.some(x=>(x.kind==="share"||x.kind==="inform")&&heard.includes(x.quote)&&
-    !prior.some(id=>s.turns[id]!.actor===t.actor&&heardDialogue(s.turns[id]!,t.receipt!.at).includes(x.quote)));
-}
-
 function heardForProgram(t:Turn,j:Job) {
   const heard=heardDialogue(t,j.created);
   if(!heard||t.choice||t.receipt?.chain||!t.receipt?.scope||t.receipt.scope==="outside"||!t.frame)
@@ -81,13 +71,7 @@ export function programAnswer(s:InteractionState,t:Turn,j:Job,story:StoryState,r
 }
 
 export function recordedProgramSituation(s:InteractionState,t:Turn,j:Job,story:StoryState,receipt:ProgramVoiceReceipt) {
-  if(receipt.edition===programVoiceEdition){
-    // The source selector validates a new turn. Load verifies the committed
-    // words and permissions, not a fresh draw or later selection preferences.
-    const heard=heardForProgram(t,j);
-    return !actorKeepsTopic(t,story,heard)&&situation(s,t,j,story,heard,receipt.request).kind===receipt.kind;
-  }
-  const heard=heardForProgram(t,j), r=receipt.request;
-  return receipt.kind===(r.kind==="private"?"private":r.kind==="surprise"?
-    (surprised(s,t,heard)?"surprise":"unknown"):situation(s,t,j,story,heard,r as ProgramVoiceRequest).kind);
+  // Loading checks the recorded words and evidence without redrawing a line.
+  const heard=heardForProgram(t,j);
+  return !actorKeepsTopic(t,story,heard)&&situation(s,t,j,story,heard,receipt.request).kind===receipt.kind;
 }

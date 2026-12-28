@@ -1,5 +1,5 @@
 import { SimulationEngine } from "../core/engine.ts";
-import { integer } from "../core/json.ts";
+import { integer, sameJson } from "../core/json.ts";
 import type { Json } from "../core/json.ts";
 import type { AttributeReader, SimulationContext, SimulationRegistry } from "../core/registry.ts";
 import type { EngineSnapshot } from "../core/world.ts";
@@ -14,9 +14,9 @@ import type { StoryOptions } from "../story/runtime.ts";
 import { row } from "../story/schema.ts";
 import type { Definition, StoryState } from "../story/types.ts";
 import { catalogKinds, catalogLife, resolveCatalog, roleCatalog } from "./catalog.ts";
-import { activityAllowed, compileChain, reviseFutureWindow } from "./chains.ts";
+import { activityAllowed, compileChain, compileWindow, reviseFutureWindow } from "./chains.ts";
 import type { OpportunityRules } from "./chains.ts";
-import { acquire, bounded, canonical, CATALOG, closed, COMMIT, GRANT, id, initialState, operations, permit, recordGrant, ref, SET_EXTENSIONS, STATE } from "./protocol.ts";
+import { acquire, canonical, CATALOG, closed, COMMIT, GRANT, id, initialState, operations, permit, ref, SET_EXTENSIONS, STATE } from "./protocol.ts";
 import type { DivineState, Policy, Receipt } from "./protocol.ts";
 import { applyWeatherOverride, giftResource, validateWeatherOverrideRestore } from "./power-effects.ts";
 import { applyPassage, installPassage, validatePassageRestore } from "./passage.ts";
@@ -34,11 +34,8 @@ export const visibleLife = (engine: SimulationEngine, config: DivineConfig) =>
   roleCatalog(config.life, engine.attribute(CATALOG), config.publicNames);
 
 const stateOf = (ctx: SimulationContext) => ctx.getAttribute(STATE) as DivineState;
-export function divineView(engine: SimulationEngine) {
-  const state = engine.attribute(STATE) as DivineState;
-  // Early V0.6 saves omit this setting. Interpret omission as off without changing their journal or bytes.
-  return { ...state, extensionsEnabled: state.extensionsEnabled === true };
-}
+const GRANTED = "divine.granted";
+export const divineView = (engine: SimulationEngine) => engine.attribute(STATE) as DivineState;
 export const divineLife = (engine: SimulationEngine, base: LifeConfig) => resolveCatalog(base, (key) => engine.attribute(key));
 // Called from an installed, trusted world hook, never from an external model plan.
 export function grantContextualPower(ctx:SimulationContext, config:NonNullable<DivineConfig["contextualGrant"]>,
@@ -75,19 +72,36 @@ function intervention(config: DivineConfig, ctx: SimulationContext, life: LifeCo
   signal(ctx, deps, mark.id);
 }
 
-function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState, raw: Json, request: string, index: number): string | null {
-  const op = id((raw as Record<string, Json>)?.op);
-  const formal = config.formalPowers?.active(ctx.getAttribute) ? config.formalPowers : undefined;
-  // Power names in the ledger are stable. They are not executable aliases for contextual operations.
+function authorizeSource(config: DivineConfig, source: Json | undefined, read: AttributeReader): asserts source is "direct" | "wish" {
+  if (source !== "direct" && source !== "wish") throw new Error("无此授权入口");
+  if (source === "wish" && config.wishAllowed && !config.wishAllowed(read)) throw new Error("神谕尚未觉醒");
+}
+
+// Use the same grants at execution time and at each point in the saved journal.
+// A town grant is a capability, not permission to invoke its unrestricted lab operation.
+function authorize(config: DivineConfig, state: DivineState, formal: boolean, raw: Json, entries: Json[]) {
+  const d = raw as Record<string, Json>;
+  const op = id(d?.op);
   const require = (power: string) => {
-    if (formal && (power==="resource" || power==="weather")) throw new Error("情境权能不能使用旧式资源或天气指令");
+    if (formal && (power === "resource" || power === "weather" || power === "environment"))
+      throw new Error("情境权能不能使用旧式资源、天气或环境指令");
     permit(state, config.policy, power);
   };
-  if (op==="weather.override" || op==="gift" || op==="passage") {
+  if (op === "weather.override" || op === "gift" || op === "passage") {
     if (!formal) throw new Error("这个存档不使用情境权能");
-    permit(state,config.policy,op==="weather.override" ? "weather" : op==="gift" ? "resource" : op);
+    permit(state, config.policy, op === "weather.override" ? "weather" : op === "gift" ? "resource" : op);
   } else require(op);
+  if (op === "activity" && d.reward !== undefined) require("resource");
+  if (op === "schedule") activityAllowed(id(d.activity), entries, config.opportunities, require, false);
+  if (op === "chain.cancel" || op === "chain.revise" && d.target !== undefined)
+    config.guardStoryEdit?.(id(d.target), op === "chain.cancel" ? "cancel" : "window");
+  return { op, require };
+}
+
+function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState, raw: Json, request: string, index: number): string | null {
+  const formal = config.formalPowers?.active(ctx.getAttribute) ? config.formalPowers : undefined;
   const entries = ctx.getAttribute(CATALOG) as Json[];
+  const { op, require } = authorize(config, state, !!formal, raw, entries);
   const life = catalogLife(config.life, entries);
   if (op==="weather.override") {
     const result=applyWeatherOverride(life,ctx,formal!.protagonist,raw);
@@ -100,8 +114,6 @@ function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState
     intervention(config,ctx,life,"environment",place,undefined,undefined,true);
   } else if ((catalogKinds as readonly string[]).includes(op)) {
     const d = raw as Record<string, Json>;
-    if (op === "activity" && d.reward !== undefined) require("resource");
-    if (op === "schedule") activityAllowed(id(d.activity), entries, config.opportunities, require, false);
     ctx.setAttribute(CATALOG, [...entries, raw]);
     if (op === "schedule") {
       const actor = ref(d.actor, life.actors);
@@ -137,7 +149,6 @@ function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState
     const story = ctx.getAttribute(STORY) as StoryState;
     const target = (raw as Record<string, Json>).target;
     const existing = op === "chain.revise" && target !== undefined ? story.active[ref(target, story.active)] : undefined;
-    if(existing)config.guardStoryEdit?.(existing.id,"window");
     const graph = existing ? reviseFutureWindow(raw, life, existing, story.definitions[existing.definition + "@" + existing.version]!,
       ctx.nowMs, story.limits, config.opportunities, entries, require) :
       compileChain(raw, life, story.limits, config.opportunities, entries, require);
@@ -152,7 +163,6 @@ function settle(config: DivineConfig, ctx: SimulationContext, state: DivineState
     const d = row(raw, "op target", "撤回未来事件");
     const story = ctx.getAttribute(STORY) as StoryState;
     const key = ref(d.target, story.active);
-    config.guardStoryEdit?.(key,"cancel");
     const chain = story.active[key]!;
     if (chain.slot && chain.slot.stage !== "soft" || chain.started && !state.recipes[chain.definition + "@" + chain.version])
       throw new Error("只能撤回仍可修改的未来计划");
@@ -203,7 +213,7 @@ export function installDivine(registry: SimulationRegistry, config: DivineConfig
     r.registerAttribute({ id: STATE, initial: initialState(config.policy), accepts: (v) => {
       const s = v as DivineState;
       return s?.version === 1 && Array.isArray(s.stages) && Array.isArray(s.powers) &&
-        (s.extensionsEnabled === undefined || typeof s.extensionsEnabled === "boolean") &&
+        typeof s.extensionsEnabled === "boolean" &&
         Boolean(s.receipts && s.recipes && !Array.isArray(s.receipts) && !Array.isArray(s.recipes));
     } });
     r.registerBehavior({ id: SET_EXTENSIONS, run(ctx, value) {
@@ -216,7 +226,7 @@ export function installDivine(registry: SimulationRegistry, config: DivineConfig
       const stage = id(raw);
       if (config.contextualGrant?.stages.includes(stage) && s.stages.includes(stage)) return;
       acquire(s, config.policy, stage);
-      ctx.note("divine.granted", { stage, powers: config.policy.stages[stage]! });
+      ctx.note(GRANTED, { stage, powers: config.policy.stages[stage]! });
       ctx.setAttribute(STATE, s);
     };
     if (config.scheduledStages) r.registerEvent({ id: GRANT, handle(ctx, raw) {
@@ -229,9 +239,7 @@ export function installDivine(registry: SimulationRegistry, config: DivineConfig
       const request = id(d.id);
       const state = stateOf(ctx);
       if (Object.hasOwn(state.receipts, request)) throw new Error("请求 ID 已有回执");
-      if (d.source !== "direct" && d.source !== "wish") throw new Error("无此授权入口");
-      if (d.source === "wish" && config.wishAllowed && !config.wishAllowed(ctx.getAttribute))
-        throw new Error("神谕尚未觉醒");
+      authorizeSource(config, d.source, ctx.getAttribute);
       const ops = operations(d.plan);
       const identity = d.source === "direct" ? canonical(ops) : d.identity;
       if (typeof identity !== "string" || d.source === "wish" && !/^[0-9a-f]{64}$/.test(identity)) throw new Error("请求身份无效");
@@ -287,22 +295,16 @@ export function restoreDivine(registry: SimulationRegistry, config: DivineConfig
   const state = divineView(engine);
   const story = storyView(engine);
   const grants = initialState(config.policy);
-  const check = (op: string) => permit(state, config.policy, op);
+  const formal = config.formalPowers?.active(key => engine.attribute(key)) ? config.formalPowers : undefined;
+  const early = new Set<string>();
+  const recipes = new Set<string>();
   const archivedLimits = { ...story.limits, nodes: 80, branches: 12, maxMinutes: 366 * 1440, bytes: 180_000 };
-  for (const [key, recipe] of Object.entries(state.recipes)) {
-    const compiled = compileChain(bounded(recipe), life, archivedLimits, config.opportunities, entries, check);
-    if (key !== compiled.id + "@" + compiled.version || !Object.hasOwn(story.definitions, key) ||
-        canonical(compiled) !== canonical(story.definitions[key]!)) throw new Error("存档中的神权图与授权方案不符");
-  }
-  for (const key of Object.keys(story.definitions)) if (key.startsWith("divine.") && !Object.hasOwn(state.recipes, key))
-    throw new Error("存档神权图缺少授权方案");
   const commits = new Map<string, { at: number; identity: string; source: Json; chains: string[] }>();
   const registered: Json[] = [];
   const domains: Record<string, string> = {};
-  let extensionsEnabled = false;
   for (const [position, entry] of data.journal.entries()) {
     if (entry.kind === "behavior" && entry.id === SET_EXTENSIONS) {
-      extensionsEnabled = closed(entry.payload);
+      grants.extensionsEnabled = closed(entry.payload);
       continue;
     }
     if (config.contextualGrant && entry.kind==="note" && entry.id===config.contextualGrant.note) {
@@ -310,22 +312,34 @@ export function restoreDivine(registry: SimulationRegistry, config: DivineConfig
       const stage=id(contextual.stage);
       if (!config.contextualGrant.stages.includes(stage) || grants.stages.includes(stage) || typeof contextual.reason!=="string")
         throw new Error("情境觉醒记录损坏");
+      early.add(stage);
       acquire(grants,config.policy,stage);
       continue;
     }
-    if (entry.id === GRANT && (config.scheduledStages ? entry.kind === "event" : entry.kind === "behavior")) {
+    if (entry.id === GRANTED) {
+      const next = data.journal[position + 1];
+      if (entry.kind !== "note" || next?.id !== GRANT || next.atMs !== entry.atMs) throw new Error("孤立的阶段授予记录");
+      continue;
+    }
+    if (entry.id === GRANT) {
       const stage = id(entry.payload);
-      if (config.scheduledStages && !config.scheduledStages.includes(stage)) throw new Error("正式权能阶段不匹配");
+      if (config.scheduledStages ? entry.kind !== "event" || !config.scheduledStages.includes(stage) : entry.kind !== "behavior")
+        throw new Error("正式权能阶段不匹配");
       const prior = data.journal[position - 1];
-      if (prior?.kind === "note" && prior.id === "divine.granted" && prior.atMs === entry.atMs) {
-        const atGrant = row(prior.payload, "stage powers", "阶段授予记录");
-        if (atGrant.stage !== stage || !Array.isArray(atGrant.powers)) throw new Error("阶段授予记录损坏");
-        recordGrant(grants, stage, atGrant.powers);
-      } else acquire(grants, config.policy, stage); // Early V0.6 fixtures recorded only the stage name.
+      // A contextual awakening consumes this grant early. Its scheduled fallback is a no-op.
+      if (early.delete(stage)) {
+        if (prior?.id === GRANTED) throw new Error("情境觉醒后重复授予");
+        continue;
+      }
+      const powers = config.policy.stages[ref(stage, config.policy.stages)]!;
+      if (prior?.id !== GRANTED || !sameJson(prior.payload, { stage, powers }))
+        throw new Error("阶段授予记录与当前权能表不符");
+      acquire(grants, config.policy, stage);
       continue;
     }
     if (entry.kind !== "behavior" || entry.id !== COMMIT) continue;
     const command = row(entry.payload, "id source identity plan", "已接纳输入");
+    authorizeSource(config, command.source, key => key === STATE ? grants : engine.attribute(key));
     const key = id(command.id);
     if (commits.has(key)) throw new Error("存档中同一授权被执行多次");
     const ops = operations(command.plan);
@@ -334,9 +348,27 @@ export function restoreDivine(registry: SimulationRegistry, config: DivineConfig
     const chains = new Set<string>();
     for (const operation of ops) {
       const o = operation as Record<string, Json>;
-      const kind = id(o.op);
-      if (kind === "chain.create" || kind === "chain.revise")
-        chains.add(o.target === undefined ? "divine." + id(o.id) : id(o.target));
+      const { op: kind, require } = authorize(config, grants, !!formal, operation, registered);
+      if (kind === "chain.create" || kind === "chain.revise") {
+        if (kind === "chain.revise" && o.target !== undefined) {
+          const target = id(o.target);
+          const chain = story.active[target] ?? story.archive[target];
+          const version = integer(o.version, "修订版本", 2, 1_000_000);
+          const old = chain && story.definitions[chain.definition + "@" + (version - 1)];
+          if (!chain || chain.version < version || !old) throw new Error("存档修订缺少原始事件链");
+          const next = compileWindow(operation, life, old, archivedLimits, config.opportunities, registered, require);
+          if (!sameJson(next, story.definitions[chain.definition + "@" + version]))
+            throw new Error("目标修订与授权方案不符");
+          chains.add(target);
+        } else {
+          const compiled = compileChain(operation, life, archivedLimits, config.opportunities, registered, require);
+          const name = compiled.id + "@" + compiled.version;
+          if (recipes.has(name) || !sameJson(operation, state.recipes[name]) || !sameJson(compiled, story.definitions[name]))
+            throw new Error("存档中的神权图与授权方案不符");
+          recipes.add(name);
+          chains.add(compiled.id);
+        }
+      }
       if ((catalogKinds as readonly string[]).includes(kind)) registered.push(operation);
       if (kind.startsWith("domain.")) {
         const value = id(o.value);
@@ -346,9 +378,12 @@ export function restoreDivine(registry: SimulationRegistry, config: DivineConfig
     }
     commits.set(key, { at: entry.atMs, source: command.source!, identity, chains: [...chains] });
   }
+  if (recipes.size !== Object.keys(state.recipes).length ||
+      Object.keys(story.definitions).some(key => key.startsWith("divine.") && !recipes.has(key)))
+    throw new Error("存档神权图缺少授权方案");
   if (canonical(grants.stages) !== canonical(state.stages) || canonical(grants.powers) !== canonical(state.powers))
     throw new Error("存档权能与阶段授予记录不符");
-  if (extensionsEnabled !== state.extensionsEnabled) throw new Error("本档扩展权能开关与设置记录不符");
+  if (grants.extensionsEnabled !== state.extensionsEnabled) throw new Error("本档扩展权能开关与设置记录不符");
   if (canonical(registered) !== canonical(entries)) throw new Error("动态目录与已提交输入不符");
   if (canonical(domains) !== canonical(state.domains ?? {})) throw new Error("客观领域与已提交输入不符");
   for (const [key, receipt] of Object.entries(state.receipts)) {
@@ -363,7 +398,6 @@ export function restoreDivine(registry: SimulationRegistry, config: DivineConfig
         receipt.chains.some((c) => !Object.hasOwn(story.active, c) && !Object.hasOwn(story.archive, c)))
       throw new Error("存档回执或事件引用无效");
   }
-  const formal= config.formalPowers?.active(id=>engine.attribute(id)) ? config.formalPowers : undefined;
   validatePassageRestore(data,life,formal?.passage);
   validateWeatherOverrideRestore(data,life,!!formal);
   return engine;

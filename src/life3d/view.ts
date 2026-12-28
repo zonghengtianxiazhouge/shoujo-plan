@@ -239,11 +239,11 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
   }
   for(const b of modeButtons)b.onclick=()=>{
     if(privateShot)return;
-    mode=b.dataset.cameraMode as CameraMode;inputs.cancel();frameChoice();stage?.wake(true);
+    observed?.clear();mode=b.dataset.cameraMode as CameraMode;inputs.cancel();frameChoice();stage?.wake(true);
     openPanel(false,mode!=="free");if(mode==="free")canvas.focus({preventScroll:true});
   };
-  castButton.onclick=()=>{groupView=!stage?.castView;frameChoice();stage?.wake(true);};
-  for(const b of lensButtons)b.onclick=()=>{groupView=false;requestedLens=b.dataset.lens as Framing;frameChoice();stage?.wake(true);};
+  castButton.onclick=()=>{observed?.clear();groupView=!stage?.castView;frameChoice();stage?.wake(true);};
+  for(const b of lensButtons)b.onclick=()=>{observed?.clear();groupView=false;requestedLens=b.dataset.lens as Framing;frameChoice();stage?.wake(true);};
   frameRateMenu(rateMenu);
   const syncTrace=tracingMenu(by<HTMLSelectElement>('select[aria-label="光追环境遮蔽"]'),canvas,listeners.signal);
   qualityMenu(quality,level=>stage?.quality(level));
@@ -266,7 +266,7 @@ export const mountLife:MountObserver=(page,memory,setSceneAction,openExploration
   const tools=by(".scene-tools");
   page.closest("#player")?.querySelector(".wind-tools")?.prepend(tools);
   return {
-    shows(view){return !!observed?.matches(last,view)&&visible();},
+    shows(view){return visible()&&(observed?.visibility(last,view)??false);},
     async explore(view){
       if(visiting||failed||privateShot||!view.town)return;
       const focus=panel.contains(document.activeElement);

@@ -67,7 +67,7 @@ export class IndoorArrival {
       if(saved&&saved.key===key+indoorPaceTag&&saved.target===v.shot.anchor&&saved.at<=v.time&&
         this.begin(v,saved.from,saved.yaw,saved.source,saved.exit,saved.elapsed))return true;
       if(v.memory)delete v.memory.arrival;
-      return false; // An old save never reconstructs an unobserved private approach.
+      return false; // No observed path to resume on the first frame.
     }
     if(!c || c.place!=="room" || prev.shot.place!=="room" || prev.town.journey ||
       (c.anchor===v.shot.anchor && c.anchor!==indoorAnchor) || this.done===key) {

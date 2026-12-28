@@ -18,11 +18,10 @@ test("普通、实例和批次分开持有程序；同布局复用并保持街�
  for(const o of [plain,a,b,batch])o.castShadow=true;
  scene.add(plain,a,b,batch);
  layouts.install(scene,[walls]);
- assert.equal(plain.material,walls);
- assert.notEqual(a.material,walls);
- assert.equal(a.material,b.material);
+ const handles=[plain,a,b,batch].map(mesh=>mesh.material);
+ assert.deepEqual(handles.map(m=>handles.indexOf(m)),[0,1,1,3]);
+ assert.equal(handles[0],walls);
  assert.equal(batch.material,layouts.street);
- assert.notEqual(batch.material,a.material);
  for(const m of [a.material,batch.material]){
   assert.ok(!Array.isArray(m));
   assert.equal(m.customProgramCacheKey(),"architecture");
@@ -35,12 +34,18 @@ test("普通、实例和批次分开持有程序；同布局复用并保持街�
  assert.notEqual(a.customDepthMaterial,batch.customDepthMaterial);
  const item=(material:T.Material,z:number,materialVariant=0,groupOrder=0,renderOrder=0,id=0)=>
   ({material,groupOrder,renderOrder,materialVariant,z,id,geometry:g,object:plain,group:null});
- assert.ok(townOrder(item(a.material,10),item(other,0))<0);
- assert.ok(townOrder(item(a.material,2),item(walls,1))>0);
- assert.ok(townOrder(item(a.material,2,0),item(walls,1,1))<0);
- assert.ok(townOrder(item(a.material,2,0,1),item(other,10))>0);
- assert.ok(townOrder(item(a.material,2,0,0,1),item(other,10))>0);
- assert.ok(townOrder(item(a.material,1,0,0,0,3),item(walls,1))>0);
+ // A real opaque queue may compare the same keys in either order.
+ const queue=[
+  item(a.material,2,0,1),item(a.material,2,0,0,1),item(other,0),
+  item(walls,1,1),item(a.material,10),item(a.material,2),item(a.material,1,0,0,0,3),item(walls,1),
+ ];
+ for(const [i,left] of queue.entries()){
+  assert.equal(townOrder(left,left),0);
+  for(const right of queue.slice(i+1)){
+   assert.ok(townOrder(left,right)>0);
+   assert.ok(townOrder(right,left)<0);
+  }
+ }
  let depth=0,street=0;
  a.customDepthMaterial.addEventListener("dispose",()=>depth++);
  layouts.street.addEventListener("dispose",()=>street++);
@@ -54,6 +59,7 @@ test("不接管带贴图、裁切、位移、定制深度材质；单独释放�
  const tex=new T.Texture(),depth=new T.MeshDepthMaterial();
  const rows=[{map:tex},{alphaMap:tex},{displacementMap:tex},{alphaTest:.5},{alphaToCoverage:true},{clipShadows:true},{}]
   .map(options=>new T.InstancedMesh(g,new T.MeshLambertMaterial(options),1));
+ const sources=rows.map(o=>o.material);
  const exact=new T.InstancedMesh(g,walls,1);
  exact.customDepthMaterial=depth;
  for(const o of rows)o.castShadow=true;
@@ -61,7 +67,10 @@ test("不接管带贴图、裁切、位移、定制深度材质；单独释放�
  exact.castShadow=true;scene.add(...rows,exact);
  layouts.install(scene,[walls]);
  assert.equal(exact.customDepthMaterial,depth);
- assert.ok(rows.every(o=>o.customDepthMaterial===undefined));
+ rows.forEach((o,i)=>{
+  assert.equal(o.customDepthMaterial,undefined,"depth alias "+i);
+  assert.equal(o.material,sources[i],"paint alias "+i);
+ });
  let releases=0;
  layouts.street.addEventListener("dispose",()=>releases++);
  layouts.dispose();
@@ -87,15 +96,16 @@ test("按实际三角面的涂层选程序；保持墙、路面、车的绘制�
  car.material.customProgramCacheKey=()=>"motor";
  scene.add(room,lots,pavement,track,car);
  layouts.install(scene,[walls],{shared:[street],changing:new Set([tile(0,11,12)])});
- assert.equal(room.material,walls);
- assert.deepEqual(walls.defines,{COAT_TOWN:1});
- assert.deepEqual(layouts.street.defines,walls.defines);
- assert.deepEqual(lots.material.defines,walls.defines);
- assert.deepEqual(pavement.material.defines,{COAT_LAND:1});
- assert.equal(track.material,pavement.material);
- assert.equal(track.material.userData.townCoat,walls.id);
- assert.equal(track.material.onBeforeCompile,walls.onBeforeCompile);
- assert.deepEqual(car.material.defines,{COAT_VEHICLE:1});
+ const expected=[
+  [room.material,"COAT_TOWN"],[layouts.street,"COAT_TOWN"],[lots.material,"COAT_TOWN"],
+  [pavement.material,"COAT_LAND"],[track.material,"COAT_LAND"],[car.material,"COAT_VEHICLE"],
+ ] as const;
+ for(const [material,define] of expected)assert.deepEqual(material.defines,{[define]:1});
+ assert.equal(room.material,walls);assert.equal(pavement.material,track.material);
+ for(const m of [track.material,pavement.material]){
+  assert.equal(m.userData.townCoat,walls.id);
+  assert.equal(m.onBeforeCompile,walls.onBeforeCompile);
+ }
  layouts.dispose();
 });
 
@@ -110,9 +120,8 @@ test("新涂层、跨标签三角面、借用街景或换床单未能证明时�
   car.customProgramCacheKey=()=>"commuters";
   scene.add(new T.Mesh(tile(0,34),car),new T.Mesh(tile(0,8),car));
   layouts.install(scene,[walls],{shared:[shared],changing:new Set([spare])});
-  assert.equal(walls.defines?.COAT_TOWN,undefined);
-  assert.equal(layouts.street.defines?.COAT_TOWN,undefined);
-  assert.equal(car.defines?.COAT_VEHICLE,undefined);
+  const optimized=[walls.defines?.COAT_TOWN,layouts.street.defines?.COAT_TOWN,car.defines?.COAT_VEHICLE];
+  assert.deepEqual(optimized,[undefined,undefined,undefined]);
   layouts.dispose();
  }
 });

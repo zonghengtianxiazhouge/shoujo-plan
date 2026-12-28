@@ -25,8 +25,8 @@ export type Reading = "uncertain"|"someone"|"chance"|"limited"|"odd"|"natural"|"
 export type Reaction = {move?:Move; reading?:Reading;offer?:Offer;later?:true;remember?:true;show?:true;useTime?:string;after?:string};
 export type FreeMoment={id:string;text:string;at:number;follows?:string;place?:string;until?:number;options?:Record<string,string>};
 export type Stage = {action:string;serial:number;start:number};
-export type Encounter = {v:1|2; stage:Stage|null; answer?:{to:string;guess:Guess};
-  through?:number;sky?:SkyMemory;occasion?:Occasion;pick?:Pick;cancel?:string;picture?:Sketch;free?:FreeMoment;confiding?:true;ownTime?:OwnTime};
+export type Encounter = {v:2; stage:Stage|null; answer?:{to:string;guess:Guess};
+  through:number;sky?:SkyMemory;occasion?:Occasion;pick?:Pick;cancel?:string;picture?:Sketch;free?:FreeMoment;confiding?:true;ownTime?:OwnTime};
 export type Tag = "first"|"again"|"exchange"|"unanswered"|"claim"|"selfReported"|"observed"|"matched"|"missed"|"varied"|
   "days"|"canPlay"|"company"|"shown"|"paused"|"reserved"|"kept"|"due"|"calledOff"|"sketching"|"picture"|"changedSky"|
   "nowRight"|"nowWrong"|"passed"|"initiative"|"return"|"leftOpen"|"twice"|"metBefore"|Reading;
@@ -125,38 +125,34 @@ export function freeMoment(book:VoiceBook,s:InteractionState,at:number,story:Sto
   }
   return book.freeMoment(story,own,at);
 }
-export function encounter(book:VoiceBook,s:InteractionState,t:Turn,stage:Stage|null,at:number,story?:StoryState,
+export function encounter(book:VoiceBook,s:InteractionState,t:Turn,stage:Stage|null,at:number,story:StoryState,
   through=s.memories[t.actor]!.length,slot?:OwnTime):Encounter {
   const prior=before(s,t.actor,t), last=prior.at(-1);
   const previous=open(last,stage,at);
-  const setting:Encounter=story?{v:2,stage,through}:{v:1,stage};
-  if(story){
-    if(slot&&book.ownTime&&t.input&&ordinaryVoice(t))setting.ownTime=slot;
-    const sky=seenSince(book,s,prior,story,at,through);
-    if(sky)setting.sky=sky;
-    // Keep old openings and their already-reviewed days intact. Only a
-    // voice she's actually heard can bring their shared history to mind.
-    if(t.topic===confideTopic&&t.input===null&&(!t.encounter||t.encounter.confiding)&&prior.some(p=>heardDialogue(p,at)))
-      setting.confiding=true;
-    const free=freeMoment(book,s,at,story,through);
-    if(free)setting.free=free;
-    if(t.topic===voiceTopic&&t.input===null){
-      const occasion=stage?nextOccasion(book,s,prior,stage,at,through,sky):onBreak(book,prior,free,at);
-      if(!occasion)throw Error("没有主动交流的经历");
-      setting.occasion=occasion;
-    }
-    if(ordinaryVoice(t)&&t.input){
-      const line=heardDialogue(t,at),pick=pickFor(book.games,last,stage,t.at,at,line);
-      if(pick)setting.pick=pick;
-    }
-    if(t.input&&(ordinaryVoice(t)||separateStatement(t))){
-      const planned=meeting(prior,at);
-      if(planned&&["planned","now"].includes(planned.state)&&cancelsVisit(book,t,heardDialogue(t,at),planned.after))
-        setting.cancel=planned.from;
-    }
-    const picture=pictureFor(book,s,prior,at,through);
-    if(picture)setting.picture=picture;
+  const setting:Encounter={v:2,stage,through};
+  if(slot&&book.ownTime&&t.input&&ordinaryVoice(t))setting.ownTime=slot;
+  const sky=seenSince(book,s,prior,story,at,through);
+  if(sky)setting.sky=sky;
+  if(t.topic===confideTopic&&t.input===null&&prior.some(p=>heardDialogue(p,at)))
+    setting.confiding=true;
+  const free=freeMoment(book,s,at,story,through);
+  if(free)setting.free=free;
+  if(t.topic===voiceTopic&&t.input===null){
+    const occasion=stage?nextOccasion(book,s,prior,stage,at,through,sky):onBreak(book,prior,free,at);
+    if(!occasion)throw Error("没有主动交流的经历");
+    setting.occasion=occasion;
   }
+  if(ordinaryVoice(t)&&t.input){
+    const line=heardDialogue(t,at),pick=pickFor(book.games,last,stage,t.at,at,line);
+    if(pick)setting.pick=pick;
+  }
+  if(t.input&&(ordinaryVoice(t)||separateStatement(t))){
+    const planned=meeting(prior,at);
+    if(planned&&["planned","now"].includes(planned.state)&&cancelsVisit(book,t,heardDialogue(t,at),planned.after))
+      setting.cancel=planned.from;
+  }
+  const picture=pictureFor(book,s,prior,at,through);
+  if(picture)setting.picture=picture;
   if(previous&&ordinaryVoice(t)&&t.input){
     const answer=trialGuess(book,previous,t.at,heardDialogue(t,at));
     if(answer)setting.answer=answer;
@@ -181,7 +177,7 @@ export type VoicePrompt={
   chapter?:Chapter;
   nearby?:string;
   notes:Record<string,string>; menu?:VoiceMenu;
-  requestedName?:string;statedName?:string;life?:Lived;self?:string; invitations?:Partial<Record<Offer,string>>;
+  requestedName?:string;statedName?:string;life:Lived;self?:string; invitations?:Partial<Record<Offer,string>>;
   // Only a new observation can invite an optional change of mind. A question
   // about a prior encounter is ordinary conversation, never another vote.
   newImpression?:Reading[];
@@ -266,14 +262,14 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
   // Naming the very notice that made this time available should not strip
   // her of the conversation (or of her chance to decide what to do).
   const deciding=sameEvent&&!!free.options&&!!free.until&&at<free.until;
-  const life=t.encounter?.v===2?livedView(book,prior,t,at,tags,sources,words,ordinaryVoice(t)||deciding,s):undefined;
+  const life=livedView(book,prior,t,at,tags,sources,words,ordinaryVoice(t)||deciding,s);
   const selected=heard||words?selectEntries(book.entries,tags,words):[];
   const prompt:VoicePrompt={notes:Object.fromEntries(selected.map(e=>[e.id,e.text])),
-    ...(life?{life}:{}),
+    life,
     ...(address.requested?{requestedName:address.requested.name}:{}),
     ...(address.stated?{statedName:address.stated.name}:{}),
     ...(lastMove?{lastMove}:{}),...(lastTest?{lastTest}:{})};
-  if(life?.readback||deciding||t.encounter?.confiding){
+  if(life.readback||deciding||t.encounter?.confiding){
     prompt.self=book.self;
     prompt.menu={moves:[],readings:[]};
   }
@@ -290,41 +286,39 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
       moves.push("look","nod","shake");
       if(heard)moves.push("wave");
       if(matched.size&&lastTest?.result==="right"&&!lastTest.now&&sight!=="chance")moves.push("heart");
-      const invitation=!!life&&said.inviteTest;
+      const invitation=said.inviteTest;
       const ready=!lastAsk||at-lastAsk.reply!.at>=10*MINUTE||said.repeatTest||invitation;
-      const interested=invitation||!life||tags.has("initiative")||said.repeatTest||said.claimSight||
+      const interested=invitation||tags.has("initiative")||said.repeatTest||said.claimSight||
         book.actions[t.encounter.stage.action]?.test(words);
       if(interested&&ready&&heard&&!lastTest?.now&&!said.stop&&
           (invitation||tags.has("claim")||tags.has("observed")||!!lastAsk))
         moves.push("testWave","testNod","testShake");
     }
     prompt.menu={moves,readings};
-    if(life){
-      prompt.self=book.self;
-      const extra=life.possible.filter(k=>!readings.includes(k));
-      readings.push(...extra);
-      if(extra.length)prompt.newImpression=[...prompt.newImpression??[],...extra];
-      const allowed=selected.flatMap(e=>e.offers??[]).filter(k=>k==="sketch"&&!life.choice&&
-          (life.occasion==="draw"||said.draw)||
-        k==="duel"&&(said.play||life.occasion==="play"||life.choice?.game==="duel"&&life.choice.answer!=="pass")||
-        k==="visit"&&(said.next||!!prompt.notes["收声"]||life.occasion==="hello")||
-        k==="signal"&&!life.choice&&(!life.sign||said.changeSign)&&
-          (said.sign||life.occasion==="visit"));
-      if(allowed.length&&!said.stop&&!t.encounter?.answer&&!t.encounter?.cancel){
-        prompt.menu.offers=[...new Set(allowed)];
-        prompt.invitations=Object.fromEntries(prompt.menu.offers.map(k=>[k,book.games[k].help]));
-      }
-      if(t.input&&!t.encounter?.pick&&!t.encounter?.answer&&!tags.has("paused")&&!life.forgotten&&!said.stop){
-        prompt.menu.later=true;
-        if(life.canRemember)prompt.menu.remember=true;
-      }
-      if(life.canShow&&moves.length&&!tags.has("space"))prompt.menu.show=true;
-      if(tags.has("space")||tags.has("paused")||tags.has("guarded"))
-        prompt.menu.moves=moves.filter(m=>m==="look"||m==="shake"||m==="nod");
+    prompt.self=book.self;
+    const extra=life.possible.filter(k=>!readings.includes(k));
+    readings.push(...extra);
+    if(extra.length)prompt.newImpression=[...prompt.newImpression??[],...extra];
+    const allowed=selected.flatMap(e=>e.offers??[]).filter(k=>k==="sketch"&&!life.choice&&
+        (life.occasion==="draw"||said.draw)||
+      k==="duel"&&(said.play||life.occasion==="play"||life.choice?.game==="duel"&&life.choice.answer!=="pass")||
+      k==="visit"&&(said.next||!!prompt.notes["收声"]||life.occasion==="hello")||
+      k==="signal"&&!life.choice&&(!life.sign||said.changeSign)&&
+        (said.sign||life.occasion==="visit"));
+    if(allowed.length&&!said.stop&&!t.encounter?.answer&&!t.encounter?.cancel){
+      prompt.menu.offers=[...new Set(allowed)];
+      prompt.invitations=Object.fromEntries(prompt.menu.offers.map(k=>[k,book.games[k].help]));
     }
+    if(t.input&&!t.encounter?.pick&&!t.encounter?.answer&&!tags.has("paused")&&!life.forgotten&&!said.stop){
+      prompt.menu.later=true;
+      if(life.canRemember)prompt.menu.remember=true;
+    }
+    if(life.canShow&&moves.length&&!tags.has("space"))prompt.menu.show=true;
+    if(tags.has("space")||tags.has("paused")||tags.has("guarded"))
+      prompt.menu.moves=moves.filter(m=>m==="look"||m==="shake"||m==="nod");
   }
   const unpinned=t.input!==null&&!t.choice&&!t.pointedAt&&!t.receipt?.chain&&!t.receipt?.scene&&!!heardDialogue(t,at);
-  if(free&&life&&(sameEvent||at-free.at<90*MINUTE&&(unpinned||t.topic===voiceTopic))){
+  if(free&&(sameEvent||at-free.at<90*MINUTE&&(unpinned||t.topic===voiceTopic))){
     prompt.nearby="今天"+new Date(free.at).toISOString().slice(11,16)+"，"+free.text;
     const previous=prior.slice().reverse().find(p=>p.encounter?.free?.id===free.id&&p.reaction?.useTime);
     if(previous&&free.options)prompt.nearby+="你刚才打算"+free.options[previous.reaction!.useTime!]+"，还没开始。";
@@ -332,7 +326,7 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
       prompt.menu.useTime=free.options;
   }
   const slot=t.encounter?.ownTime,policy=book.ownTime;
-  if(slot&&policy&&prompt.menu&&!prompt.menu.useTime&&life&&!life.choice&&!life.forgotten&&!t.encounter?.answer&&
+  if(slot&&policy&&prompt.menu&&!prompt.menu.useTime&&!life.choice&&!life.forgotten&&!t.encounter?.answer&&
       !tags.has("first")&&!tags.has("paused")&&!t.receipt?.association?.askingBack){
     const previous=recentWish(prior,t.actor,at);
     prompt.menu.after=Object.fromEntries(slot.options.map(key=>[key,policy.choices[key]!.want]));
@@ -342,7 +336,7 @@ export function voiceView(book:VoiceBook,s:InteractionState,t:Turn,at:number) {
   const active=selected.filter(e=>!e.offers||e.offers.some(k=>prompt.menu?.offers?.includes(k)));
   if(active.length!==selected.length)prompt.notes=Object.fromEntries(active.map(e=>[e.id,e.text]));
   const conversation=!!words&&!t.choice&&!t.pointedAt&&!t.receipt?.chain&&!!t.receipt?.scene;
-  if(life&&(prompt.menu||conversation)){
+  if(prompt.menu||conversation){
     // Keep the actor's whole observation set for the local simulator. Only
     // the active page and its topical subset reach the language model.
     const {chapter,subset}=readChapter(book,prior,t,at,tags,prompt.menu?active:[],words,!!life.personal?.impression);

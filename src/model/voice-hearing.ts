@@ -15,9 +15,8 @@ export const signalKinds=[
 export type Signal={kind:typeof signalKinds[number];quote:string;value:string|null};
 export type Association={
   who:typeof subjects[number];topic:typeof topics[number];askingBack:boolean;recall:string[];
-  // Missing only on recordings from before the speech-act protocol.
   // [] means the listener heard no new declaration. Never rematch that text.
-  signals?:Signal[];
+  signals:Signal[];
   // Offered only for the direct answer to a request for a listener. An
   // explicit null declines the reading, even for a familiar stock phrase.
   listening?:string|null;
@@ -71,7 +70,7 @@ function readSignals(raw:Json|undefined,personal:string[]):Signal[]{
   });
 }
 
-function readAssociation(raw:Json|undefined,personal:string[],recorded:boolean):Association{
+function readAssociation(raw:Json|undefined,personal:string[]):Association{
   const {who,topic,askingBack,recall,signals,listening}=row(raw,"who topic askingBack recall signals listening","听话与联想");
   if(listening!==undefined&&listening!==null&&typeof listening!=="string")throw Error("倾听原话无效");
   if(!subjects.some(w=>w===who)||!topics.some(t=>t===topic)||typeof askingBack!=="boolean"||
@@ -79,7 +78,7 @@ function readAssociation(raw:Json|undefined,personal:string[],recorded:boolean):
     !recall.every(id=>typeof id==="string"&&/^[a-z0-9-]{1,32}$/iu.test(id)))throw Error("联想选项不在可选范围");
   return {who:who as Association["who"],topic:topic as Association["topic"],askingBack,recall:recall as string[],
     ...listening===undefined?{}:{listening},
-    ...recorded&&signals===undefined&&listening===undefined?{}:{signals:readSignals(signals,personal)}};
+    signals:readSignals(signals,personal)};
 }
 
 export function associatedHearing(raw:Json,original:string,recorded=false,listeningNow=false){
@@ -101,7 +100,7 @@ export function associatedHearing(raw:Json,original:string,recorded=false,listen
   }
   const result=recorded?recordedHearing(hearing,original):scopedMeanings(hearing,original);
   const personal=result.scope==="personal"?[original]:typeof result.scope==="object"?result.scope.personal:[];
-  const choice=readAssociation(association,personal,recorded);
+  const choice=readAssociation(association,personal);
   if(!recorded&&listeningNow!==(choice.listening!==undefined))throw Error("倾听范围与请求不符");
   if(choice.listening!=null&&(result.scope!=="personal"||choice.listening!==original))
     throw Error("倾听只认这一整句本人听见的话");
@@ -112,9 +111,8 @@ export function associatedHearing(raw:Json,original:string,recorded=false,listen
   return {...result,association:choice};
 }
 
-// A new literal reading is explicitly marked by the adapter, never by a
-// provider. Earlier games have no association property at all. Both must
-// continue to reproduce the offers and boundaries they actually settled.
+// Only the adapter marks a literal reading. Structured receipts must still
+// include their signals, even when the listener abstained.
 export function voiceReceipt(raw:Json,original:string){
   if(raw&&typeof raw==="object"&&!Array.isArray(raw)&&raw.association===null){
     const {association,...rest}=raw;

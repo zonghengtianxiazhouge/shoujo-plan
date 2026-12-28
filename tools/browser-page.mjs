@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { build } from "esbuild";
+import { buildInspection } from "./inspection-build.mjs";
 import { albumMedia } from "../src/presentation/album-media.ts";
 import { playerCSS } from "./player-theme.mjs";
 
@@ -31,7 +31,7 @@ async function illustrations(){
 // Shared rendering only. The game build supplies the 3D entry; UI tests mount
 // the player component independently with no packaged or public entry point.
 export async function browserPage(entry,template,{webgl=false,atlas=""}={}){
-  const {outputFiles:[bundle]}=await build({...browserOptions,...entry});
+  const {outputFiles:[bundle]}=await buildInspection({...browserOptions,...entry});
   let shell=await readFile(new URL(template,import.meta.url),"utf8");
   if(template==="../src/player/index.html"){
     const [images,style]=await Promise.all([illustrations(),playerCSS(webgl,true)]);

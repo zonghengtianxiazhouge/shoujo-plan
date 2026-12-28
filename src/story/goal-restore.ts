@@ -14,21 +14,21 @@ const eq = (a: unknown, b: unknown) => sameJson(json(a),json(b));
 const fail = (why: string): never => { throw Error("个人目标存档无效："+why); };
 const data = (f: NarrativeFact) => f.data && typeof f.data === "object" && !Array.isArray(f.data) ? f.data : {};
 
-/** Validation is read-only. An old town has neither review notes nor development state. */
+/** The first review initializes development. Thereafter every story midnight owns exactly one review. */
 export function assertGoalRestore(snapshot: EngineSnapshot, life: LifeConfig, story: StoryState) {
   if (!life.personal) return;
   const actors = Object.keys(life.personal);
   const practiced: Record<string, Development> = Object.fromEntries(actors.map(a => [a,emptyDevelopment(0)]));
   const actions = new Map<string,ActionProof>(), suggestions = new Map<string,unknown>();
   const independent=new Map<string,{at:number;proposal:unknown}>();
-  let lastDay: number | null = null;
+  let reviews = 0;
   for (const h of snapshot.journal) {
     if (h.kind !== "note") continue;
     if (h.id === "intention.review") {
       const day = dayOf(h.atMs)-1;
-      if (!eq(h.payload,{day}) || h.atMs % DAY_MS !== 0 || lastDay !== null && day !== lastDay+1) fail("成长日结日期不连续");
-      lastDay = day; suggestions.clear();
-    } else if (h.id === "life.action" && lastDay !== null) {
+      if (!eq(h.payload,{day}) || h.atMs % DAY_MS !== 0 || day !== story.reports[reviews]?.day) fail("成长日结日期不连续");
+      reviews++; suggestions.clear();
+    } else if (h.id === "life.action" && reviews > 0) {
       const f = h.payload as Fact;
       if (f.phase !== "complete" || !life.personal[f.actor]) continue;
       const action = proofOf(f,h.atMs);
@@ -40,6 +40,7 @@ export function assertGoalRestore(snapshot: EngineSnapshot, life: LifeConfig, st
       if(reflection.outlet==="reflection")independent.set(actor+":"+reflection.day,{at:h.atMs,proposal:reflection});
     }
   }
+  if (reviews !== story.reports.length) fail("缺少成长日结记录");
   const chains = {...story.archive,...story.active};
   const byDefinition = new Map(actors.flatMap(actor => life.personal![actor]!.goals.map(g =>
     [goalDefinition(actor,g.key),{actor,goal:g}] as const)));
@@ -110,11 +111,11 @@ export function assertGoalRestore(snapshot: EngineSnapshot, life: LifeConfig, st
   for (const actor of actors) {
     const p = snapshot.world.attributes["life.person."+actor] as Person, d = p.development;
     const own = Object.values(chains).filter(c => byDefinition.get(c.definition)?.actor === actor).sort((a,b) => b.origin-a.origin);
-    if (lastDay === null) {
-      if (d !== undefined || own.length) fail("旧档出现没有复盘日期的新目标");
+    if (story.lastDay === null) {
+      if (d !== undefined || own.length) fail("首次复盘前出现个人目标");
       continue;
     }
-    if (!d || d.version !== 1 || d.reviewed !== lastDay || !eq(d.practice,practiced[actor]!.practice) ||
+    if (!d || d.version !== 1 || d.reviewed !== story.lastDay || !eq(d.practice,practiced[actor]!.practice) ||
         !eq(d.reflection,suggestions.get(actor) ?? null)) return fail("练习、建议或日期与本人记录不一致");
     if (own.filter(c => story.active[c.id]).length > 1) fail("本人同时登记了多项日常打算");
     const current = own[0];

@@ -54,78 +54,73 @@ async function setup(audit=false,limits=false) {
   if(candidate.status!=="committed")assert.fail("candidate did not commit");
   return {t,e,store,prepare,candidate,checkpoint,load:(engine:SimulationEngine)=>{stored=checkpoint(engine);},writes:()=>writes};
 }
-
-test("从本人证据到影子再到撤回都走同一事务；历史版本和世界保持原样",async()=>{
-  const x=await setup(), {t,store,candidate}=x, staged=candidate.engine;
-  const original=latest(staged);
-  assert.equal(original.status,"candidate");
-  assert.equal(original.branch,line.id);
-  assert.equal(original.lineage,interactionView(x.e).timeline);
-  assert.equal(original.baseDossierVersion,t.options.personaDossiers![actor]!.version);
-  assert.equal(original.baseRevision,0);
-  assert.deepEqual(original.evidence.map(r=>r.root),["shiori/a-31","shiori/a-67"]);
-  assert.equal(original.expiresAt,original.effectiveAt+7*DAY_MS);
-
-  const start=preparePracticeChange(t,staged,line,actor,method,"shadow","shadow",staged.nowMs+MINUTE);
-  const shadow=await commitPracticeChange(t,store,start,2);
-  if(shadow.status!=="committed")assert.fail("shadow did not commit");
-  assert.equal(latest(shadow.engine).status,"shadow");
-  assert.equal(latest(shadow.engine).parent,original.transactionId);
-  assert.deepEqual(await commitPracticeChange(t,store,start,3),{status:"replayed",receipt:shadow.receipt});
-
-  const stop=preparePracticeChange(t,shadow.engine,line,actor,method,"withdraw","withdraw",shadow.engine.nowMs+MINUTE);
-  const stopped=await commitPracticeChange(t,store,stop,4);
-  if(stopped.status!=="committed")assert.fail("withdrawal did not commit");
-  const saved=readRuntimeCache(store.read());
-  const restored=t.restore(saved.snapshot);
-  assert.equal(latest(restored).status,"revoked");
-  assert.equal(latest(restored).revision,3);
-  assert.equal(latest(restored).proposalId,original.proposalId);
-  assert.equal(x.writes(),3);
-  assert.deepEqual(restored.historyBetween(0,restored.nowMs,new Set([evolutionNote])).map(r=>(r.payload as unknown as EvolutionDecision).status),
-    ["candidate","shadow","revoked"]);
-  const unchanged=x.e.snapshot();
-  assert.deepEqual(saved.snapshot.clock,unchanged.clock);
-  assert.deepEqual(saved.snapshot.world.random,unchanged.world.random);
-  assert.deepEqual(saved.snapshot.world.events,unchanged.world.events);
-  assert.deepEqual(saved.snapshot.journal.slice(0,unchanged.journal.length),unchanged.journal);
-  const outsideLedger=(attrs:typeof unchanged.world.attributes)=>Object.fromEntries(Object.entries(attrs).filter(([k])=>!k.startsWith("r6.evolution.")));
-  assert.deepEqual(outsideLedger(saved.snapshot.world.attributes),outsideLedger(unchanged.world.attributes));
-});
-
+type Setup=Awaited<ReturnType<typeof setup>>;
+const decide=(x:Setup,engine:SimulationEngine,op:"shadow"|"withdraw"|"narrow",id:string)=>
+  preparePracticeChange(x.t,engine,line,actor,method,op,id,engine.nowMs+MINUTE);
+async function advanceRule(x:Setup,e:SimulationEngine,op:"shadow"|"withdraw"|"narrow",id:string,time:number){
+  const request=decide(x,e,op,id);
+  const result=await commitPracticeChange(x.t,x.store,request,time);
+  assert.ok(result.status==="committed");
+  return {...result,request};
+}
 async function arm(audit:boolean,limits=false){
-  const x=await setup(audit,limits), e=x.candidate.engine;
-  const register=preparePracticeChange(x.t,e,line,actor,method,"shadow","before-choice",e.nowMs+MINUTE);
-  const result=await commitPracticeChange(x.t,x.store,register,2);
-  if(result.status!=="committed")assert.fail("shadow did not commit");
-  return {...x,live:result.engine};
+  const x=await setup(audit,limits);
+  const {engine:live}=await advanceRule(x,x.candidate.engine,"shadow","before-choice",2);
+  return {...x,live};
 }
 
-test("先锁预报，再看同一本人的真实结果；闭馆反例、完成和近邻都保留，原世界逐条相同",async()=>{
-  const a=await arm(true), b=await arm(false), close=at(9,18), start=at(9,17,25);
+test("候选、影子、撤回：三次交易同一原案；重放不重写物理状态",async()=>{
+  const x=await setup(),base=x.e.snapshot();
+  const staged=x.candidate.engine,proposal=latest(staged);
+  assert.deepEqual([proposal.status,proposal.branch,proposal.lineage,proposal.baseRevision],
+    ["candidate",line.id,interactionView(x.e).timeline,0]);
+  assert.equal(proposal.baseDossierVersion,x.t.options.personaDossiers![actor]!.version);
+  assert.deepEqual(proposal.evidence.map(row=>row.root),["shiori/a-31","shiori/a-67"]);
+  assert.equal(proposal.expiresAt-proposal.effectiveAt,7*DAY_MS);
+  const start=await advanceRule(x,staged,"shadow","observe",2);
+  const active=latest(start.engine);
+  assert.deepEqual([active.status,active.parent],["shadow",proposal.transactionId]);
+  assert.deepEqual(await commitPracticeChange(x.t,x.store,start.request,3),{status:"replayed",receipt:start.receipt});
+  await advanceRule(x,start.engine,"withdraw","stop",4);
+  const saved=readRuntimeCache(x.store.read()).snapshot;
+  const resumed=x.t.restore(saved),off=latest(resumed);
+  assert.deepEqual([off.status,off.revision,off.proposalId,x.writes()],["revoked",3,proposal.proposalId,3]);
+  const lines=resumed.historyBetween(0,resumed.nowMs,new Set([evolutionNote]));
+  assert.deepEqual(lines.map(r=>(r.payload as unknown as EvolutionDecision).status),["candidate","shadow","revoked"]);
+  const nonLedger=(snapshot:typeof base)=>({
+    clock:snapshot.clock,random:snapshot.world.random,events:snapshot.world.events,
+    history:snapshot.journal.slice(0,base.journal.length),
+    attributes:Object.fromEntries(Object.entries(snapshot.world.attributes).filter(([k])=>!k.startsWith("r6.evolution.")))
+  });
+  assert.deepEqual(nonLedger(saved),nonLedger(base));
+});
+
+const begin=at(9,17,25),root="shiori/a-109";
+const projection=(e:SimulationEngine)=>readPracticeShadows(e.snapshot()).records.find(r=>r.forecast.root===root)!;
+
+test("先留预测，后见闭馆；暂停和重开都不补写，也不改变同期世界",async()=>{
+  const a=await arm(true),b=await arm(false);
   assert.equal(readPracticeShadows(a.live.snapshot()).noPrediction.length,1);
-  through(a.live,start);
-  const before=readPracticeShadows(a.live.snapshot()), early=before.records.find(r=>r.forecast.root==="shiori/a-109")!;
-  assert.equal(early.result,"unknown");
-  assert.equal(early.forecast.frozenContext.at,start);
-  assert.equal(early.outcomeAfter,null);
-  assert.equal(early.forecast.predictedBefore?.by,start+50*MINUTE);
-  a.live.setPaused(true);
-  a.live.advanceOnline(120*MINUTE);
-  assert.equal(a.live.nowMs,start);
+  through(a.live,begin);
+  const early=projection(a.live);
+  assert.deepEqual([early.result,early.forecast.frozenContext.at,early.outcomeAfter,early.forecast.predictedBefore?.by],
+    ["unknown",begin,null,begin+50*MINUTE]);
+  a.live.setPaused(true);a.live.advanceOnline(120*MINUTE);
+  assert.equal(a.live.nowMs,begin);
   const recovered=a.t.restore(a.live.snapshot());
   recovered.setPaused(false);
-  through(recovered,at(14,0));
-  through(b.live,at(14,0));
-  const snap=recovered.snapshot(), compare=b.live.snapshot(), observed=readPracticeShadows(snap);
-  const miss=observed.records.find(r=>r.forecast.root===early.forecast.root)!;
+  for(const sim of [recovered,b.live])through(sim,at(14,0));
+  const miss=projection(recovered);
   assert.deepEqual(miss.forecast,early.forecast);
-  assert.equal(miss.outcomeAfter?.at,close);
-  assert.equal(miss.outcomeAfter?.reason,"closed");
-  assert.equal(miss.result,"counterexample");
-  assert.deepEqual(observed.records.filter(r=>r.result==="supports").map(r=>r.forecast.root),["shiori/a-142","shiori/a-221","shiori/a-264"]);
+  assert.deepEqual([miss.result,miss.outcomeAfter?.at,miss.outcomeAfter?.reason],["counterexample",at(9,18),"closed"]);
+  const snap=recovered.snapshot(),compare=b.live.snapshot(),observed=readPracticeShadows(snap);
+  const roots=observed.records.filter(r=>r.result==="supports").map(r=>r.forecast.root);
+  assert.deepEqual(roots,["shiori/a-142","shiori/a-221","shiori/a-264"]);
   assert.equal(observed.records.filter(r=>r.result==="excluded"&&!r.forecast.predictedBefore).length,4);
-  assert.ok(observed.records.every(r=>r.forecast.actor===actor&&r.forecast.branch===line.id&&r.forecast.frozenContext.at>at(8,16,40)));
+  for(const {forecast} of observed.records){
+    assert.deepEqual([forecast.actor,forecast.branch],[actor,line.id]);
+    assert.ok(forecast.frozenContext.at>at(8,16,40));
+  }
   // All physical, conversational, diary and scheduler state stays equal.
   const world=(s:typeof snap)=>({...s.world,ruleset:"control",attributes:Object.fromEntries(Object.entries(s.world.attributes)
     .filter(([k])=>!k.startsWith("r6.evolution.")))});
@@ -134,51 +129,37 @@ test("先锁预报，再看同一本人的真实结果；闭馆反例、完成�
   assert.deepEqual(snap.clock,compare.clock);
   assert.deepEqual(snap.journal.filter(row=>!metadata.has(row.id)),compare.journal.filter(row=>!metadata.has(row.id)));
   assert.deepEqual(readPracticeShadows(a.t.restore(snap).snapshot()),observed);
-
-  const stamp=early.forecast.frozenContext.journalCursor, prediction=snap.journal[stamp]!, begun=snap.journal[stamp+1]!;
-  assert.equal(prediction.id,predictionNote);
-  assert.equal(begun.id,"life.action");
-  const late=snap.journal.map((row,i)=>i===stamp?begun:i===stamp+1?prediction:row);
-  assert.throws(()=>a.t.restore({...snap,journal:late}),/影子预测不在/u);
+  const i=early.forecast.frozenContext.journalCursor;
+  const reordered={...snap,journal:[...snap.journal]};
+  assert.deepEqual(snap.journal.slice(i,i+2).map(row=>row.id),[predictionNote,"life.action"]);
+  reordered.journal.splice(i,2,snap.journal[i+1]!,snap.journal[i]!);
+  assert.throws(()=>a.t.restore(reordered),/影子预测不在/);
 });
 
-test("中途另开分支或撤回，旧预报只剩未观察；不补写已过的机会",async()=>{
-  const x=await arm(true), e=x.live, start=at(9,17,25), root="shiori/a-109";
-  through(e,start);
-  const old=e.snapshot(), child=x.t.restore(old);
+test("中途改线或撤回都中止观察，但闭馆仍使真实行动失败",async()=>{
+  const x=await arm(true);
+  through(x.live,begin);x.load(x.live);
+  const child=x.t.restore(x.live.snapshot());
   bindRecollectionBranch(child,"life-"+"3".padStart(32,"0"));
-  through(child,at(10,16,40));
-  const forked=readPracticeShadows(x.t.restore(child.snapshot()).snapshot());
-  assert.equal(forked.records.find(r=>r.forecast.root===root)?.unknownBecause,"branch_changed");
-  assert.equal(forked.records.some(r=>r.forecast.root==="shiori/a-142"),false);
-
-  x.load(e);
-  const request=preparePracticeChange(x.t,e,line,actor,method,"withdraw","review-withdrawn",e.nowMs+MINUTE);
-  const receipt=await commitPracticeChange(x.t,x.store,request,3);
-  if(receipt.status!=="committed")assert.fail("shadow withdrawal did not commit");
-  through(receipt.engine,at(10,16,40));
-  const stopped=readPracticeShadows(x.t.restore(receipt.engine.snapshot()).snapshot());
-  assert.equal(stopped.records.find(r=>r.forecast.root===root)?.unknownBecause,"withdrawn");
-  assert.equal(stopped.records.some(r=>r.forecast.root==="shiori/a-142"),false);
-  // The real closed library still interrupts the real action in both worlds.
-  for(const after of [child,receipt.engine])assert.ok(after.historyBetween(start,at(10,17),new Set(["life.action"]))
-    .some(r=>{const f=r.payload as Fact;return f.actor===actor&&f.serial===109&&f.phase==="fail"&&f.reason==="closed";}));
-  assert.equal(e.nowMs,start);
+  const stopped=await advanceRule(x,x.live,"withdraw","withdraw",3);
+  for(const [e,reason] of [[child,"branch_changed"],[stopped.engine,"withdrawn"]] as const){
+    through(e,at(10,16,40));
+    const resumed=x.t.restore(e.snapshot());
+    assert.equal(projection(resumed).unknownBecause,reason);
+    assert.ok(!readPracticeShadows(resumed.snapshot()).records.some(r=>r.forecast.root==="shiori/a-142"));
+    const actions=e.historyBetween(begin,at(10,17),new Set(["life.action"])).map(row=>row.payload as Fact);
+    assert.ok(actions.some(f=>f.actor===actor&&f.serial===109&&f.phase==="fail"&&f.reason==="closed"));
+  }
+  assert.equal(x.live.nowMs,begin);
 });
 
-test("已发生且事先预报的本人反例才可收窄：下一次真实晚读合规排除，原反例和原选择保留",async()=>{
-  const x=await arm(true,true), plain=x.live;
-  through(plain,at(9,17,25));
-  x.load(plain);
-  const early=preparePracticeChange(x.t,plain,line,actor,method,"narrow","too-early",plain.nowMs+MINUTE);
-  await assert.rejects(commitPracticeChange(x.t,x.store,early,3),/缺少已预报、后发生/u);
-  through(plain,at(9,18));
-  const before=plain.snapshot(), prior=latest(plain);
-  const oldRow=readPracticeShadows(before).records.find(r=>r.result==="counterexample")!;
-  x.load(plain);
-  const revise=preparePracticeChange(x.t,plain,line,actor,method,"narrow","boundary",plain.nowMs+MINUTE);
-  const changed=await commitPracticeChange(x.t,x.store,revise,4);
-  if(changed.status!=="committed")assert.fail("revision did not commit");
+test("收窄边界只根据已经发生的反例，排除下一次公告闭馆前的晚读",async()=>{
+  const x=await arm(true,true),plain=x.live;
+  through(plain,begin);x.load(plain);
+  await assert.rejects(advanceRule(x,plain,"narrow","early",3),/缺少已预报、后发生/);
+  through(plain,at(9,18));x.load(plain);
+  const prior=latest(plain),before=plain.snapshot(),oldRow=projection(plain);
+  const changed=await advanceRule(x,plain,"narrow","boundary",4);
   const newRule=latest(changed.engine);
   assert.equal(newRule.status,"candidate");
   assert.notEqual(newRule.proposalId,prior.proposalId);
@@ -187,10 +168,7 @@ test("已发生且事先预报的本人反例才可收窄：下一次真实晚�
     announcedClose:at(9,17,30)});
   assert.deepEqual(newRule.evidence,prior.evidence);
   assert.deepEqual(changed.engine.snapshot().journal.slice(0,before.journal.length),before.journal);
-
-  const ready=preparePracticeChange(x.t,changed.engine,line,actor,method,"shadow","new-boundary",plain.nowMs+MINUTE);
-  const next=await commitPracticeChange(x.t,x.store,ready,5);
-  if(next.status!=="committed")assert.fail("narrowed shadow did not commit");
+  const next=await advanceRule(x,changed.engine,"shadow","next",5);
   const newShadow=latest(next.engine), turns=[plain,next.engine], later=at(10,17,25);
   for(const e of turns){
     through(e,at(10,16,39));
@@ -201,65 +179,58 @@ test("已发生且事先预报的本人反例才可收窄：下一次真实晚�
     e.runBehavior("test.later-reading",null);
   }
   const following=(e:SimulationEngine)=>readPracticeShadows(e.snapshot()).records.find(r=>r.forecast.frozenContext.at===later)!;
-  assert.equal(following(plain).result,"unknown");
-  assert.equal(following(next.engine).result,"excluded");
-  assert.equal(following(next.engine).forecast.excludedBy,"announced-closing");
-  assert.equal(following(next.engine).outcomeAfter,null);
+  const excluded=following(next.engine);
+  assert.deepEqual([following(plain).result,excluded.result,excluded.forecast.excludedBy,excluded.outcomeAfter],
+    ["unknown","excluded","announced-closing",null]);
   for(const e of turns)through(e,at(10,18));
-  const sameAct=following(plain), excluded=following(next.engine);
-  assert.equal(sameAct.result,"counterexample");
-  assert.equal(excluded.result,"excluded");
+  const sameAct=following(plain),after=following(next.engine);
+  assert.deepEqual([sameAct.result,after.result,after.forecast.ruleRevision],["counterexample","excluded",newShadow.transactionId]);
   assert.notEqual(sameAct.forecast.root,oldRow.forecast.root);
-  assert.equal(excluded.forecast.ruleRevision,newShadow.transactionId);
-  assert.deepEqual(sameAct.outcomeAfter,excluded.outcomeAfter);
-  assert.equal(excluded.outcomeAfter?.phase,"fail");
-  const newer=readPracticeShadows(x.t.restore(next.engine.snapshot()).snapshot());
-  assert.deepEqual(newer.records.find(r=>r.forecast.episodeId===oldRow.forecast.episodeId),oldRow);
-  assert.ok(newer.records.some(r=>r.result==="supports"&&r.forecast.ruleRevision===newShadow.transactionId));
-  const facts=(e:SimulationEngine)=>e.historyBetween(0,e.nowMs,new Set(["life.action","life.resource","story.fact","life.decision"]));
-  assert.deepEqual(facts(plain),facts(next.engine));
+  assert.deepEqual(sameAct.outcomeAfter,after.outcomeAfter);
+  assert.equal(after.outcomeAfter?.phase,"fail");
+  assert.deepEqual(projection(x.t.restore(next.engine.snapshot())),oldRow);
+  assert.ok(readPracticeShadows(next.engine.snapshot()).records.some(r=>r.result==="supports"&&r.forecast.ruleRevision===newShadow.transactionId));
+  const log=(e:SimulationEngine)=>e.historyBetween(0,e.nowMs,new Set(["life.action","life.resource","story.fact","life.decision"]));
+  assert.deepEqual(log(plain),log(next.engine));
   assert.deepEqual(plain.snapshot().world.random,next.engine.snapshot().world.random);
 });
 
-test("公告窗口沿父地点收窄，结束刚好撞关门也不算；隔天的连续开放段能跨日",()=>{
-  const hours=[[475,1050],[430,1080]] as const, atFinish=at(9,16,55);
-  assert.equal(nextAnnouncedClosing(hours,atFinish),at(9,17,30));
-  assert.equal(enoughAnnouncedOpening(hours,35,atFinish-1),true);
-  assert.equal(enoughAnnouncedOpening(hours,35,atFinish),false);
-  assert.equal(enoughAnnouncedOpening(hours,35,at(9,18)),false);
-  assert.equal(nextAnnouncedClosing([[1200,360]],at(9,23)),at(10,6));
-  assert.equal(enoughAnnouncedOpening([[1200,360]],35,at(9,23,50)),true);
+test("有效营业时间取父子交集，恰好闭馆和差 1ms 分开判断",()=>{
+  const hours=[[475,1050],[430,1080]] as const,end=at(9,16,55);
+  assert.equal(nextAnnouncedClosing(hours,end),end+35*MINUTE);
+  assert.deepEqual([end-1,end,end+1,at(9,18)].map(now=>enoughAnnouncedOpening(hours,35,now)),[true,false,false,false]);
+  const overnight=[[1200,360]] as const;
+  assert.equal(nextAnnouncedClosing(overnight,at(9,23)),at(10,6));
+  assert.ok(enoughAnnouncedOpening(overnight,35,at(9,23,50)));
 });
 
-test("保护身份和他人；拒绝旧版本、未绑定分支和事后补写影子",async()=>{
-  const x=await setup(), e=x.candidate.engine, {t}=x;
+test("演化案权限：拒绝越权、错基础修订号、换线和已有反证",async()=>{
+  const x=await setup(),e=x.candidate.engine;
   const op={actor,target,op:"shadow",baseRevision:1};
-  assert.throws(()=>e.runBehavior(evolutionCommand,json({...op,target:"identity"})),/身份、历史/u);
-  assert.throws(()=>e.runBehavior(evolutionCommand,json({...op,actor:"lead"})),/基础版本/u);
-  assert.throws(()=>e.runBehavior(evolutionCommand,json({...op,bias:200})),/身份、历史/u);
-  assert.throws(()=>e.runBehavior(evolutionCommand,json({...op,baseRevision:0})),/基础版本/u);
-  const fork={id:"life-"+"2".padStart(32,"0"),parent:line.id,forkAt:e.nowMs};
-  const child=t.restore(e.snapshot()); bindRecollectionBranch(child,fork.id);
-  assert.throws(()=>preparePracticeChange(t,child,fork,actor,method,"shadow","old",child.nowMs+MINUTE),/当前时间线没有/u);
-  assert.throws(()=>preparePracticeChange(t,child,line,actor,method,"shadow","old",child.nowMs+MINUTE),/活动分支/u);
-  // A real closed-door failure has already happened when this shadow is requested.
-  through(e,at(9,18));
-  x.load(e);
-  const delayed=preparePracticeChange(t,e,line,actor,method,"shadow","late",e.nowMs+MINUTE);
-  await assert.rejects(commitPracticeChange(t,x.store,delayed,6),/已有反证/u);
-  assert.equal(x.writes(),1);
-  assert.equal(latest(e).status,"candidate");
+  for(const [patch,why] of [[{target:"identity"},/身份、历史/],[{actor:"lead"},/基础版本/],
+    [{bias:200},/身份、历史/],[{baseRevision:0},/基础版本/]] as const)
+    assert.throws(()=>e.runBehavior(evolutionCommand,json({...op,...patch})),why);
+  const fork={id:"life-"+"2".repeat(32),parent:line.id,forkAt:e.nowMs};
+  const child=x.t.restore(e.snapshot());bindRecollectionBranch(child,fork.id);
+  for(const [origin,error] of [[fork,/当前时间线没有/],[line,/活动分支/]] as const)
+    assert.throws(()=>preparePracticeChange(x.t,child,origin,actor,method,"shadow","foreign",child.nowMs+MINUTE),error);
+  through(e,at(9,18));x.load(e);
+  await assert.rejects(advanceRule(x,e,"shadow","late",6),/已有反证/);
+  assert.deepEqual([x.writes(),latest(e).status],[1,"candidate"]);
   through(e,at(16,16,41));
-  assert.throws(()=>e.runBehavior(evolutionCommand,json(op)),/仍有效/u);
+  assert.throws(()=>e.runBehavior(evolutionCommand,json(op)),/仍有效/);
 });
 
-test("存档漏一份决定或伪造一条亲历都不能恢复",async()=>{
-  const {t,candidate}=await setup();
-  const s=candidate.engine.snapshot(), i=s.journal.findIndex(r=>r.id===evolutionNote);
+test("决策缺失、账本和日志同步伪造都不能重开",async()=>{
+  const {t,candidate}=await setup(),e=candidate.engine;
+  const raw=e.snapshot(),i=raw.journal.findIndex(r=>r.id===evolutionNote);
   assert.ok(i>0);
-  assert.throws(()=>t.restore({...s,journal:s.journal.filter((_,j)=>i!==j)}),/演化存档/u);
-  const row=s.journal[i]!, decision=row.payload as unknown as EvolutionDecision;
-  const bogus={...decision,evidence:[{...decision.evidence[0],root:"lead/a-31"},...decision.evidence.slice(1)]};
-  const journal=s.journal.map((r,j)=>j===i?{...row,payload:json(bogus)}:r);
-  assert.throws(()=>t.restore({...s,journal,world:{...s.world,attributes:{...s.world.attributes,["r6.evolution.shiori"]:json({[target]:bogus})}}}),/演化存档/u);
+  const missing={...raw,journal:[...raw.journal]};
+  missing.journal.splice(i,1);
+  assert.throws(()=>t.restore(missing),/演化存档/);
+  const forged={...structuredClone(raw),journal:[...raw.journal]},decision=latest(e);
+  const wrong={...decision,evidence:decision.evidence.map((r,n)=>n?r:{...r,root:"lead/a-31"})};
+  forged.journal[i]={...raw.journal[i]!,payload:json(wrong)};
+  forged.world.attributes["r6.evolution.shiori"]=json({[target]:wrong});
+  assert.throws(()=>t.restore(forged),/演化存档/);
 });

@@ -1,8 +1,5 @@
-import { stampTime } from "./folio-elements.ts";
-import { windGeneral, windSaves, windSettings, stepper, travelButtons } from "./wind-settings.ts";
-import { wing } from "./scene-frame.ts";
+import { windGeneral, windSaves, windSettings } from "./wind-settings.ts";
 import { bindModelCenter,modelCenterHTML } from "./model-center.ts";
-import { icon } from "./icons.ts";
 import { schoolHTML,bindSchoolLife } from "./school-life.ts";
 import { modelDiagnosticsAvailable } from "../model/diagnostics.ts";
 import { createModelDiagnosticsPanel } from "./model-diagnostics-panel.ts";
@@ -11,8 +8,6 @@ import { matchesModelProfile, savedModelCredential } from "../adapters/model-pro
 import type { ModelFields,ModelProfiles } from "../adapters/model-profile.ts";
 import type { Channel } from "../app/mio-connection.ts";
 import { advancedSettings,allTasks,taskRows,bindConnectionFields,modelSection,safeIssue } from "./model-fields.ts";
-import { LegacyTownSave } from "../storage/schemas.ts";
-import { TownSaveError } from "../content/town/simulation.ts";
 import { destination, presetRates, stops } from "./pace.ts";
 import type { Observation } from "../observation/types.ts";
 import { createAppearance } from "./appearance.ts";
@@ -20,14 +15,12 @@ import { bindTownSound } from "./town-sound.ts";
 import type { Motion, TextSize, Theme } from "./appearance.ts";
 import { downloadFile, pageSection, setText } from "./reading-pages.ts";
 import type { PlayerRuntime } from "./runtime.ts";
-import { createLiquidNavigation } from "./liquid-navigation.ts";
 import { canUseOracle } from "./discovery.ts";
 
 const categories = [
-  ["general","常规"], ["models","模型"], ["appearance","外观"], ["saves","存档"], ["advanced","高级"],
+  ["general","常规"], ["appearance","外观与声音"], ["models","模型"], ["advanced","高级"], ["saves","存读档"],
 ] as const;
 type Category = typeof categories[number][0];
-const categoryGlyph={general:"clock",models:"stars",appearance:"palette",saves:"disk",advanced:"sliders"} as const;
 const channels = ["ordinary","wish"] as const;
 function appearanceChoices(name: string, label: string, values: readonly (readonly [string,string])[]) {
   return `<fieldset class="settings-choice-group"><legend>${label}</legend><div class="settings-segment">
@@ -36,14 +29,7 @@ function appearanceChoices(name: string, label: string, values: readonly (readon
 }
 
 const sections: Record<Category,string> = {
-  general: `<section class="clock-section"><header><h3>时间流逝</h3><time id="settings-clock"></time><i class="leaf-marker">${wing}</i></header>
-    <div class="clock-row"><strong>世界时钟</strong><span id="tick-state"></span><button type="button" id="pause-world">暂停时间</button></div>
-    ${stepper}</section>
-    <section class="sight-section"><label for="transparent-mode">${icon("observe")}全知视角</label>
-      <p class="settings-help">开启后，可查看澪的身心状态、人际关系与相关记录。</p>
-      <span id="sight-status"></span><input type="checkbox" id="transparent-mode" role="switch"></section>
-    <section class="advance-section"><h3>推进时间</h3>
-      ${travelButtons}</section>`,
+  general: windGeneral,
   models: `${modelCenterHTML}<div id="mc-routes">
     ${modelSection("ordinary","默认模型")}
     ${schoolHTML}
@@ -55,12 +41,7 @@ const sections: Record<Category,string> = {
     ${appearanceChoices("text-size","文字大小",[["standard","标准"],["large","大字"]])}
     ${appearanceChoices("motion","界面动效",[["full","完整"],["reduced","减少"]])}
     <p class="settings-help">跟随系统的减少动态效果设置。</p></section>`,
-  saves: `<section class="settings-group"><h3>存档管理</h3>
-    <p>将此刻的世界保存到文件。读取存档会从当时分出一条时间线。此前的生活可在档案中回顾，模型连接需要重新建立。</p>
-    <div class="settings-actions"><button type="button" class="settings-primary" id="save-file">保存存档</button>
-      <label class="settings-file">读取存档<input id="load-file" type="file" accept=".json,application/json"></label></div></section>
-    <section class="settings-group"><h3>进度保留</h3><p class="settings-help">本机会保留当前进度，不会另建存档。</p>
-      <p id="cache-status" role="status" hidden></p><button type="button" id="restore-cache" hidden>用当前进度恢复进度保留</button></section>`,
+  saves: windSaves,
   advanced: `<section class="settings-group"><h3>扩展权能</h3>
     <label class="settings-toggle"><input id="extensions-enabled" type="checkbox"><span>启用扩展权能</span></label>
     <p class="settings-help">扩展项需要单独授权。这个开关随存档保存。</p></section>
@@ -72,20 +53,18 @@ const disable = (element: HTMLButtonElement | HTMLInputElement, value: boolean) 
   if (element.disabled !== value) element.disabled = value;
 };
 
-export function createSettingsPage(world: PlayerRuntime, getView: () => Observation, changed: (kind: "load" | "update") => void,wind=false,initial?:ModelFields) {
+export function createSettingsPage(world: PlayerRuntime, getView: () => Observation, changed: (kind: "load" | "update") => void,initial?:ModelFields) {
   const node = pageSection("settings");
   node.classList.add("settings-page");
   node.setAttribute("aria-label","设置");
   const developerDebug=new URLSearchParams(location.search).get("debug")==="1";
-  const order=wind?[categories[0],categories[2],categories[1],categories[4],categories[3]]:categories;
-  const body=wind?{...sections,general:windGeneral,saves:windSaves}:sections;
-  node.innerHTML = `<div class="${wind?"wind-board":"settings-layout"}">
-    ${wind?'<h2 class="wind-heading">设置</h2>':""}
-    <div class="${wind?"wind-tabs":"settings-menu"}" role="tablist" aria-label="设置分类">
-    ${order.map(([key,label]) => `<button type="button" id="settings-tab-${key}" role="tab" data-settings-category="${key}"
-      ${wind&&key==="saves"?"hidden":""} aria-controls="settings-${key}">${wind?"":icon(categoryGlyph[key])}${wind&&key==="appearance"?"外观与声音":label}</button>`).join("")}</div>
-    <div class="${wind?"wind-body":"settings-content"}"><p id="settings-note" role="status"></p>
-    ${order.map(([key]) => `<div id="settings-${key}" role="tabpanel" aria-labelledby="settings-tab-${key}">${body[key]}</div>`).join("")}
+  node.innerHTML = `<div class="wind-board">
+    <h2 class="wind-heading">设置</h2>
+    <div class="wind-tabs" role="tablist" aria-label="设置分类" aria-orientation="horizontal">
+    ${categories.filter(([key])=>key!=="saves").map(([key,label]) => `<button type="button" id="settings-tab-${key}" role="tab" data-settings-category="${key}"
+      aria-controls="settings-${key}">${label}</button>`).join("")}</div>
+    <div class="wind-body"><p id="settings-note" role="status"></p>
+    ${categories.map(([key]) => `<div id="settings-${key}" ${key==="saves"?'role="region" aria-label="存读档"':`role="tabpanel" aria-labelledby="settings-tab-${key}"`}>${sections[key]}</div>`).join("")}
     </div></div>`;
   const el = <T extends HTMLElement = HTMLElement>(id: string) => node.querySelector<T>("#" + id)!;
   const input = (id: string) => el<HTMLInputElement>(id);
@@ -93,11 +72,9 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   const tabs = Array.from(node.querySelectorAll<HTMLButtonElement>('[role="tab"]:not([hidden])'));
   const radioInputs = Array.from(node.querySelectorAll<HTMLInputElement>(".settings-segment input"));
   const appearance = createAppearance();
-  const sound=wind?bindTownSound(el("settings-appearance")):undefined;
+  const sound=bindTownSound(el("settings-appearance"));
   const modelDebug=modelDiagnosticsAvailable?createModelDiagnosticsPanel(()=>world.game?.diagnostics):undefined;
   if(modelDebug) el("mc-advanced").append(modelDebug.node);
-  const narrow = matchMedia("(max-width: 760px), (max-height: 520px)");
-  const updateOrientation = () => el("settings-tab-general").parentElement!.setAttribute("aria-orientation", wind || narrow.matches ? "horizontal" : "vertical");
   const notices: Partial<Record<Category,string>> = {};
   const scroll: Partial<Record<Category,number>> = {};
   let active: Category = "general";
@@ -115,8 +92,6 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   let currentGame = world.game;
   let disposed = false;
   let debugWorld=world.game,debugStamp="";
-  const glassTabs = wind?undefined:createLiquidNavigation(node.querySelector<HTMLElement>(".settings-menu")!,
-    tabs.map(tab=>({id:tab.dataset.settingsCategory!,node:tab})),()=>active,select);
 
   function notice(where: Category, message: string) {
     notices[where] = message;
@@ -129,17 +104,15 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     if (!next) return;
     let owner: Element | undefined;
     if (active !== next && node.isConnected && node.getClientRects().length) {
-      owner = node.querySelector<HTMLElement>(wind?".wind-body":".settings-content")!;
+      owner = node.querySelector<HTMLElement>(".wind-body")!;
       scroll[active] = owner.scrollTop;
     }
     active = next;
     node.dataset.section=active;
-    if(wind){
-      el("settings-saves").hidden=active!=="saves";
-      if(active==="saves")windowView?.previewFile("save");
-      if(active==="general")windowView?.focusTime();
-      setText(node.querySelector(".wind-heading")!,active==="saves"?"存读档":"设置");
-    }
+    el("settings-saves").hidden=active!=="saves";
+    if(active==="saves")windowView.previewFile("save");
+    if(active==="general")windowView.focusTime();
+    setText(node.querySelector(".wind-heading")!,active==="saves"?"存读档":"设置");
     for (const tab of tabs) {
       const key = tab.dataset.settingsCategory!;
       const selected = key === active;
@@ -147,7 +120,6 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       tab.setAttribute("aria-selected", String(selected));
       el("settings-" + key).hidden = !selected;
     }
-    glassTabs?.sync();
     setText(el("settings-note"), notices[active] ?? "");
     if (owner) owner.scrollTop = scroll[active] ?? 0;
     refresh();
@@ -160,8 +132,8 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       let destination: number;
       if (event.key === "Home") destination = 0;
       else if (event.key === "End") destination = available.length - 1;
-      else if (event.key === (wind||narrow.matches ? "ArrowRight" : "ArrowDown")) destination = (index + 1) % available.length;
-      else if (event.key === (wind||narrow.matches ? "ArrowLeft" : "ArrowUp")) destination = (index + available.length - 1) % available.length;
+      else if (event.key === "ArrowRight") destination = (index + 1) % available.length;
+      else if (event.key === "ArrowLeft") destination = (index + available.length - 1) % available.length;
       else return;
       event.preventDefault();
       const target = available[destination]!;
@@ -169,8 +141,6 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       target.focus();
     };
   }
-  updateOrientation();
-  narrow.addEventListener("change",updateOrientation);
 
   async function run(where: Category, action: () => string | Promise<string|null>, running = "", kind: "load" | "update" = "update", allowEnded=false) {
     if (disposed || (world.ended && where !== "saves" && !allowEnded)) return;
@@ -208,7 +178,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       return "";
     });
   }
-  const windowView=wind?windSettings(node,getView,setRate):undefined;
+  const windowView=windSettings(node,getView,setRate);
   input("transparent-mode").onchange=()=>{
     world.setTransparent(input("transparent-mode").checked);
     changed("update");
@@ -243,8 +213,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   function syncOptions(){
     const game=world.game;
     // Keep development tools and empty extensions off the ordinary town menu.
-    // Older saves can still revoke an extension they have already enabled.
-    if(wind)button("settings-tab-advanced").hidden=!developerDebug&&!!game?.aoniwa&&!game.powers().extensions;
+    button("settings-tab-advanced").hidden=!developerDebug&&!!game?.aoniwa&&!game.powers().extensions;
   }
   syncOptions();
   function focusWish(){
@@ -307,7 +276,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
           const {provider,model,key,overrides,details,retain,select}=binding(channel);
           await world.interact(async game => {
             await select();
-            await game.connect(channel,model,key,undefined,provider,overrides,retain?async()=>{
+            await game.connect(channel,model,key,provider,overrides,retain?async()=>{
               if(!profileVault||!profileBridge)return;
               try {
                 const profile=await profileBridge.rememberModel(channel,details);
@@ -353,27 +322,32 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
   button("save-file").onclick = () => { void run("saves",async () => {
     return await downloadFile("少女计划-朝仓澪存档.json",world.save()) ? "已导出这一刻的存档。" : null;
   }); };
+  button("export-branch").onclick=()=>void run("saves",async()=>{
+    const book=world.timelines,branch=book?.choices().find(c=>c.unsaved);
+    if(!book||!branch)return "历史时间线已保存。";
+    try {
+      return await book.exportFile(branch.key,undefined,text=>downloadFile("少女计划-历史-"+branch.key+".json",text))
+        ?"已导出这条历史时间线。":null;
+    } catch {return "未能导出，请重试或在「档案」中逐日下载。";}
+  });
   function loadSelected(read:()=>Promise<string|null>) {
     void run("saves", async () => {
       const generation=importGeneration;
-      const source = await read();
+      const unreadable = "未能读取文件。当前进度已保留，请另选手动存档。";
+      let source:string|null;
+      try { source=await read(); }
+      catch { throw new Error(unreadable); }
       if (source===null || generation!==importGeneration) return null;
       if (disposed || world.busy) throw new Error("当前操作还在处理，请稍后再读档。");
       try { world.load(source); }
-      catch (error) {
-        const reason = error instanceof TownSaveError || error instanceof LegacyTownSave ? error.message : "文件损坏或所属世界不匹配";
-        throw new Error("未能读取文件，" + reason + "。当前进度已保留。");
-      }
-      return "读档成功。";
+      catch { throw new Error(unreadable); }
+      return world.timelines?.warning?"读档成功。切档前的历史尚未保存，请先导出。":"读档成功。";
     },"正在读取存档…","load");
   }
   if (desktopDocument()) {
     input("load-file").onclick = event => {
       event.preventDefault();
-      loadSelected(async () => {
-        try { return await desktopBridge()!.importJson(); }
-        catch { throw new Error("未能打开文件，当前进度已保留。"); }
-      });
+      loadSelected(() => desktopBridge()!.importJson());
     };
   } else {
     input("load-file").onchange = event => {
@@ -442,11 +416,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       setText(item.querySelector("span")!,goal.label);
       setText(item.querySelector("time")!,goal.clock);
     }
-    if(!wind){
-      stampTime(el("settings-clock"),view.time,view.weatherLabel);
-      setText(el("tick-state"),view.paused?"已暂停":"流逝中");
-    }
-    setText(el("sight-status"),world.transparent?(wind?"开":"开启"):(wind?"关":"关闭"));
+    setText(el("sight-status"),world.transparent?"开":"关");
     button("pause-world").dataset.paused=String(view.paused);
     setText(button("pause-world"),view.paused ? "继续时间" : "暂停时间");
     disable(button("pause-world"),locked);
@@ -488,7 +458,7 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
       forget.hidden=!saved && !damaged;
       disable(restore,locked || Boolean(connected) || savedInUse);
       disable(forget,working);
-      setText(el(channel+"-remember-note"),damaged?"无法读取旧设置。可先忘记，再重新连接。":
+      setText(el(channel+"-remember-note"),damaged?"无法读取本机设置。可先忘记，再重新连接。":
         savedInUse?(connected?"已在本机记住":"已在本机记住，无需重填密钥。"):
         saved?"本次未沿用已记住的密钥。重新勾选后才会替换。":"");
       el(channel+"-local-settings").hidden=shared||(!profileVault?.available||!!connected)&&!damaged&&!saved;
@@ -506,13 +476,16 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     const restore = button("restore-cache");
     restore.hidden = !world.canRecoverCache;
     disable(restore,working);
+    const exportBranch=button("export-branch");
+    exportBranch.hidden=!world.timelines?.warning;
+    disable(exportBranch,working);
     const cache = el("cache-status");
     setText(cache,world.cacheNotice);
     cache.hidden = !world.cacheNotice;
     const extensions = input("extensions-enabled");
     disable(extensions,locked || !game);
     if (active === "advanced" && game) extensions.checked = game.powers().extensions;
-    windowView?.refresh();
+    windowView.refresh();
   }
 
   el("decision-debug").addEventListener("toggle",refresh);el("debug-actor").onchange=refresh;
@@ -529,16 +502,14 @@ export function createSettingsPage(world: PlayerRuntime, getView: () => Observat
     }).catch(()=>{ /* Do not fall back to browser storage. */ });
   }
   return { node, sound, refresh, select,focusVoice:center.focusVoice,focusWish,shareWish,get category(){return active;},
-    previewLoad:()=>windowView?.previewFile("load"),handleKey:(e:KeyboardEvent)=>windowView?.handleKey(e)??false,
+    previewLoad:()=>windowView.previewFile("load"),handleKey:(e:KeyboardEvent)=>windowView.handleKey(e),
     // Invalidate even a file already being read. Cancelling shutdown must not
     // turn a late native reply into an import on the resumed timeline.
     prepareClose(){importGeneration++;return pendingRun;}, destroy() {
     disposed = true;
     for (const id of [...channels,...allTasks.map(task=>"task-"+task)]) input(id + "-key").value = "";
-    narrow.removeEventListener("change",updateOrientation);
     modelDebug?.destroy();
-    glassTabs?.destroy();
-    sound?.destroy();
+    sound.destroy();
     appearance.destroy();
     node.remove();
   }};

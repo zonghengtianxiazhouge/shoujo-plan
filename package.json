@@ -9,6 +9,8 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.core.json && tsc -p tsconfig.json",
     "test": "node --test \"tests/*.test.ts\"",
+    "test:research": "node --test \"tests/research/*.test.ts\"",
+    "test:ui": "node tools/ci-ui.mjs",
     "simulate": "node tools/simulate.ts",
     "simulate:life": "node tools/life-experiment.ts",
     "simulate:story": "node tools/story-experiment.ts",
@@ -20,7 +22,7 @@
     "diagnose:persona": "node --test tests/research/persona.test.ts && npm run evaluate:persona",
     "diagnose:p4": "node research/p4/replay.mjs",
     "diagnose:r-series": "node --test \"tests/research/r-series-*.test.ts\"",
-    "check:pr": "npm run typecheck && node --test tests/storage.test.ts tests/desktop-renderer.test.ts \"tests/{clock,model-*,provider-api,player-*,aoniwa-mind,aoniwa-player,mind-*,offline-*,scene-reply,school-*,speaker-knowledge,story-privacy}.test.ts\"",
+    "check:pr": "npm run typecheck && npm test",
     "check": "npm run typecheck && npm test && npm run simulate && npm run simulate:life && npm run simulate:story && npm run simulate:p4",
     "desktop:stage": "npm --prefix desktop run prepare:client",
     "desktop:dev": "npm --prefix desktop run dev",

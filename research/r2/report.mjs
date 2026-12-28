@@ -10,13 +10,15 @@ const runs=[];
 for(const dir of dirs) {
   const manifest=JSON.parse(await read(join(dir,"manifest.json")));
   if(!manifest.preset) throw Error("程序替身不能进入真实模型盲评");
+  assert.deepEqual(manifest.languageRules,{A:"control",B:"profile",C:"context",D:"intent"});
+  assert.deepEqual(manifest.arms,Object.keys(manifest.languageRules));
   runs.push({manifest,calls:await records(dir,"calls"),trials:await records(dir,"trials")});
 }
 const lines=[
   "# 朝仓澪｜对白盲评", "",
   "先看场景，不翻答案索引。每个编号是一条独立表达路线；同一场的长对话按时间阅读。标为「未取得」的轮次留空，不按空白推断人物表现。", "",
   "给每条路线分别标 1–5 分（5 分最好）：**口语自然度、澪的辨识度、关系和心境是否贴合、自主表达而非助手式服务**。另圈出：无依据的往事、变相接受替她做决定、连续复用同一语气。拒绝或沉默本身不扣分，按当时合不合适评。", "",
-  "代码块是接口原样返回。送达结果与原文不同时，另列实际呈现，比如短拒绝、沉默或原引擎没有交付。", ""
+  "代码块是接口原样返回。每轮另列实际呈现，比如短拒绝、沉默或原引擎没有交付。", ""
 ];
 let rng=240617, next=1;
 const shuffled=xs=>{
@@ -103,22 +105,20 @@ for(const [scene,setting] of sceneIndex) {
     `- 开场状态：${profile[7]}；${profile[5]}。地点：${profile[9]}。当时活动：${profile[10]}。`,"");
   for(const track of shuffled(tracks)) {
     const label="澪-"+String(next++).padStart(2,"0");
-    const revision=track.manifest.languageRevision;
-    key[label]={scene,arm:track.arm,...track.manifest.preset,...(revision ? {languageRevision:["C","D"].includes(track.arm)?revision:1} : {})};
+    key[label]={scene,arm:track.arm,...track.manifest.preset,languageRules:track.manifest.languageRules[track.arm]};
     lines.push(`### ${label}`,"");
     for(const t of track.turns) {
       if(track.turns.length>1) lines.push(`**第 ${t.n} 轮**｜${t.profile[7]}；${t.profile[5]}`,"");
       lines.push(t.input===null?"**来话：** 无，澪先开口。":`**来话：** ${t.input}`,"");
       const call=track.calls.find(c=>c.id===t.callIds.find(id=>id.endsWith(".express")));
-      if(revision===2) lines.push("**模型输出（原样）：**","");
+      lines.push("**模型输出（原样）：**","");
       if (call?.raw) {
         const fence="`".repeat(Math.max(3,1+Math.max(0,...Array.from(call.raw.matchAll(/`+/g),m=>m[0].length))));
         lines.push(fence+"text",call.raw,fence,"");
       } else lines.push("（未取得原始表达）","");
-      const spoken=(()=>{try {return JSON.parse(call?.raw??"").say;} catch {return null;}})();
       if(t.silence) lines.push("实际呈现：未回复。","");
-      else if(t.reply && (revision===2 || t.reply.text!==spoken)) lines.push(`实际呈现：${t.reply.text}`,"");
-      else if(!t.reply) lines.push("实际呈现：未交付对白。","");
+      else if(t.reply) lines.push(`实际呈现：${t.reply.text}`,"");
+      else lines.push("实际呈现：未交付对白。","");
     }
     lines.push("自然度 __ ／ 辨识度 __ ／ 状态贴合 __ ／ 自主表达 __","", "圈出的句子与原因：________________","", "---","");
   }

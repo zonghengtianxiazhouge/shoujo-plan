@@ -15,6 +15,7 @@ import { fitRequest, mockSettings } from "../src/model/tasks.ts";
 import { storyView } from "../src/story/runtime.ts";
 import { knownBy } from "../src/story/ledger.ts";
 import type { InteractionState } from "../src/interaction/types.ts";
+import { forkSave, rejectAtomic, rejectEdits, advanceTogether } from "./fixtures/world-contract.ts";
 
 function midnight(seed?: number) {
   const town = mechanismTown(), engine = town.start(seed);
@@ -44,7 +45,8 @@ function groceries(cause: string) {
   ],[cause]);
 }
 
-test("the official daily story packet fits the shipped input budget and its replay spends real time, money and stock",async () => {
+
+test("受控规划只登记候选；按受理输入重放到采购完成才扣现金与库存",async t=>{
   const {town,engine} = midnight();
   const job = currentJob(engine), id = "model-"+job.id, snapshot = engine.snapshot();
   const s = interactionView(engine), frame = s.storyFrames![job.id]!;
@@ -55,18 +57,21 @@ test("the official daily story packet fits the shipped input budget and its repl
     observed.push(req.prompt);
     return {text:JSON.stringify({candidate:groceries(cause)})};
   }}});
-  await runner.run(); runner.close();
+  t.after(()=>runner.close());
+  await runner.run();
   assert.deepEqual(observed,[fitRequest({defaults:mockSettings},packet(s,town.options,job)).prompt]);
   assert.equal(currentJob(engine).status,"done");
   assert.equal(storyView(engine).active[id]!.slot,null);
   assert.ok(!storyView(engine).facts.some(f => f.chain === id));
 
-  // Replay the actual accepted external inputs; restoring alone never calls a model.
-  const replay = town.restore(snapshot);
-  for (const h of engine.snapshot().journal.slice(snapshot.journal.length))
-    if (h.kind === "behavior" && h.id === WORK) command(replay,WORK,h.payload);
-  engine.advanceVirtual(1210*MINUTE); replay.advanceVirtual(1210*MINUTE);
-  assert.deepEqual(replay.snapshot().world,engine.snapshot().world);
+  const replay=town.restore(snapshot);
+  const accepted=engine.snapshot().journal.slice(snapshot.journal.length).filter(row=>row.kind==="behavior"&&row.id===WORK);
+  assert.ok(accepted.length);
+  for(const row of accepted) command(replay,WORK,row.payload);
+  for(const minutes of [965,245]){
+    for(const e of [engine,replay]) e.advanceVirtual(minutes*MINUTE);
+    assert.deepEqual(replay.snapshot().world,engine.snapshot().world);
+  }
   const story = storyView(engine), facts = story.facts.filter(f => f.chain === id);
   const purchase = facts.find(f => f.tag === "proposal-activity-groceries-done")!;
   assert.equal(story.archive[id]!.status,"completed");
@@ -78,10 +83,11 @@ test("the official daily story packet fits the shipped input budget and its repl
     (h.payload as {delta:number}).delta < 0));
   assert.equal(story.reports.at(-1)!.generated.filter(key => key === id).length,1);
   assert.ok(!facts.some(f => f.tag === "proposal-activity-budget-done"));
+  assert.equal(observed.length,1);
 });
 
-test("the same graph takes different routes when a venue closes before the invitation or after real consent",() => {
-  for (const when of ["before","after"] as const) {
+for(const [when,reason] of [["before","decline"],["after","blocked"]] as const)
+  test("同一采购计划，闭馆时机改变失败原因但仍转向预算安排："+reason,()=>{
     const {town,engine} = midnight(), id = "model-"+currentJob(engine).id;
     const cause = interactionView(engine).storyFrames![currentJob(engine).id]!.facts[0]!.id;
     const result = submit(engine,groceries(cause)), count = storyView(engine).generated;
@@ -94,31 +100,28 @@ test("the same graph takes different routes when a venue closes before the invit
       assert.equal(storyView(engine).active[id]!.slot?.stage,"soft");
       close();
     }
-    const resume = town.restore(engine.snapshot());
-    for (const w of [engine,resume]) w.advanceVirtual((1350-965)*MINUTE);
-    assert.deepEqual(resume.snapshot().world,engine.snapshot().world);
+    const resume=forkSave(engine,town.restore);
+    advanceTogether(engine,resume,(1350-965)*MINUTE);
     const story = storyView(engine), marks = story.facts.filter(f => f.chain === id).map(f => f.tag);
-    assert.ok(marks.includes("proposal-activity-groceries-"+(when === "before" ? "decline" : "blocked")));
+    assert.equal(marks.filter(tag=>tag==="proposal-activity-groceries-"+reason).length,1);
     assert.equal(marks.includes("proposal-activity-groceries-accept"),when === "after");
     assert.ok(!marks.includes("proposal-activity-groceries-done"));
     assert.ok(marks.includes("proposal-activity-budget-done"));
     assert.equal(story.archive[id]!.status,"completed");
     assert.equal(story.archive[id]!.slot,null);
     assert.ok(!engine.snapshot().world.events.some(e => e.id === "story.timer" && e.payload === id));
-  }
-});
+  });
 
-test("registered encounters check presence, roll once and communicate each outcome only to the participant",() => {
-  for (const [seed,end] of [[1,"completed"],[7,"failed"]] as const) {
+for(const [seed,end] of [[1,"completed"],[7,"failed"]] as const)
+  test("实际在场触发一次遭遇，结果只传给本人："+end,()=>{
     const {town,engine} = midnight(seed), id = "model-"+currentJob(engine).id;
     const step = {id:"a-private-name-from-the-model",kind:"encounter",use:"project-question",window:[820,940],
       next:{pass:"completed",fail:"failed"}};
     submit(engine,graph([step]));
     engine.advanceVirtual(819*MINUTE);
-    const resume = town.restore(engine.snapshot());
-    for (const w of [engine,resume]) w.advanceVirtual(125*MINUTE);
+    const copy=forkSave(engine,town.restore);
+    advanceTogether(engine,copy,MINUTE,124*MINUTE);
     const story = storyView(engine), c = story.archive[id]!;
-    assert.deepEqual(resume.snapshot().world,engine.snapshot().world);
     assert.equal(c.status,end);
     assert.equal(c.locks.n0!.attempts,1);
     assert.equal(story.facts.filter(f => f.chain === id && f.tag === "probability-check").length,1);
@@ -132,30 +135,32 @@ test("registered encounters check presence, roll once and communicate each outco
     const daily = Object.values(state.jobs).filter(j => j.task === "daily" && j.actor === "lead").at(-1)!;
     const privatePage = packet(state,town.options,daily);
     assert.doesNotMatch(JSON.stringify(privatePage),/project-question|分工问题|a-private-name|proposal-encounter|"planner"/);
-  }
+  });
 
+test("错过在场时间不消耗抽签，同行人拒绝也不预留时段",()=>{
   const {engine} = midnight(8), id = "model-"+currentJob(engine).id;
   submit(engine,graph([{id:"a",kind:"encounter",use:"project-question",window:[60,180],next:{pass:"completed",fail:"failed"}}]));
   engine.advanceVirtual(625*MINUTE);
   assert.equal(storyView(engine).archive[id]!.status,"expired");
   assert.deepEqual(storyView(engine).archive[id]!.locks,{});
+  assert.equal(storyView(engine).facts.filter(f=>f.chain===id&&f.tag==="probability-check").length,0);
+  {
+    const {town,engine} = midnight();
+    town.options.storyPlanner!.activities["book-mates"]!.scores[1]!.threshold = 450;
+    const id = "model-"+currentJob(engine).id;
+    submit(engine,graph([{id:"notes",kind:"activity",use:"book-mates",offerAt:940,window:[970,1045],
+      next:{done:"completed"},effect:"notes-rapport"}]));
+    engine.advanceVirtual(941*MINUTE);
+    const s = storyView(engine);
+    const outcome = s.facts.find(f => f.chain === id && f.tag === "proposal-activity-book-mates-decline")!;
+    assert.ok((outcome.data as {reasons:string[]}).reasons.includes("willingness:lead"));
+    assert.equal(s.archive[id]!.slot,null);
+    assert.ok(!s.facts.some(f => f.chain === id && f.tag === "appointment-started"));
+    assert.equal(storyView(forkSave(engine,town.restore)).archive[id]!.slot,null);
+  }
 });
 
-test("a joint invitation cannot override the other participant's willingness",() => {
-  const {town,engine} = midnight();
-  town.options.storyPlanner!.activities["book-mates"]!.scores[1]!.threshold = 450;
-  const id = "model-"+currentJob(engine).id;
-  submit(engine,graph([{id:"notes",kind:"activity",use:"book-mates",offerAt:940,window:[970,1045],
-    next:{done:"completed"},effect:"notes-rapport"}]));
-  engine.advanceVirtual(941*MINUTE);
-  const s = storyView(engine);
-  const outcome = s.facts.find(f => f.chain === id && f.tag === "proposal-activity-book-mates-decline")!;
-  assert.ok((outcome.data as {reasons:string[]}).reasons.includes("willingness:lead"));
-  assert.equal(s.archive[id]!.slot,null);
-  assert.ok(!s.facts.some(f => f.chain === id && f.tag === "appointment-started"));
-});
-
-test("unknown rules, forged knowledge, incompatible effects, cycles, impossible windows and stale causes fail atomically",() => {
+test("冻结材料、来源、动作、条件和时间窗逐项校验，错误提案保持原任务可用",()=>{
   const {town,engine} = midnight(), ticket = claim(engine);
   const step = {id:"a",kind:"activity",use:"budget",window:[1200,1310],next:{done:"completed"}};
   const payloads:Json[] = [
@@ -168,31 +173,32 @@ test("unknown rules, forged knowledge, incompatible effects, cycles, impossible 
     graph(Array.from({length:7},(_,i) => ({...step,id:"n"+i}))),graph([step],["f-9999"]),graph([step],["o-0"]),
     {kind:"cancel",target:"campus-crisis"},{kind:"postpone",target:"divine.someone",minutes:60},
   ];
-  const before = engine.snapshot();
-  for (const candidate of payloads) {
-    assert.throws(() => command(engine,WORK,{...ticket,op:"result",mode:"model",value:{candidate}}));
-    assert.deepEqual(engine.snapshot(),before);
-  }
-  const staleSnapshot = engine.snapshot();
+  const finish=(w:SimulationEngine,candidate:Json)=>command(w,WORK,{...ticket,op:"result",mode:"model",value:{candidate}});
+  for(const candidate of payloads) rejectAtomic(engine,()=>finish(engine,candidate));
+  rejectAtomic(engine,()=>command(engine,WORK,{...ticket,op:"result",mode:"model",
+    value:{candidate:graph([step]),narration:"已经约好了"}}));
+  const quiet=forkSave(engine,town.restore);
+  finish(quiet,null);
+  assert.equal(currentJob(quiet).status,"done");
+  assert.equal(storyView(quiet).generated,storyView(engine).generated);
+  const snapshot=engine.snapshot();
+  const frames=(s:typeof snapshot)=>s.world.attributes[STATE] as InteractionState;
+  rejectEdits(snapshot,town.restore,{
+    "冒用规划证据":s=>{frames(s).storyFrames![ticket.id]!.facts[0]!.description="不实依据";},
+    "清空事实并擅改槽数":s=>{Object.assign(frames(s).storyFrames![ticket.id]!,{factSlots:0,facts:[]});},
+    "删除整组冻结材料":s=>{delete frames(s).storyFrames;},
+    "删除单项材料":s=>{delete frames(s).storyFrames![ticket.id];},
+  });
+  const late=forkSave(engine,town.restore);
   engine.advanceVirtual(1210*MINUTE);
-  assert.throws(() => command(engine,WORK,{...ticket,op:"result",mode:"model",value:{candidate:graph([step])}}),/已经开始/);
-  const late = town.restore(staleSnapshot);
+  rejectAtomic(engine,()=>finish(engine,graph([step])),/已经开始/);
   late.advanceVirtual(DAY_MS);
-  command(late,WORK,{...ticket,op:"result",mode:"model",value:{candidate:graph([step])}});
+  finish(late,graph([step]));
   assert.equal(interactionView(late).jobs[ticket.id]!.status,"expired");
   assert.ok(!storyView(late).active["model-"+ticket.id]);
-  const corrupt = structuredClone(staleSnapshot);
-  (corrupt.world.attributes[STATE] as InteractionState).storyFrames![ticket.id]!.facts[0]!.description = "假造一个世界事实";
-  assert.throws(() => town.restore(corrupt),/冻结证据/);
-  const legacy = structuredClone(staleSnapshot);
-  delete (legacy.world.attributes[STATE] as InteractionState).storyFrames;
-  const restored = town.restore(legacy);
-  assert.ok(!packet(interactionView(restored),town.options,currentJob(restored)).data.planner);
-  restored.advanceVirtual(DAY_MS);
-  assert.ok(packet(interactionView(restored),town.options,currentJob(restored)).data.planner);
 });
 
-test("a later day may postpone and cancel remaining nodes while preserving prior facts and encounter locks",() => {
+test("跨日调整只改未来窗口，终止不能回收历史或二次抽签",()=>{
   const {town,engine} = midnight(), first = currentJob(engine), id = "model-"+first.id;
   submit(engine,graph([
     {id:"group",kind:"encounter",use:"project-question",window:[820,940],next:{pass:"later",fail:"later"}},
@@ -203,6 +209,7 @@ test("a later day may postpone and cancel remaining nodes while preserving prior
   assert.deepEqual(frame.plans.map(p => p.id),[id]);
   const firstRoll = storyView(engine).active[id]!.locks.n0!;
   assert.equal(firstRoll.attempts,1);
+  const before=storyView(engine);
   submit(engine,{kind:"postpone",target:id,minutes:75});
   const revised = storyView(engine), c = revised.active[id]!;
   assert.equal(c.version,2);
@@ -211,8 +218,9 @@ test("a later day may postpone and cancel remaining nodes while preserving prior
   assert.deepEqual(revised.definitions[c.definition+"@1"]!.nodes.n0,revised.definitions[c.definition+"@2"]!.nodes.n0);
   assert.deepEqual(c.locks.n0,firstRoll);
   assert.ok(revised.facts.some(f => f.chain === id && f.tag === "chain-revised"));
-  const resume = town.restore(engine.snapshot());
-  resume.advanceVirtual(DAY_MS);
+  assert.deepEqual(revised.facts.slice(0,before.facts.length),before.facts);
+  const resume=forkSave(engine,town.restore);
+  advanceTogether(engine,resume,DAY_MS);
   const later = currentJob(resume), previous = storyView(resume);
   assert.equal(interactionView(resume).storyFrames![later.id]!.plans[0]!.version,2);
   const canceled = submit(resume,{kind:"cancel",target:id});
@@ -223,19 +231,22 @@ test("a later day may postpone and cancel remaining nodes while preserving prior
   const mark = final.facts.find(f => f.chain === id && f.tag === "chain-canceled")!;
   assert.ok(mark.causes.some(a => a.id === previous.active[id]!.latest));
   assert.equal(final.generated,previous.generated);
-  assert.ok(!resume.snapshot().world.events.some(e => e.id === "story.timer" && e.payload === id));
-  assert.deepEqual(town.restore(resume.snapshot()).snapshot().world,resume.snapshot().world);
+  assert.deepEqual(final.archive[id]!.locks.n0,firstRoll);
+  assert.ok(!resume.snapshot().world.events.some(e=>e.id==="story.timer"&&e.payload===id));
+  assert.deepEqual(storyView(forkSave(resume,town.restore)),final);
 });
 
-test("a frozen day-end cancellation loses permission when the invitation has since been accepted",() => {
-  const {engine} = midnight(), id = "model-"+currentJob(engine).id;
+test("冻结时可以撤回不代表收到回复时仍可撤回，已接受的预约须保护",()=>{
+  const {engine,town} = midnight(), id = "model-"+currentJob(engine).id;
   submit(engine,graph([{id:"later",kind:"activity",use:"budget",offerAt:1480,window:[2400,2570],next:{done:"completed"}}]));
   engine.advanceVirtual(DAY_MS);
   const ticket = claim(engine);
   assert.ok(interactionView(engine).storyFrames![ticket.id]!.plans.some(p => p.id === id));
+  const earlier=forkSave(engine,town.restore);
+  const cancel=(w:SimulationEngine)=>command(w,WORK,{...ticket,op:"result",mode:"model",value:{candidate:{kind:"cancel",target:id}}});
+  cancel(earlier);
+  assert.equal(storyView(earlier).archive[id]!.status,"canceled");
   engine.advanceVirtual(41*MINUTE);
   assert.equal(storyView(engine).active[id]!.slot?.stage,"soft");
-  const before = engine.snapshot();
-  assert.throws(() => command(engine,WORK,{...ticket,op:"result",mode:"model",value:{candidate:{kind:"cancel",target:id}}}),/已发生进展/);
-  assert.deepEqual(engine.snapshot(),before);
+  rejectAtomic(engine,()=>cancel(engine),/已发生进展/);
 });

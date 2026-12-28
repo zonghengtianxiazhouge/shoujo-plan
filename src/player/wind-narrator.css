@@ -50,9 +50,9 @@
   color:#fff2de;text-shadow:0 1px 4px #101021,0 1px 10px #19162f;cursor:pointer;
 }
 #player[data-first-meeting] #scene-composer .opening-model:hover{color:var(--gold);text-decoration:underline;text-underline-offset:4px}
-#player[data-first-meeting] #page-observe[data-3d] #reply-preview[data-silent]{bottom:calc(clamp(44px,6.7vh,92px) + 85px + var(--extra-lines,0px))}
+#player[data-first-meeting] #page-observe #reply-preview[data-silent]{bottom:calc(clamp(44px,6.7vh,92px) + 85px + var(--extra-lines,0px))}
 #settings-general .opening-books{display:flex;align-items:center;flex-wrap:wrap;column-gap:1em}
-#player[data-wind] #settings-general .opening-books button{
+#player.scene-first #settings-general .opening-books button{
   min-height:38px;align-self:flex-start;color:var(--gold);font:450 var(--wind-small) var(--sans);
   letter-spacing:.14em;border-bottom:1px solid #ffdda87a;gap:8px;margin:6px 0 0 12px;
 }
@@ -103,7 +103,7 @@
 }
 #player[data-first-meeting] .narrator-hint:not([hidden]){top:var(--y);bottom:auto}
 #player .narrator-hint p{margin:0}
-#player[data-wind]:has(.narrator-hint:not([hidden])) > #episode-line{
+#player.scene-first:has(.narrator-hint:not([hidden])) > #episode-line{
   left:auto;right:var(--x);transform:none;max-width:45vw;
 }
 .narrator-hint svg{display:block;width:25px;stroke-width:1.8;color:var(--gold)}
@@ -168,11 +168,11 @@
 /* Short windows have no room for two vertically stacked speech areas.
    Reserve the opposite column for her answer while the note is visible. */
 @media(max-width:1050px),(max-height:630px){
-  #player[data-wind] .narrator-hint:not([hidden]){
+  #player.scene-first .narrator-hint:not([hidden]){
     bottom:calc(140px + var(--extra-lines,0px));top:auto;width:42vw;
     padding:12px 14px;font-size:15px;line-height:1.6;gap:8px;
   }
-  #player:has(.narrator-hint:not([hidden])) #page-observe[data-3d] #reply-preview[data-speaker=mio]:not([hidden]){
+  #player:has(.narrator-hint:not([hidden])) #page-observe #reply-preview[data-speaker=mio]:not([hidden]){
     left:auto;right:var(--x);max-width:43vw;top:auto;bottom:calc(140px + var(--extra-lines,0px));
     max-height:calc(100dvh - 240px);overflow-y:auto;overflow-x:hidden;
   }

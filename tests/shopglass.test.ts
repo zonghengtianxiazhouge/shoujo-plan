@@ -37,18 +37,27 @@ test('窗面裁剪仅作用于镜像；副镜头、列车和失去遮挡证书�
  }
  const hidden=new Uint8Array([0,1]),both=new Uint8Array(2);
  view(true,hidden);
- const matrix=uniforms.frontProject.value.clone();
- assert.ok(passes[0]);assert.ok(passes[0].z<512);
- view(false,hidden);assert.equal(passes.length,1);
- // A reflection in a second mirror/water can see a different pane.
- view(false);assert.equal(passes.length,2);assert.equal(passes[1],undefined);
- view(true,both);assert.ok(passes[2]&&passes[2].z>passes[0].z);
- train.visible=true;
- view(false,both);assert.equal(passes[3],undefined);
- view(false,both);assert.equal(passes.length,4);
- carriage.position.x=35;
- view(true,hidden);assert.ok(passes[4]);
- view(false,new Uint8Array(0));assert.equal(passes.length,6);assert.equal(passes[5],undefined);
- assert.ok(matrix.equals(uniforms.frontProject.value));
+ const matrix=uniforms.frontProject.value.clone(),cropped=passes[0];
+ assert.ok(cropped&&cropped.z<512);
+ for(const [refresh,mask,visible,x,expect] of [
+  [false,hidden,false,0,"reuse"],
+  [false,undefined,false,0,"full"], // secondary camera
+  [true,both,false,0,"wide"],
+  [false,both,true,0,"full"], // train crosses a pane
+  [false,both,true,0,"reuse"],
+  [true,hidden,true,35,"crop"],
+  [false,new Uint8Array(0),true,35,"full"], // truncated worker response
+  [true,hidden,false,0,"crop"],
+ ] as const){
+  const before=passes.length;
+  train.visible=visible;carriage.position.x=x;
+  view(refresh,mask);
+  assert.equal(passes.length,before+Number(expect!=="reuse"));
+  const port=passes.at(-1);
+  if(expect==="full")assert.equal(port,undefined);
+  if(expect==="wide")assert.ok(port&&port.z>cropped.z);
+  if(expect==="crop")assert.deepEqual(port,cropped);
+  assert.ok(matrix.equals(uniforms.frontProject.value));
+ }
  front.dispose();g.dispose();small.dispose();carriage.geometry.dispose();carriage.material.dispose();
 });

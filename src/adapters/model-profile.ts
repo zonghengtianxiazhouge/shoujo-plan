@@ -1,7 +1,7 @@
 // A remembered credential is an opaque authorization to request one exact
 // configured route, never the persisted API key. Main validates the same scope.
 export type ModelLane = "ordinary" | "wish";
-export type ModelProfileTask = "understand" | "express" | "daily" | "story" | "plan" | "verify" | "autonomy" | "social" | "growth" | "oracle";
+export type ModelProfileTask = "understand" | "express" | "daily" | "autonomy" | "social" | "growth" | "oracle";
 export type SavedModelCredential = { lane:ModelLane; profile:string; slot:"root"|ModelProfileTask };
 export type ModelCredential = string | SavedModelCredential;
 export type RememberVerifiedModel = () => Promise<SavedModelCredential|undefined>;

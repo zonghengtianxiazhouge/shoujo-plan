@@ -24,8 +24,7 @@ const noteTitle="给下次留张便签";
 const requestNote=(line:string)=>noteTitle+"「"+line+"」";
 function originalWords(t:Turns[number]){
   const text=t.input??"";
-  const line=t.pointedAt&&t.paper!==false?quotedNote(text):undefined;
-  // Old saves have no mode bit. Only unwrap the exact text emitted by the pencil.
+  const line=t.paper?quotedNote(text):undefined;
   return line&&requestNote(line)===text?{text:line,paper:true}:{text,paper:false};
 }
 
@@ -51,7 +50,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
     <button type="submit" class="send-button">${icon("send")}<span>发送</span></button></form>
     <p id="composer-status" class="composer-status" role="status"></p><button type="button" class="text-button" id="retry-send" hidden>发送失败，点击重试</button>
     <button type="button" class="text-button" id="skip-resend" hidden>不重试，继续写</button>`;
-  const bubble=element("aside","scene-reply");bubble.id="reply-preview";bubble.hidden=true;bubble.dataset.noSwipe="";
+  const bubble=element("aside","scene-reply");bubble.id="reply-preview";bubble.hidden=true;
   bubble.innerHTML='<strong>澪</strong><p tabindex="0"></p><button type="button" class="text-button" aria-label="收起这条回复">收起</button>';
   const pose=element("span","voice-pose"), answers=element("div","voice-answers");
   answers.setAttribute("role","group");answers.setAttribute("aria-label","回答澪");
@@ -74,7 +73,7 @@ export function sceneConversation(world:PlayerRuntime,scene:HTMLElement,footer:H
   const describe=element("button","voice-caption","动作描述");
   describe.type="button";describe.onclick=()=>{described=!described;redraw();};
   answers.hidden=true;
-  const log=element("dialog","scene-talk-log");log.id="conversation-log";log.dataset.noSwipe="";log.setAttribute("aria-labelledby","conversation-title");
+  const log=element("dialog","scene-talk-log");log.id="conversation-log";log.setAttribute("aria-labelledby","conversation-title");
   log.innerHTML=`<header><h2 id="conversation-title">交流记录</h2><button type="button" id="conversation-close" class="ui-button" autofocus>关闭</button></header>
     <div id="talk-scroll" tabindex="0" role="region" aria-label="消息列表"><p id="talk-empty" class="muted">还没有交流记录。</p>
     <div id="thread" class="conversation-list" role="log" aria-live="off" aria-label="交流记录"></div></div>

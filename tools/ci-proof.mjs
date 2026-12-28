@@ -7,9 +7,9 @@ import path from "node:path";
 import {fileURLToPath} from "node:url";
 
 const sha = value => typeof value==="string" && /^[a-f0-9]{40}$/.test(value);
-const id = value => /^\d+$/.test(String(value));
+const id = value => /^[1-9]\d*$/.test(String(value));
 export function normalMerge(parents, before, tree) {
-  if (parents.length !== 2 || !parents.every(sha) || parents[0]!==before || !sha(tree)) return null;
+  if (parents.length !== 2 || !parents.every(sha) || parents[0]===parents[1] || parents[0]!==before || !sha(tree)) return null;
   return {base:parents[0],head:parents[1],tree};
 }
 export function acceptedRun(run, merge, repositoryId) {
@@ -70,6 +70,7 @@ function writeProof(dest, level) {
   fs.writeFileSync(dest, JSON.stringify({version:1,ready:true,level,...merge,runId:process.env.GITHUB_RUN_ID,attempt:process.env.GITHUB_RUN_ATTEMPT})+"\n");
 }
 function reuse() {
+  if(process.env.GITHUB_EVENT_NAME!=="push"||git("rev-parse","HEAD")!==process.env.GITHUB_SHA)return false;
   const {parents,tree}=headInfo();
   const merge=normalMerge(parents,event().before,tree);
   if (!merge) return false;

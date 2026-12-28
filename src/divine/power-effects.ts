@@ -43,9 +43,9 @@ export function applyWeatherOverride(life: LifeConfig, ctx: SimulationContext, p
 }
 
 /** The natural layer is not reconstructed: the existing weather scheduler remains authoritative. */
-export function validateWeatherOverrideRestore(snapshot: EngineSnapshot, life: LifeConfig, modern: boolean) {
+export function validateWeatherOverrideRestore(snapshot: EngineSnapshot, life: LifeConfig, contextual: boolean) {
   const saved = (snapshot.world.attributes["life.environment"] as Environment | undefined)?.weatherOverrides;
-  if (!modern && saved !== undefined) throw new Error("旧规则存档不能含人工天气覆盖。");
+  if (!contextual && saved !== undefined) throw new Error("非情境世界不能含人工天气覆盖。");
   const expected: NonNullable<Environment["weatherOverrides"]> = {};
   for (const entry of snapshot.journal) {
     if (entry.kind !== "behavior" || entry.id !== COMMIT) continue;
@@ -54,7 +54,7 @@ export function validateWeatherOverrideRestore(snapshot: EngineSnapshot, life: L
     if (!Array.isArray(plan.operations)) throw new Error("已结算权能操作列表缺失。");
     for (const raw of plan.operations) {
       if (!raw || typeof raw !== "object" || Array.isArray(raw) || raw.op !== "weather.override") continue;
-      if (!modern) throw new Error("旧规则存档不能含人工天气操作。");
+      if (!contextual) throw new Error("非情境世界不能含人工天气操作。");
       const {place, selection} = parseWeather(life, raw);
       if (selection === "release") {
         if (!Object.hasOwn(expected, place)) throw new Error("存档天气解除缺少对应的干预。");

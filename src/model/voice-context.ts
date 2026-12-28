@@ -54,7 +54,7 @@ export type VoiceFit={
 };
 export function fitVoiceHistory(book:VoicePrompt,system:string,prompt:string,history:HistoryMessage[],
   settings:{inputBudget:number;maxOutput:number},route?:HistoryRoute){
-  const rows=book.life!.exchanges, prefix=!!book.menu, bytes=new TextEncoder();
+  const rows=book.life.exchanges, prefix=!!book.menu, bytes=new TextEncoder();
   const measure=(n:number,messages:HistoryMessage[])=>{
     const estimatedBytes=bytes.encode(system+prompt+JSON.stringify(messages)).length+64;
     const limits=route&&routeLimits(route,settings.inputBudget,system,prompt,messages,settings.maxOutput,prefix);
@@ -111,7 +111,7 @@ export function voiceDialogue(data:ModelInput["data"],book:VoicePrompt) {
   if(book.nearby&&data.unconfirmedMixedPast)moment+="来话里也问到了之前的事。只接得上自己亲历的部分，问题里的猜测不算经历。";
   if(book.statedName)moment+="那头说自己叫「"+book.statedName+"」。这是自我介绍，不等于让你这么喊。";
   if(book.requestedName)moment+="那头让你叫自己「"+book.requestedName+"」。这只是一个称呼。";
-  if(memory&&(!chapter||chapter.sight)&&(memory.recent||!life||!life.recall.some(e=>e.kind==="sight")&&/挥手|点头|摇头|动作|看得见|能看见/u.test(String(input)))){
+  if(memory&&(!chapter||chapter.sight)&&(memory.recent||!life.recall.some(e=>e.kind==="sight")&&/挥手|点头|摇头|动作|看得见|能看见/u.test(String(input)))){
     moment+=(memory.recent?"刚才":"上回")+"你"+moved[memory.did]+"。";
     if(!memory.now&&memory.heard!=="pass")moment+="那头说的是你"+moved[memory.heard]+"。";
   }
@@ -120,7 +120,7 @@ export function voiceDialogue(data:ModelInput["data"],book:VoicePrompt) {
   }
   if(topic&&!book.menu)rest.topic=topic;
   if(receipt&&receipt!=="已听到这句话。"&&receipt!=="主动开口")rest.receipt=receipt;
-  if(life&&book.menu){
+  if(book.menu){
     moment+=life.facts.join("");
     // The activity label describes a whole task, including its eventual
     // result. It isn't a report of what she has already finished.
@@ -144,23 +144,11 @@ export function voiceDialogue(data:ModelInput["data"],book:VoicePrompt) {
     const history=exchangeHistory(life.exchanges);
     return {history,prompt:JSON.stringify({...rest,voiceBook:moment,receipt,input})};
   }
-  // Pointed-at scenes retain their own reference scope, not the entire
-  // evening. Outstanding older saves still use their original projection.
-  const now={...rest,voiceBook:moment};
-  const history:HistoryMessage[]=[];
-  if(book.menu&&!data.episode&&typeof input==="string"&&Array.isArray(recent)&&recent.length){
-    for(const {player,reply} of recent as {player:string;reply:string}[]){
-      history.push({role:"user",content:JSON.stringify({...history.length?{}:{now},input:player})},
-        {role:"assistant",content:JSON.stringify({say:reply})});
-    }
-    return {history,prompt:JSON.stringify({input})};
-  }
-  return {history,prompt:JSON.stringify({...now,recent,input})};
+  // The scene's recent words were scoped to the selected experience.
+  return {history:[],prompt:JSON.stringify({...rest,voiceBook:moment,recent,input})};
 }
 
 export function encounterInstructions(book:VoicePrompt) {
-  if(!book.life)return "你就是本人。按最新来话自然应答。只返回 JSON：开口 {\"say\":\"你的原话\",\"refs\":[]}，不开口 {\"silence\":true}。"+
-    "可在 reaction 内另选动作和判断。"+currentChoices(book).join("");
   // Reusable, author-controlled text only. This prefix never contains dialogue,
   // saved memories, runtime values, offers, examples from play, or model prose.
   return book.self+`

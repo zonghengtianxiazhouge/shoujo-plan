@@ -8,9 +8,9 @@
 
 ## 胶囊怎样跟着页面走
 
-主导航和设置分类各自复用一枚选中胶囊。点击时，胶囊从屏幕上的当前位置滑到目标按钮，中途略微拉长，到位时收回。正文横拖时，页面容器按手指位移推开当前页，露出相邻页，把同一进度交给导航的 `preview`。松手后依据距离与速度前进或归位。整页点击切换用 420 ms，手指已推过一段时，只补完剩余距离。[胶囊](../../src/player/liquid-navigation.ts) · [手势](../../src/player/navigation-gesture.ts) · [页面容器](../../src/player/page-host.ts)
+主导航和设置分类各自复用一枚选中胶囊。点击时，胶囊从屏幕上的当前位置滑到目标按钮，中途略微拉长，到位时收回。正文横拖时，页面容器按手指位移推开当前页，露出相邻页，把同一进度交给导航的 `preview`。松手后依据距离与速度前进或归位。整页点击切换用 420 ms，手指已推过一段时，只补完剩余距离。[胶囊](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/e5557170905f554024c4940359c2b099a261f512/src/player/liquid-navigation.ts) · [手势](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/e5557170905f554024c4940359c2b099a261f512/src/player/navigation-gesture.ts) · [页面容器](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/e5557170905f554024c4940359c2b099a261f512/src/player/page-host.ts)
 
-页面沿用原有 DOM，各自记住滚动位置，切回时保留输入草稿。离场页设为 `inert` 和 `aria-hidden`。文本选择、按钮、表单和纵向滚动沿用原有操作。开启系统或游戏内的减弱动效后，选页直接就位。浏览器缺少 Web Animations API 时也可以点击换页。[页面状态](../../src/player/page-host.ts) · [外观和输入监听](../../src/player/navigation-gesture.ts)
+页面沿用原有 DOM，各自记住滚动位置，切回时保留输入草稿。离场页设为 `inert` 和 `aria-hidden`。文本选择、按钮、表单和纵向滚动沿用原有操作。开启系统或游戏内的减弱动效后，选页直接就位。浏览器缺少 Web Animations API 时也可以点击换页。[页面状态](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/e5557170905f554024c4940359c2b099a261f512/src/player/page-host.ts) · [外观和输入监听](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/e5557170905f554024c4940359c2b099a261f512/src/player/navigation-gesture.ts)
 
 ## 玻璃的实现范围
 
@@ -44,6 +44,6 @@ node tools/ui-glass-browser.mjs
 | 状态保留 | 草稿、选区、独立滚动、中文输入与键盘交互通过；暂停世界在界面操作前后导出的存档逐字节一致 |
 | 离线与回退 | 本轮界面检查无 HTTP(S) 请求及页面异常；系统／游戏内减弱动效、无 WAAPI 回退通过 |
 
-详细数据由测试生成到 `dist/frontend-evidence/page-host.json` 和 `dist/frontend-evidence/glass-motion/verification.json`，同目录含桌面、手机、深色、设置页与拖拽中途截图。CI 的 `shoujo-frontend-evidence` 附件会收集这些文件，不再另发文字游戏。[整页验证脚本](../../tools/ui-glass-browser.mjs) · [页面容器测试](../../tools/page-host-browser.mjs) · [胶囊测试](../../tools/liquid-navigation-browser.mjs)
+详细数据由测试生成到 `dist/frontend-evidence/page-host.json` 和 `dist/frontend-evidence/glass-motion/verification.json`，同目录含桌面、手机、深色、设置页与拖拽中途截图。CI 的 `shoujo-frontend-evidence` 附件会收集这些文件，不再另发文字游戏。[整页验证脚本](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/e5557170905f554024c4940359c2b099a261f512/tools/ui-glass-browser.mjs) · [页面容器测试](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/e5557170905f554024c4940359c2b099a261f512/tools/page-host-browser.mjs) · [胶囊测试](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/e5557170905f554024c4940359c2b099a261f512/tools/liquid-navigation-browser.mjs)
 
 本轮浏览器验收使用 Chromium 的鼠标与真实触摸输入事件。iOS Safari、Firefox 和低性能手机实机的帧率尚未测量。

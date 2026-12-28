@@ -33,14 +33,14 @@ async function glb(file:string,reader=loader,signal?:AbortSignal):Promise<GLTF> 
   if(!(data instanceof ArrayBuffer))
     return new GLTFLoader().register(parser=>rigTracks(parser,data)).parseAsync(data.index.text,base);
   if (data.byteLength<4||new DataView(data).getUint32(0,true)!==0x46546c67)
-    throw new Error(file+" 不是完整模型，请下载完整试玩包或执行 git lfs pull。");
+    throw new Error("无法读取三维模型："+file);
   const scene=reader===loader?embeddedScene(data,base):undefined;
   return scene??reader.parseAsync(data,base);
 }
 export async function loadCatalog() {
   const [town,motions] = await Promise.all(["places.json","motions.json"].map(async name =>
     (await resource(name)).json()));
-  if (town.version!==1 || motions.version!==2) throw new Error("三维资料与游戏版本不同，请使用同一个试玩包。");
+  if (town.version!==1 || motions.version!==2) throw new Error("无法读取场景或动作资料。");
   return { locations:town.places as Locations, clips:motions.clips as Clips };
 }
 export async function loadPlace(file:string,signal?:AbortSignal){

@@ -43,6 +43,25 @@ export async function verifyTownQuality(app,tmp){
     assert.deepEqual([bytes.readUInt32BE(16),bytes.readUInt32BE(20)],[width,height]);
     await writeFile(join(out,name+".png"),bytes);
   }
+  const dimensions={high:[1280,720],low:[921,518],ultra:[1600,900]};
+  const expected=[["low","流畅"],["high","高清"],["ultra","极致"]];
+  const labels=menu=>menu.locator("option").evaluateAll(options=>options.map(o=>[o.value,o.textContent]));
+  const snapshot=async()=>readRuntimeCache(await checkpoint(p),true).snapshot;
+  async function cycle(start,sequence,rate,record=false){
+    const initial=await snapshot(),frames=[];
+    const seen=new Set();
+    for(const level of sequence){
+      if(!record||frames.length)await chooseQuality(p,level);
+      const current=await frame(p,level,rate);
+      sameScene(current,start);
+      assert.deepEqual(current.size,dimensions[level],level+" draw buffer");
+      assert.deepEqual(await snapshot(),initial,"Quality changed the paused world: "+level);
+      if(record&&!seen.has(level))await capture(level);
+      seen.add(level);frames.push(current);
+    }
+    assert.equal(seen.size,3);
+    return frames;
+  }
   const models=[];
   const observe=r=>{
     const {pathname}=new URL(r.url());
@@ -51,24 +70,12 @@ export async function verifyTownQuality(app,tmp){
   p.on("request",observe);
   try{
     await initializeBenchmarkFixture(app,app.options,fx,tmp);
-    const expected=[["low","流畅"],["high","高清"],["ultra","极致"]];
-    const labels=menu=>menu.locator("option").evaluateAll(a=>a.map(o=>[o.value,o.textContent]));
     assert.deepEqual(await labels(p.locator('select[aria-label="画质"]')),expected);
-    const snapshot=async()=>readRuntimeCache(await checkpoint(p)).snapshot;
-    const before=await snapshot(),start=await frame(p,"high"),frames=[];
-    assert.equal(start.place,"classroom");assert.equal(start.action,"morning-class");
-    assert.equal(start.time,fx.nowMs);assert.equal(start.files,1);
+    const start=await frame(p,"high");
+    assert.deepEqual([start.place,start.action,start.time,start.files],["classroom","morning-class",fx.nowMs,1]);
     assert.ok(models.includes("/life3d/town.glb"));
-    for(const [level,width,height] of [["high",1280,720],["low",921,518],["ultra",1600,900],["high",1280,720]]){
-      if(frames.length)await chooseQuality(p,level);
-      const f=await frame(p,level);
-      sameScene(f,start);
-      assert.deepEqual(f.size,[width,height]);
-      if(frames.length<3)await capture(level);
-      frames.push(f);
-    }
+    const frames=await cycle(start,["high","low","ultra","high"],"standard",true);
     assert.equal(models.filter(x=>x==="/life3d/town.glb").length,1,"Changing quality reloaded the district");
-    assert.deepEqual(await snapshot(),before,"Quality changed the paused world");
 
     // A route must keep its actual point on the ground, not jump back to
     // a location's default entrance when a graphics control changes.
@@ -76,10 +83,7 @@ export async function verifyTownQuality(app,tmp){
     const street=await frame(p,"high"),paused=await snapshot();
     assert.equal(street.place,"street");assert.equal(street.action,"walk");
     await chooseFrameRate(p,"display");
-    for(const level of ["ultra","low","high"]){
-      await chooseQuality(p,level);
-      sameScene(await frame(p,level,"display"),street);
-    }
+    const roadFrames=await cycle(street,["ultra","low","high"],"display");
     const toggle=p.getByLabel("光追环境遮蔽",{exact:true});
     await withCameraControls(p,async()=>{
       assert.equal(await toggle.inputValue(),"off");
@@ -105,6 +109,8 @@ export async function verifyTownQuality(app,tmp){
         return node&&JSON.parse(node.dataset.frame).quality===q;
       },level);
       const f=await canvas.evaluate(c=>{const {x,y,z,yaw,quality}=JSON.parse(c.dataset.frame);return {x,y,z,yaw,quality,size:[c.width,c.height]}});
+      assert.deepEqual(f.size,dimensions[level],"Walk and scene drawing budgets disagree");
+      assert.equal(f.quality,level);
       const [x,y,z]=street.position;
       assert.deepEqual([f.x,f.y,f.z],[x,Math.round(y/3.6)*3.6+0,z]);
       if(locations.length)assert.equal(f.yaw,locations[0].yaw);
@@ -128,6 +134,6 @@ export async function verifyTownQuality(app,tmp){
     assert.equal(restored.model,"town");
     await chooseFrameRate(p,"standard");await chooseQuality(p,"high");await frame(p,"high");
     assert.deepEqual(models.filter(x=>x.includes("/places/")||x.endsWith("/deck-table.glb")),[]);
-    return {frames,street,locations,restored,models,backend};
+    return {frames,street,roadFrames,locations,restored,models,backend};
   }finally{p.off("request",observe)}
 }

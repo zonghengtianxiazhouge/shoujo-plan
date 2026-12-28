@@ -55,7 +55,7 @@ function statedDetail(h:Lived,line:string,detail:string){
 // receipts as an online player. These lines never enter the live instructions.
 export function livedExample(v:VoicePrompt,line:string){
   const h=v.life, menu=v.menu;
-  if(!h||!menu)return;
+  if(!menu)return;
   const w=book.life, p=h.choice, name=v.requestedName, notes=v.notes;
   const make=(say:string|null,r:Reaction={})=>{
     if(r.reading&&!menu.readings.includes(r.reading))delete r.reading;

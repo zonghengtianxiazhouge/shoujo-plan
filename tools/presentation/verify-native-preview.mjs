@@ -195,27 +195,44 @@ const lineText=()=>page.locator("[data-part=line]");
 const next=page.locator("button[data-act=next]");
 const canvases=page.locator("canvas:visible");
 const expectCanvases=count=>page.waitForFunction(n=>[...document.querySelectorAll("canvas")].filter(c=>!c.hidden).length===n,count);
-const settlePaint=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+async function sceneAt(index,framing,count){
+  await lineText().filter({hasText:words[index]}).waitFor();
+  assert.equal(await lineText().textContent(),words[index]);
+  assert.equal(await page.locator("main").getAttribute("data-frame"),framing);
+  await expectCanvases(count);
+  assert.equal(await canvases.count(),count);
+}
+async function unchanged(reason){
+  // A close can request one zero-delta redraw. Compare a window of actual
+  // animation frames, not a sleep during which the tab may have stalled.
+  const frames=await page.evaluate(async()=>{
+    const sample=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(window.nativeCheck.read().draws)));
+    await sample();await sample();
+    const counts=[await sample()];
+    const until=performance.now()+230;
+    do counts.push(await sample());while(performance.now()<until||counts.length<4);
+    return counts;
+  });
+  assert.equal(new Set(frames).size,1,reason+": "+frames);
+}
 const pass=note=>{result.tests.push(note);console.log(mode+": "+note);};
 try{
   await page.goto(url);
   await expectCanvases(sdk?2:1);await waitDraw(60);
-  await lineText().filter({hasText:words[0]}).waitFor();
+  await sceneAt(0,"medium",sdk?2:1);
   await page.screenshot({path:join(out,"duo-private.png")});pass("native actors loaded; original dialogue visible");
   const settings=page.locator("button[data-act=settings]"), dialog=page.locator("[data-part=settingsDialog]");
   await settings.click();await dialog.waitFor();
-  const still=(await read()).draws;await page.waitForTimeout(230);assert.equal((await read()).draws,still);
+  await unchanged("settings owns playback");
   const checkbox=page.locator("[data-part=reduced]");await checkbox.check();
   await dialog.locator("button[data-act=close]").click();
-  await settlePaint(); // The close event may queue one deliberate zero-delta redraw.
-  const reduced=(await read()).draws;await page.waitForTimeout(230);assert.equal((await read()).draws,reduced);
+  await unchanged("reduced motion");
   await settings.click();await checkbox.uncheck();await dialog.locator("button[data-act=close]").click();
   await waitDraw((await read()).draws);pass("dialog pauses native actors; reduced motion stops actor frame loop; resume draws again");
-  await next.click();await lineText().filter({hasText:words[1]}).waitFor();
+  await next.click();await sceneAt(1,"close-left",sdk?2:1);
   await page.screenshot({path:join(out,"close-private.png")});
-  assert.equal(await page.locator("main").getAttribute("data-frame"),"close-left");
   const before=(await read()).draws;await waitDraw(before+30);
-  await next.click();await lineText().filter({hasText:words[2]}).waitFor();
+  await next.click();await sceneAt(2,"wide",1);
   if(sdk) {
     await expectCanvases(1);
     await page.waitForFunction(()=>window.nativeCheck.read().counters.shaderContexts===1);
@@ -223,7 +240,7 @@ try{
     assert.deepEqual(result.oneActorResources,{pendingOrOpen:1,shaderContexts:1,offscreenContexts:1});
   }
   await page.locator("button[data-act=restart]").click();await expectCanvases(sdk?2:1);await waitDraw((await read()).draws);
-  assert.equal(await canvases.count(),sdk?2:1);pass("close-up and one actor exit, followed by clean viewer restart");
+  await sceneAt(0,"medium",sdk?2:1);pass("close-up and one actor exit, followed by clean viewer restart");
   await page.evaluate(()=>window.nativeCheck.close());assert.equal(await canvases.count(),0);
   if(sdk){
     result.afterClose=(await read()).counters;
@@ -252,8 +269,10 @@ try{
       releasedBitmap:cancelled.held.width===0,lateDraws:cancelled.draws-frames};
     pass("in-flight decoded texture deliberately held after SDK open; cancellation disposes every resource with no late draw");
   }
+  const opened=(await read()).webglOpens;
   await page.evaluate(()=>window.nativeCheck.start(true));
-  await lineText().filter({hasText:words[0]}).waitFor();
+  await sceneAt(0,"medium",0);
+  assert.equal((await read()).webglOpens,opened,"fallback must not allocate another renderer");
   assert.equal(await canvases.count(),0);assert.equal(await page.locator(".story-portrait-placeholder:visible").count(),2);
   assert.deepEqual((await read()).diagnostic,[]);assert.deepEqual(result.pageErrors,[]);assert.deepEqual(result.external,[]);
   pass("unconfigured native runtime shows names and preserves dialogue; no outbound request");

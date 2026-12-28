@@ -13,21 +13,9 @@
 #player .diary-month::after{content:"月";margin-left:.55em;font:800 .46em var(--type)}
 #player .diary-month:focus-within{outline:2px solid #ffbe9d}
 #player #diary-date{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}
-#player .diary-months button,#player .diary-dates button{cursor:pointer;padding:0;min-width:0;border:0;box-shadow:none;background:none;color:inherit;font:inherit}
+#player .diary-months button{cursor:pointer;padding:0;min-width:0;border:0;box-shadow:none;background:none;color:inherit;font:inherit}
 #player .diary-months button{width:1.85em;font-size:1.32em}
 #player .diary-months button:disabled{opacity:.48;cursor:default}
-#player .diary-dates{display:grid;grid-template-columns:repeat(7,1fr);grid-auto-rows:min(6.4dvh,4.4vw);align-items:center;justify-items:center;font:650 clamp(15px,1.42vw,32px) var(--num);font-variant-numeric:tabular-nums}
-#player .diary-dates .weekday{font:700 var(--type-small) var(--type)}
-#player .diary-dates .weekday:first-child,#player .diary-dates .weekday:nth-child(7){color:#ff9d94}
-#player .diary-dates :is(button,.blank-day){display:grid;place-items:center;position:relative;width:min(3.51vw,5.85dvh);aspect-ratio:1;border-radius:50%;line-height:1}
-#player .diary-dates .blank-day{color:#c4b4bd99}
-#player .diary-dates .today{border:1px solid var(--edge-coral);color:var(--edge-paper)}
-#player .diary-date-button::after{content:"";position:absolute;width:4px;height:4px;bottom:3px;background:#ffac97;border-radius:50%}
-#player .diary-date-button:is([aria-pressed=true],:hover){color:var(--edge-ink);background:var(--edge-ribbon)}
-#player .diary-date-button[aria-pressed=true]::after{background:var(--edge-ink)}
-#player .diary-legend{border-top:1px solid #ffb39e55;margin-top:2.3dvh;padding-top:3dvh;display:flex;justify-content:space-around;font-size:var(--type-small)}
-#player .diary-legend span::before{content:"●";font-size:.74em;color:var(--edge-coral);margin-right:.65em}
-#player .diary-legend span+span::before{content:"○";font-size:1.3em;line-height:1;vertical-align:middle}
 #player .diary-sheet{
   height:100%;min-height:0;position:relative;display:flex;flex-direction:column;min-width:0;
   background:linear-gradient(90deg,#dcb19755 4%,transparent 4.3% 9%,#f6928038 9.1% 9.3%,transparent 9.4%),var(--page);
@@ -55,7 +43,6 @@
   #player .diary-months{border:none;padding:0;margin:0}
   #player .diary-month{font-size:25px}
   #player .diary-month::after{content:"月 ▾";font-size:16px}
-  #player .diary-dates,#player .diary-legend{display:none}
   #player .diary-sheet{padding-top:20px}
   #player .diary-ribbon{height:54px;padding-top:.42em}
   #player .diary-dateline{gap:.5em}

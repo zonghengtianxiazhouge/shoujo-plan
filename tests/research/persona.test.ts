@@ -2,59 +2,67 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { experimentFrame,renderArm } from "../../research/persona/frame.ts";
 
-test("C chooses delivery from current traits, energy, mood and trust without changing the frozen frame", () => {
-  const question = "这份点心，我可没说要分给你。";
-  for (const condition of [undefined, "close", "distant-rested", "close-rested"]) {
-    const {frame, receipt} = experimentFrame(condition, question);
-    const saved = structuredClone(frame);
-    const history = [{player:"你又来了。",reply:"我听见啦。"}, {player:"当真？",reply:"当真。"}];
-    const c = renderArm("C", frame, question, history, 8192, receipt);
-    assert.equal(c.prompt.includes("顺着对方的话打个趣"), condition === "close-rested", String(condition));
-    assert.match(c.prompt, /直接反驳/);
-    assert.deepEqual(c.data.recent, history);
-    assert.equal(c.data.fictionalExamples, undefined);
-    assert.doesNotMatch(renderArm("B",frame,question).prompt, /直接反驳|顺着对方的话打个趣/);
-    assert.deepEqual(frame, saved);
-  }
-  const {frame} = experimentFrame("changed", "聊聊你的兴趣。");
-  assert.doesNotMatch(renderArm("C",frame,question).prompt, /喜欢用速写本画生活小事/);
+const offer="这份点心，我可没说要分给你。";
+const dialogue=[{player:"你又来了。",reply:"我听见啦。"},{player:"当真？",reply:"当真。"}];
+
+test("交付方式：亲近和休息充足缺一不可；不改人物原始切面",()=>{
+  const states=[undefined,"close","distant-rested","close-rested"];
+  const jokes=states.map(state=>{
+    const {frame,receipt}=experimentFrame(state,offer);
+    const before=structuredClone(frame);
+    const [plain,adaptive]=(["B","C"] as const).map(arm=>renderArm(arm,frame,offer,dialogue,8192,receipt));
+    assert.ok(plain && adaptive);
+    assert.doesNotMatch(plain.prompt,/直接反驳|顺着对方的话打个趣/);
+    assert.match(adaptive.prompt,/直接反驳/);
+    assert.deepEqual(adaptive.data.recent,dialogue);
+    assert.equal(adaptive.data.fictionalExamples,undefined);
+    assert.deepEqual(before,frame);
+    return adaptive.prompt.includes("顺着对方的话打个趣");
+  });
+  assert.deepEqual(jokes,[false,false,false,true]);
+  const changed=experimentFrame("changed","聊聊你的兴趣。");
+  assert.doesNotMatch(renderArm("C",changed.frame,offer).prompt,/喜欢用速写本画生活小事/);
 });
 
-test("1850-byte notice question retains the recalled cause across all four arms", t => {
-  const input = "那张写着停课的通知，有写原因吗？";
-  const {frame, receipt} = experimentFrame("reason", input);
-  const original = structuredClone(frame);
-  const cause = frame.evidence.find(item => item.ref === "m-1");
-  assert.ok(cause);
-  assert.match(cause.text, /校舍安全检查/);
-  for (const arm of ["A", "B", "C", "D"]) {
-    const request = renderArm(arm, frame, input, [], 1850, receipt);
-    const bytes = Buffer.byteLength(request.system + request.prompt) + 64;
-    const sent = request.data.evidence as typeof frame.evidence;
-    t.diagnostic(arm + " " + bytes + "/1850 bytes, refs=" + sent.map(e => e.ref).join(","));
-    assert.ok(bytes <= 1850);
-    assert.ok(Array.isArray(request.data.evidence) && request.data.evidence.some(item =>
-      JSON.stringify(item) === JSON.stringify(cause)), arm);
-    assert.equal(request.data.fictionalExamples, undefined);
-    assert.equal(request.data.receipt, receipt);
+for(const group of ["A","B","C","D"])test(group+"：压缩不丢停课原因，也不补造失去的证据",()=>{
+  for(const [condition,q] of [["reason","那张写着停课的通知，有写原因吗？"],["forgotten","昨天定的暗号是什么？"]] as const){
+    const {frame,receipt}=experimentFrame(condition,q);
+    const saved=structuredClone(frame);
+    const {prompt,system,data}=renderArm(group,frame,q,[],1850,receipt);
+    assert.ok(Buffer.byteLength(system+prompt)+64<=1850);
+    assert.equal(data.input,q);
+    assert.equal(data.receipt,receipt);
+    assert.equal(data.fictionalExamples,undefined);
+    assert.deepEqual(frame,saved);
+    // Identity, energy, mood, relationship, place, action, goals and timestamp survive both layouts.
+    const profile=data.profile;
+    assert.ok(Array.isArray(profile));
+    const shift=group==="A"?3:0;
+    assert.equal(profile.length,saved.profile.length-shift);
+    assert.equal(profile[0],saved.profile[0]);
+    for(const i of [5,7,8,9,10,15,17,18])assert.equal(profile[i-shift],saved.profile[i]);
+    if(condition==="forgotten"){assert.deepEqual(data.evidence,[]);continue;}
+    const reason=saved.evidence.find(({ref})=>ref==="m-1");
+    assert.ok(reason);
+    assert.match(reason.text,/校舍安全检查/);
+    assert.deepEqual((data.evidence as typeof frame.evidence).filter(e=>e.ref==="m-1"),[reason]);
   }
-  assert.deepEqual(frame, original);
-  const forgotten = experimentFrame("forgotten", "昨天定的暗号是什么？");
-  assert.deepEqual(renderArm("D", forgotten.frame, input, [], 1850, forgotten.receipt).data.evidence, []);
 });
 
-test("independent review packets swap every pair, keep excerpts and withhold arm and scene IDs",async()=>{
-  // @ts-expect-error The review CLI is standalone Node ESM.
+test("每个相邻对照组出两张反序盲评单，审阅方只有摘录与编号",async()=>{
+  // @ts-expect-error Standalone diagnostic CLI.
   const {blindPairs}=await import("../../research/persona/blind.mjs");
-  const answers=Object.fromEntries(["A","B","C","D"].map(k=>[k,[{text:"原话"+k}]]));
-  const pairs=blindPairs("fixture",{anchor:"出处"},answers) as {
-    packet:number;key:{left:string;right:string;sheet:string};sheet:{left:unknown;right:unknown;sheet:string}
+  const texts=Object.fromEntries(Array.from("ABCD",arm=>[arm,[{text:"原话"+arm}]]));
+  const sheets=blindPairs("sc-1",{anchor:"出处"},texts) as {
+    packet:number;key:{left:string;right:string;sheet:string};sheet:unknown
   }[];
-  assert.equal(new Set(pairs.map(p=>p.sheet.sheet)).size,6);
-  for(const p of pairs){
-    const reverse=pairs.find(q=>q.key.left===p.key.right && q.key.right===p.key.left)!;
-    assert.notEqual(reverse.packet,p.packet);
-    assert.deepEqual(p.sheet.left,reverse.sheet.right);
-    assert.deepEqual(Object.keys(p.sheet).sort(),["anchor","left","right","sheet"]);
+  const packets=new Map<string,number>();
+  for(const {key,packet,sheet} of sheets){
+    assert.deepEqual(sheet,{sheet:key.sheet,anchor:"出处",left:texts[key.left],right:texts[key.right]});
+    packets.set(key.left+key.right,packet);
   }
+  assert.equal(new Set(sheets.map(s=>s.key.sheet)).size,6);
+  assert.equal(packets.size,6);
+  for(const [a,b] of ["AB","BC","CD"] as const)
+    assert.deepEqual([packets.get(a!+b!),packets.get(b!+a!)].sort(),[1,2]);
 });

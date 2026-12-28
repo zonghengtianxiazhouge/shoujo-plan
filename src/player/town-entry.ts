@@ -2,7 +2,7 @@ import { WebCache } from "../adapters/web-cache.ts";
 import { openTownCache } from "../adapters/town-cache.ts";
 import { playerRuntime, TOWN_RUNTIME_KEY, TOWN_ARCHIVE_KEY, TOWN_TIMELINES_KEY } from "./runtime.ts";
 import { confirmProgress, verifiedOpening } from "./model-entry.ts";
-import { isFirstTownVisit, showEvening } from "./opening.ts";
+import { showEvening } from "./opening.ts";
 import { startTownPlayer, type MountObserver, type MountExperience } from "./text-shell.ts";
 
 export async function startTown(observer:MountObserver, mountExperience:MountExperience|undefined, visit:(()=>Promise<void>)|undefined,
@@ -19,12 +19,13 @@ export async function startTown(observer:MountObserver, mountExperience:MountExp
     try { timelineStore=new WebCache(localStorage,TOWN_TIMELINES_KEY); } catch { /* Keep a session-only shelf. */ }
   }
   // Another window may have entered town while the player was reading.
-  const isNew=()=>isFirstTownVisit(current,archiveStore,timelineStore);
   const refreshState=async()=>{
     if(!current)throw Error("无法打开本机进度。");
     await current.refresh();
     try { await timelines?.refresh(); } catch { timelineStore=undefined; }
-    return {fresh:isNew(),source:current.read()};
+    const source=current.read();
+    const fresh=source===null&&archiveStore?.read()===null&&timelineStore?.read()===null;
+    return {fresh,source};
   };
   const entry=await verifiedOpening(root,visit,prologue,refreshState,current?.readAuthority);
   if(entry.opening){

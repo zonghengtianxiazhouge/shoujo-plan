@@ -196,7 +196,7 @@
 .wind-board #settings-saves .wind-stamp{width:min(97%,67vh);transform:rotate(1deg);border:5px solid #fffaf1;border-radius:2px;margin:0 auto 1.7vh}
 .wind-board #settings-saves .stamp-drawing{aspect-ratio:4.45}
 .wind-board #settings-saves #cache-status{color:var(--gold);font-size:var(--wind-small)}
-.wind-board #settings-saves #restore-cache{justify-content:flex-start;white-space:normal;color:var(--milk);text-decoration:underline;font-size:var(--wind-small)}
+.wind-board #settings-saves :is(#restore-cache,#export-branch){justify-content:flex-start;white-space:normal;color:var(--milk);text-decoration:underline;font-size:var(--wind-small)}
 .wind-board #settings-note{top:auto;max-height:calc(var(--wind-bottom) - 12px);overflow:auto;text-wrap:pretty}
 @media(max-width:745px),(max-aspect-ratio:9/10){
  .wind-body .settings-group{margin:0 0 1.44em}

@@ -60,12 +60,6 @@ function personalRequestQuotes(config:InteractionOptions,t:Turn):string[] {
   return t.receipt.meanings.filter(m=>["arrange","suggest","request"].includes(m.kind)&&spoken.includes(m.quote)).map(m=>m.quote);
 }
 
-/** For checking durable records written under the original admission rule.
- * This function is not used to stage a new slot or to choose a prompt menu. */
-export function historicalOffers(life:LifeConfig,config:InteractionOptions,t:Turn):OfferOption[] {
-  return personalRequestQuotes(config,t).length?offerOptions(life,config).filter(o=>o.actor===t.actor):[];
-}
-
 export function licensedOffers(life:LifeConfig,config:InteractionOptions,t:Turn):OfferOption[] {
   const quotes=personalRequestQuotes(config,t);
   if(!quotes.length)return [];

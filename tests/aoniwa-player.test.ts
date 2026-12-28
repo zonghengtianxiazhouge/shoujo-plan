@@ -21,118 +21,111 @@ import { readManualSave,writeManualSave } from "../src/storage/schemas.ts";
 const town=officialTown();
 const fresh=()=>playerRuntime(new Date("2026-12-20T00:00:00Z"),()=>0,undefined,false,true);
 
-test("校园铃声只读当天有效课表：课间、调课、停课和闭校",()=>{
-  const e=town.start(20261206,"aoniwa"),day=Date.UTC(2026,11,7);
-  const bell=(minute:number)=>schoolBellAt(e,day+minute*MINUTE);
-  const before=e.snapshot();
-  assert.deepEqual([500,545,546,555,720,810].map(bell),[true,true,false,true,true,true]);
-  assert.equal(schoolBellAt(e,Date.UTC(2026,11,6,9,5)),false);
-  assert.deepEqual(e.snapshot(),before);
-  const change=(actor:string,override:{start:number;window:number;place:string}|null)=>
-    sendLifeInput(e,{type:"schedule",actor,id:"morning-class",day:dayNumber(day),override});
-  change("lead",null);
-  assert.ok(bell(545));
-  for(const actor of castIds.slice(1))change(actor,{start:570,window:25,place:"classroom"});
-  assert.deepEqual([545,555,570,595,600,720].map(bell),[false,false,true,true,false,false]);
+test("校园铃声随实际课表：单人停课不静音，集体改课和关闭校门即时更新",()=>{
+  const e=town.start(20261206),monday=Date.UTC(2026,11,7);
+  const bells=(...minutes:number[])=>{
+    const before=e.snapshot();
+    const sounded=minutes.filter(n=>schoolBellAt(e,monday+n*MINUTE));
+    assert.deepEqual(e.snapshot(),before);return sounded;
+  };
+  assert.deepEqual(bells(545-1440,500,545,546,555,720,810),[500,545,555,720,810]);
+  for(const actor of castIds){
+    sendLifeInput(e,{type:"schedule",actor,day:dayNumber(monday),id:"morning-class",
+      override:actor==="lead"?null:{start:570,window:25,place:"classroom"}});
+    if(actor==="lead")assert.deepEqual(bells(545),[545]);
+  }
+  assert.deepEqual(bells(545,555,570,595,600,720),[570,595]);
   sendLifeInput(e,{type:"environment",place:"school",closed:true});
-  assert.equal(bell(570),false);
+  assert.deepEqual(bells(570,595),[]);
 });
 
-test("无缓存正式入口开在青庭町，拒载旧测绘不替换当前世界，重载后保留实测时间",()=>{
-  const player=fresh();
+test("新建、在途、恢复都只接受现行测绘，拒读不替换玩家世界",()=>{
+  const p=fresh(),life=town.config.life;
+  const routes=()=>{
+    const {world}=readManualSave(p.save()),env=world.attributes["life.environment"] as Environment;
+    assert.deepEqual([env.circulation,env.survey,p.mioView().town?.surveyed],[circulation,survey,true]);
+    return journeyEdges(life,env).filter(edge=>edge.from==="classroom").map(edge=>{
+      const cost=budget(edge,id=>weatherAt(life,env,id)==="rain",world.nowMs);
+      return [edge.to,cost.metres,Math.round(cost.minutes*60),cost.wait?.ms??0];
+    });
+  };
   try{
-    const source=player.save();
-    const env=readManualSave(source).world.attributes["life.environment"] as Environment;
-    assert.equal(env.circulation,circulation);
-    assert.equal(env.survey,survey);
-    assert.equal(player.mioView().town?.surveyed,true);
-    function classroomRoutes(){
-      const {world}=readManualSave(player.save()),env=world.attributes["life.environment"] as Environment;
-      const life=town.config.life;
-      return journeyEdges(life,env).filter(edge=>edge.from==="classroom").map(edge=>{
-        const leg=budget(edge,id=>weatherAt(life,env,id)==="rain",world.nowMs);
-        return {to:edge.to,metres:leg.metres,seconds:Math.round(leg.minutes*60),waiting:Math.round((leg.wait?.ms??0)/1000)};
-      });
-    }
-    const nearby=classroomRoutes();
-    assert.deepEqual(nearby.find(n=>n.to==="library"),{to:"library",metres:24.2,seconds:19,waiting:0});
-    assert.deepEqual(nearby.find(n=>n.to==="canteen"),{to:"canteen",metres:110.5,seconds:86,waiting:0});
+    const first=p.save(),nearby=routes();
     assert.equal(nearby.length,5);
-    assert.equal(player.save(),source);
-    const old=readManualSave(source);
-    delete (old.world.attributes["life.environment"] as Environment).survey;
-    assert.throws(()=>player.load(writeManualSave(old)),/动线版本/);
-    assert.equal(player.save(),source);
-    player.load(source);
-    assert.deepEqual(classroomRoutes(),nearby);
-  }finally{player.close();}
+    assert.deepEqual(nearby.find(x=>x[0]==="library"),["library",24.2,19,0]);
+    assert.deepEqual(nearby.find(x=>x[0]==="canteen"),["canteen",110.5,86,0]);
+    assert.equal(p.save(),first);
+    p.load(first);assert.deepEqual(routes(),nearby);
+    const e=town.start();e.advanceVirtual(818*MINUTE);
+    const road=writeManualSave(e.snapshot()),saved=readManualSave(road);
+    const start=saved.journal.slice().reverse().find(h=>h.id==="life.action"&&(h.payload as Fact).actor==="lead"&&(h.payload as Fact).phase==="start")!;
+    const legs=(start.payload as Fact).route!.legs!;
+    assert.ok(legs.some(leg=>(leg.metres??0)>0));
+    assert.ok(e.nowMs>start.atMs&&e.nowMs<start.atMs+MINUTE*legs.reduce((sum,leg)=>sum+leg.minutes,0));
+    const clone=town.restore(saved);
+    for(const run of [clone,e])run.advanceVirtual(17*MINUTE);
+    assert.deepEqual(clone.snapshot(),e.snapshot());
+    for(const file of [first,road]){
+      const modified=readManualSave(file),before=p.save();
+      const env=modified.world.attributes["life.environment"] as Environment;
+      assert.equal(env.survey,survey);delete env.survey;
+      assert.throws(()=>town.restore(modified),/动线版本/);
+      assert.throws(()=>p.load(writeManualSave(modified)),/动线版本/);
+      assert.equal(p.save(),before);
+    }
+  }finally{p.close();}
 });
 
-test("上学途中存读保留现行路程和到达时刻，缺测绘版本拒载",()=>{
-  const original=town.start();
-  original.advanceVirtual(818*MINUTE);
-  const save=readManualSave(writeManualSave(original.snapshot()));
-  const env=save.world.attributes["life.environment"] as Environment;
-  assert.equal(env.survey,survey);
-  const load=town.restore(save);
-  const last=save.journal.slice().reverse().find(r=>r.id==="life.action"&&(r.payload as Fact).actor==="lead"&&(r.payload as Fact).phase==="start")!;
-  const route=(last.payload as Fact).route!;
-  assert.ok(route.legs!.some(leg=>(leg.metres??0)>0));
-  assert.ok(last.atMs<load.nowMs&&last.atMs+route.legs!.reduce((sum,l)=>sum+l.minutes,0)*MINUTE>load.nowMs);
-  original.advanceVirtual(17*MINUTE);load.advanceVirtual(17*MINUTE);
-  assert.deepEqual(load.snapshot(),original.snapshot());
-  delete env.survey;
-  assert.throws(()=>town.restore(save),/动线版本/);
-});
-
-test("新版地图正反向追踪每一条实测街道，用与三维镜头相同的脚下位置",()=>{
-  const same=(a:readonly number[],b:readonly number[])=>assert.ok(Math.hypot(a[0]!-b[0]!,a[1]!-b[1]!)<.002);
-  const pin=(a:string)=>chart.list[a as keyof typeof chart.list].p;
-  for(const [a,b] of footways)for(const [from,to] of [[a,b],[b,a]] as const){
-    const line=itinerary(from,to);
-    const at=(start:string,end:string,f:number)=>{
-      const j={nodes:[start,end],labels:[start,end],leg:0,legProgress:f,legMs:60000,progress:f};
-      const view:TownMoment={id:"lead",surveyed:true,location:null,action:null,concurrent:[],present:[],journey:j,expression:"Calm"};
-      return onChart(view);
-    };
-    same(at(from,to,0).position!,pin(from));
-    same(at(from,to,1).position!,pin(to));
-    for(const f of [.15,.57,.8]){
-      const p=at(from,to,f),q=at(to,from,1-f);
-      const [x,,z]=line.place(line.duration*f);
-      same(p.position!,q.position!);
-      same(p.position!,toPaper(chart.frame,x,z));
-      same(p.route!.at(-1)!,pin(to));
+function locate(from:string,to:string,f:number){
+  const journey={nodes:[from,to],labels:[from,to],leg:0,legProgress:f,legMs:60_000,progress:f};
+  const moment:TownMoment={id:"lead",surveyed:true,location:null,action:null,concurrent:[],present:[],journey,expression:"Calm"};
+  return onChart(moment);
+}
+test("每条街道两端和途中三个切片，地图与步行相机的实际坐标一致",()=>{
+  const close=(a:readonly number[],b:readonly number[])=>assert.ok(Math.hypot(a[0]!-b[0]!,a[1]!-b[1]!)<.002);
+  const pin=(id:string)=>chart.list[id as keyof typeof chart.list].p;
+  for(const [a,b] of footways){
+    for(const [from,to] of [[a,b],[b,a]] as const){
+      const path=itinerary(from,to);
+      for(const f of [0,.15,.57,.8,1]){
+        const point=locate(from,to,f),position=point.position!;
+        if(f===0||f===1){close(position,pin(f===0?from:to));continue;}
+        const [x,,z]=path.place(path.duration*f);
+        close(position,toPaper(chart.frame,x,z));
+        close(position,locate(to,from,1-f).position!);
+        close(point.route!.at(-1)!,pin(to));
+      }
     }
   }
 });
 
-test("正常世界里澪等车时切换跟拍不改变地点，地图钉停留到开杆后",()=>{
-  const player=fresh(),e=town.start(19,"aoniwa");
+test("铁路道口等车时换跟随目标不会移动澪的地图钉，过杆后才前进",()=>{
+  const e=town.start(19),scan=town.restore(e.snapshot());
+  scan.advanceVirtual(4320*MINUTE);
+  const start=scan.snapshot().journal.find(h=>{
+    if(h.id!=="life.action")return false;
+    const f=h.payload as Fact;
+    return f.actor==="lead"&&f.phase==="start"&&f.route?.legs?.some(l=>(l.wait?.ms??0)>4000);
+  });
+  assert.ok(start);
+  let crossing=start.atMs;
+  for(const leg of (start.payload as Fact).route!.legs!){
+    if(leg.wait){crossing+=leg.wait.atMs;break;}
+    crossing+=leg.minutes*MINUTE;
+  }
+  const player=fresh();
+  function arrive(ms:number){
+    e.advanceVirtual(ms);player.load(writeManualSave(e.snapshot()));
+    return onChart(player.mioView().town!).position;
+  }
   try{
-    const search=town.restore(e.snapshot());
-    search.advanceVirtual(3*1440*MINUTE);
-    const record=search.snapshot().journal.find(r=>r.id==="life.action"&&(r.payload as Fact).actor==="lead"&&
-      (r.payload as Fact).phase==="start"&&(r.payload as Fact).route?.legs?.some(l=>(l.wait?.ms??0)>4000))!;
-    assert.ok(record,"本例须有真实等车记录");
-    let at=record.atMs;
-    for(const leg of (record.payload as Fact).route!.legs!){
-      if(leg.wait){at+=leg.wait.atMs;break;}
-      at+=leg.minutes*MINUTE;
-    }
-    e.advanceVirtual(at-e.nowMs+100);
-    player.load(writeManualSave(e.snapshot()));
-    const pin=()=>onChart(player.mioView().town!).position;
-    const q=pin();
-    assert.ok(q);
-    const stop=player.mioView().town!.journey!.wait!;
-    e.advanceVirtual(stop.ms-700);
-    player.load(writeManualSave(e.snapshot()));
+    const pin=arrive(crossing+100-e.nowMs);
+    assert.ok(pin);
+    const wait=player.mioView().town!.journey!.wait!;
+    assert.deepEqual(arrive(wait.ms-700),pin);
     assert.equal(player.mioView().place,"铁路道口");
     player.follow("rina");
-    assert.deepEqual(pin(),q);
-    e.advanceVirtual(2000);
-    player.load(writeManualSave(e.snapshot()));
-    assert.notDeepEqual(pin(),q);
+    assert.deepEqual(onChart(player.mioView().town!).position,pin);
+    assert.notDeepEqual(arrive(2000),pin);
   }finally{player.close();}
 });

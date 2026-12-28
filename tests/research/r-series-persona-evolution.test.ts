@@ -1,9 +1,10 @@
+import {bench} from "./practice-bench.ts";
 import assert from "node:assert/strict";
 import { mkdir,writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import test from "node:test";
 import { InteractionRunner } from "../../src/adapters/interaction-runner.ts";
-import { commitPracticeChange,commitTownPractice,preparePracticeChange,prepareTownPractice } from "../../src/app/town-practice.ts";
+import { commitPracticeChange,preparePracticeChange } from "../../src/app/town-practice.ts";
 import { commitTownPersonaGrowth,prepareTownPersonaGrowth } from "../../src/app/town-persona-growth.ts";
 import { officialTown } from "../../src/app/town-session.ts";
 import { townPersonaGrowth } from "../../src/content/town/persona-growth.ts";
@@ -68,17 +69,6 @@ function fixture(){
   const store={read:()=>stored,readAuthority:async()=>stored,async compareAndWrite(expected:string|null,next:string){
     assert.equal(expected,stored);writes++;stored=next;
   }};
-  async function practice(e:SimulationEngine,actor:string,method:Parameters<typeof prepareTownPractice>[4]){
-    load(e);
-    const proposal=prepareTownPractice(t,e,line,actor,method,"original-routine",e.nowMs+MINUTE);
-    assert.ok(proposal);
-    const candidate=await commitTownPractice(t,store,proposal,1);
-    if(candidate.status!=="committed")assert.fail("practice was not committed");
-    const p=preparePracticeChange(t,candidate.engine,line,actor,method,"shadow","observe-routine",e.nowMs+MINUTE);
-    const shadow=await commitPracticeChange(t,store,p,2);
-    if(shadow.status!=="committed")assert.fail("practice shadow was not committed");
-    return shadow.engine;
-  }
   const prep=(e:SimulationEngine,actor:string,slot:string,op:Parameters<typeof prepareTownPersonaGrowth>[5],origin:TimelineOrigin=line)=>
     prepareTownPersonaGrowth(t,e,origin,actor,slot,op,`persona-${actor}-${op}`,e.nowMs+MINUTE);
   async function stage(e:SimulationEngine,actor:string,slot:string,op:Parameters<typeof prep>[3],origin:TimelineOrigin=line){
@@ -106,77 +96,85 @@ function fixture(){
     command(e,BEGIN,{id,actor,input:"这会儿还好？",choice:null});
     return task(e,id);
   }
-  return {t,start,load,store,practice,prep,stage,task,ask,rawRequests,writes:()=>writes};
+  async function practice(day:number,actor:string,method:"peerChat"|"seq:cook:eat-home"){
+    const ledger=bench(t,through(start,at(day)),line);
+    await ledger.shadow(actor,method);
+    return ledger.engine;
+  }
+  async function propose(e:SimulationEngine,actor:string,slot:string){
+    const candidate=await stage(e,actor,slot,"propose");
+    return stage(candidate.engine,actor,slot,"shadow");
+  }
+  function reopen(e:SimulationEngine,origin:TimelineOrigin=line){
+    return t.restore(readManualSave(writeManualSave(e.snapshot(),origin)));
+  }
+  return {t,start,practice,propose,stage,reopen,prep,task,ask,load,store,rawRequests,writes:()=>writes};
 }
 
-test("澪的非求助习惯由实际两步活动支持；以后才生效，反证撤回不重写旧对白和日记",async()=>{
-  const x=fixture(), {t}=x, plain= x.start.snapshot();
-  assert.throws(()=>x.prep(x.start,"lead",habit,"propose"),/本人影子/u);
-  assert.throws(()=>x.start.runBehavior(evolutionCommand,{op:"propose",actor:"lead",target:"identity",baseRevision:0}),/身份、历史/u);
-  assert.deepEqual(x.start.snapshot(),plain);
-  let e=await x.practice(through(x.start,at(8)),"lead","seq:cook:eat-home");
-  through(e,at(9));
-  assert.throws(()=>x.prep(e,"rina",habit,"propose"),/活动分支与本人/u);
-  assert.throws(()=>e.runBehavior(evolutionCommand,{op:"propose",actor:"lead",target:habit,baseRevision:0,amount:80}),/身份、历史/u);
-  e=(await x.stage(e,"lead",habit,"propose")).engine;
-  const opened=await x.stage(e,"lead",habit,"shadow");
-  e=opened.engine;
-  const n=x.writes();
+async function mealCandidate(){
+  const x=fixture(),{t,start}=x;
+  const original=start.snapshot();
+  assert.throws(()=>x.prep(start,"lead",habit,"propose"),/本人影子/);
+  assert.throws(()=>start.runBehavior(evolutionCommand,{op:"propose",actor:"lead",target:"identity",baseRevision:0}),/身份、历史/);
+  assert.deepEqual(start.snapshot(),original);
+  const prepared=through(await x.practice(8,"lead","seq:cook:eat-home"),at(9));
+  assert.throws(()=>x.prep(prepared,"rina",habit,"propose"),/活动分支与本人/);
+  assert.throws(()=>prepared.runBehavior(evolutionCommand,{op:"propose",actor:"lead",target:habit,baseRevision:0,amount:80}),/身份、历史/);
+  const opened=await x.propose(prepared,"lead",habit),writes=x.writes();
   assert.deepEqual(await commitTownPersonaGrowth(t,x.store,opened.ticket,4),{status:"replayed",receipt:opened.receipt});
-  assert.equal(x.writes(),n);
-  assert.deepEqual(effective(e,"lead"),[]);
-  // One actual post-proposal completion is not enough, even after a reload.
-  through(e,at(12,12));
-  e=t.restore(readManualSave(writeManualSave(e.snapshot(),line)));
-  const early=e.snapshot();
-  x.load(e);
-  await assert.rejects(commitTownPersonaGrowth(t,x.store,x.prep(e,"lead",habit,"activate"),5),/独立后续支持/u);
-  assert.equal(x.writes(),n);
-  assert.deepEqual(e.snapshot(),early);
+  assert.deepEqual(effective(opened.engine,"lead"),[]);
+  const early=x.reopen(through(opened.engine,at(12,12))),snap=early.snapshot();
+  x.load(early);
+  const first=x.prep(early,"lead",habit,"activate");
+  await assert.rejects(commitTownPersonaGrowth(t,x.store,first,5),/独立后续支持/);
+  assert.equal(x.writes(),writes);
+  assert.deepEqual(early.snapshot(),snap);
+  return {x,pending:through(early,at(13,16))};
+}
 
-  through(e,at(13,16));
-  const before=await x.ask(e,"lead","growth-before"), oldPage=pageId("lead",12);
+test("同刻习惯获批前后：作者底稿固定，新增证据只给新任务使用",async tcase=>{
+  const {x,pending}=await mealCandidate(),{t}=x;
+  const before=await x.ask(pending,"lead","growth-before");
   assert.equal(localGrowth(before),undefined);
-  const beforeActivation=e.snapshot();
-  const adopted=await x.stage(e,"lead",habit,"activate");
-  e=adopted.engine;
+  const beforeActivation=pending.snapshot(),adopted=await x.stage(pending,"lead",habit,"activate");
+  let e=adopted.engine;
   assert.deepEqual(outsideEvolution(e.snapshot()),outsideEvolution(beforeActivation));
-  const decision=raw(e,"lead",habit);
-  assert.equal(decision.status,"active");
-  assert.equal(decision.activation?.supports.length,3);
-  assert.ok(decision.activation?.near.forecast);
-  assert.ok(decision.activation.supports.every(x=>x.at>at(9)&&x.root.startsWith("lead/")));
+  const decision=raw(e,"lead",habit),activation=decision.activation;
+  assert.ok(activation?.near.forecast&&decision.status==="active");
+  assert.equal(activation.supports.length,3);
+  for(const proof of activation.supports)assert.ok(proof.at>at(9)&&proof.root.startsWith("lead/"));
   const after=await x.ask(e,"lead","growth-after");
-  assert.equal(after.personaAudit?.cutoff,before.personaAudit?.cutoff); // Both turns are at the same virtual instant.
-  assert.notEqual(after.personaAudit?.growthVersion,before.personaAudit?.growthVersion);
+  const version=after.personaAudit?.growthVersion;
+  assert.equal(after.personaAudit?.cutoff,before.personaAudit?.cutoff);
+  assert.notEqual(version,before.personaAudit?.growthVersion);
   assert.deepEqual(localGrowth(after),[{domain:"habit",text:meal.text}]);
   assert.ok(after.system.includes(mioBaseHelpBelief));
-  const s=interactionView(e), frame=s.turns["growth-after"]!.frame!;
-  const oldFrame={...frame,dossier:{...frame.dossier!,growth:[]}};
-  const views=["dialogue","diary","reflection","proactive_social"] as const;
-  const atPath=views.map(outlet=>personaTaskView(t.options,frame,frame.profile,frame.evidence,outlet,s.since));
-  assert.equal(new Set(atPath.map(v=>v.source.growthVersion)).size,1);
-  assert.equal(atPath[0]!.author,personaTaskView(t.options,oldFrame,frame.profile,frame.evidence,"dialogue",s.since).author);
-  assert.equal(localGrowth(await x.task(e,oldPage)),undefined); // Generated later, still at the earlier cutoff.
-
+  await tcase.test("四类用途读取同一人物修订，不补改昨日的日记请求",async()=>{
+    const s=interactionView(e),frame=s.turns["growth-after"]!.frame!;
+    const base={...frame,dossier:{...frame.dossier!,growth:[]}};
+    const author=personaTaskView(t.options,base,frame.profile,frame.evidence,"dialogue",s.since).author;
+    for(const kind of ["dialogue","diary","reflection","proactive_social"] as const){
+      const projection=personaTaskView(t.options,frame,frame.profile,frame.evidence,kind,s.since);
+      assert.equal(projection.source.growthVersion,version);
+      assert.equal(projection.author,author);
+    }
+    assert.equal(localGrowth(await x.task(e,pageId("lead",12))),undefined);
+  });
   through(e,at(14,18));
-  const intent=interactionView(e).intents.lead!;
-  command(e,WORK,{op:"contact",actor:"lead",timeline:interactionView(e).timeline});
-  const open=await x.task(e,`initiative-lead-${intent.at}`);
+  const {intents,timeline}=interactionView(e);
+  command(e,WORK,{op:"contact",actor:"lead",timeline});
+  const open=await x.task(e,"initiative-lead-"+intents.lead!.at);
+  const currentPage=pageId("lead",13),activeDiary=await x.task(e,currentPage);
   assert.equal(open.personaAudit?.outlet,"proactive_social");
-  assert.equal(open.personaAudit.growthVersion,after.personaAudit?.growthVersion);
-  assert.deepEqual(localGrowth(open),localGrowth(after));
-  const currentPage=pageId("lead",13), activeDiary=await x.task(e,currentPage);
-  assert.equal(activeDiary.personaAudit?.growthVersion,after.personaAudit?.growthVersion);
   assert.ok(activeDiary.personaAudit?.reflectionHash);
-  assert.deepEqual(localGrowth(activeDiary),localGrowth(after));
-  const prior=interactionView(e), facts=storyView(e);
-  const revoked=await x.stage(e,"lead",habit,"withdraw");
+  for(const request of [open,activeDiary]){
+    assert.equal(request.personaAudit?.growthVersion,version);
+    assert.deepEqual(localGrowth(request),localGrowth(after));
+  }
+  const prior=interactionView(e),facts=storyView(e),revoked=await x.stage(e,"lead",habit,"withdraw");
   e=revoked.engine;
   const reversed=raw(e,"lead",habit);
-  assert.equal(reversed.status,"revoked");
-  assert.equal(reversed.parent,decision.transactionId);
-  assert.equal(reversed.counterEvidence?.length,1); // Actual interrupted meal, not a fabricated summary.
+  assert.deepEqual([reversed.status,reversed.parent,reversed.counterEvidence?.length],["revoked",decision.transactionId,1]);
   const miss=reversed.counterEvidence![0]!;
   const [,attempt]=JSON.parse(miss.forecast!) as [string,string];
   assert.ok(miss.at>decision.effectiveAt&&e.historyBetween(miss.at,miss.at,new Set(["life.action"])).some(h=>{
@@ -185,16 +183,14 @@ test("澪的非求助习惯由实际两步活动支持；以后才生效，反�
   }));
   assert.deepEqual(storyView(e),facts);
   assert.throws(()=>e.runBehavior(evolutionCommand,{op:"propose",actor:"lead",target:habit,baseRevision:reversed.revision}),/冷却/u);
-  e=t.restore(readManualSave(writeManualSave(e.snapshot(),line)));
-  const next=await x.ask(e,"lead","growth-revoked");
+  e=x.reopen(e);
+  const next=await x.ask(e,"lead","growth-revoked"),restored=interactionView(e);
   assert.equal(localGrowth(next),undefined);
   assert.equal(next.personaAudit?.growthVersion,before.personaAudit?.growthVersion);
-  const restored=interactionView(e);
-  assert.equal(JSON.stringify(restored.pages[currentPage]!.result),JSON.stringify(prior.pages[currentPage]!.result));
-  assert.equal(JSON.stringify(restored.turns["growth-after"]!.reply),JSON.stringify(prior.turns["growth-after"]!.reply));
+  assert.deepEqual(restored.pages[currentPage]!.result,prior.pages[currentPage]!.result);
+  assert.deepEqual(restored.turns["growth-after"]!.reply,prior.turns["growth-after"]!.reply);
   assert.deepEqual(localGrowth(modelInput(t,e,currentPage)),localGrowth(activeDiary));
-  assert.deepEqual(localGrowth(modelInput(t,e,"v-growth-before")),undefined);
-
+  assert.equal(localGrowth(modelInput(t,e,"v-growth-before")),undefined);
   const stale=e.snapshot(), state=stale.world.attributes[STATE] as InteractionState;
   const frozen=state.turns["growth-before"]!.frame!.dossier!;
   frozen.growth=state.turns["growth-after"]!.frame!.dossier!.growth!;
@@ -206,51 +202,48 @@ test("澪的非求助习惯由实际两步活动支持；以后才生效，反�
     expectedRejections:["未有本人影子","身份字段","其他人的条目","超出指令的幅度字段","仅有一次新支持","未过冷却","伪造同刻档案版本"]});
 });
 
-test("莉奈只采自己的同伴履约：新分支继承已生效条目，撤回不回写共同经历或父线",async()=>{
-  const x=fixture(), {t}=x;
-  let e=await x.practice(through(x.start,at(16)),"rina","peerChat");
-  through(e,at(17));
-  e=(await x.stage(e,"rina",relation,"propose")).engine;
-  e=(await x.stage(e,"rina",relation,"shadow")).engine;
-  through(e,at(20));
-  e=(await x.stage(e,"rina",relation,"activate")).engine;
-  const own=raw(e,"rina",relation);
-  assert.equal(own.status,"active");
-  assert.ok(own.activation&&own.activation.supports.length>=2);
-  const places=new Set([...own.evidence,...own.activation.supports].map(r=>r.place));
-  assert.ok(places.size>=2);
-  const last=storyView(e);
-  assert.ok([...own.evidence,...own.activation.supports].every(r=>{
-    const f=last.facts.find(f=>`world/${f.id}`===r.root);
-    return f?.actors.includes("rina")&&f.actors.includes("chinatsu")&&last.observations.some(o=>o.fact===f.id&&o.observer==="rina");
-  }));
-  const parent=e.snapshot(), child:TimelineOrigin={id:"life-"+"2".repeat(32),parent:line.id,forkAt:e.nowMs};
-  let fork=t.restore(readManualSave(writeManualSave(parent,line)));
-  bindRecollectionBranch(fork,child.id);
-  assert.deepEqual(effective(fork,"rina"),effective(e,"rina"));
-  assert.deepEqual(effective(fork,"chinatsu"),[]);
-  through(fork,at(21,13));
-  assert.deepEqual(localGrowth(await x.ask(fork,"rina","growth-child")),[{domain:"relationship",text:social.text}]);
-  assert.equal(localGrowth(await x.ask(fork,"chinatsu","growth-peer")),undefined);
-  const prior=storyView(fork);
-  fork=(await x.stage(fork,"rina",relation,"withdraw",child)).engine;
-  assert.equal(raw(fork,"rina",relation).parent,own.transactionId);
-  assert.equal(raw(fork,"rina",relation).branch,child.id);
-  assert.deepEqual(effective(t.restore(readManualSave(writeManualSave(fork.snapshot(),child))),"rina"),[]);
+test("莉奈与千夏：共同履约只支持莉奈自己的条目；两种撤回各有边界",async()=>{
+  const x=fixture(),{t}=x;
+  const lived=through(await x.practice(16,"rina","peerChat"),at(17));
+  const proposed=await x.propose(lived,"rina",relation);
+  const adopted=await x.stage(through(proposed.engine,at(20)),"rina",relation,"activate");
+  const e=adopted.engine,own=raw(e,"rina",relation);
+  assert.ok(own.status==="active"&&own.activation&&own.activation.supports.length>=2);
+  const evidence=[...own.evidence,...own.activation.supports];
+  const {facts,observations}=storyView(e);
+  assert.ok(new Set(evidence.map(r=>r.place)).size>=2);
+  for(const r of evidence){
+    const witness=facts.find(f=>"world/"+f.id===r.root)!;
+    for(const name of ["rina","chinatsu"])assert.ok(witness.actors.includes(name));
+    assert.ok(observations.some(o=>o.fact===witness.id&&o.observer==="rina"));
+  }
+  const parent=e.snapshot(),child={id:"life-"+"2".repeat(32),parent:line.id,forkAt:e.nowMs};
+  const copy=x.reopen(e);
+  bindRecollectionBranch(copy,child.id);
+  assert.deepEqual(effective(copy,"rina"),effective(e,"rina"));
+  assert.deepEqual(effective(copy,"chinatsu"),[]);
+  through(copy,at(21,13));
+  assert.deepEqual(localGrowth(await x.ask(copy,"rina","growth-child")),[{domain:"relationship",text:social.text}]);
+  assert.equal(localGrowth(await x.ask(copy,"chinatsu","growth-peer")),undefined);
+  const prior=storyView(copy);
+  const {engine:fork}=await x.stage(copy,"rina",relation,"withdraw",child);
+  const revoked=raw(fork,"rina",relation);
+  assert.deepEqual([revoked.parent,revoked.branch],[own.transactionId,child.id]);
+  assert.deepEqual(effective(x.reopen(fork,child),"rina"),[]);
   assert.deepEqual(storyView(fork),prior);
   assert.deepEqual(e.snapshot(),parent);
-  assert.equal(t.restore(parent).attribute("r4.branch"),line.id);
-  assert.equal(effective(t.restore(parent),"rina")[0]?.transaction,own.transactionId);
-
-  const sourceRemoved=t.restore(parent);
-  x.load(sourceRemoved);
-  const source=preparePracticeChange(t,sourceRemoved,line,"rina","peerChat","withdraw","remove-proof",sourceRemoved.nowMs+MINUTE);
-  const stop=await commitPracticeChange(t,x.store,source,5);
-  if(stop.status!=="committed")assert.fail("source withdrawal did not commit");
-  assert.equal(raw(stop.engine,"rina",relation).status,"active"); // The historical approval is still there.
-  assert.deepEqual(effective(stop.engine,"rina"),[]); // It no longer participates in any new archive/view.
-  assert.deepEqual(effective(t.restore(stop.engine.snapshot()),"rina"),[]);
-  assert.deepEqual(storyView(stop.engine),storyView(e));
+  const untouched=t.restore(parent);
+  assert.equal(untouched.attribute("r4.branch"),line.id);
+  assert.equal(effective(untouched,"rina")[0]?.transaction,own.transactionId);
+  x.load(untouched);
+  const removal=preparePracticeChange(t,untouched,line,"rina","peerChat","withdraw","remove-proof",untouched.nowMs+MINUTE);
+  const stop=await commitPracticeChange(t,x.store,removal,5);
+  assert.ok(stop.status==="committed");
+  for(const engine of [stop.engine,t.restore(stop.engine.snapshot())]){
+    assert.equal(raw(engine,"rina",relation).status,"active");
+    assert.deepEqual(effective(engine,"rina"),[]);
+    assert.deepEqual(storyView(engine),storyView(e));
+  }
   await exportTrace("rina-relationship.json",{role:"rina",slot:relation,rawRequests:x.rawRequests,parent,
     fork:fork.snapshot(),sourceWithdrawn:stop.engine.snapshot(),decision:own,sourceWithdrawalReceipt:stop.receipt});
 });

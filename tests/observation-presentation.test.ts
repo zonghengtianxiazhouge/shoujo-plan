@@ -9,32 +9,41 @@ import {resolveScene} from "../src/presentation/schema.ts";
 import catalog from "../src/presentation/samples/after-school.catalog.json" with {type:"json"};
 import original from "./fixtures/presentation/agreed.json" with {type:"json"};
 
-test("public G1 uses the unchanged authorized dialogue, real pinned assets and two actors; no player choice",async()=>{
-  const scene=await afterSchoolSample(), cues=scene.contentSnapshot.commands, originals=original.contentSnapshot.commands;
-  assert.deepEqual(cues.filter(c=>c.kind==="line").map(c=>[c.id,c.actorId,c.text]),originals.filter(c=>c.kind==="line").map(c=>[c.id,c.actorId,c.text]));
-  assert.deepEqual(scene.contentSnapshot.actors.map(a=>a.actorId),["mio","rina"]);
-  assert.ok(cues.some(c=>c.kind==="stage"&&c.framing==="close-left"));
-  assert.ok(cues.some(c=>c.kind==="audio"&&c.channel==="sfx"));
-  assert.equal(scene.resources.length,6);
-  for(const resource of scene.resources){
-    const path=resource.purpose==="actor"?resource.key:"game-content/"+resource.key.slice(8);
-    const bytes=await readFile(new URL("../assets/"+path,import.meta.url));
-    // Fresh Git checkouts may intentionally have only LFS pointers. In that case verify the pointer:
-    // the packaged/real-browser verification below separately requires the exact real bytes.
-    if(bytes.subarray(0,42).toString().startsWith("version https://git-lfs.github.com/spec/")){
-      assert.match(bytes.toString(),new RegExp("oid sha256:"+resource.sha256));assert.match(bytes.toString(),new RegExp("size "+resource.sizeBytes));
-    }else{assert.equal(bytes.length,resource.sizeBytes);assert.equal(await sceneDigest(Uint8Array.from(bytes).buffer),resource.sha256);}
+test("演出逐句对照已授权文本，台词和演出指令没有插入选择",async()=>{
+  const {commands,actors}=(await afterSchoolSample()).contentSnapshot;
+  const lines=commands.flatMap(c=>c.kind==="line"?[[c.id,c.actorId,c.text]]:[]);
+  assert.ok(lines.length>0);
+  assert.deepEqual(lines,original.contentSnapshot.commands.flatMap(c=>c.kind==="line"?[[c.id,c.actorId,c.text]]:[]));
+  assert.deepEqual(actors.map(a=>a.actorId),["mio","rina"]);
+  assert.ok(commands.find(c=>c.kind==="stage"&&c.framing==="close-left"));
+  assert.ok(commands.find(c=>c.kind==="audio"&&c.channel==="sfx"));
+  assert.equal(commands.some(c=>String(c.kind)==="choice"),false);
+});
+
+test("演出引用的六份资源都有对应文件，LFS 指针和完整文件都核对清单",async()=>{
+  const {resources}=await afterSchoolSample();
+  assert.equal(resources.length,6);
+  for(const {key,purpose,sizeBytes,sha256} of resources){
+    const path=purpose==="actor"?key:"game-content/"+key.slice(8);
+    const file=await readFile(new URL("../assets/"+path,import.meta.url));
+    if(file.subarray(0,42).toString().startsWith("version https://git-lfs.github.com/spec/")){
+      const pointer=file.toString().split(/\r?\n/);
+      assert.ok(pointer.includes("oid sha256:"+sha256)&&pointer.includes("size "+sizeBytes),key);
+    }else{
+      assert.equal(file.length,sizeBytes,key);
+      assert.equal(await sceneDigest(Uint8Array.from(file).buffer),sha256,key);
+    }
   }
 });
-test("no fixture/replay/stale/duplicate/altered script can be presented as a current NPC outcome",async()=>{
-  const p=await afterSchoolSample(),c=parseSceneCatalog(catalog),shown=new Set<string>();
-  assert.equal(isLiveOutcome(p,()=>true,shown),false);
-  const input={...p,mode:"live",timelineId:"comparison",sourceFactIds:["resolved-npc-interaction"]};
-  const live=await resolveScene(input,c,sceneDigest);
-  assert.equal(isLiveOutcome(live,()=>false,shown),false);
-  assert.equal(isLiveOutcome(live,(timeline,facts)=>timeline==="comparison"&&facts[0]==="resolved-npc-interaction",shown),true);
-  shown.add(sceneIdentity(live));assert.equal(isLiveOutcome(live,()=>true,shown),false);
-  const replay=await resolveScene({...input,mode:"replay"},c,sceneDigest);
-  assert.equal(isLiveOutcome(replay,()=>true,new Set()),false);
-  await assert.rejects(()=>resolveScene({...input,scriptHash:"0".repeat(64)},c,sceneDigest));
+
+test("有对应时间线与事实的正式场次仅可播放一次；拒绝篡改、样片、回放和错档",async()=>{
+  const preview=await afterSchoolSample(),registry=parseSceneCatalog(catalog);
+  const compile=(mode:string,changes={})=>resolveScene({...preview,mode,timelineId:"current",sourceFactIds:["actual"],...changes},registry,sceneDigest);
+  const live=await compile("live"),replay=await compile("replay"),seen=new Set<string>();
+  for(const scene of [preview,replay])assert.equal(isLiveOutcome(scene,()=>true,seen),false);
+  const available=(id:string,expected:string)=>isLiveOutcome(live,(branch,facts)=>branch===id&&facts.length===1&&facts[0]===expected,seen);
+  assert.deepEqual([available("other","actual"),available("current","wrong"),available("current","actual")],[false,false,true]);
+  seen.add(sceneIdentity(live));
+  assert.equal(available("current","actual"),false);
+  await assert.rejects(compile("live",{scriptHash:"0".repeat(64)}));
 });

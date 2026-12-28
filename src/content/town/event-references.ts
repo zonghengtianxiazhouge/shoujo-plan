@@ -292,7 +292,7 @@ export function focus(rows:Experience[],state:InteractionState,t:Turn) {
     const food=namedAction(rows,words);
     return food&&continuation(rows,food,words);
   }
-  const chatting=previous?.encounter?.v===2&&!referenceId&&t.at-previous.reply!.at<=voiceWindowMs;
+  const chatting=!!previous?.encounter&&!referenceId&&t.at-previous.reply!.at<=voiceWindowMs;
   const found=referent(rows,words,referenceId,t.at,!chatting);
   if(found)return continuation(rows,found,words);
   if((shortReply(words)||askingTime(words)||askingPlace(words)||namesResult(words)||

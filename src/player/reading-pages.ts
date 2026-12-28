@@ -1,5 +1,3 @@
-import { stampDate } from "./folio-elements.ts";
-import { wing } from "./scene-frame.ts";
 import { endingHeading } from "./archive-presentation.ts";
 import type { HistoryArchive } from "../core/world.ts";
 import type { Observation } from "../observation/types.ts";
@@ -14,15 +12,11 @@ export { dateLabel, downloadFile, element, pageSection, setText, timeLabel } fro
 import { paperDetail } from "./episode-paper.ts";
 import { dateIndex } from "./wind-index.ts";
 import { diaryCalendar } from "./diary-calendar.ts";
-
-function pageHeading(title:string,description?:string) {
-  const header=element("header","page-heading");header.append(element("h2","",title));
-  if(description)header.append(element("p","muted",description));return header;
-}
+import { illustrationURL } from "../adapters/game-assets.ts";
 
 /** Read-only pages consume the existing player projections, never the save or the simulation internals. */
 export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navigate?:(route:string)=>void,openLoad?:()=>void,
-  ask?:(about:{id:string;line:string})=>void,wind=false) {
+  ask?:(about:{id:string;line:string})=>void) {
   const observe=pageSection("observe");observe.classList.add("observe-page");
   observe.setAttribute("aria-label","生活观察");
   const endCard=element("section","ending-note"),endTitle=element("h2"),endBody=element("p"),endActions=element("div","archive-actions");
@@ -110,10 +104,10 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
   // Start decoding the bundled handwriting while the town opens, rather
   // than swapping fonts and reflowing the spread halfway through a turn.
   void document.fonts.load("400 22px JasonHandwriting1").catch(()=>console.warn("手写字体加载失败，使用本机字体。"));
-  const diary=pageSection("diary");diary.classList.add("diary-page");diary.append(pageHeading("澪的日记"));
+  const diary=pageSection("diary");diary.classList.add("diary-page");diary.setAttribute("aria-label","澪的日记");
   const diaryLayout=element("div","diary-layout"),calendar=diaryCalendar(chooseDate);
-  const datesIndex=wind?dateIndex("选择日记",chooseDate,"pencil"):undefined;
-  if(datesIndex)calendar.index.prepend(element("h2","wind-heading","澪的日记"),datesIndex.list);
+  const datesIndex=dateIndex("选择日记",chooseDate,"pencil");
+  calendar.index.prepend(element("h2","wind-heading","澪的日记"),datesIndex.list);
   const diarySheet=element("article","diary-sheet"),diaryDate=element("h3","diary-title"),diaryText=element("div","diary-prose");diaryText.id="diary";
   const diaryRetry=element("button","ui-button","重试");diaryRetry.type="button";diaryRetry.id="diary-retry";diaryRetry.setAttribute("aria-label","重试日记");diaryRetry.hidden=true;
   const diaryActions=element("div","diary-actions"),confirmDiary=element("button","ui-button","确认补写");
@@ -121,13 +115,12 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
   const diaryNotice=element("p","inline-notice");diaryNotice.setAttribute("role","status");
   const keepsakes=element("div","diary-keepsakes");
   const dayName=element("span","diary-weekday"),dateline=element("header","diary-dateline");
-  const ribbon=element("span","diary-ribbon");ribbon.innerHTML=wing;
-  diaryDate.classList.add("folio-date");
+  const ribbon=element("span","diary-ribbon");
   dateline.append(diaryDate,dayName,ribbon);
   const ink=element("div","diary-lines");
-  const sketch=element("img","diary-sketch"),embedded=document.getElementById("content:diary-mio.png")?.textContent;
+  const sketch=element("img","diary-sketch");
   sketch.alt="";sketch.draggable=false;sketch.decoding="async";sketch.fetchPriority="low";
-  sketch.src=embedded?"data:image/png;base64,"+embedded:"diary-mio.png";
+  sketch.src=illustrationURL("diary-mio.png");
   // A hidden background would start decoding on the first visible frame.
   void sketch.decode().catch(()=>console.warn("日记插图加载失败。"));
   ink.append(diaryText,diaryActions,diaryNotice,keepsakes,sketch);
@@ -189,23 +182,19 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     }
     const key=JSON.stringify([entries,chosen,new Date(view().time).toISOString().slice(0,10)]);if(key===diaryKey)return;diaryKey=key;
     const weekday=calendar.show(dates,chosen,view().time);
-    if(datesIndex){
-      const i=Math.max(0,Math.min(dates.length-6,dates.indexOf(chosen??"")-2));
-      const titles=new Map(entries.filter(e=>e.complete).map(e=>[e.date,e.text.trim().split(/[。！？\n]/u)[0]?.slice(0,28)??""]));
-      datesIndex.show(dates.slice(i,i+6),chosen,titles);
-      calendar.index.querySelector<HTMLElement>(".diary-months")!.hidden=dates.length<=6;
-      calendar.pages.hidden=dates.length<=1;
-    }
+    const i=Math.max(0,Math.min(dates.length-6,dates.indexOf(chosen??"")-2));
+    const titles=new Map(entries.filter(e=>e.complete).map(e=>[e.date,e.text.trim().split(/[。！？\n]/u)[0]?.slice(0,28)??""]));
+    datesIndex.show(dates.slice(i,i+6),chosen,titles);
     diarySheet.dataset.date=chosen??"";
     setText(dayName,entry?weekday+(supplement?" · 本机记录":entry.source==="补写"?" · 补写":""):"");
     diarySheet.classList.toggle("is-empty",!entry);
     const displayDay=chosen??new Date(view().time).toISOString().slice(0,10);
-    if(wind)setText(diaryDate,dateLabel(displayDay));else stampDate(diaryDate,displayDay);
+    setText(diaryDate,dateLabel(displayDay));
     if(!entry)setText(dayName,"今日尚未记录");
     setText(diaryText,entry?.text??"");
     const papers=entry?.complete?world.diaryPapers(entry.date):[];
     const sheets=papers.map(p=>{const slip=paperDetail();slip.show(p);return slip.node;});
-    if(wind&&sheets.length>1){
+    if(sheets.length>1){
       const pocket=element("details","diary-pocket");
       const previous=keepsakes.querySelector<HTMLDetailsElement>(".diary-pocket");
       pocket.dataset.date=displayDay;pocket.open=previous?.dataset.date===displayDay&&previous.open;
@@ -214,8 +203,8 @@ export function createReadingPages(world:PlayerRuntime,view:()=>Observation,navi
     }else keepsakes.replaceChildren(...sheets);
   }
 
-  const archive=pageSection("archive");archive.append(pageHeading("档案"));
-  const archiveFolders=element("div","archive-folders"),dateArchive=createDateArchive(world,wind);
+  const archive=pageSection("archive");archive.setAttribute("aria-label","生活档案");
+  const archiveFolders=element("div","archive-folders"),dateArchive=createDateArchive(world);
   archive.append(dateArchive.node,archiveFolders);
   const folders=new Map<HistoryArchive,HTMLDetailsElement>();
   function renderArchive(){

@@ -42,9 +42,7 @@ createServer(async(req,res)=>{
     }catch(error){return end(error.code==="ENOENT"?404:500,"检片资源未就绪，请运行 npm run inspect:scenes。");}
   }
   let target;
-  if(req.method==="POST"&&request.pathname==="/model/chat/completions"&&!request.search)
-    target=new URL("https://api.deepseek.com/chat/completions");
-  else if(request.pathname==="/model/provider"&&request.searchParams.size===1&&request.searchParams.has("target")){
+  if(request.pathname==="/model/provider"&&request.searchParams.size===1&&request.searchParams.has("target")){
     try{target=new URL(request.searchParams.get("target"));}catch{return end(400);}
   }else return end(404);
   if(req.headers["sec-fetch-site"]!=="same-origin"||

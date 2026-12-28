@@ -165,9 +165,9 @@ export class Company {
   private readonly prepare:((root:Object3D)=>Promise<void>)|undefined;
   constructor(paint:(root:Object3D)=>void,prepare?:(root:Object3D)=>Promise<void>){this.paint=paint;this.prepare=prepare;}
   get castAssets(){return this.visibleCast.map(v=>v.actor.id);}
-  showing(id:string){
+  shownActor(id:string){
     const root=this.byId.get(id);
-    return !!root?.visible&&this.visibleCast.some(c=>c.actor.root.parent===root&&c.actor.root.visible);
+    return root?.visible?this.visibleCast.find(c=>c.actor.root.parent===root&&c.actor.root.visible)?.actor.root:undefined;
   }
   castRoots(partners?:readonly string[]){
     return this.visibleCast.filter(v=>v.actor.root.parent!==this.subject&&(!partners||partners.some(id=>castFor(id)===v.actor.id))).map(v=>v.actor.root);

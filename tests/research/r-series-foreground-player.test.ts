@@ -1,3 +1,4 @@
+import {heldResponse} from "./held-response.ts";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import test from "node:test";
@@ -14,8 +15,7 @@ const state=(raw:string)=>(readManualRecord(raw).snapshot.world.attributes["inte
 const notes=(raw:string)=>readManualRecord(raw).snapshot.journal.filter(e=>e.id===initiativeSkipNote);
 const capture=(r:TaskRequest)=>({task:r.task,prompt:r.prompt,history:r.history??null});
 
-test("同一自然主动机会：暂停不派发、无额度保留原因、前台只登记一根，旧在途草稿不可补发",async t=>{
-  const network=t.mock.method(globalThis,"fetch",()=>{throw Error("前台程序验证不应外连");});
+async function seed(){
   let raw:string|null=null, budgetRaw:string|null=null;
   const store={read:()=>raw,write(value:string){raw=value;},readAuthority:async()=>raw,
     async compareAndWrite(expected:string|null,value:string){assert.equal(raw,expected);raw=value;}};
@@ -49,81 +49,71 @@ test("同一自然主动机会：暂停不派发、无额度保留原因、前�
     assert.equal(state(boot.save()).intents.lead?.at,scheduled);
     assert.equal(queued.length,0);
   }finally{boot.close();}
-  assert.ok(raw);
-  const start=raw;
+  const start=store.read();
+  assert.ok(start);
+  return {start,text,queued,reply,open,ledger,normal,store,reset(){raw=start;budgetRaw=null;},budget:()=>budgetRaw};
+}
 
-  const noBudget=open(normal,false);
-  let skipped:string;
-  try{
-    noBudget.submit({type:"pause",paused:false});
-    await noBudget.interact(g=>g.drain());
-    skipped=noBudget.save();
-    assert.equal(notes(skipped).length,1);
-    assert.deepEqual(notes(skipped)[0]?.payload,{actor:"lead",owner:null,reason:"budget_required",created:scheduled});
-    assert.deepEqual(state(skipped).turns,{});
-    assert.deepEqual(state(skipped).lastInitiated,state(boot.save()).lastInitiated);
-    assert.equal(queued.length,0);
-  }finally{noBudget.close();}
+test("前台机会分叉：未授权、授权实送、失去前台三者分别结算",async t=>{
+  const network=t.mock.method(globalThis,"fetch",()=>{throw Error("前台程序验证不应外连");});
+  const {start,text,queued,reply,open,ledger,normal,store,reset,budget}=await seed();
+  async function run(funded:boolean){
+    reset();
+    const p=open(normal,funded);
+    try{
+      await p.interact(g=>g.drain());
+      assert.equal(queued.length,0);
+      p.submit({type:"pause",paused:false});
+      await p.interact(g=>g.drain());
+      return p.save();
+    }finally{p.close();}
+  }
+  const skipped=await run(false);
+  const skipReason={actor:"lead",owner:null,reason:"budget_required",created:scheduled};
+  assert.deepEqual(notes(skipped).map(n=>n.payload),[skipReason]);
+  assert.deepEqual(state(skipped).turns,{});
+  const initial=readRuntimeCache(start).snapshot.world.attributes["interaction.world"] as InteractionState;
+  assert.deepEqual(state(skipped).lastInitiated,initial.lastInitiated);
+  assert.equal(queued.length,0);
 
-  raw=start;
-  const allowed=open(normal,true);
-  let delivered:string;
-  try{
-    await allowed.interact(g=>g.drain());
-    assert.equal(queued.length,0);
-    allowed.submit({type:"pause",paused:false});
-    await allowed.interact(g=>g.drain());
-    delivered=allowed.save();
-    assert.equal(queued.length,2);
-    assert.equal(Object.values(state(delivered).turns)[0]?.reply?.text,text);
-    const used=await ledger.read(), [root]=Object.values(used.roots);
-    assert.equal(root?.lane,"proactive");
-    assert.equal(root?.actor,"lead");
-    assert.equal(root?.virtualAt,scheduled);
-    assert.equal(used.budget.opportunities.length,1);
-    assert.deepEqual(used.budget.opportunities[0]?.attempts.map(a=>a.kind),["express","verify"]);
-    assert.equal(used.used.requests,2);
-    assert.equal(used.used.costMicros,0);
-  }finally{allowed.close();}
+  const delivered=await run(true);
+  assert.deepEqual(Object.values(state(delivered).turns).map(v=>v.reply?.text),[text]);
+  assert.equal(queued.length,2);
+  const {used,roots,budget:book}=await ledger.read();
+  assert.deepEqual(Object.values(roots).map(r=>[r.lane,r.actor,r.virtualAt]),[["proactive","lead",scheduled]]);
+  assert.deepEqual(book.opportunities.map(o=>o.attempts.map(a=>a.kind)),[["express","verify"]]);
+  assert.deepEqual([used.requests,used.costMicros],[2,0]);
   const reopened=open(normal,true);
-  try {
+  try{
     await reopened.interact(g=>g.drain());
-    assert.equal(queued.length,2);
     assert.deepEqual(state(reopened.save()).turns,state(delivered).turns);
+    assert.equal(queued.length,2);
   }finally{reopened.close();}
+  const successfulBudget=budget();
 
-  const successfulBudget=budgetRaw;
-  raw=start;
-  budgetRaw=null; // Independent negative control at the same initial save.
-  const interrupted:typeof queued=[];
-  let signal:AbortSignal|undefined, entered!:()=>void, release!:(r:typeof reply)=>void;
-  const inFlight=new Promise<void>(resolve=>{entered=resolve;}), waiting=new Promise<typeof reply>(resolve=>{release=resolve;});
-  const stopping=open({async respond(r){interrupted.push(capture(r));
-    signal=r.signal;entered();return waiting;}},true);
+  reset();
+  const gate=heldResponse<typeof reply>();
+  const stopping=open(gate,true);
   stopping.submit({type:"pause",paused:false});
   const task=stopping.interact(g=>g.drain());
-  await Promise.race([inFlight,task.then(()=>{throw Error("程序夹具没有到在途关口");})]);
-  const midway=stopping.save(), [draft]=Object.values(state(midway).turns);
+  const req=await gate.reached(task),interrupted=[capture(req)];
+  const [draft]=Object.values(state(stopping.save()).turns);
   assert.ok(draft&&!draft.reply);
-  stopping.close();
-  assert.equal(signal?.aborted,true);
-  release(reply);
-  await task;
-  await stopping.settled();
-  const savedOnClose=raw;
-  assert.ok(savedOnClose);
-  const closedState=readRuntimeCache(savedOnClose).snapshot.world.attributes["interaction.world"] as InteractionState;
-  assert.equal(closedState.jobs["v-"+draft.id]?.status,"running");
+  stopping.close();assert.ok(req.signal?.aborted);
+  gate.answer(reply);
+  await task;await stopping.settled();
+  const savedOnClose=store.read();assert.ok(savedOnClose);
+  const pending=readRuntimeCache(savedOnClose).snapshot.world.attributes["interaction.world"] as InteractionState;
+  assert.equal(pending.jobs["v-"+draft.id]?.status,"running");
   const recovery=open(normal,true);
   let recovered:string;
   try{
     await recovery.interact(g=>g.retryConversation(draft.id));
     recovered=recovery.save();
-    assert.equal(state(recovered).jobs["v-"+draft.id]?.status,"expired");
-    assert.equal(state(recovered).turns[draft.id]?.reply,null);
-    assert.equal(queued.length,2);
-    assert.equal((await ledger.read()).used.requests,1);
-    assert.deepEqual(notes(recovered).at(-1)?.payload,{actor:"lead",owner:draft.id,reason:"outside_foreground",created:scheduled});
+    const {jobs,turns}=state(recovered);
+    assert.deepEqual([jobs["v-"+draft.id]?.status,turns[draft.id]?.reply,queued.length,(await ledger.read()).used.requests],
+      ["expired",null,2,1]);
+    assert.deepEqual(notes(recovered).at(-1)?.payload,{...skipReason,owner:draft.id,reason:"outside_foreground"});
   }finally{recovery.close();}
   assert.equal(network.mock.callCount(),0);
   if(process.env.SHOUJO_FOREGROUND_EVIDENCE)

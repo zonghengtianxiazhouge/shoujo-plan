@@ -1,8 +1,5 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import test from "node:test";
 import { closeOpportunity,createCallBudget,recordAttempt,registerOpportunity,reserveAttempt,waveUsage } from "../../src/model/call-budget.ts";
 import type { CallBudget } from "../../src/model/call-budget.ts";
@@ -15,77 +12,85 @@ function reserve(wave:CallBudget,id:string,kind:Parameters<typeof reserveAttempt
   return result.attempt;
 }
 
-test("普通/确认等段共用 150 次总账，另一个 Node 进程不能从零开始",()=>{
-  const wave=createCallBudget("development-1","development",auth);
-  for(let n=0;n<150;n++){
-    const id=`case-${n}`;
-    registerOpportunity(wave,id,time,n<36?"development":"confirmation");
-    recordAttempt(wave,id,reserve(wave,id,"express").id,time+1,"success",est);
+test("波次内开发 36 次、确认 114 次后，重启进程继续拒绝第 151 次",()=>{
+  const ledger=createCallBudget("split","development",auth);
+  for(const [purpose,count] of [["development",36],["confirmation",114]] as const){
+    for(let n=1;n<=count;++n){
+      const key=purpose+"-"+n;
+      registerOpportunity(ledger,key,time,purpose);
+      recordAttempt(ledger,key,reserve(ledger,key,"express").id,time+1,"success",est);
+    }
   }
-  const temp=mkdtempSync(join(tmpdir(),"shoujo-budget-")), src=join(temp,"wave.json");
-  writeFileSync(src,JSON.stringify(wave));
-  try{
-    const result=spawnSync(process.execPath,["--input-type=module","-e",`
-      import {readFileSync} from 'node:fs';
-      import {registerOpportunity,reserveAttempt,waveUsage} from './src/model/call-budget.ts';
-      const w=JSON.parse(readFileSync(process.argv[1]));
-      registerOpportunity(w,'after-restart',1000,'confirmation');
-      console.log(JSON.stringify({ denial:reserveAttempt(w,'after-restart','verify',1000,
-        {inputTokens:120,outputTokens:40,costMicros:25}),used:waveUsage(w),opportunities:w.opportunities.length }));
-    `,src],{encoding:"utf8"});
-    assert.equal(result.status,0,result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout),{denial:{ok:false,reason:"request_limit"},
-      used:{requests:150,inputTokens:18_000,outputTokens:6_000,costMicros:3_750,unknownReceipts:0},
-      opportunities:151});
-  }finally{unlinkSync(src);rmdirSync(temp);}
+  const child=spawnSync(process.execPath,["--input-type=module","-e",`
+    import {readFileSync} from "node:fs";
+    import {registerOpportunity,reserveAttempt,waveUsage} from "./src/model/call-budget.ts";
+    const {ledger,est,time}=JSON.parse(readFileSync(0,"utf8"));
+    registerOpportunity(ledger,"extra",time,"confirmation");
+    const outcome=reserveAttempt(ledger,"extra","verify",time,est);
+    console.log(JSON.stringify([outcome,waveUsage(ledger),ledger.opportunities.length]));
+  `],{input:JSON.stringify({ledger,est,time}),encoding:"utf8",windowsHide:true});
+  assert.equal(child.status,0,child.stderr);
+  assert.deepEqual(JSON.parse(child.stdout),[{ok:false,reason:"request_limit"},
+    {requests:150,inputTokens:18_000,outputTokens:6_000,costMicros:3_750,unknownReceipts:0},151]);
 });
 
-test("核对和修复计在 5 次内；只有明确冲突才能修复，技术重试最多一次",()=>{
-  const wave=createCallBudget("development-2","development",auth);
-  const id="promise";
-  registerOpportunity(wave,id,time);
-  assert.deepEqual(reserveAttempt(wave,id,"repair",time,est),{ok:false,reason:"repair_not_allowed"});
-  const input=reserve(wave,id,"understand");
-  assert.deepEqual(reserveAttempt(wave,id,"express",time+1,est),{ok:false,reason:"attempt_in_flight"});
-  recordAttempt(wave,id,input.id,time+1,"success",est);
-  recordAttempt(wave,id,reserve(wave,id,"express",time+2).id,time+3,"success",est);
-  recordAttempt(wave,id,reserve(wave,id,"verify",time+4).id,time+5,"semantic_conflict",est,"侧车未定，正文却已答应");
-  assert.deepEqual(reserveAttempt(wave,id,"verify",time+6,est),{ok:false,reason:"phase_already_attempted"});
-  recordAttempt(wave,id,reserve(wave,id,"repair",time+6).id,time+7,"success",est);
-  recordAttempt(wave,id,reserve(wave,id,"repair_verify",time+8).id,time+9,"success",est);
-  assert.deepEqual(reserveAttempt(wave,id,"express",time+10,est),{ok:false,reason:"attempt_limit"});
-  const offline="connection-lost";
-  registerOpportunity(wave,offline,time);
-  const first=reserve(wave,offline,"express");
-  recordAttempt(wave,offline,first.id,time+1,"transport_failure",null);
-  const retry=reserve(wave,offline,"transport_retry",time+2);
+function conversation(){
+  const w=createCallBudget("one-turn","development",auth),key="one";
+  registerOpportunity(w,key,time);
+  const denied=(kind:Parameters<typeof reserveAttempt>[2],reason:string,delta:number)=>
+    assert.deepEqual(reserveAttempt(w,key,kind,time+delta,est),{ok:false,reason});
+  return {w,key,denied};
+}
+
+test("五张许可：听、说、核、修、复核，失败的预检不占位置",()=>{
+  const {w,key,denied}=conversation();
+  denied("repair","repair_not_allowed",0);
+  const phases=["understand","express","verify","repair","repair_verify"] as const;
+  for(const [i,kind] of phases.entries()){
+    const permit=reserve(w,key,kind,time+2*i);
+    if(i===0)denied("express","attempt_in_flight",1);
+    const conflict=kind==="verify";
+    recordAttempt(w,key,permit.id,time+2*i+1,conflict?"semantic_conflict":"success",est,
+      conflict?"侧车未定，正文却已答应":undefined);
+    if(conflict)denied("verify","phase_already_attempted",6);
+    assert.equal(waveUsage(w).requests,i+1);
+  }
+  denied("express","attempt_limit",10);
+});
+
+test("断线恢复只给一次技术重试，指向失败的原许可",()=>{
+  const {w,key,denied}=conversation();
+  const first=reserve(w,key,"express");
+  recordAttempt(w,key,first.id,time+1,"transport_failure",null);
+  const retry=reserve(w,key,"transport_retry",time+2);
   assert.equal(retry.retryOf,first.id);
-  recordAttempt(wave,offline,retry.id,time+3,"transport_failure",null);
-  assert.deepEqual(reserveAttempt(wave,offline,"transport_retry",time+4,est),{ok:false,reason:"retry_not_allowed"});
+  recordAttempt(w,key,retry.id,time+3,"transport_failure",null);
+  denied("transport_retry","retry_not_allowed",4);
+  assert.equal(waveUsage(w).requests,2);
 });
 
-test("额度、输入、输出、截止、用户终止和晚到付费分开记录",()=>{
-  for(const [stage,cost,next,stop] of [
-    ["local",auth,est,"local_only"],
-    ["development",null,est,"authorization_missing"],
-    ["development",auth,{...est,inputTokens:1_200_001},"input_limit"],
-    ["development",auth,{...est,outputTokens:200_001},"output_limit"],
-    ["expanded",auth,{...est,costMicros:10_001},"cost_limit"],
-  ] as const) {
-    const wave=createCallBudget(stage,stage,cost);
-    registerOpportunity(wave,"case",time);
-    assert.deepEqual(reserveAttempt(wave,"case","express",time,next),{ok:false,reason:stop});
-    assert.equal(waveUsage(wave).requests,0);
-  }
-  const wave=createCallBudget("development-3","development",auth);
-  registerOpportunity(wave,"late",time);
-  const attempt=reserve(wave,"late","express");
-  assert.deepEqual(reserveAttempt(wave,"late","express",46_000,est),{ok:false,reason:"deadline"});
-  closeOpportunity(wave,"late",46_000,"timed_out");
-  assert.deepEqual(recordAttempt(wave,"late",attempt.id,46_100,"success",{inputTokens:99,outputTokens:30,costMicros:null}),
-    {recorded:true,usable:false});
-  assert.deepEqual(recordAttempt(wave,"late",attempt.id,46_100,"success",null),{recorded:false,usable:false});
-  assert.deepEqual(waveUsage(wave),{requests:1,inputTokens:99,outputTokens:30,costMicros:25,unknownReceipts:1});
-  assert.deepEqual(reserveAttempt(wave,"late","transport_retry",46_101,est),{ok:false,reason:"closed"});
-  assert.equal(wave.opportunities[0]!.terminal?.outcome,"timed_out");
+for(const [stage,cost,change,reason] of [
+  ["local",auth,{},"local_only"],["development",null,{},"authorization_missing"],
+  ["development",auth,{inputTokens:1_200_001},"input_limit"],
+  ["development",auth,{outputTokens:200_001},"output_limit"],
+  ["expanded",auth,{costMicros:10_001},"cost_limit"],
+] as const)test("预检不扣账："+reason,()=>{
+  const w=createCallBudget(reason,stage,cost);
+  registerOpportunity(w,"probe",time);
+  const snapshot=waveUsage(w);
+  assert.deepEqual(reserveAttempt(w,"probe","express",time,{...est,...change}),{ok:false,reason});
+  assert.deepEqual(waveUsage(w),snapshot);
+});
+
+test("超时未收金额的迟到回执：费用先按上限记，同一回执只能入账一次",()=>{
+  const {w,key,denied}=conversation();
+  const {id}=reserve(w,key,"express"),end=time+45_000;
+  denied("express","deadline",45_000);
+  closeOpportunity(w,key,end,"timed_out");
+  const results=[{inputTokens:99,outputTokens:30,costMicros:null},null].map(receipt=>
+    recordAttempt(w,key,id,end+100,"success",receipt));
+  assert.deepEqual(results,[{recorded:true,usable:false},{recorded:false,usable:false}]);
+  denied("transport_retry","closed",45_101);
+  assert.equal(w.opportunities[0]?.terminal?.outcome,"timed_out");
+  assert.deepEqual(waveUsage(w),{requests:1,inputTokens:99,outputTokens:30,costMicros:25,unknownReceipts:1});
 });

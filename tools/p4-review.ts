@@ -9,7 +9,7 @@ import { InteractionRunner } from "../src/adapters/interaction-runner.ts";
 import { interactionMock } from "../src/model/interaction-mock.ts";
 import { mockSettings } from "../src/model/tasks.ts";
 import { SeededRandom } from "../src/core/random.ts";
-import { readManualSave } from "../src/storage/schemas.ts";
+import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import type { EngineSnapshot } from "../src/core/world.ts";
 import { MINUTE } from "../src/life/types.ts";
 
@@ -24,15 +24,27 @@ async function fixture(aliases:boolean) {
   const options=interactionOptions();
   if(!aliases) options.memory.aliases=[];
   const registry=createInteractionRegistry(life,campusStories(),options);
-  const engine=startInteractionWorld(registry,{seed:31,startMs:Date.UTC(2026,11,7,7)});
-  const runner=new InteractionRunner(engine,options,{defaults:mockSettings},{mock:interactionMock});
+  let engine=startInteractionWorld(registry,{seed:31,startMs:Date.UTC(2026,11,7,7)});
   const history=["海报用群青，标题留白。","周末的暗号是薄荷渡口。",
     ...Array.from({length:24},(_,i)=>["窗边又多了一张剪纸。","我带来一枚新书签。","操场那棵树长出了新叶。"][i%3]!)];
-  for(const [i,input] of [...history,...questions].entries()) {
-    command(engine,BEGIN,{id:"review-"+i,actor:"lead",input});
-    await runner.run(); engine.advanceVirtual(MINUTE);
+  let index=0;
+  for(const block of [history,questions]){
+    const runner=new InteractionRunner(engine,options,{defaults:mockSettings},{mock:interactionMock});
+    try{
+      for(const input of block){
+        const id="review-"+index++;
+        command(engine,BEGIN,{id,actor:"lead",input});
+        await runner.run();
+        const turn=interactionView(engine).turns[id]!;
+        assert.equal(turn.input,input);
+        assert.ok(turn.reply?.text.trim(),"审阅样本缺少已送达的回应 "+id);
+        engine.advanceVirtual(MINUTE);
+      }
+    }finally{runner.close();}
+    const file=writeManualSave(engine.snapshot());
+    engine=restoreInteractionWorld(registry,life,options,readManualSave(file));
+    assert.equal(writeManualSave(engine.snapshot()),file);
   }
-  runner.close();
   return engine.snapshot();
 }
 function delivered(snap: EngineSnapshot,actor:string) {
@@ -50,7 +62,7 @@ async function main() {
     const keys:Key[]=await read(resolve(out,"key.json")), r1:Ballot[]=await read(args[1]!), r2:Ballot[]=await read(args[2]!);
     const agree={natural:0,persona:0};
     for(const all of [r1,r2]) {
-      assert.equal(all.length,keys.length);assert.equal(new Set(all.map(r=>r.pair)).size,keys.length);
+      assert.equal(all.length,keys.length);assert.deepEqual(all.map(r=>r.pair).sort(),keys.map(k=>k.pair).sort());
       assert.ok(all.every(r=>["X","Y","tie"].includes(r.natural)&&["X","Y","tie"].includes(r.persona)));
     }
     for(const k of keys) for(const axis of ["natural","persona"] as const) {
@@ -68,6 +80,7 @@ async function main() {
   } else throw new Error("使用 --fixtures，或传入两份 P4 手动存档路径和角色 ID。评分使用 score 第一轮答卷 第二轮答卷。");
   const left=delivered(a,actor),right=delivered(b,actor);
   assert.deepEqual(left.map(t=>t.input),right.map(t=>t.input),"两组须为同一玩家输入序列");
+  if(args[0]==="--fixtures")assert.deepEqual(left.slice(-8).map(t=>t.input),questions);
   if(left.length<8) throw new Error("至少需要八轮实际送达对白");
   const rng=new SeededRandom(709), tail=left.length-8, keys:Key[]=[];
   const pairs=Array.from({length:4},(_,i)=>{
@@ -76,9 +89,14 @@ async function main() {
     return {pair,role:config.personas[actor]!.identity,player:left.slice(at,at+2).map(t=>t.input),
       X:(flip?right:left).slice(at,at+2).map(t=>t.reply),Y:(flip?left:right).slice(at,at+2).map(t=>t.reply)};
   });
+  const reversed=[...pairs].reverse().map(p=>({...p,X:p.Y,Y:p.X}));
+  for(const [i,pair] of pairs.entries()){
+    const swapped=reversed[pairs.length-i-1]!;
+    assert.deepEqual([swapped.pair,swapped.player,swapped.X,swapped.Y],[pair.pair,pair.player,pair.Y,pair.X]);
+  }
   await mkdir(out,{recursive:true});
   const rubric="分别评自然度 natural 和人格连贯度 persona，各填 X、Y 或 tie。事实、来源和未知原因另按程序证据核对。";
-  await Promise.all([save("round-1.json",{rubric,pairs}),save("round-2.json",{rubric,pairs:[...pairs].reverse().map(p=>({...p,X:p.Y,Y:p.X}))}),
+  await Promise.all([save("round-1.json",{rubric,pairs}),save("round-2.json",{rubric,pairs:reversed}),
     save("key.json",keys),save("ballot.json",keys.map(k=>({pair:k.pair,natural:null,persona:null})))]);
   console.log(JSON.stringify({mode,deliveredTurns:left.length,blindPairs:pairs.length,ratings:"待独立填写"}));
 }

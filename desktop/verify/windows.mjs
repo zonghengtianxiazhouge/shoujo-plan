@@ -11,7 +11,7 @@ import {launch} from "./process.mjs";
 import {checkClientAssets} from "./assets.mjs";
 import {fixture,openGame,measure} from "./game.mjs";
 import {runDpi} from "./dpi.mjs";
-import {acceptancePlan,clientRun,runFunctionalJobs,nativeOnlyJob} from "./functional-plan.mjs";
+import {acceptancePlan,clientRun,runFunctionalJobs,nativeOnlyJob,watchExits,finishChecks} from "./functional-plan.mjs";
 import {walkthrough,verifyRestart,missingAsset,noWebGL,runNativeRole} from "./functional.mjs";
 import {verifyModelPersistence} from "./model-persistence.mjs";
 import {verifyTitleRecovery} from "./title-recovery.mjs";
@@ -60,7 +60,8 @@ async function run(number,wantsPerf,role=null){
     const nativeIO=nativeOnlyJob(role);
     const mark=async stage=>{r.progress??=[];r.progress.push({stage,utc:new Date().toISOString()});console.log("Stage:",role,stage);await flush();};
     if(nativeIO)await mark("launch-sole-native-game-process");
-    app=await launch(kind,{...opts,nativeAccessibility:role==="interaction"||nativeIO,...(nativeIO?{nativeViewport:true}:{})},profile);
+    app=await launch(kind,{...opts,watchExit:watchExits(report,role??"perf-"+number),
+      nativeAccessibility:role==="interaction"||nativeIO,...(nativeIO?{nativeViewport:true}:{})},profile);
     if(nativeIO)await mark("attached-to-formal-game-window");
     await blockRemote(app);
     app.page.on("pageerror",e=>r.errors.push(clean(e)));app.page.on("crash",()=>r.errors.push("renderer crashed"));
@@ -108,8 +109,9 @@ async function run(number,wantsPerf,role=null){
     assert.deepEqual(r.errors,[],"Uncaught renderer error or crash");assert.deepEqual(r.outsideNetworkRequests,[],"Offline player attempted outside HTTP");
   }catch(e){r.failure=clean(e);report.failures.push(kind+"-"+number+"-launch-or-play");}
   finally{
-    if(nativeOnlyJob(role)&&app){r.progress.push({stage:"closing-sole-native-game-process",utc:new Date().toISOString()});await flush();}
-    if(app)r.exit=await app.close();await flush();
+    if(nativeOnlyJob(role)&&app)r.progress.push({stage:"closing-sole-native-game-process",utc:new Date().toISOString()});
+    if(app)r.exit=await app.close();
+    await flush();
   }
 }
 try{
@@ -129,8 +131,8 @@ try{
   if(opts.only!=="perf"){
     await runFunctionalJobs(scopes,async role=>{
       if(role==="assets"){
-        await check("missing-real-asset-retry",()=>missingAsset(opts));
-        await check("webgl-unavailable",()=>noWebGL(opts,tmp));
+        await check("missing-real-asset-retry",()=>missingAsset({...opts,watchExit:watchExits(report,"missing-asset")}));
+        await check("webgl-unavailable",()=>noWebGL({...opts,watchExit:watchExits(report,"no-webgl")},tmp));
       }
       else await run(role,false,role);
     },(role,error)=>check("functional-"+role+"-unexpected",async()=>{throw error;}));
@@ -140,9 +142,9 @@ try{
     assert.deepEqual(dpi.failures,[]);assert.equal(dpi.runs.length,4);
     return {mode:dpi.mode,report:"dpi/dpi-report.json"};
   });
-  report.verdict=report.failures.length?"failed":"completed";
-}catch(e){report.failures.push(clean(e));report.verdict="failed";}
+}catch(e){report.failures.push(clean(e));}
 finally{
+  report.verdict=finishChecks(report);
   if(plan.dpi)report.acceptance.hardware=report.failures.length?"failed":full?"awaiting-human-review":"smoke-only";
   await flush();}
 console.log(report.acceptance.lane,report.verdict,report.acceptance.hardware,join(opts.out,"report.json"));if(report.failures.length)process.exitCode=1;

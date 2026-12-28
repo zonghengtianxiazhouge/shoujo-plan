@@ -17,6 +17,12 @@ on:
       - 'tools/player-fixture.mjs'
       - 'tools/life3d/camera-controls.mjs'
       - 'tests/fixtures/first-meeting.ts'
+      - 'tests/fixtures/observation-work-table.ts'
+      - 'src/content/town/moments.ts'
+      - 'src/player/scene-frame.ts'
+      - 'src/player/observation-live-cue.ts'
+      - 'src/player/school-watch.ts'
+      - 'src/player/watch-control.ts'
       # Native credentials, checkpoint on exit, manual import/export.
       - 'src/adapters/desktop-client.ts'
       - 'src/adapters/model-profile.ts'
@@ -27,7 +33,6 @@ on:
       - 'src/app/mio-session.ts'
       - 'src/app/town-session.ts'
       - 'src/app/model-policy.ts'
-      - 'src/app/model-pair.ts'
       - 'src/app/model-meter.ts'
       - 'src/storage/**'
       - 'src/player/model-center.ts'
@@ -39,6 +44,7 @@ on:
       - 'src/player/reading-elements.ts'
       - 'src/player/reading-pages.ts'
       - 'src/player/runtime.ts'
+      - 'src/player/timeline-book.ts'
       - 'src/player/text-shell.ts'
       - 'src/player/town-entry.ts'
       # Assets copied or embedded by desktop/stage.mjs and resource-build.mjs.

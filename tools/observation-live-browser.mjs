@@ -2,7 +2,28 @@
 // window and drives its own native save dialogs. No fixture page or ?meter.
 import assert from "node:assert/strict";
 import {hitClick} from "./frontend-browser.mjs";
+import {clickLens,withCameraControls} from "./life3d/camera-controls.mjs";
 import {mioPart,rinaPart} from "../src/content/town/moments.ts";
+
+export async function verifyWorkTableFraming(page,mark){
+  const focus=page.locator("#scene-live-cue").filter({hasText:"靠近看"});
+  const cast=page.locator("#scene-cast");
+  await focus.waitFor({timeout:85_000});
+  const before=await page.locator("#time").getAttribute("datetime");
+  assert.equal(await cast.getAttribute("aria-pressed"),"true");
+  await clickLens(page,"close");
+  await focus.waitFor({state:"hidden"});
+  // A missing first draw isn't evidence. Check again after the close-up
+  // has settled and several HUD updates have had time to re-offer the cue.
+  await page.waitForTimeout(1800);
+  assert.equal(await page.locator('[data-lens="close"]').getAttribute("aria-pressed"),"true");
+  assert.ok(await page.locator("#life-canvas[data-life-ready]").isVisible());
+  assert.equal(await focus.isVisible(),false,"单人近景不提供双人见证");
+  await withCameraControls(page,()=>cast.click());
+  await focus.waitFor({timeout:25_000});
+  assert.equal(await page.locator("#time").getAttribute("datetime"),before);
+  await mark("work-table-close-crop-excluded-pair-restored");
+}
 
 export async function playObservation(page,at,mark){
   const cue=page.locator("#scene-live-cue"),pause=page.locator("#clock-pause");

@@ -22,7 +22,7 @@ function skeleton(){
   return {root,bones};
 }
 
-test("同学只采样手势和道具所需的骨链；动过座位后手腕仍对准目标",()=>{
+function lesson(){
   const source=skeleton(),actor=skeleton(),parent=new Group();
   parent.add(actor.root);
   const q=new Quaternion().setFromAxisAngle(new Vector3(1,0,0),-.42);
@@ -34,22 +34,31 @@ test("同学只采样手势和道具所需的骨链；动过座位后手腕仍�
   const hands=new SchoolHands(actor,{root:source.root,motionClip:()=>clip});
   const clips:Clips={lesson:{label:"上课",posture:"sit",loop:true,seconds:1,stride:0,
     props:["prop_paper"],bones:[],facilities:[]}};
+  return {actor,hands,clips,parent};
+}
+
+test("只采样手臂和道具，移动座位、重复帧、倒带后仍在目标位置",()=>{
+  const {hands,actor,parent,clips}=lesson();
   assert.equal(hands.rig.getObjectByName("skirt"),undefined);
   const prop=hands.rig.getObjectByName("prop_paper")!;
-  for(const t of [.12,.65,.65,.21]){
-    parent.position.set(47+t,3.6,-88);parent.rotation.y=t;
+  for(const [t,offset] of [[.12,0],[.65,4],[.65,-5],[.21,2]] as const){
+    parent.position.set(47+t+offset,3.6,-88);
+    parent.rotation.y=t;
     hands.apply(parent,clips,"lesson",t);
     assert.ok(prop.visible);
     assert.ok(Math.abs(prop.parent!.position.z-.4*t)<1e-6);
+    assert.ok(Math.abs(prop.parent!.position.y-.2*t)<1e-6);
     for(const side of ["L","R"]){
       const target=hands.rig.getObjectByName("hand"+side)!;
       const wrist=actor.root.getObjectByName("hand"+side)!;
-      assert.ok(wrist.getWorldPosition(new Vector3()).distanceTo(target.getWorldPosition(new Vector3()))<1e-6);
-      assert.ok(wrist.getWorldQuaternion(new Quaternion()).angleTo(target.getWorldQuaternion(new Quaternion()))<1e-5);
+      const distance=wrist.getWorldPosition(new Vector3()).distanceTo(target.getWorldPosition(new Vector3()));
+      const angle=wrist.getWorldQuaternion(new Quaternion()).angleTo(target.getWorldQuaternion(new Quaternion()));
+      assert.ok(distance<1e-6&&angle<1e-5,side+" at "+t);
     }
     hands.restore();
     assert.equal(hands.rig.visible,false);
     assert.ok(actor.bones.get("upperarml")!.quaternion.equals(new Quaternion()));
   }
-  hands.reset();assert.equal(hands.rig.parent,null);
+  hands.reset();
+  assert.equal(hands.rig.parent,null);
 });

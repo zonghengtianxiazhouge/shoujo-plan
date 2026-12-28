@@ -1,24 +1,20 @@
-import { classify, isWish, kinds, loadPolicy, modules, taskEnabled, taskName, type JobKind } from "./model-policy.ts";
+import { classify, isWish, kinds, loadPolicy, personal, taskEnabled, taskName, tasks, type JobKind } from "./model-policy.ts";
 import { meter } from "./model-meter.ts";
-import { pairReply } from "./model-pair.ts";
 import type { ModelProfileTask, ModelCredential, RememberVerifiedModel, SavedModelCredential } from "../adapters/model-profile.ts";
 import { playerRelayOrigin } from "../adapters/player-relay.ts";
-import { localCapacity, providerBase, providerCapacity, providerCompletion, providerPayload, structuredHearing, structuredReview, validateProviderEffort, validateProviderKey } from "../adapters/provider-api.ts";
+import { localCapacity, providerBase, providerCapacity, providerPayload, sendCompletion, structuredHearing, structuredReview, validateProviderEffort, validateProviderKey } from "../adapters/provider-api.ts";
 import type { ModelEffort, ProviderConnection, VoiceWire } from "../adapters/provider-api.ts";
-import { officialCompletion, officialPayload, validateOfficialConnection } from "../adapters/chat-completion.ts";
 import { desktopDocument } from "../adapters/desktop-client.ts";
 import { bindWishTask } from "../adapters/wish-task.ts";
 import type { WishFrame } from "../divine/wish-contract.ts";
 import type { bindMioSession } from "./mio-session.ts";
 import { ModelBlocked } from "../model/tasks.ts";
-import type { Task } from "../model/language.ts";
 import { compactHistoryEncoding } from "../model/history-messages.ts";
 import type { HistoryMessage } from "../model/history-messages.ts";
 import { redactConnectionKeys } from "../adapters/model-trace-boundary.ts";
 import type { ModelWireTrace } from "../model/diagnostics.ts";
 import type { HistoryRoute } from "../model/context-budget.ts";
 export type Channel = "ordinary" | "wish";
-export type TaskModels = Partial<Record<Task,string>>;
 export type ProviderTask=ModelProfileTask;
 export type TaskConnections=Partial<Record<ProviderTask,{
   model?:string; provider?:ProviderConnection; key?:ModelCredential; effort?:ModelEffort;
@@ -27,39 +23,43 @@ export type TaskConnections=Partial<Record<ProviderTask,{
 }>>;
 
 type Session=ReturnType<typeof bindMioSession>;
-type EntryScope={at:number;actors:readonly string[];canEnablePairs:boolean;school:boolean;aoniwa:boolean};
-type ProbeScope=EntryScope&{from:"title"|"session";useHistoryCapacity:boolean;useVoiceWindow:boolean};
+type EntryScope={actors:readonly string[];canEnablePairs:boolean;aoniwa:boolean};
+type ProbeScope=EntryScope&{useHistoryCapacity:boolean;useVoiceWindow:boolean};
 
 // Probing needs the enabled routes and the current school day, not a running
 // world. The ordinary port is installed on the actual session exactly once.
-export async function connectOfficial(session: Session, channel: Channel,
-  model: string, key: ModelCredential, onFailure: (reason: string) => void, taskModels:TaskModels = {}, provider?:ProviderConnection, taskConnections:TaskConnections={},rememberVerified?:RememberVerifiedModel,beginSchool=false) {
+export async function connectSession(session: Session, channel: Channel,
+  model: string, key: ModelCredential, onFailure: (reason: string) => void, provider:ProviderConnection,
+  taskConnections:TaskConnections={},rememberVerified?:RememberVerifiedModel,beginSchool=false) {
   // Before probing anything, require the authorized durable research budget for this candidate.
   if(session.localIntentionOnly) throw Error("本邀约试验还未开放联网调用。");
   const verified=await prepareConnection({
-    from:"session",at:session.engine.nowMs,actors:Object.keys(session.config.life.actors),canEnablePairs:session.canEnablePairs,
-    school:session.schoolAt(session.engine.nowMs),aoniwa:session.aoniwa,useHistoryCapacity:session.useHistoryCapacity,useVoiceWindow:session.useVoiceWindow,
-  },channel,model,key,onFailure,taskModels,provider,taskConnections,rememberVerified,beginSchool);
+    actors:Object.keys(session.config.life.actors),canEnablePairs:session.canEnablePairs,
+    aoniwa:session.aoniwa,useHistoryCapacity:session.useHistoryCapacity,useVoiceWindow:session.useVoiceWindow,
+  },channel,model,key,onFailure,provider,taskConnections,rememberVerified,beginSchool);
   return verified.attach(session,onFailure);
 }
 
 export function prepareTownConnection(scope:EntryScope,
   model:string,key:ModelCredential,provider:ProviderConnection,overrides:TaskConnections,remember?:RememberVerifiedModel,beginSchool=false) {
-  return prepareConnection({...scope,from:"title",useHistoryCapacity:false,useVoiceWindow:true},"ordinary",model,key,
-    ()=>{ /* No runtime status exists until the user enters town. */ },{},provider,overrides,remember,beginSchool);
+  if(!scope.aoniwa)throw Error("标题只能绑定青庭会话。");
+  return prepareConnection({...scope,useHistoryCapacity:false,useVoiceWindow:true},"ordinary",model,key,
+    ()=>{ /* No runtime status exists until the user enters town. */ },provider,overrides,remember,beginSchool);
 }
 export type TownConnection=Awaited<ReturnType<typeof prepareTownConnection>>;
 
 async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,key:ModelCredential,
-  onFailure:(reason:string)=>void,taskModels:TaskModels,provider:ProviderConnection|undefined,
+  onFailure:(reason:string)=>void,rootProvider:ProviderConnection,
   taskConnections:TaskConnections,rememberVerified:RememberVerifiedModel|undefined,beginSchool:boolean) {
   const origin=playerRelayOrigin();
-  const relay=origin ? new URL("/model/chat/completions",origin) : undefined;
-  const rootProvider=provider??{protocol:"chat",baseURL:"https://api.deepseek.com"};
+  // Independent wishes have a single explicitly selected service. Ordinary
+  // connections may override only the seven tasks shown in the settings.
+  if(Object.keys(taskConnections).some(id=>channel==="wish"||!tasks.some(([name])=>name===id)))
+    throw Error("任务线路无效，请核对模型设置。");
   const route=(task?:ProviderTask)=>{
     const override=task?taskConnections[task]:undefined;
     const target=override?.provider??rootProvider;
-    const selected=override?.model || (task?taskModels[task as Task]:undefined);
+    const selected=override?.model;
     if(override?.provider&&!selected)throw new Error("单独配置服务时，请填写该任务的模型 ID");
     const effort=override?.effort??target.effort;
     const credential=override?.provider ? override.key??"" : key;
@@ -67,30 +67,24 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
     return {provider:{...target,...(effort===undefined?{}:{effort})},
       key:typeof credential==="string"?credential:use(credential), model:selected||model};
   };
-  const legacyOfficial=(target:ReturnType<typeof route>)=>!provider && !target.provider.effort &&
-    target.provider.baseURL===rootProvider.baseURL && target.provider.protocol==="chat";
   const policy=loadPolicy();
   const player=scope.aoniwa;
   if(channel==="wish"&&!taskEnabled(policy,"plan"))throw Error("许愿规划已关闭，沿用程序许愿。");
   const liveSecrets=()=>[key,...Object.values(taskConnections).map(task=>task.key)]
     .filter((entry):entry is string=>typeof entry==="string"&&entry.length>=6);
-  const story=!player&&!!(taskModels.story||taskConnections.story?.model);
   function choose(kind:JobKind){
-    const selected=taskName(kind);
+    const selected=kind==="initiative"?"express":taskName(kind);
+    if(selected==="story")throw Error("故事候选不经玩家模型连接。");
     // The default is an actual route, not the expression task. A task on the
     // same API may have its own model and reasoning level, with no copied key.
-    const custom=taskConnections[selected]||taskModels[selected as Task];
-    const chosen=player?(channel==="wish"?(taskConnections[modules[kind].slot]?modules[kind].slot:"root"):custom?selected:"root"):
-      modules[kind].slot;
-    const slot=chosen==="root"?undefined:chosen;
+    const slot=taskConnections[selected]?selected:undefined;
     return {...route(slot),slot};
   }
   type Target=ReturnType<typeof choose>&{report?:(reason:string)=>void};
   // Validate each binding before probe deduplication and again before use. A shared probe never broadens a saved slot's model grant.
   function checkCredential(target:Target){
     if(typeof target.key==="string"){
-      if(legacyOfficial(target))validateOfficialConnection(target.model,target.key);
-      else validateProviderKey(target.key);
+      validateProviderKey(target.key);
     }else if(target.model!==route(target.slot).model){
       throw Error("已记住的连接只授权原型号。请在连接页配置该型号并重新填写密钥。");
     }
@@ -105,16 +99,13 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
     try {
       const {provider,model,key}=target;
       signal?.throwIfAborted();
-      const official=legacyOfficial(target)&&typeof key==="string";
-      const wire=official?officialPayload(model,system,prompt,max,history??[]):
-        providerPayload(provider,model,system,prompt,max,history,voicePrefix);
+      const wire=providerPayload(provider,model,system,prompt,max,history,voicePrefix);
       const payload=JSON.stringify(wire.body);
       checkCredential(target);
       if(redactConnectionKeys(payload,liveSecrets())!==payload)throw Error("请求包含疑似凭证，已拦截。");
       const reply=await meter(record=>{
         signal?.throwIfAborted();
-        return official?officialCompletion(model,key,system,prompt,wire.outputTokens,signal,relay,history,diagnostic,record):
-          providerCompletion(provider,model,key,system,prompt,max,signal,undefined,history,diagnostic,voicePrefix,record);
+        return sendCompletion(provider.protocol,wire.url,key,wire.body,signal,fetch,diagnostic,record);
       });
       if(redactConnectionKeys(reply.text,liveSecrets())!==reply.text)throw Error("回复包含疑似凭证，已拒绝。");
       return reply;
@@ -141,11 +132,11 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
   function bindings(withSchool:boolean){
     const unique=new Map<string,Target>();
     for(const kind of kinds){
-      if(isWish(kind)!==(channel==="wish")||kind==="story"&&!story)continue;
+      if(isWish(kind)!==(channel==="wish")||kind==="story")continue;
       if(player){
         if(kind==="initiative"||kind==="social"&&!withSchool)continue;
       }else if(kind==="growth"||kind==="autonomy"||kind==="social")continue;
-      for(const actor of kind==="daily"?actors:modules[kind].personal?["lead"]:[""]){
+      for(const actor of kind==="daily"?actors:personal(kind)?["lead"]:[""]){
         if(needsSchool(kind,actor)&&!withSchool)continue;
         if(!taskEnabled(policy,kind))continue;
         const target=choose(kind);
@@ -160,10 +151,7 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
     return unique;
   }
   const unique=bindings(school);
-  // Only an existing session can opt into autonomy alone. Starting or
-  // continuing a life still requires an actual verified route.
-  const autonomyOnly=!player&&scope.from==="session"&&beginSchool&&school&&actors.length>0&&taskEnabled(policy,"autonomy");
-  if(!unique.size&&!autonomyOnly)
+  if(!unique.size)
     throw Error("这组任务已关闭，请在高级配置里开启需要的任务。");
   async function probe(target:Target){
     const result=await call(target,"只返回 JSON 对象。","返回 {\"ok\":true}",32,undefined,undefined,undefined,false,true);
@@ -198,8 +186,7 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
       const transportLimitBytes=desktopDocument()?256*1024:origin?64*1024:null;
       historyRoute={capacity,transportLimitBytes,
         ...(capacity.source==="openai_published_gpt-6.2-sol"?{encoding:compactHistoryEncoding}:{}),measure(system,prompt,history,output,voicePrefix){
-        const {body,outputTokens}=legacyOfficial(expression) && typeof expression.key==="string"?officialPayload(expression.model,system,prompt,output,history):
-          providerPayload(expression.provider,expression.model,system,prompt,output,history,voicePrefix);
+        const {body,outputTokens}=providerPayload(expression.provider,expression.model,system,prompt,output,history,voicePrefix);
         return {bytes:new TextEncoder().encode(JSON.stringify(body)).length,outputTokens};
       }};
     }
@@ -213,21 +200,19 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
     school=true;
   }
   function attach(session:Session,report:(reason:string)=>void){
-    if(attached||session.localIntentionOnly)throw Error("这次连接不能用于当前会话。");
+    if(attached||session.localIntentionOnly||session.aoniwa!==player)throw Error("这次连接不能用于当前会话。");
     attached=true;
     onFailure=report;
     function enabled(kind:JobKind,actor:string,at:number){
-      if(kind==="story")return story;
+      if(kind==="story")return false;
+      if(player&&personal(kind)&&!actors.includes(actor))return false;
       if((needsSchool(kind,actor)||kind==="social"||kind==="autonomy"&&actor!==""&&actor!=="lead")&&!session.schoolLife.active)return false;
       if(needsSchool(kind,actor)&&!session.schoolAt(at-1))return false;
-      if(!player&&(kind==="growth"||kind==="social")&&!taskEnabled(policy,"autonomy"))return false;
       return taskEnabled(policy,kind);
     }
     function oracleOffer(){
       if(!scope.aoniwa)return;
       if(!taskEnabled(policy,"plan"))return {label:"",issue:"神谕已关闭，可在高级配置里开启。"};
-      if(taskConnections.plan||taskConnections.verify)
-        return {label:"",issue:"请单独连接已指定规划或复核线路的神谕。"};
       const target=choose("plan");
       try{validateProviderEffort(target.provider,target.model);checkCredential(target);}
       catch{return {label:"",issue:"请检查神谕模型和思考等级。"};}
@@ -237,23 +222,19 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
     }
     if(channel==="ordinary") {
       const listener=choose("understand");
-      const useListener=listener.model==="gpt-6-luna"||taskModels.understand||taskConnections.understand?.model;
+      const useListener=listener.model==="gpt-6-luna"||taskConnections.understand?.model;
       session.ordinary({
         ...(taskEnabled(policy,"understand")&&session.useVoiceWindow&&useListener&&structuredHearing(listener.provider,listener.model)?{voiceAssociations:true}:{}),
-        local:r=>!enabled(classify(r),r.actor??"",r.at??session.engine.nowMs),
+        local:r=>!enabled(classify(r,player),r.actor??"",r.at??session.engine.nowMs),
         respond:async r=>{
-          const kind=classify(r),actor=r.actor??"",at=r.at??session.engine.nowMs;
+          const kind=classify(r,player),actor=r.actor??"",at=r.at??session.engine.nowMs;
           if(!enabled(kind,actor,at))throw Error("任务已关闭。");
           const target=choose(kind);
-          if(r.data.pair){
-            return pairReply(r,enabled("growth",actor,at),(part,system,prompt)=>
-              call(part==="main"?target:choose("growth"),system,prompt,r.settings.maxOutput,r.signal,undefined,undefined,true));
-          }
           return call(target,r.system,r.prompt,r.settings.maxOutput,r.signal,r.history,r.diagnostic,
             r.data.mind?true:r.task==="understand"&&r.data.associations?"hearing":
             r.task==="daily"&&r.data.voiceReview&&structuredReview(target.provider,target.model)?"review":
               r.task==="daily"&&r.data.pastThoughts?true:r.voiceFit?.prefix);
-        }},story,historyRoute,redactTrace,{
+        }},false,historyRoute,redactTrace,{
           verify:verifySchool,oracle:oracleOffer(),
           voice:at=>enabled("express","lead",at),
           talk(at){

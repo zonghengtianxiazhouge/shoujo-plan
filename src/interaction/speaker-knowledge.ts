@@ -75,8 +75,7 @@ export function speakerFrame(s: InteractionState, config: InteractionOptions, fr
     if(t.id===current)break;
     if(t.actor===actor&&t.at<=at)turns.push(t);
   }
-  // A question about an event may use the old evidence or two-pair path.
-  // Neither is a back door to withdrawn speech or a day already reviewed.
+  // Both event evidence and recent exchanges must respect withdrawn speech and reviewed days.
   const book=config.voiceBook;
   const personal=book?.actor===actor&&turns.length&&(!dialogueInWindow||frame.recent.length)?
     personalBook(s,book,turns,at,sharedMemory(book,turns,at)):undefined;
@@ -141,8 +140,8 @@ export function speakerFrame(s: InteractionState, config: InteractionOptions, fr
     const matches = turns.filter(t=>t.reply && !t.reply.perspective && t.reply.at<=at &&
       pair.player===(t.input??"").slice(0,90) && pair.reply===t.reply.text.slice(0,100));
     if (!matches.length||matches.some(t=>privateLine(t.id))) return [];
-    // An old frame does not identify the turn. If identical older snippets had
-    // different scopes, retain the character's line without guessing the quote.
+    // Recent snippets carry no turn ID. If the same pair crossed scopes, retain
+    // the character's own line without guessing which quotation she heard.
     const quotations = new Set(matches.map(t=>heard(t,at).slice(0,90)));
     return [{player:quotations.size===1 ? [...quotations][0]! : "",reply:pair.reply}];
   });

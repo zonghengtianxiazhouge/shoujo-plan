@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 
-export const out="dist/life-evidence";
+export const out=process.env.SHOUJO_LIFE_OUT??"dist/life-evidence";
 export const report=(file,data)=>writeFile(out+"/"+file+".json",JSON.stringify(data,null,2)+"\n");
 export async function browserRun(run, size={width:1536,height:864}, expectedConsoleError=()=>false) {
   const port=process.env.TEST_PORT||"45176", base="http://127.0.0.1:"+port+"/";

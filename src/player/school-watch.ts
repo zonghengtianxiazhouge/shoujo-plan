@@ -65,13 +65,21 @@ export function schoolWatch(engine:SimulationEngine,life:LifeConfig,policy:Schoo
       if(remember(line))lines.push(line);
     }
   }
-  function sample(onScreen:boolean,site?:string){
-    const start=cursor,wasVisible=visible;
-    cursor=engine.historySize;visible=onScreen;
-    if(!onScreen||!wasVisible||cursor<=start)return [];
+  let previousSite:string|undefined;
+  let held:{start:number;site:string}|undefined;
+  function sample(onScreen:boolean|"transition",site?:string){
+    const start=cursor,wasVisible=visible&&previousSite===site,awaiting=held;
+    cursor=engine.historySize;visible=onScreen===true;previousSite=site;held=undefined;
+    if(onScreen==="transition"){
+      if(wasVisible&&site)held={start,site};
+      return [];
+    }
+    if(!onScreen)return [];
+    const first=awaiting&&awaiting.site===site?awaiting.start:wasVisible?start:cursor;
+    if(cursor<=first)return [];
     const added:Glimpse[]=[];
-    for(const [i,h] of engine.historyTail(cursor-start).entries()){
-      const line=read(h,start+i);
+    for(const [i,h] of engine.historyTail(cursor-first).entries()){
+      const line=read(h,first+i);
       if(line&&(!site||line.site===site)&&remember(line))added.push(line);
     }
     if(added.length){lines=lines.concat(added);lastBook=undefined;}
@@ -93,6 +101,6 @@ export function schoolWatch(engine:SimulationEngine,life:LifeConfig,policy:Schoo
     follow(id:string){
       if(!allowed(id))throw Error("不能观察这里");
       if(sight.target===id)return;
-      cursor=engine.historySize;visible=false;sight.target=id;
+      sample(false);sight.target=id;
     }};
 }

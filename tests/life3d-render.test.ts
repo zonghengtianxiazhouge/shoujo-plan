@@ -15,16 +15,21 @@ import {lightTable} from "../src/life3d/walk/lamps.ts";
 
 test("同一地块给校外保留完整灯序，室内按楼层取原序列，临界灯退回逐灯判断",()=>{
   const lights:Plan["lamps"]=[[16,6,-90,5,1,0,0],[16,1,-90,5,2,0,0],[16,4,-90,5,3,0,0],[16,3,-90,5,4,0,0]];
-  const tile=lightTable(lights);
   const key=4*(Math.floor(16/3)+352+(Math.floor(-90/3)+219)*512);
-  const data=tile.image.data as Float32Array;
-  const first=data[key]!;
-  assert.deepEqual([...data.slice(key+1,key+4)],[4,2,2]);
-  assert.deepEqual(Array.from({length:8},(_,i)=>data[4*first+8*i+4]),[1,2,3,4,2,4,1,3]);
-  tile.dispose();
-  const edge=lightTable([...lights,[16,3.52,-90,5,1,0,0]]);
-  assert.equal(edge.image.data![key+2],-1);
-  edge.dispose();
+  for(const ambiguous of [false,true]){
+    const all=lights.slice();
+    if(ambiguous)all.push([16,3.52,-90,5,1,0,0]);
+    const tile=lightTable(all);
+    try{
+      const data=tile.image.data as Float32Array;
+      if(ambiguous){assert.equal(data[key+2],-1);continue;}
+      let cursor=data[key]!*4;
+      const groups=[1,2,3].map(offset=>Array.from({length:data[key+offset]!},()=>{
+        const intensity=data[cursor+4];cursor+=8;return intensity;
+      }));
+      assert.deepEqual(groups,[[1,2,3,4],[2,4],[1,3]]);
+    }finally{tile.dispose();}
+  }
 });
 
 test("路人只对已知涂层走短着色路径，替换的衣片也必须符合条件",()=>{
@@ -32,11 +37,13 @@ test("路人只对已知涂层走短着色路径，替换的衣片也必须符�
   body.setAttribute("skinWeight",new Float32BufferAttribute([1,0,0,0],4));
   body.setAttribute("_surface",new Float32BufferAttribute([40,41,45.3,48,49,50],1));
   const spare=body.clone();
-  assert.ok(crowdFinishes([body,spare]));
-  spare.getAttribute("_surface").setX(0,25);
-  assert.equal(crowdFinishes([body,spare]),false);
-  spare.deleteAttribute("_surface");
-  assert.equal(crowdFinishes([body,spare]),false);
+  for(const [finish,fast] of [[40,true],[25,false],[41,true],[undefined,false]] as const){
+    if(finish===undefined)spare.deleteAttribute("_surface");
+    else spare.getAttribute("_surface").setX(0,finish);
+    assert.equal(crowdFinishes([body,spare]),fast);
+    assert.equal(crowdFinishes([spare,body]),fast);
+    assert.ok(crowdFinishes([body]));
+  }
 });
 
 test("遮挡只给固定实体复用原三角形和实例变换，离开近处后停止绘制",()=>{
@@ -50,14 +57,19 @@ test("遮挡只给固定实体复用原三角形和实例变换，离开近处�
     mesh.matrixAutoUpdate=mesh.matrixWorldAutoUpdate=false;mesh.castShadow=true;
     return mesh;
   };
-  const desks=make(1);cover.add(desks);
+  const desks=make(1);
+  cover.add(desks);
+  assert.equal(desks.children.length,1);
   const mask=desks.children[0]!;
   assert.ok(mask instanceof InstancedMesh);
-  assert.equal(mask.geometry,desks.geometry);assert.deepEqual(mask.instanceMatrix.array,desks.instanceMatrix.array);
-  assert.deepEqual(mask.matrixWorld,desks.matrixWorld);assert.equal(mask.castShadow,false);
-  assert.equal(mask.material.colorWrite,false);assert.equal(mask.layers.mask,1);assert.ok(mask.renderOrder<desks.renderOrder);
-  cover.update(new Vector3(50,0,12));assert.equal(mask.visible,true);
-  cover.update(new Vector3(0,0,3));assert.equal(mask.visible,false);assert.equal(desks.visible,true);
+  assert.equal(mask.geometry,desks.geometry);
+  assert.deepEqual([mask.matrixWorld,mask.instanceMatrix.array],[desks.matrixWorld,desks.instanceMatrix.array]);
+  assert.deepEqual([mask.castShadow,mask.material.colorWrite,mask.layers.mask,mask.renderOrder<desks.renderOrder],[false,false,1,true]);
+  for(const [x,z,visible] of [[50,12,true],[0,3,false],[50,10,true],[0,3,false]] as const){
+    cover.update(new Vector3(x,0,z));
+    assert.equal(mask.visible,visible);assert.equal(desks.visible,true);
+    assert.equal(desks.children[0],mask);
+  }
   const moving=make(1),bed=make(1);moving.matrixAutoUpdate=true;
   bed.geometry.morphAttributes.position=[bed.geometry.getAttribute("position") as BufferAttribute];
   for(const special of [moving,bed,make(37),make(4),make(3,true),make(100)]){
@@ -69,12 +81,16 @@ test("分批组装街景时镜头不会提前看到半套网格",async()=>{
   const scene=new Scene(),material=new MeshLambertMaterial();
   const plan={items:[["tree",0,0,-8,0]]} as Plan;
   const shapes=new Map(["tree","mid_tree","distantTree"].map(id=>[id,new BoxGeometry()]));
-  let steps=0;
-  const town=await stageStreet(async()=>{steps++;assert.equal(scene.children.length,0);},scene,plan,shapes,material,material);
-  assert.ok(steps>=4);
-  town.update(0,0);
-  assert.ok(scene.getObjectByName("avenue") instanceof BatchedMesh);
-  assert.ok(scene.getObjectByName("treeLine") instanceof BatchedMesh);
+  const pending:number[]=[];
+  const town=await stageStreet(async()=>{pending.push(scene.children.length);},scene,plan,shapes,material,material);
+  assert.ok(pending.length>=4&&pending.every(size=>size===0));
+  for(const distance of [0,150,0]){
+    town.update(distance,0);
+    for(const name of ["avenue","treeLine"]){
+      const matches=scene.children.filter(o=>o.name===name);
+      assert.ok(matches.length===1&&matches[0] instanceof BatchedMesh,name);
+    }
+  }
 });
 
 test("街景按各镜头和阴影独立筛选；切换细节后使用新几何的包围球",()=>{
@@ -93,21 +109,24 @@ test("街景按各镜头和阴影独立筛选；切换细节后使用新几何�
     else grove.onBeforeRender(renderer,scene,front,grove.geometry,material,new Group());
     return [grove.getVisibleAt(0),grove.getVisibleAt(1)];
   };
-  district.update(0,0);
-  assert.deepEqual(visible(),[true,false]);
-  assert.deepEqual(visible(true),[false,true]);
-  assert.deepEqual(visible(),[true,false]);
-  district.update(50,0);assert.deepEqual(visible(),[false,false]);
-  district.update(100,0);assert.deepEqual(visible(true),[false,false]);
-  district.update(0,0);assert.deepEqual(visible(),[true,false]);
-  // Leave the entire patch, then return near a level-of-detail boundary.
-  district.update(1000,700);assert.deepEqual(visible(),[false,false]);
-  district.update(1001,700);assert.deepEqual(visible(true),[false,false]);
-  district.update(0,0);assert.deepEqual(visible(true),[false,true]);
+  for(const [x,z,eye,sun] of [
+    [0,0,[true,false],[false,true]],
+    [50,0,[false,false],[false,false]],
+    [100,0,[false,false],[false,false]],
+    [0,0,[true,false],[false,true]],
+    [1000,700,[false,false],[false,false]],
+    [1001,700,[false,false],[false,false]],
+    [0,0,[true,false],[false,true]],
+  ] as const){
+    district.update(x,z);
+    assert.deepEqual(visible(),eye,"camera "+x);
+    assert.deepEqual(visible(true),sun,"shadow "+x);
+    assert.deepEqual(visible(),eye,"return "+x);
+  }
 });
 
 test("借用街景只在绘制时换场，归还原材质并保留切换距离内的细节",()=>{
-  const owner=new Scene(),walk=new Scene(),mat=new MeshLambertMaterial(),other=new MeshLambertMaterial();
+  const owner=new Scene(),mat=new MeshLambertMaterial();
   const shapes=new Map(["tree","mid_tree","distantTree"].map(k=>[k,new BoxGeometry()]));
   const plan={items:[["tree",0,0,0,0]]} as Plan;
   const scenery=streetscape(owner,plan,shapes,mat,mat);
@@ -115,37 +134,47 @@ test("借用街景只在绘制时换场，归还原材质并保留切换距离�
   assert.ok(grove instanceof BatchedMesh);
   const fine=grove.getGeometryIdAt(0);
   scenery.update(50,0);
-  scenery.update(39.5,0); // returning from afar keeps mid detail until 39 m
   const mid=grove.getGeometryIdAt(0);
   assert.notEqual(mid,fine);
-  const cancel=scenery.visit(walk,other,new MeshLambertMaterial());
-  cancel.dispose();
-  assert.equal(grove.parent,owner);
-  const visit=scenery.visit(walk,other,new MeshLambertMaterial());
-  visit.update(1,0);
-  assert.equal(grove.parent,walk);
-  assert.equal(grove.material,other);
-  assert.equal(grove.getGeometryIdAt(0),fine);
-  visit.dispose();
-  assert.equal(walk.children.length,0);
-  assert.equal(grove.parent,owner);
-  assert.equal(grove.material,mat);
-  assert.equal(grove.getGeometryIdAt(0),mid);
+  const expect=(scene:Scene,material:MeshLambertMaterial,level:number)=>{
+    assert.equal(grove.parent,scene);
+    assert.equal(grove.material,material);
+    assert.equal(grove.getGeometryIdAt(0),level);
+  };
+  // The return point is where the eye was at handoff, not at preparation.
+  for(const [from,to,draw] of [[50,1,false],[50,1,true],[1,50,true],[1,50,false]] as const){
+    const walk=new Scene(),facade=new MeshLambertMaterial(),leaves=new MeshLambertMaterial();
+    let disposed=0;
+    leaves.addEventListener("dispose",()=>disposed++);
+    scenery.update(to,0);
+    const visit=scenery.visit(walk,facade,leaves);
+    scenery.update(from,0);scenery.update(39.5,0);
+    const home=from===1?fine:mid;
+    expect(owner,mat,home);
+    if(draw){
+      visit.update(to,0);
+      expect(walk,facade,to===1?fine:mid);
+    }
+    visit.dispose();
+    expect(owner,mat,home);
+    assert.deepEqual([walk.children.length,disposed],[0,1]);
+  }
 });
 
-test("衣片只复制用到的顶点；不焊接缝线、不改骨骼权重或原始索引",()=>{
+for(const order of [[7,5,4,7,4,6],[7,2,11,7,11,2],[0,1,2,21,22,23]])
+test("裁衣按原索引保留接缝、归一化权重和独立顶点："+order,()=>{
   const g=new BoxGeometry(),index=g.index!.array.slice();
   const weights=new Uint16Array(g.getAttribute("position").count*4).map((_,i)=>i*97);
   g.setAttribute("skinWeight",new BufferAttribute(weights,4,true));
-  const order=[7,5,4,7,4,6],piece=cutPattern(g,order);
-  assert.equal(piece.getAttribute("position").count,4);assert.deepEqual(g.index!.array,index);
+  const piece=cutPattern(g,order);
+  assert.equal(piece.getAttribute("position").count,new Set(order).size);assert.deepEqual(g.index!.array,index);
   for(const [name,attr] of Object.entries(g.attributes)){
     const next=piece.getAttribute(name);
     assert.equal(next.normalized,attr.normalized);assert.equal(next.array.constructor,attr.array.constructor);
     for(const [i,row] of order.entries())for(let k=0;k<attr.itemSize;k++)
       assert.equal(next.getComponent(piece.index!.getX(i),k),attr.getComponent(row,k));
   }
-  piece.getAttribute("position").setX(0,42);assert.notEqual(g.getAttribute("position").getX(7),42);
+  piece.getAttribute("position").setX(0,42);assert.notEqual(g.getAttribute("position").getX(order[0]!),42);
 });
 
 test("同学只略过未使用的试衣形态，保留表情、非零权重、共享变形和动画",()=>{
@@ -153,33 +182,35 @@ test("同学只略过未使用的试衣形态，保留表情、非零权重、�
     const g=new BoxGeometry();g.morphAttributes.position=[g.getAttribute("position") as BufferAttribute];
     const mesh=new Mesh(g);mesh.morphTargetDictionary={[key]:0};return mesh;
   };
-  for(const key of ["LongerHem","OriginalCoveredVolume","OriginalSkirtFit"]){
-    const scene=new Group(),fit=make(key),shared=fit.clone();
-    scene.add(fit,shared);shared.morphTargetInfluences![0]=.5;
-    omitIdleFitKeys({scene,animations:[]});assert.ok(fit.geometry.morphAttributes.position);
-    shared.morphTargetInfluences![0]=0;
-    omitIdleFitKeys({scene,animations:[new AnimationClip("move",1,[new NumberKeyframeTrack("skirt.morphTargetInfluences[0]",[0,1],[0,1])])]});
-    assert.ok(fit.geometry.morphAttributes.position);
-    omitIdleFitKeys({scene,animations:[]});assert.equal(fit.geometry.morphAttributes.position,undefined);
-    assert.equal(shared.morphTargetInfluences,undefined);
+  const track=new NumberKeyframeTrack("skirt.morphTargetInfluences[0]",[0,1],[0,1]);
+  const move=new AnimationClip("move",1,[track]);
+  for(const key of ["LongerHem","OriginalCoveredVolume","OriginalSkirtFit","BlinkL"]){
+    const fit=make(key),copy=fit.clone(),scene=new Group().add(fit,copy);
+    for(const [weight,animations] of [[.5,[]],[0,[move]],[0,[]]] as [number,AnimationClip[]][]){
+      copy.morphTargetInfluences![0]=weight;
+      omitIdleFitKeys({scene,animations});
+      const preserve=key==="BlinkL"||weight>0||!!animations.length;
+      assert.equal(!!fit.geometry.morphAttributes.position,preserve,key);
+      if(!preserve)assert.equal(copy.morphTargetInfluences,undefined);
+    }
   }
-  const face=make("BlinkL");omitIdleFitKeys({scene:new Group().add(face),animations:[]});
-  assert.ok(face.geometry.morphAttributes.position);
 });
 
 test("同场预编译复用人物的真实顶点布局和材质，不清掉澪的表情",async()=>{
   const face=new SkinnedMesh(new BoxGeometry()),actor=new Group().add(face),town=new Scene();
   face.name="Mio_Face";face.geometry.morphAttributes.position=[face.geometry.getAttribute("position") as BufferAttribute];
-  let used=false;
+  const linked:SkinnedMesh[]=[];
   const renderer={
     extensions:{has:()=>true},
     compile:(model:SkinnedMesh,_camera:unknown,scene:Scene)=>{
       assert.equal(scene,town);assert.equal(model.material,face.material);
       assert.equal(model.geometry.getAttribute("position"),face.geometry.getAttribute("position"));
-      assert.deepEqual(model.geometry.morphAttributes,{});used=true;
+      linked.push(model);
     },
     compileAsync:async()=>{},
   } as unknown as WebGLRenderer;
   await prepareDistrict(renderer,town,undefined,actor);
-  assert.equal(used,true);assert.equal(face.parent,actor);assert.ok(face.geometry.morphAttributes.position);
+  assert.ok(linked.length>0&&linked.every(model=>model!==face));
+  for(const model of linked)assert.deepEqual(model.geometry.morphAttributes,{});
+  assert.equal(face.parent,actor);assert.ok(face.geometry.morphAttributes.position);
 });

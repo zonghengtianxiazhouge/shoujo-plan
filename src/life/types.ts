@@ -151,7 +151,7 @@ export type Environment = {
   survey?:string;
   closed: string[];
   weather?: Record<string, Weather>;
-  // Optional for byte-identical legacy state and replay.
+  // Empty overrides are removed when their last effect expires or is released.
   weatherOverrides?: Record<string, "rain" | "clear">;
   passages?: Record<string, PassageOverride>;
 };

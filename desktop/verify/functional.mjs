@@ -256,7 +256,7 @@ export async function missingAsset(opts){
     assert.equal(await p.locator("#player[data-first-meeting]").count(),1);
     assert.deepEqual(service.counts,{probes:1,unexpected:0});
     return {missing:"life3d/mio.glb",actualHttpStatus:status,retryAfterRepair:true,originalUnmodified:true,probes:service.counts.probes};
-  }finally{await service.close();await app.close();}
+  }finally{try{await service.close();}finally{await app.close();}}
 }
 
 export async function noWebGL(opts,tmp){

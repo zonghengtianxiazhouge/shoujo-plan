@@ -55,7 +55,7 @@ function currentReadings(prior:Turn[],at:number){
 export function livedView(book:VoiceBook,prior:Turn[],t:Turn,at:number,tags:Set<Tag>,sources:Map<string,string>,line:string,ordinary:boolean,s:InteractionState):Lived {
   const w=book.life, setting=t.encounter!, occasion=setting.occasion, p=setting.pick;
   const choice=t.receipt?.association??undefined,said=speech(book,t,line);
-  // While restoring an old request do not let the answer it received into the input.
+  // A frozen request cannot include the answer it eventually received.
   const now:Turn={...t,reply:null};delete now.silence;delete now.reaction;
   const state=sharedMemory(book,[...prior,now],at), current=currentReadings(prior,at);
   const view:Lived={facts:[],recall:[],possible:[],canRemember:false,canShow:false,exchanges:[],outlook:{}};

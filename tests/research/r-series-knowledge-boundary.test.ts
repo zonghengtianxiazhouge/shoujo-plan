@@ -1,9 +1,8 @@
+import {scene} from "./dialogue-session.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { InteractionRunner } from "../../src/adapters/interaction-runner.ts";
 import { officialTown } from "../../src/app/town-session.ts";
-import { command } from "../../src/interaction/runtime.ts";
-import { BEGIN,interactionView } from "../../src/interaction/state.ts";
+import { interactionView } from "../../src/interaction/state.ts";
 import { knowledgeBoundary } from "../../src/model/knowledge-boundary.ts";
 import { mockSettings,requestFor } from "../../src/model/tasks.ts";
 import { decodeTurnExpression } from "../../src/model/persona-expression.ts";
@@ -12,7 +11,7 @@ import { readManualSave,writeManualSave } from "../../src/storage/schemas.ts";
 import { publishWorldFact } from "../../src/story/runtime.ts";
 import { conversationDelivery } from "../../src/player/mio.ts";
 
-test("本人知情边界保留认知短答，不承认提问暗示、不领取私事拒答标记",()=>{
+test("有本人范围的认知回答才可采用，不把听说和回避包装成证据",()=>{
   const held="那张旧纸页，你看过吗？你还记得上头是谁写的吗？", cue="m-1";
   const valid=[
     {boundary:"unseen",say:"啊？我没看过。",refs:[]},
@@ -22,13 +21,16 @@ test("本人知情边界保留认知短答，不承认提问暗示、不领取�
     {boundary:"forgotten",say:"这会儿想不起来。",refs:[]},
     {boundary:"forgotten",say:"我记不清是谁写的了。",refs:[]},
   ];
-  for(const line of valid)assert.deepEqual(knowledgeBoundary(line,held,[cue]),{text:line.say,refs:[]});
   const twoThings="路灯边那只纸燕，和旗子下夹着的布条，你亲眼见过吗？";
-  for(const say of ["这我还真不知道。","我不清楚你说的是哪只纸燕。","哪面旗子？我不知道你说的是哪张布条。"])
-    assert.deepEqual(knowledgeBoundary({boundary:"forgotten",say,refs:[]},twoThings,[]),{text:say,refs:[]});
+  const allowed=["这我还真不知道。","我不清楚你说的是哪只纸燕。","哪面旗子？我不知道你说的是哪张布条。"];
+  for(const [question,refs,examples] of [[held,[cue],valid],
+    [twoThings,[],allowed.map(say=>({boundary:"forgotten",say,refs:[]}))]] as const){
+    const replies=examples.map(line=>knowledgeBoundary(line,question,[...refs]));
+    assert.deepEqual(replies,examples.map(({say})=>({text:say,refs:[]})));
+  }
   for(const say of ["哪扇彩门？我不清楚。","不知道。她早就拿了。","哪面旗子？"])
     assert.throws(()=>knowledgeBoundary({boundary:"forgotten",say,refs:[]},twoThings,[]));
-  for(const line of [
+  const forbidden=[
     {boundary:"unseen",say:"谁都没看过。",refs:[]},
     {boundary:"unseen",say:"我没看过那张地铁图。",refs:[]},
     {boundary:"forgotten",say:"我记不清了。那天莉奈把它拿走了。",refs:[]},
@@ -36,56 +38,47 @@ test("本人知情边界保留认知短答，不承认提问暗示、不领取�
     {boundary:"private",say:"这个我不想讲。",refs:[cue]},
     {boundary:"private",say:"这我不想提。",refs:[]},
     {boundary:"private",say:"这我不想提。",refs:["m-2"]},
-  ])assert.throws(()=>knowledgeBoundary(line,held,[cue]));
+  ];
+  for(const entry of forbidden)assert.throws(()=>knowledgeBoundary(entry,held,[cue]),entry.say);
 });
 
-test("过去问题只从有关亲历接话；无关旧话不把未知变成忘记，私事不套这条提示",()=>{
+test("询问过去、询问私事和一般闲聊，按问题决定是否要本人依据",()=>{
   const settings={defaults:mockSettings};
   const data={input:"戏楼后那张新挂的木牌，你自己看过吗？",profile:["人物投影 v1","本人"],
     naturalBoundary:1,naturalPastOnly:true,evidence:[{ref:"m-7",text:"上次说在窗边晒了太阳。"}]};
-  const past=requestFor(settings,{task:"express",data});
-  assert.match(past.system,/直接相关的本人依据.*无关旧话不作证.*不能确认以前接触过.*只说现在不知道/u);
-  assert.match(past.prompt,/上次说在窗边晒了太阳/u);
-  const answer=decodeTurnExpression(past,'{"say":"这我不清楚。","refs":[]}',["m-7"]);
-  assert.deepEqual(answer,{text:"这我不清楚。",refs:[]});
-  assert.throws(()=>decodeTurnExpression(past,'{"say":"我不记得那天有没有亲眼看见那张木牌。","refs":[]}',["m-7"]));
-  const privateTopic=requestFor(settings,{task:"express",data:{...data,withheldTopic:true}});
-  assert.doesNotMatch(privateTopic.system,/无关旧话不作证/u);
-  assert.match(privateTopic.system,/是否聊由你决定/u);
-  const everyday=requestFor(settings,{task:"express",data:{...data,naturalPastOnly:false}});
-  assert.doesNotMatch(everyday.system,/无关旧话不作证/u);
+  const ask=(options:Partial<typeof data>&{withheldTopic?:boolean})=>requestFor(settings,{task:"express",data:{...data,...options}});
+  const past=ask({}),kept=ask({withheldTopic:true}),plain=ask({naturalPastOnly:false});
+  assert.match(past.system,/直接相关的本人依据.*无关旧话不作证.*不能确认以前接触过.*只说现在不知道/);
+  assert.match(past.prompt,/上次说在窗边晒了太阳/);
+  const answer=(say:string)=>decodeTurnExpression(past,JSON.stringify({say,refs:[]}),["m-7"]);
+  assert.deepEqual(answer("这我不清楚。"),{text:"这我不清楚。",refs:[]});
+  assert.throws(()=>answer("我不记得那天有没有亲眼看见那张木牌。"));
+  assert.match(kept.system,/是否聊由你决定/);
+  for(const other of [kept,plain])assert.doesNotMatch(other.system,/无关旧话不作证/);
 });
 
-test("地方小事仍交给本人接话；整句代办只留观察通知，不代说不了",async()=>{
+test("闲聊和外部代办分流：代办只有程序通知、不留回话记忆",async()=>{
   const t=officialTown({rSeriesContext:{recentTurns:30},rSeriesPersona:true,rSeriesAppraisal:true,rSeriesHearing:true,rSeriesNaturalBoundary:true});
-  const e=t.start(19);
-  e.advanceVirtual(60*60_000);
-  const call:string[]=[];
-  const r=new InteractionRunner(e,t.options,{defaults:{...mockSettings,inputBudget:64_000}},{mock:{async respond(request){
+  const {engine:e,say}=scene(t),call:string[]=[];
+  const ask=(id:string,input:string)=>say(id,input,async request=>{
     call.push(request.task);
     if(request.task==="understand"){
       assert.match(request.system,/问小镇生活里.*也是在跟本人闲聊/u);
       return {text:JSON.stringify({items:[],scope:String(request.data.original).includes("合同")?"outside":"past",social:{signals:[],links:[]}})};
     }
     return {text:'{"say":"这我还真不知道。","refs":[]}'};
-  }}},1,{contact:false,accepts:j=>["everyday-paper","external-task"].includes(j.owner)});
-  try {
-    command(e,BEGIN,{id:"everyday-paper",actor:"lead",input:"巷口茶摊的旧水壶现在是谁带来的？",choice:null});
-    await r.run();
-    command(e,BEGIN,{id:"external-task",actor:"lead",input:"替我拟一份厂房租赁合同。",choice:null});
-    await r.run();
-  } finally {r.close();}
-  const st=interactionView(e), local=st.turns["everyday-paper"]!, outside=st.turns["external-task"]!, j=st.jobs["v-external-task"]!;
-  assert.equal(local.reply?.text,"这我还真不知道。");
+  });
+  const local=await ask("everyday-paper","巷口茶摊的旧水壶现在是谁带来的？");
+  const {turn,job,memories}=await ask("external-task","替我拟一份厂房租赁合同。");
+  assert.equal(local.turn.reply?.text,"这我还真不知道。");
   assert.deepEqual(call,["understand","express","understand"]);
-  assert.deepEqual(conversationDelivery(outside,[j]),{text:"这条没有进入角色对话。",retry:false});
-  assert.equal(outside.reply,null);
-  assert.equal(outside.silence,undefined);
-  assert.ok(!st.memories.lead!.some(m=>m.original===outside.id&&m.source==="reply"));
+  assert.deepEqual(conversationDelivery(turn,[job!]),{text:"这条没有进入角色对话。",retry:false});
+  assert.deepEqual([turn.reply,turn.silence],[null,undefined]);
+  assert.ok(!memories.some(m=>m.original===turn.id&&m.source==="reply"));
   assert.deepEqual(t.restore(readManualSave(writeManualSave(e.snapshot()))).snapshot(),e.snapshot());
 });
 
-test("本人原话原样落账，明确未知另标程序来源，编造和他人资料不进入对白",async()=>{
+test("同一段经历里保留本人沉默、明说不知道、拒绝透露和技术失败的区别",async()=>{
   const t=officialTown({rSeriesContext:{recentTurns:30},rSeriesPersona:true,rSeriesAppraisal:true,rSeriesHearing:true,
     rSeriesNaturalBoundary:true,rSeriesLife:localLifeMechanisms,rSeriesRecall:"active",rSeriesRecallDomains:true});
   const lines=[
@@ -107,34 +100,35 @@ test("本人原话原样落账，明确未知另标程序来源，编造和他�
         data:{dialogueVisibility:"owner_only",subject:tag==="own"?"课本夹纸":"小纸标"},
         observations:[{actor,tag,channel:"experienced"}]},(c,s,first)=>t.bridge.observed(c,t.config.life,s,first));
   }});
-  const e=t.start(19);
-  e.advanceVirtual(60*60_000);
+  const {engine:e,say}=scene(t);
   e.runBehavior("test.boundary-knowledge",null);
   for(const c of lines){
-    command(e,BEGIN,{id:c.id,actor:"lead",input:c.query,choice:null});
-    let sent=false;
-    const runner=new InteractionRunner(e,t.options,{defaults:{...mockSettings,inputBudget:64_000}},{mock:{async respond(r){
+    const prompts:string[]=[];
+    const {turn,job,memories}=await say(c.id,c.query,async r=>{
       if(r.task==="understand")return {text:JSON.stringify({scope:c.scope,items:[],social:{signals:[],links:[]}})};
-      sent=true;
-      assert.match(r.system,/自己给得出话就用 say 说原话/u);
+      prompts.push(r.system);
       assert.doesNotMatch(JSON.stringify([r.system,r.prompt,r.history]),/水柳四六|羽灯七八/u);
       assert.equal(r.data.withheldTopic,c.id.startsWith("kept")?true:undefined);
       if(c.draft===null)throw Error("transport fixture");
       return {text:JSON.stringify(c.draft)};
-    }}},1,{contact:false,accepts:j=>j.owner===c.id});
-    try {await runner.run();} finally {runner.close();}
-    const state=interactionView(e), result=state.turns[c.id]!.reply;
-    assert.equal(sent,true);
-    if(c.expected==="unknown")assert.equal(result?.programVoice?.kind,"unknown");
-    else assert.equal(result?.text??null,c.expected);
-    if(result){assert.deepEqual(result.refs,[]);assert.equal(Boolean(result.programVoice),c.id==="old-marker");}
-    else if(c.silence)assert.ok(state.turns[c.id]!.silence);
-    else {
-      assert.equal(state.jobs["v-"+c.id]!.error,c.draft===null?"unavailable":"invalid");
-      assert.equal(state.turns[c.id]!.silence,undefined);
-      assert.ok(!state.memories.lead!.some(m=>m.source==="reply"&&m.original===c.id));
+    });
+    assert.equal(prompts.length,1,c.id);
+    assert.match(prompts[0]!,/自己给得出话就用 say 说原话/);
+    if(c.expected!==null){
+      assert.ok(turn.reply,c.id);
+      assert.deepEqual(turn.reply.refs,[]);
+      if(c.expected==="unknown")assert.equal(turn.reply.programVoice?.kind,"unknown");
+      else assert.deepEqual([turn.reply.text,turn.reply.programVoice],[c.expected,undefined]);
+    }else{
+      assert.equal(turn.reply,null,c.id);
+      if(c.silence)assert.ok(turn.silence);
+      else{
+        assert.deepEqual([job?.error,turn.silence],[c.draft===null?"unavailable":"invalid",undefined]);
+        assert.ok(!memories.some(m=>m.source==="reply"&&m.original===c.id));
+      }
     }
   }
+  assert.ok(interactionView(e).turns["no-sight"]?.reply);
   const save=readManualSave(writeManualSave(e.snapshot()));
   assert.deepEqual(officialTown().options.rSeriesNaturalBoundary,undefined);
   assert.deepEqual(t.restore(save).snapshot(),e.snapshot());

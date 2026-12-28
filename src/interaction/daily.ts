@@ -102,12 +102,9 @@ export function closeDay(life: LifeConfig, config: InteractionOptions, ctx: Simu
   }
   // A story draft is valid only for the next virtual day. P3 has already advanced its fixed templates.
   const key = `s-${day}`;
-  if (!config.schoolPair && (config.storyPlanner || Object.keys(config.stories).length || Object.keys(config.activities).length) && !s.jobs[key]) {
+  if (!config.schoolPair && config.storyPlanner && !s.jobs[key]) {
     s.storyBriefs[key] = report.world.map(p => story.facts[Number(p.anchor.slice(2))]!.tag);
-    if (config.storyPlanner) {
-      const frame=freezeStoryFrame(story,report,config.storyPlanner);
-      (s.storyFrames ??= {})[key]=frame;
-    }
+    (s.storyFrames ??= {})[key]=freezeStoryFrame(story,report,config.storyPlanner);
     s.jobs[key] = newJob(key, String(day), null, "story", end, end + DAY_MS);
   }
   for (const job of Object.values(s.jobs)) expire(job, ctx.nowMs);

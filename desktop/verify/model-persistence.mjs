@@ -6,18 +6,19 @@ import {join} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {checkpoint,history,openComposer,settings} from "../../tools/frontend-browser.mjs";
 import {interactionMock} from "../../src/model/interaction-mock.ts";
-import {openGame,restore,requireScene,waitForSubmission} from "./game.mjs";
+import {openGame,closeGame,requireBenchmarkProfile,restore,requireScene,waitForSubmission} from "./game.mjs";
 import {exportedNative} from "./manual-json-observation.mjs";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
 
 // Packaged Windows, real DPAPI; the local process uses an isolated test
 // profile and fixture credentials. No public provider endpoints are contacted.
 export async function verifyModelPersistence(app,tmp,profile,mark){
+  requireBenchmarkProfile(app,tmp);
   const keys={root:"fixture-"+randomUUID(),express:"fixture-"+randomUUID(),wish:"fixture-"+randomUUID(),changed:"fixture-"+randomUUID()};
   const models={root:"persistence-root",express:"persistence-express",wish:"persistence-wish",changed:"persistence-changed"};
   const counters={root:0,express:0,wish:0,changed:0,unexpected:0};
   const echoInputs=[];
-  let probes=0;
+  const validations=[];
   const server=createServer(async(req,res)=>{
     res.setHeader("Content-Type","application/json");
     res.setHeader("Connection","close");
@@ -32,7 +33,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
       const input=parsed.messages.at(-1).content;
       let content;
       if(input.startsWith("返回 {")){
-        probes++;
+        validations.push(slot);
         content='{"ok":true}';
       } else if(slot==="express") {
         echoInputs.push(JSON.parse(input).incoming_messages);
@@ -46,6 +47,29 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
   const base="http://127.0.0.1:"+server.address().port+"/v1", wishBase=base.replace("/v1","/wish/v1"),
     changedBase=base.replace("/v1","/changed/v1");
   const avoidSecrets=values=>values.every(value=>Object.values(keys).every(key=>!String(value).includes(key)));
+  // Lane metadata and secrets have different lifetimes. Follow the same
+  // controls on title, settings, then after the native restore.
+  async function inspectFields(p,withWish){
+    const expected={
+      "ordinary-base":base,"ordinary-key":"","task-express-model":models.express,
+      "task-express-key":"","task-daily-provider":"use:express","task-daily-model":models.express,"task-daily-effort":"low"
+    };
+    if(withWish)Object.assign(expected,{"wish-base":wishBase,"wish-key":"","ordinary-protocol":"chat","task-express-effort":"low"});
+    for(const [field,value] of Object.entries(expected)){
+      const actual=await p.locator("#"+field).inputValue();
+      if(field.endsWith("-key"))assert.ok(!actual,"A protected credential was displayed");
+      else assert.equal(actual,value,field);
+    }
+  }
+  async function bind(p,field,slot,url){
+    for(const [part,value] of [["base",url],["model",models[slot]],["key",keys[slot]]])
+      await p.locator("#"+field+"-"+part).fill(value);
+    if(!field.startsWith("task-")&&slot!=="changed")await p.locator("#"+field+"-remember").check();
+  }
+  function assertVerifications(from,expected){
+    assert.deepEqual(validations.slice(from).sort(),expected.toSorted(),"Unexpected verification routes");
+    assert.equal(counters.unexpected,0);
+  }
   const rootFile=join(profile,"model-settings-v1","ordinary.bin"), wishFile=join(profile,"model-settings-v1","wish.bin");
   let next;
   async function expand(page,id){
@@ -102,11 +126,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     assert.ok(!await p.locator("#ordinary-remember").isChecked());
     assert.deepEqual(counters,{root:0,express:0,wish:0,changed:0,unexpected:0});
     await expand(p,"ordinary-endpoint");
-    await p.locator("#ordinary-base").fill(base);
-    await p.locator("#ordinary-model").fill(models.root);
-    await p.locator("#ordinary-key").fill(keys.root);
-    await p.locator("#ordinary-remember").check();
-    // The actual seven-switch form replaces the retired per-actor policy UI.
+    await bind(p,"ordinary","root",base);
     await expand(p,"mc-advanced");await expand(p,"task-daily-group");
     const daily=p.locator("#task-daily-enabled");
     assert.ok(await daily.isChecked());
@@ -121,9 +141,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     assert.deepEqual(counters,{root:0,express:0,wish:0,changed:0,unexpected:0});
     await expand(p,"task-express-group");
     await p.locator("#task-express-provider").selectOption("custom");
-    await p.locator("#task-express-base").fill(base);
-    await p.locator("#task-express-model").fill(models.express);
-    await p.locator("#task-express-key").fill(keys.express);
+    await bind(p,"task-express","express",base);
     await p.locator("#task-express-effort-override").check();
     await p.locator("#task-express-effort").selectOption("low");
     // A shared service still has two distinct task grants after DPAPI reload.
@@ -135,13 +153,10 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     await mark("remember-ordinary-through-real-settings");
     await connected(app,"ordinary",base);
     await expand(p,"task-oracle-group");await expand(p,"wish-options");await expand(p,"wish-endpoint");
-    await p.locator("#wish-base").fill(wishBase);
-    await p.locator("#wish-model").fill(models.wish);
-    await p.locator("#wish-key").fill(keys.wish);
-    await p.locator("#wish-remember").check();
+    await bind(p,"wish","wish",wishBase);
     await mark("remember-wish-through-real-settings");
     await connected(app,"wish",wishBase);
-    assert.equal(probes,3,"No duplicate validation after first remember");
+    assertVerifications(0,["root","express","wish"]);
     assert.ok(counters.root>0 && counters.express>0 && counters.wish>0 && counters.unexpected===0);
     await mark("first-saved-connection-already-rejects-credential-echo");
     await verifyEchoBlocked(p,"我想和你分享一件事。");
@@ -159,9 +174,7 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     await settings(p,"models");
     await p.locator("#ordinary-off").click();
     await p.locator("#ordinary-status").filter({hasText:"离线示例"}).waitFor();
-    await p.locator("#ordinary-base").fill(changedBase);
-    await p.locator("#ordinary-model").fill(models.changed);
-    await p.locator("#ordinary-key").fill(keys.changed);
+    await bind(p,"ordinary","changed",changedBase);
     const expressKey=p.locator("#task-express-key");
     await expressKey.evaluate(el=>{for(let d=el.closest("details");d;d=d.parentElement?.closest("details"))d.open=true;});
     await expressKey.fill(keys.express);
@@ -170,52 +183,42 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     await enabled(p,"ordinary");
     assert.ok(oldOrdinary.equals(await readFile(rootFile)) && oldestWish.equals(await readFile(wishFile)),
       "Connecting amended settings without a fresh opt-in must not overwrite either encrypted file");
-    const previous={...counters}, beforeReconnectProbes=probes;
+    assertVerifications(3,["changed","express"]);
+    const previous={...counters}, beforeReconnectProbes=validations.length;
     const close=requireCleanExit(await normalExit(app));
-    await app.close();
+    await closeGame(app);
     await mark("relaunch-same-isolated-profile-no-network");
     next=await launch("electron",app.options,profile);
+    requireBenchmarkProfile(next,tmp);
     const w=next.page;
     await w.locator("#town-start:enabled").waitFor({timeout:60_000});
     await sleep(300);
     assert.deepEqual(counters,previous,"Starting the desktop must not call a provider");
     await w.locator("#town-start").click();
     await w.locator(".entry-sheet").waitFor();
-    assert.equal(await w.locator("#ordinary-base").inputValue(),base);
-    assert.equal(await w.locator("#task-express-model").inputValue(),models.express);
-    assert.equal(await w.locator("#task-daily-provider").inputValue(),"use:express");
-    assert.equal(await w.locator("#task-daily-model").inputValue(),models.express);
-    assert.equal(await w.locator("#task-daily-effort").inputValue(),"low");
-    assert.equal(await w.locator("#ordinary-key").inputValue(),"");
-    assert.equal(await w.locator("#task-express-key").inputValue(),"");
+    await inspectFields(w,false);
     assert.deepEqual(counters,previous,"Opening multi-service settings must not call a provider");
     await w.locator("#ordinary-connect").click();
     await w.locator("#page-heading").waitFor();
-    assert.equal(probes,beforeReconnectProbes+2,"Only the two ordinary routes should be verified");
+    assertVerifications(beforeReconnectProbes,["root","express"]);
     assert.equal(counters.wish,previous.wish);
     await requireScene(w);await mark("reopened-in-scene");
     await selectModels(w);
     await w.locator("#ordinary-remember-note").filter({hasText:"已在本机记住"}).waitFor();
-    assert.equal(await w.locator("#ordinary-base").inputValue(),base);
-    assert.equal(await w.locator("#wish-base").inputValue(),wishBase);
-    assert.equal(await w.locator("#ordinary-protocol").inputValue(),"chat");
-    assert.equal(await w.locator("#task-express-model").inputValue(),models.express);
-    assert.equal(await w.locator("#task-express-effort").inputValue(),"low");
-    assert.equal(await w.locator("#ordinary-key").inputValue(),"");
-    assert.equal(await w.locator("#wish-key").inputValue(),"");
-    assert.equal(await w.locator("#task-express-key").inputValue(),"");
+    await inspectFields(w,true);
     const afterTitle={...counters};
     await mark("manual-restore-preserves-profiles-without-network");
     await restore(next,savedGame,tmp);
     await requireScene(w);await mark("restored-in-scene");
     await selectModels(w);
     await w.locator("#ordinary-remember-note").filter({hasText:"已在本机记住"}).waitFor();
+    await inspectFields(w,true);
     assert.deepEqual(counters,afterTitle,"Loading the game must not call a provider");
     await mark("explicit-reconnect-with-empty-password-fields");
     await connected(next,"ordinary",base);
     await expand(w,"mc-advanced");await expand(w,"task-oracle-group");await expand(w,"wish-options");
     await connected(next,"wish",wishBase);
-    assert.equal(probes,beforeReconnectProbes+5,"Reconnect validates each shared route only once");
+    assertVerifications(beforeReconnectProbes+2,["root","express","wish"]);
     assert.ok(counters.root>previous.root && counters.express>previous.express && counters.wish>previous.wish && counters.unexpected===0);
     await mark("reconnected-saved-credential-rejects-echo");
     await verifyEchoBlocked(w,"我今天还有件新鲜事。");
@@ -230,6 +233,8 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     return {method:"packaged Windows DPAPI, two app processes with same isolated userData, loopback auth fixture",
       close,relaunchedWithoutCalls:true,manualLoadWithoutCalls:true,exactOrdinaryAndWishReuse:true,explicitTaskOverrideReused:true,
       forgettingOneLaneLeavesOtherConnected:true,encryptedFiles:true,webAndGameStorageCanaryAbsent:true,
-      firstConnectionAndRelaunchBlockEcho:echoInputs.length===2,noOverwriteWithoutNewOptIn:true,probes,counters};
-  }finally{await next?.close();await new Promise(resolve=>server.close(resolve));}
+      firstConnectionAndRelaunchBlockEcho:echoInputs.length===2,noOverwriteWithoutNewOptIn:true,probes:validations.length,counters,validations};
+  }finally{
+    try{if(next)await closeGame(next);}finally{await new Promise(resolve=>server.close(resolve));}
+  }
 }

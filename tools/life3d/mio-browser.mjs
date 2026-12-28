@@ -59,37 +59,69 @@ await browserRun(async (page,base)=>{
   const initial=await snapshot();
   assert(!initial.error,initial.error);
   assert.equal(initial.selected,"mio");
-  assert.equal(initial.actors.length,4);
+  assert.deepEqual(initial.actors.map(actor=>actor.id).sort(),["chinatsu","mio","new_friend","rina"]);
   const mio=s=>s.actors.find(a=>a.id==="mio");
   assert.equal(mio(initial).source,"mio.glb");
   assert.equal(mio(initial).heightCm,151);
   const poses=await page.locator("#motion option").evaluateAll(options=>options.map(o=>o.value));
   assert.equal(poses.length,13);
-  const outfit=page.locator("#outfit");
-  function check(s,alternate){
-    const m=mio(s);
-    assert.equal(m.mioOutfit,alternate?"pajamas":"uniform");
-    assert.deepEqual(m.defaultVisible,alternate?[]:[body.name,uniform.name]);
-    assert.deepEqual(m.alternateVisible,alternate?["pajama_preserved_head_hair","pajama_top",
-      "pajama_trousers","pajama_slippers","pajama_buttons"]:[]);
-    assert(s.actors.every(a=>a.ready&&a.canChange&&a.clip===s.clip));
-    for(const a of s.actors)if(a.id!=="mio")assert.equal(a.outfit,"default");
+  assert.equal(new Set(poses).size,poses.length);
+  const outfit=page.locator("#outfit"),motion=page.locator("#motion");
+  const school=[body.name,uniform.name],home=["pajama_preserved_head_hair","pajama_top",
+    "pajama_trousers","pajama_slippers","pajama_buttons"];
+  function wardrobe(snapshot,chosen="mio",alternate=false){
+    assert.equal(snapshot.selected,chosen);
+    assert.ok(snapshot.drawCalls>0&&snapshot.triangles>0);
+    for(const actor of snapshot.actors){
+      const wearing=actor.id===chosen&&alternate;
+      assert.ok(actor.ready&&actor.canChange&&actor.clip===snapshot.clip);
+      assert.equal(actor.outfit,wearing?"alternate":"default");
+      assert.ok((wearing?actor.alternateVisible:actor.defaultVisible).length>0,actor.id);
+      assert.deepEqual(wearing?actor.defaultVisible:actor.alternateVisible,[]);
+      if(actor.id==="mio"){
+        assert.equal(actor.mioOutfit,wearing?"pajamas":"uniform");
+        assert.deepEqual(wearing?actor.alternateVisible:actor.defaultVisible,wearing?home:school);
+      }
+    }
   }
-  check(initial,false);
-  for(const name of poses){
-    await page.evaluate(name=>window.castStudio.poseAt(name,.48),name);
+  const jointsOf=state=>state.actors.map(({id,hips,thigh})=>{
+    for(const joint of [hips,thigh]){
+      assert.ok(joint?.length===4&&joint.every(Number.isFinite),id+" 缺少髋骨或大腿采样");
+    }
+    return {id,hips,thigh};
+  });
+  const change=async id=>{
     const before=await snapshot();
-    assert.equal(before.clip,name);
-    assert(before.paused && mio(before).hips && mio(before).thigh);
+    assert.ok(before.paused);
     for(const on of [true,false]){
       await outfit.setChecked(on);
       const after=await snapshot();
-      check(after,on);
-      assert.equal(after.clip,name);
-      assert.equal(after.time,before.time);
-      assert.deepEqual(mio(after).hips,mio(before).hips);
-      assert.deepEqual(mio(after).thigh,mio(before).thigh);
+      wardrobe(after,id,on);
+      assert.deepEqual([after.clip,after.time,after.paused],[before.clip,before.time,true]);
+      assert.deepEqual(jointsOf(after),jointsOf(before),id+" / "+before.clip);
     }
+  };
+  wardrobe(initial);
+  await page.locator("#play").click();
+  for(const clip of poses){
+    await motion.selectOption(clip);
+    const start=await snapshot();
+    assert.deepEqual([start.clip,start.time],[clip,0]);
+    await change("mio");
+    await page.evaluate(name=>window.castStudio.poseAt(name,.48),clip);
+    const held=await snapshot();
+    assert.deepEqual([held.clip,held.time],[clip,.48]);
+    await change("mio");
+  }
+  // Select the wearer in the real studio, not by mutating the actor map.
+  await page.locator("#location").selectOption("studio");
+  await motion.selectOption("sit");
+  await page.locator("#seek").fill("500");
+  for(const {id} of initial.actors){
+    await page.locator('#cast-list [data-id="'+id+'"]').click();
+    const row=await snapshot();
+    assert.deepEqual([row.scene,row.clip,row.time>0],["studio","sit",true]);
+    await change(id);
   }
   console.log("澪："+gltf.animations.length+" 段动作、"+names.length+" 个表情；四人同屏 "+poses.length+" 段动作换装通过");
 },{width:1024,height:670});

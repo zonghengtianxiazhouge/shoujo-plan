@@ -18,7 +18,6 @@ import { notebookReader } from "../observation/notebook.ts";
 import { createDivineInteraction } from "../adapters/divine-p4-session.ts";
 import { mioWorldConfig } from "../content/asakura-mio.ts";
 import { officialTown } from "../app/town-session.ts";
-import { TownSaveError } from "../content/town/simulation.ts";
 import { encodeArchive, readArchive, townArchive, townDirectory } from "./town-view.ts";
 import { inspectorPeople, inspectionSources, inspectTownPerson, inspectTownPersonDebug } from "./character-view.ts";
 import type { TimelineStore } from "./timeline-book.ts";
@@ -31,7 +30,7 @@ import type { TownEntrance } from "./model-entry.ts";
 import { mioPlayer } from "./mio.ts";
 import { campusWorld } from "../observation/world.ts";
 import type { Command } from "../observation/types.ts";
-import { checkpointEncoder, LegacyTownSave, readManualRecord, readRuntimeCache, writeManualSave } from "../storage/schemas.ts";
+import { checkpointEncoder, readManualRecord, readRuntimeCache, writeManualSave } from "../storage/schemas.ts";
 import type { PlaybackMemory } from "../storage/schemas.ts";
 import type { RuntimeCacheStore } from "../storage/port.ts";
 import { json, sameJson } from "../core/json.ts";
@@ -67,7 +66,7 @@ const reviewWorldOptions = {
 export { TOWN_RUNTIME_KEY, TOWN_ARCHIVE_KEY, TOWN_TIMELINES_KEY } from "../storage/town-format.ts";
 const cacheNotices = {
   ready: "",
-  protected: "运行缓存无法读取，原缓存已保留。请在设置中读取可用的手动存档。",
+  protected: "本机进度无法读取，原件已保留。请在设置中选择手动存档。",
   imported: "自动保存尚未恢复，刷新会丢失本次进度。恢复自动保存会用当前世界替换原缓存。",
   failed: "自动保存写入失败，原缓存未更改。可以保存到文件，或重试用当前世界恢复自动保存。",
   conflict: "另一个页面更新了自动存档，本页没有覆盖。请先导出本页进度，再刷新读取最新自动存档。",
@@ -154,7 +153,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, checkpointSto
         const saved = readRuntimeCache(source,formal&&!rSeriesContext);
         const loaded=world.restore(saved.snapshot);
         if(recollection&&saved.timeline&&loaded.attribute(recallBranchKey)!==null&&loaded.attribute(recallBranchKey)!==saved.timeline.id)
-          throw new TownSaveError("主动回想档与运行缓存的活动分支不一致");
+          throw new Error("主动回想档与运行缓存的活动分支不一致");
         watch=bindWatch(loaded,saved.sight);
         engine=loaded;
         if(saved.transfer)playbackMemory.transfer=saved.transfer;
@@ -164,7 +163,6 @@ export function playerRuntime(wall: Date, monotonic: () => number, checkpointSto
     } catch (error) {
       if(formal&&!rSeriesContext)throw error; // A rejected town is never a playable replacement world.
       cache = "protected";
-      if (error instanceof TownSaveError || error instanceof LegacyTownSave) cacheReason=error.message;
     }
   }
   const restored = !!engine;
@@ -321,19 +319,9 @@ export function playerRuntime(wall: Date, monotonic: () => number, checkpointSto
     void job.then(done,done);
     return job;
   }
-  let timelineWriteFailed=false,timelineGeneration=0;
   const trackedTimeline=timelineStore && {read:()=>timelineStore.read(),write:(data:string)=>{
-    const generation=++timelineGeneration;
-    try {
-      const job=timelineStore.write(data);
-      if (job) return track(job.then(()=>{
-        if(generation===timelineGeneration)timelineWriteFailed=false;
-      },error=>{
-        if(generation===timelineGeneration)timelineWriteFailed=true;
-        throw error;
-      }));
-      timelineWriteFailed=false;
-    } catch(error) {timelineWriteFailed=true;throw error;}
+    const job=timelineStore.write(data);
+    if(job)return track(job);
   }};
   const timelines = formal ? timelineBook(current,life,()=>transparent,cachedTimeline,trackedTimeline) : undefined;
   if(recollection&&timelines)bindRecollectionBranch(current,timelines.origin.id);
@@ -344,7 +332,9 @@ export function playerRuntime(wall: Date, monotonic: () => number, checkpointSto
   // Until the shared shelf commits, keep every ending available for manual export.
   const pendingEndings=new Map<string,HistoryArchive>();
   function readShelf(raw:string|null):string[] {
-    const entries:unknown=JSON.parse(raw??"[]");
+    if(raw===null)return [];
+    if(typeof raw!=="string")throw Error("结局档案格式无效");
+    const entries:unknown=JSON.parse(raw);
     if (!Array.isArray(entries) || !entries.every(entry=>typeof entry==="string")) throw Error("结局档案格式无效");
     return entries;
   }
@@ -353,7 +343,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, checkpointSto
   if (archiveStore) {
     try {
       encodedArchives=readShelf(archiveStore.read()); archives=encodedArchives.map(readArchive);
-    } catch { archiveStore=undefined; archiveNotice="旧结局档案无法读取，原记录已保留。"; }
+    } catch { archiveStore=undefined; archiveNotice="本机结局档案无法读取，原记录已保留。"; }
   }
   let busy = false, batchError = "", automatic = true, checkedRevision = -1, closed = false;
   let remaining=0,paceBacklog=false;
@@ -529,7 +519,8 @@ export function playerRuntime(wall: Date, monotonic: () => number, checkpointSto
     // The observer's presentation transfer can change even with a paused clock.
     if(cache==="ready")await writeCurrent(true);
     while (pendingIO.size && !signal?.aborted) await Promise.allSettled([...pendingIO]);
-    if (!signal?.aborted && (fault || cache!=="ready" || pendingEndings.size || timelineWriteFailed))
+    if(!signal?.aborted&&timelines?.warning)throw Error("当前进度尚未全部保留。"+timelines.warning);
+    if (!signal?.aborted && (fault || cache!=="ready" || pendingEndings.size))
       throw new Error("当前进度尚未全部保留，可回到游戏手动导出。");
   }
   function canRecover(): boolean {
@@ -599,10 +590,11 @@ export function playerRuntime(wall: Date, monotonic: () => number, checkpointSto
     notePoint(source:{id:string}|{turn:string}){
       if(formal)return notePoint(current,source);
     },
-    observationCue(view = observeWorld(current,life())){
+    observationCue(view:ReturnType<typeof observeWorld>,onScreen=false){
       if (!formal || suspendedAt !== undefined || view.time !== current.nowMs) return;
       if(watch&&watch.sight.target!=="lead")return;
-      currentWitness=witnessWorkTable(view)??currentWitness;
+      if(!onScreen&&!view.town?.journey)return;
+      if(onScreen)currentWitness=witnessWorkTable(view)??currentWitness;
       return observationLiveCue(current,view,timelines?.origin.id ?? "online",witnessedSince,currentWitness);
     },
     dropObservationWitness,
@@ -640,7 +632,10 @@ export function playerRuntime(wall: Date, monotonic: () => number, checkpointSto
     notebook: () => book(),
     town: () => formal ? townDirectory(current,life()) : Object.entries(life().places).filter(([id]) => life().edges.some(e => e.to === id))
       .map(([, p]) => ({label:p.label,lines:""})),
-    timelines:timelines && { choices:timelines.choices, day:timelines.day, file:timelines.file },
+    timelines:timelines && {
+      choices:timelines.choices, day:timelines.day, file:timelines.file,exportFile:timelines.exportFile.bind(timelines),
+      get warning(){return timelines.warning;},
+    },
     openArchiveFile(source:string) {
       if (!timelines) throw Error("请在正式小镇打开人生档案");
       const imported=readPlayerArchive(source);
@@ -651,7 +646,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, checkpointSto
     inspectorPeople:()=>transparent ? inspectorPeople.map(p=>({...p})) : [],
     inspectPerson,
     inspectDecisionDebug:(id:string)=>transparent && formal ? inspectTownPersonDebug(current,life(),id) : null,
-    get archiveNotice() { return [archiveNotice,timelines?.notice].filter(Boolean).join(" "); },
+    get archiveNotice() { return [archiveNotice,timelines?.warning||timelines?.notice].filter(Boolean).join(" "); },
     get transparent(){return transparent;},
     setTransparent(value:boolean){transparent=formal && value;inspected=undefined;inspection=undefined;},
     archives: () => endingRecords().map(a=>{
@@ -661,9 +656,9 @@ export function playerRuntime(wall: Date, monotonic: () => number, checkpointSto
     }),
     archiveFile: (a:HistoryArchive) => encodeArchive({...a,entries:playerEntries(a.entries,transparent)}),
     get cacheNotice() {
-      return fault || (cache==="protected" && cacheReason
+      return [fault || (cache==="protected" && cacheReason
         ? "运行缓存无法读取："+cacheReason+"。原缓存已保留，请读取可用的手动存档。"
-        : cacheNotices[cache]);
+        : cacheNotices[cache]),timelines?.warning].filter(Boolean).join(" ");
     },
     get notice() {
       return this.cacheNotice || batchError || game?.pairProblem || "";
@@ -702,7 +697,7 @@ export function playerRuntime(wall: Date, monotonic: () => number, checkpointSto
       if (busy || intentionWriting) throw new Error("请等待当前操作结束后读档。");
       const data = readManualRecord(source,formal&&!rSeriesContext), loaded = world.restore(data.snapshot);
       if(recollection&&data.timeline&&loaded.attribute(recallBranchKey)!==null&&loaded.attribute(recallBranchKey)!==data.timeline.id)
-        throw new TownSaveError("主动回想档不属于所声明的存档分支");
+        throw new Error("主动回想档不属于所声明的存档分支");
       const loadedWatch=bindWatch(loaded,data.sight);
       const branch=timelines&&forkOrigin(loaded.nowMs,data.timeline);
       if(recollection&&branch)bindRecollectionBranch(loaded,branch.id);

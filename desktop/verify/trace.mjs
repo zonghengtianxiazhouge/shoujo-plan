@@ -14,7 +14,9 @@ const exe=resolve(values.exe??"desktop/.stage/TownLight.exe");
 const {sites}=JSON.parse(await readFile(join(dirname(exe),"game-assets/life3d/plan.json"),"utf8"));
 const centers=Object.values(sites).map(([x,y,z])=>[4*Math.round(x/4),Math.round(y),4*Math.round(z/4)]);
 assert.ok(centers.length>0);
-const visits=[centers[0],...centers,...centers,...centers];
+// Cold origin, outward pass, return pass and revisit. Compare by location,
+// not by index: moving between samples must not leave stale lighting.
+const visits=[centers[0],...centers,...centers.toReversed(),...centers];
 const bytes=1+64*64*16;
 function run(args){
   return new Promise((resolve,reject)=>{
@@ -57,14 +59,22 @@ function summary(samples){
 }
 const cpu=await run(["--cpu"]),auto=await run([]);
 const cuda=auto.every(s=>s.tag===2);
-for(const [i,sample] of auto.entries()){
-  assert.equal(cpu[i].tag,1);
-  assert.ok(sample.tag===1||sample.tag===2);
-  assert.ok(sample.volume.equals(cpu[i].volume),"CPU mismatch at "+visits[i].join(","));
-  if(i>centers.length)assert.ok(sample.volume.equals(auto[i-centers.length].volume),"Repeated volume changed");
+const expected=new Map();
+let nonempty=0;
+for(const [index,point] of visits.entries()){
+  const key=point.join(","),reference=cpu[index],candidate=auto[index];
+  assert.equal(reference.tag,1,"Forced CPU run");
+  assert.ok([1,2].includes(candidate.tag),"Unknown native backend at "+key);
+  assert.ok(Number.isFinite(candidate.ms)&&candidate.ms>=0);
+  if(!expected.has(key))expected.set(key,reference.volume);
+  for(const packet of [reference,candidate]){
+    assert.equal(packet.volume.length,bytes-1);
+    assert.ok(expected.get(key).equals(packet.volume),"Volume changed for "+key);
+  }
+  if(reference.volume.some(value=>value!==0))nonempty++;
 }
-assert.ok(cpu.some(s=>s.volume.some(v=>v!==0)),"No blockers in any tested volume");
+assert.ok(nonempty>0,"No blockers in any tested volume");
 const a=summary(cpu),b=summary(auto);
-console.log(JSON.stringify({sites:centers.length,warmSamples:visits.length-1,equalVolumes:auto.length,
+console.log(JSON.stringify({sites:centers.length,uniqueCenters:expected.size,nonempty,warmSamples:visits.length-1,equalVolumes:auto.length,
   cpu:a,automatic:b,cudaVolumes:auto.filter(v=>v.tag===2).length,cudaSpeedupP50:cuda?round(a.p50Ms/b.p50Ms):null},null,2));
 if(values["require-cuda"])assert.ok(cuda,"Automatic run did not use CUDA for every volume");

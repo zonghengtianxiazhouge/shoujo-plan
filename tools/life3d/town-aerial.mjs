@@ -1,6 +1,6 @@
 // Run in the repository root: node tools/life3d/town-aerial.mjs <destination>.
 import {writeTownPage} from './town-page.mjs';
-import {build} from 'esbuild';
+import {buildInspection} from '../inspection-build.mjs';
 import {chromium} from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,7 +15,7 @@ const views={
  '水车与田园':{target:[221,327],pitch:52,span:408,aspect:1.54,turn:.17},
  '从家到学校':{target:[713,272],pitch:58,span:516,aspect:1.83},
 };
-const live=await build({entryPoints:['tools/life3d/town-overview.mjs'],bundle:true,write:false,minify:true});
+const live=await buildInspection({entryPoints:['tools/life3d/town-overview.mjs'],bundle:true,write:false,minify:true});
 const file=path.resolve('dist/town-aerial.html');
 await writeTownPage(file,process.env.AONIWA_OUT??'assets/life3d',live.outputFiles[0].text,{canvas:true,geometryOnly:true});
 const browser=await chromium.launch({args:['--enable-gpu','--use-angle=d3d11']});

@@ -20,7 +20,7 @@ export { opportunity } from "./pair-opportunity.ts";
 import { checkNotices } from "./school-consent.ts";
 import { checkEnrollment } from "./school-director.ts";
 import { appointments,readyFor } from "./appointments.ts";
-import { audience,isCircle,circleGuide,Earshot,heardBy,privateReadings,reading,threadOf,turnedAway } from "./school-hearing.ts";
+import { audience,portraitEdition,circleGuide,Earshot,heardBy,privateReadings,reading,threadOf,turnedAway } from "./school-hearing.ts";
 import { START,enrolled,concerns,contact,ANSWER,ARRIVE,ISSUE,dateOf,edition,note,personalScenes,records,selfAt,stamp,
   type Cue,type Entry,type Reader,type SchoolPolicy,type Slot,type Thought,type Delivery,type RecordPart } from "./school-days.ts";
 
@@ -168,7 +168,7 @@ function parse(raw:Json,c:Cue,m:ReturnType<typeof materials>,rows:Entry[],policy
   const proposed=proposal(raw,c,m);
   // A structured retelling must have a source the speaker may share. Do
   // not let its text escape as a normal line if the reference is private.
-  const action=isCircle(c.version)&&proposed?.say&&raw.relay!=null&&!social.relay?null:proposed;
+  const action=proposed?.say&&raw.relay!=null&&!social.relay?null:proposed;
   if(raw.take!=null&&!social.take)ignored.push("take");
   if(!action?.say)delete social.relay;
   if(raw.relay!=null&&!social.relay)ignored.push("relay");
@@ -179,7 +179,7 @@ function parse(raw:Json,c:Cue,m:ReturnType<typeof materials>,rows:Entry[],policy
 
 function proposal(raw:Record<string,Json>,c:Cue,m:ReturnType<typeof materials>){
   const {peer=null,say=null,choice,plan=null,cancel=null}=raw;
-  if(isCircle(c.version)&&c.reply&&(choice==="leave"||
+  if(c.reply&&(choice==="leave"||
       c.why==="listen"&&(choice==="listen"||choice==="ignore"||choice==="pass"))){
     if(say!==null||peer!==null||plan!==null||cancel!==null)return null;
     return {peer:null,say:null,choice:choice as Thought["choice"],plan:null,cancel:null};
@@ -266,7 +266,7 @@ function deliver(ctx:SimulationContext,life:LifeConfig,policy:SchoolPolicy,e:Ent
   const status:Delivery["status"]=!t.peer?"quiet":!here(e.actor)||!here(t.peer)?"missed":
     !e.reply&&!t.say?"seen":"heard";
   const d:Delivery={at:ctx.nowMs,status,booking:null,reason:null};
-  if(isCircle(e.version)&&status==="heard"&&t.say)d.listeners=audience(ctx,policy,records(ctx),e,t);
+  if(status==="heard"&&t.say)d.listeners=audience(ctx,policy,records(ctx),e,t);
   if(d.status==="missed")d.reason="left-or-busy";
   else bookActivity(ctx,life,e,t,d);
   record(ctx,{id:e.id,delivery:d});
@@ -329,7 +329,7 @@ export function registerPairStudy(registry:SimulationRegistry,life:LifeConfig,co
 // No in-memory turn, credential or pending HTTP promise is resumed on load.
 export function checkPairSave(snapshot:EngineSnapshot,policy:SchoolPolicy,life:LifeConfig,history:RestoreJournal){
   const rows:Entry[]=[],pending=new Set<string>();
-  const fail=()=>{throw Error("同学交流的来源、版本或接收人不符");};
+  const fail=()=>{throw Error("同学交流的来源或接收人不符");};
   const story=snapshot.world.attributes[STORY] as StoryState;
   const s=snapshot.world.attributes["interaction.world"] as import("./types.ts").InteractionState;
   const actor=(key:string)=>policy.actors.includes(key);
@@ -348,17 +348,17 @@ export function checkPairSave(snapshot:EngineSnapshot,policy:SchoolPolicy,life:L
     if(cue){
       const source=snapshot.journal[index+1],parent=rows.find(e=>e.id===cue.reply);
       const recalled=cue.reminder?[cue.reminder,...cue.also??[]]:[];
-      const group=isCircle(cue.version),side=cue.why==="listen";
+      const side=cue.why==="listen";
       const replies=rows.filter(x=>x.reply===cue.reply&&cue.reply!==null);
-      if(!group||
+      if(cue.version!==portraitEdition||
         cue.also&&(!cue.reminder||!Array.isArray(cue.also))||
         new Set(recalled).size!==recalled.length||
         recalled.some(id=>!concerns(rows,cue.actor,cue.at).some(x=>x.id===id))||
         cue.depth!==(parent?parent.depth+1:0)||cue.at!==h.atMs||cue.id!==id||id!=="step-"+rows.length||!actor(cue.actor)||
         !Object.hasOwn(life.places,cue.place)||!cue.peers.every(a=>actor(a)&&a!==cue.actor)||
         source?.id!==ISSUE||!sameJson(source.payload,json(cue))||
-        cue.thread!==(group&&parent?threadOf(parent):undefined)||
-        side&&(!group||!parent||parent.thought?.peer===cue.actor||!heardBy(parent).includes(cue.actor)||replies.length>0)||
+        cue.thread!==(parent?threadOf(parent):undefined)||
+        side&&(!parent||parent.thought?.peer===cue.actor||!heardBy(parent).includes(cue.actor)||replies.length>0)||
         cue.reply&&(!parent||!contact(parent.delivery)||!side&&parent.thought?.peer!==cue.actor||parent.actor!==cue.peers[0]||
           parent.place!==cue.place||turnedAway(rows,threadOf(parent),cue.actor)||
           replies.some(x=>x.why!=="listen"||x.thought?.say)))fail();
@@ -396,7 +396,7 @@ export function checkPairSave(snapshot:EngineSnapshot,policy:SchoolPolicy,life:L
       }else if(error)e.error=error;
     }else if(delivery){
       const delayed=pending.delete(id);
-      const expected=isCircle(e.version)&&delivery.status==="heard"&&e.thought?.say?
+      const expected=delivery.status==="heard"&&e.thought?.say?
         space.listeners(policy,rows,e,e.thought):null;
       if(!sameJson(json(delivery.listeners??null),json(expected)))fail();
       if(!e.thought||delivery.at!==h.atMs||delivery.at!==e.at+(delayed?MINUTE:0)||

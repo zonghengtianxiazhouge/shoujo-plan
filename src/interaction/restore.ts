@@ -188,7 +188,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     }
   }
   const required = new Set<string>();
-  check(s.version===2,"交流存档版本不受支持");
+  check(s.version===2,"交流数据无效");
   identifier(s.timeline); time(s.since);
   row(json(s),"version timeline since memories turns pages jobs lastInitiated intents trust dependency dayProfiles dayDossiers closedAt storyBriefs storyFrames"+
     (config.rSeriesPlanning?" plans":""),"交流状态");
@@ -282,7 +282,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       check(t.actor==="lead"&&!t.choice&&!t.encounter&&!t.listeningTo&&!t.opening&&!t.sent?.service&&
         !t.rolls.length&&(!t.reply||t.reply.mode===(local?"mock":"model"))&&
         (!r||!r.meanings.length&&!r.trustChange&&!r.moodChange&&!r.chain&&!r.appraisal),
-        "青庭交流不能沿用旧的动作或评价");
+        "青庭交流包含未授权的动作或评价");
       if(local)check(t.input&&!t.silence&&(!r||hearings.has(id)&&r.scope==="personal"&&!r.scene)&&
         (!t.reply||archivedVoice)&&(!s.jobs["u-"+id]?.mindLines||!r),"离线原话与回执不符");
     }
@@ -296,18 +296,15 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
         check(Object.hasOwn(book!.actions,stage.action)&&time(stage.start)<=job!.created,"错误的动作环境");
         integer(stage.serial,"活动编号");
       }
-      const modern=t.encounter.v===2;
-      if(modern){
-        const through=integer(t.encounter.through,"当时可知的记忆",0,s.memories[t.actor]!.length);
-        const last=s.memories[t.actor]![through-1];
-        check(!last||last.at<=job!.created,"不能想起未来");
-      }
+      const through=integer(t.encounter.through,"当时可知的记忆",0,s.memories[t.actor]!.length);
+      const last=s.memories[t.actor]![through-1];
+      check(!last||last.at<=job!.created,"不能想起未来");
       const slot=t.encounter.ownTime;
       if(slot){
         row(slot,"v action serial start place until options","当时的打算");
         check(checkOwnTime(slot,book!,job!.created,activities,note!.activityCount),"打算与本人手上的事不符");
       }
-      check(sameJson(t.encounter,encounter(book!,s,t,stage,job!.created,modern?story:undefined,t.encounter.through,slot)),"没有对应的试探或明确回答");
+      check(sameJson(t.encounter,encounter(book!,s,t,stage,job!.created,story,through,slot)),"没有对应的试探或明确回答");
       if(t.reaction?.after)check(slot&&t.reply?.mode==="model"&&t.reply.at<slot.until,"打算没有及时送达");
       if(t.reaction)parseReaction(t.reaction,voiceView(book!,s,t,job!.created).prompt.menu,t.reply?.text);
       if(t.reaction?.useTime)check((t.reply?.at??t.silence?.at??Infinity)<(t.encounter.free?.until??0),"临时打算已过时");
@@ -318,7 +315,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
       check(t.hand&&hands.includes(t.hand)&&t.hand===draw?.hand&&draw.at===t.reply?.at,"出拳与记录不符");
       throws.delete(id);
     }else check(t.hand===undefined,"没有邀请就不能出拳");
-    check(!t.intentDelivery || config.rSeriesIntents,"旧规则集不能载入新版约定");
+    check(!t.intentDelivery || config.rSeriesIntents,"约定缺少授权");
     check(id === t.id && t.at >= s.since, "交流编号或起点");
     if(t.opening!==undefined)check(t.input===null&&t.topic===shareTopic&&
       config.scenes?.topicKey(story,t.actor,t.opening,t.at),"主动提起的不是当时已知的事");
@@ -420,9 +417,9 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
         const impact=expected.rules===subjectiveAppraisal ? subjectiveImpact(expected,config) : heardImpact(expected,a.subject,config);
         check(sameJson(json(a),json(expected)) && r.trustChange === impact.trust &&
           Math.abs(r.moodChange) <= Math.abs(impact.mood)+1e-9 && r.moodChange*impact.mood >= 0, "事件评价与结算不符");
-      } else check(r.appraisal === undefined,"旧规则集不能载入试验评价");
+      } else check(r.appraisal === undefined,"评价缺少授权");
       if (r.scope !== undefined) {
-        check(config.cards?.[t.actor], "旧角色不能载入正式意图槽");
+        check(config.cards?.[t.actor], "意图缺少本人资料");
         readScope(r.scope, t.input!);
       }
       check(r.chain === null || Object.hasOwn(story.active,r.chain) || Object.hasOwn(story.archive,r.chain), "约定链已丢失");
@@ -506,7 +503,7 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
     check(sameJson(p.review?.outcome,reviewed.get(id)),"私人回顾与原记录不符");
     if (p.result) {
       diary({diary:p.result.diary,refs:p.result.refs,summaries:p.result.summaries},j!.refs);
-      if(config.schoolPair)check(!p.result.summaries.length&&!p.review,"正式日记不能沿用旧回顾");
+      if(config.schoolPair)check(!p.result.summaries.length&&!p.review,"日记中有未登记的回顾");
       check(["mock","model"].includes(p.result.mode), "日记来源");
     }
     if(config.rSeriesReflection){
@@ -571,16 +568,18 @@ export function assertInteractionRestore(snapshot: EngineSnapshot, s: Interactio
   if(config.rSeriesPlanning)assertPlanExecution(snapshot,s,life);
   for (const report of story.reports.filter(r => (r.day+1)*DAY_MS > s.since)) {
     for (const who of Object.keys(life.actors)) check(s.pages[`d-${who}-${report.day}`], "已结日遗漏日记任务");
-    if (!config.schoolPair && (config.storyPlanner || Object.keys(config.stories).length || Object.keys(config.activities).length)) {
+    if (!config.schoolPair && config.storyPlanner) {
       const id = `s-${report.day}`;
       required.add(id);
+      check(s.storyFrames?.[id],"日结缺少冻结的故事规划材料");
       check(JSON.stringify(s.storyBriefs[id]) === JSON.stringify(report.world.map(p=>story.facts[Number(p.anchor.slice(2))]!.tag)),
         "候选故事材料与当日日结不符");
     }
   }
   if(config.schoolPair)check(!s.storyFrames&&!Object.keys(s.storyBriefs).length&&!Object.keys(s.intents).length,
-    "青庭不接收旧的日结方向或自动搭话");
-  else if (s.storyFrames) assertStoryFrames(s,story,config.storyPlanner);
+    "日结提案或主动交流的来源不符");
+  else if (config.storyPlanner) assertStoryFrames(s,story,config.storyPlanner);
+  else check(!s.storyFrames&&!Object.keys(s.storyBriefs).length,"故事材料缺少规划规则");
   revisions(s);
   check(Object.keys(s.jobs).length === required.size, "任务清单不完整");
   for (const [id,j] of Object.entries(s.jobs)) {

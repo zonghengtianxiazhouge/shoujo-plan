@@ -27,7 +27,7 @@ export function bindModelCenter(root:HTMLElement,locked:()=>boolean,changed?:()=
       setText(el("task-"+name+"-state"),!box.checked?"已关闭":model||"默认");
     }
     pending.hidden=!review&&!tasks.some(([name])=>toggle(name).checked!==(policy.rules[name]?.enabled!==false));
-    setText(pending.querySelector("span")!,review?"任务设置格式不支持，请核对开关后重新应用。":"任务开关尚未应用。");
+    setText(pending.querySelector("span")!,review?"无法读取任务设置，请核对开关后重新应用。":"任务开关尚未应用。");
     el("mc-drop").hidden=review;
     el<HTMLButtonElement>("mc-save").disabled=locked();
   }

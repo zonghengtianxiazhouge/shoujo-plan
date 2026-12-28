@@ -31,20 +31,15 @@
 - **可自动确认的结果**：主批次与补测的 128 个轮次快照都通过手动读档和日志重放；同情境四组的数值、活动及回执一致。八条十轮轨迹没有逐字重复整句（忽略标点与空白），未检测到整条示例复制。虚构往事探针四组都没有认领经历。知情试探里出现的虚构名词已单独标出：本次原文是复述或拒绝确认，并未把它写成亲历。
 - **留给人工的判断**：这批没有看到完全沉默或明显粗口；尝试图省事的短句和轻松吐槽存在，但不靠词频打分。主动开口时，有的答复仍让对方先提供话题；十轮只能指出短期重复和偏移，不能代表跨日人格稳定。优先看这些句子，而不是按模型或组别下结论。
 
-## 原实验条件
+## 当前复验入口
 
-以下是 v1 的研究命令，不能用现行 Windows 客户端重现这批对照。查询已有结果请读上面的报告和盲评材料。重新调用 Luna 或 Sol 会产生费用，须另有授权并使用新的隔离目录。原始日志含模型请求和答复，但不记录鉴权头或凭证。
+当前独立脚本固定比较 control、profile、context、intent 四组，不复现历史 v1 配置。查询已有结果请读上面的报告和盲评材料。重新调用 Luna 或 Sol 会产生费用，须另有授权并使用新的隔离目录。原始日志含模型请求和答复，但不记录鉴权头或凭证。
 
 ```powershell
-node research/r2/run.mjs program research/r2/local-program --revision=1
-node research/r2/run.mjs luna research/r2/local-luna --revision=1
-node research/r2/run.mjs sol research/r2/local-sol --revision=1
-node research/r2/run.mjs luna research/r2/local-luna-claim claim --output=2048 --revision=1
-node research/r2/run.mjs sol research/r2/local-sol-door door --revision=1
-node research/r2/report.mjs research/r2 research/r2/local-luna research/r2/local-sol
+node research/r2/run.mjs program research/r2/local-program
 ```
 
-现在的脚本采用稳定后的 35 初始体力。主批次的旧体力 23 留在历史回执中；复现实地补测采用当前配置。原始批次仍可用现有 `report.mjs` 直接重新生成盲评，不耗模型调用。模型服务输出有随机性，存档重放则使用已录制结果，要求完全一致。
+现在的脚本采用稳定后的 35 初始体力。主批次的旧体力 23 留在历史回执中；复现实地补测采用当前配置。本次产物的清单按组记录表达规则，`report.mjs` 仅接收现行四组的真实模型记录；程序替身不参与盲评。模型服务输出有随机性，存档重放则使用已录制结果，要求完全一致。
 
 **工程核查**：类型检查、82 项相关自动化测试通过；P0 原始记录完整性和 P1 六条路径按原字节重放、零联网；普通与独立 HTML 构建成功，Chromium 离线对白、日记和手动读档冒烟通过。R2 的语料审核、紧预算、合规沉默和沉默读档由新增测试覆盖。
 
