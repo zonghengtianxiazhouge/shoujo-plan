@@ -9,4 +9,4 @@ P6 的实际缺口是：有开放时间和私人边界的步行点，四个人�
 | [OpenTTD 15.1：`CYapfDestinationTileRoadT`](https://github.com/OpenTTD/OpenTTD/blob/119d71ae952bbf03f9d07f0c3bcfa9bee7e38234/src/pathfinder/yapf/yapf_road.cpp#L223-L304)，[GPL v2](https://github.com/OpenTTD/OpenTTD/blob/119d71ae952bbf03f9d07f0c3bcfa9bee7e38234/COPYING.md) | 路径代价和可到达的目标分开，路网规模大时才值得为几何距离和路段估值做专门优化。 | 本镇没有可靠坐标，也只有十几个常用节点，保留原有 P2 按分钟的最短路。用六条正式参考路线及关门、私宅、离开封闭区域的小对照验证，没有引入 A* 或交通网络依赖。 |
 | 仓库已有 [P3 转移与恢复](../design/v0.3/01_P3_转移与恢复约束.md) 与 [P3 因果和日结](../design/v0.3/02_P3_因果认知与故事筛选.md) | XState 风格的先算后结算，Viv 对照后的角色可知与客观事实分账。已有图、节点、预约、带因果的事实及日结筛选。 | 四条危机和持续的子故事沿用 P3。小镇的事件从真到课、餐食、营业、交谈和收支产生。发现赴约途中能到但到后马上离开的失败后，只在已同意赴约且到达等开始时留住身体通道；没空、拒绝、关门仍可失败。 |
 
-运行 `node --test tests/town.test.ts` 检查路径、报价、原子账目、日期、自然拒绝与因果。长跑对照见 [P6 实验报告](../architecture/p6-test-report.md)。
+运行 `node --test tests/town.test.ts` 检查路径、报价、原子账目、日期、自然拒绝与因果。长跑对照见 [P6 实验报告](../archive/p6-test-report.md)。

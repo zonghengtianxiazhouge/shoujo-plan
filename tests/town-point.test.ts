@@ -19,29 +19,13 @@ async function study() {
   return {e,s,study:moment(e,"study-outline")!.id};
 }
 
-test("从小说切到习题：只给一个本人话题，保存原始来话，篡改指向不能恢复",async ctx=>{
+test("从小说切到习题：保留来话与实际所指事件，篡改指向不能恢复",async ctx=>{
   const {e,s,study:target}=await study();
   ctx.after(()=>s.close());
   const book=moment(e,"book-bought")!.id,words="诶？";
   assert.equal((await exchange(s,"那是什么呀？",book)).receipt.scene?.fact,book);
-  let topics:Record<string,string>={},view="",explicit=false;
-  s.ordinary({async respond(r){
-    if(r.task==="understand"){
-      topics=r.data.topics as Record<string,string>;
-      explicit=r.data.askedAboutThis===true;
-      return {text:JSON.stringify({items:[{kind:"ask",quote:words}],scope:"past",about:{key:Object.keys(topics)[0],quote:words}})};
-    }
-    view=JSON.stringify(r.data.episode);
-    return {text:JSON.stringify({say:"我把那道题圈起来了。",refs:[]})};
-  }});
   const t=await exchange(s,words,target);
   assert.equal(t.receipt.scene?.fact,target);
-  assert.ok(explicit);
-  assert.equal(Object.keys(topics).length,1);
-  assert.match(view,/askedAboutThis.*true/);
-  assert.match(view,/页边/);
-  assert.doesNotMatch(JSON.stringify([topics,view]),/f-\d|小说|莉奈|score/);
-  assert.equal(t.reply?.mode,"model");
   assert.ok(!t.reply.takeIdea);
   const restored=forkSave(e,town.restore);
   assert.equal(latestTurn(restored).pointedAt,target);

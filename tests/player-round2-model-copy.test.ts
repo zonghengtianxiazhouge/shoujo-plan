@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fitRequest,mockSettings,readModelConfig } from "../src/model/tasks.ts";
 import { diary } from "../src/model/language.ts";
-import { deliveredVoice } from "../src/model/persona-expression.ts";
 import { townOffline,townProgramDiary } from "../src/model/town-offline.ts";
 
 const config={defaults:mockSettings};
@@ -22,13 +21,7 @@ test("日记口吻不改变证据范围，程序日结不为角色创造回忆",
   assert.throws(()=>diary({...record,summaries:[{text:"读完了",refs:[]}]},["today"]));
   await assert.rejects(townProgramDiary.respond(line),/日记/);
 });
-test("真人语气允许不同意、拒谈；离线只听见来话，不自行同意邀约",async()=>{
-  assert.match(line.system,/不同意、打趣或自然换话题/);
-  assert.match(line.system,/沉默、拒绝或忙碌时照回执/);
-  assert.deepEqual(deliveredVoice(line,{say:"我想自己看。",refs:["today"]},["today"]),{text:"我想自己看。",refs:["today"]});
-  assert.deepEqual(deliveredVoice(line,{decline:"private"},[]),{text:"这个我不想说。",refs:[]});
-  assert.throws(()=>deliveredVoice(line,{decline:"pass",say:"好"},[]));
-  assert.throws(()=>deliveredVoice(line,{say:"好",refs:[],narration:"已经约好了"},["today"]));
+test("断开后的本机示例只处理新来话，不能代答或自行同意邀约",async()=>{
   const literal=JSON.parse((await townOffline.respond(line)).text);
   assert.deepEqual(literal,{text:"嗯，我听见了。",refs:[]});
   await assert.rejects(townOffline.respond({...line,data:{input:null,evidence}}),/新发来/);

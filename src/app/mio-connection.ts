@@ -43,7 +43,7 @@ export async function connectSession(session: Session, channel: Channel,
 export function prepareTownConnection(scope:EntryScope,
   model:string,key:ModelCredential,provider:ProviderConnection,overrides:TaskConnections,remember?:RememberVerifiedModel,beginSchool=false) {
   if(!scope.aoniwa)throw Error("标题只能绑定青庭会话。");
-  return prepareConnection({...scope,useHistoryCapacity:false,useVoiceWindow:true},"ordinary",model,key,
+  return prepareConnection({...scope,useHistoryCapacity:false,useVoiceWindow:false},"ordinary",model,key,
     ()=>{ /* No runtime status exists until the user enters town. */ },provider,overrides,remember,beginSchool);
 }
 export type TownConnection=Awaited<ReturnType<typeof prepareTownConnection>>;
@@ -177,19 +177,18 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
   const redactTrace=(value:string)=>redactConnectionKeys(value,[key,...Object.values(taskConnections).map(task=>task.key)]
     .filter((entry):entry is string=>typeof entry==="string"));
   let historyRoute:HistoryRoute|undefined;
-  if(channel==="ordinary") {
+  // Only the standalone protocols negotiate a history window or a hearing schema.
+  if(!player&&channel==="ordinary"&&taskEnabled(policy,"express")&&(scope.useHistoryCapacity||scope.useVoiceWindow)) {
     const expression=choose("express");
-    if(taskEnabled(policy,"express")&&(scope.useHistoryCapacity||scope.useVoiceWindow)) {
-      const capacity=scope.useHistoryCapacity?
-        await providerCapacity(expression.provider,expression.model,expression.key,AbortSignal.timeout(3_000)):
-        localCapacity(expression.provider,expression.model);
-      const transportLimitBytes=desktopDocument()?256*1024:origin?64*1024:null;
-      historyRoute={capacity,transportLimitBytes,
-        ...(capacity.source==="openai_published_gpt-6.2-sol"?{encoding:compactHistoryEncoding}:{}),measure(system,prompt,history,output,voicePrefix){
-        const {body,outputTokens}=providerPayload(expression.provider,expression.model,system,prompt,output,history,voicePrefix);
-        return {bytes:new TextEncoder().encode(JSON.stringify(body)).length,outputTokens};
-      }};
-    }
+    const capacity=scope.useHistoryCapacity?
+      await providerCapacity(expression.provider,expression.model,expression.key,AbortSignal.timeout(3_000)):
+      localCapacity(expression.provider,expression.model);
+    const transportLimitBytes=desktopDocument()?256*1024:origin?64*1024:null;
+    historyRoute={capacity,transportLimitBytes,
+      ...(capacity.source==="openai_published_gpt-6.2-sol"?{encoding:compactHistoryEncoding}:{}),measure(system,prompt,history,output,voicePrefix){
+      const {body,outputTokens}=providerPayload(expression.provider,expression.model,system,prompt,output,history,voicePrefix);
+      return {bytes:new TextEncoder().encode(JSON.stringify(body)).length,outputTokens};
+    }};
   }
   // Rebuild transient keys after credential promotion. Do not retain a raw
   // credential in a deduplication map or probe the same route on every toggle.
@@ -221,10 +220,11 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
       return {label,bind:(report:(reason:string)=>void)=>wishPort(()=>({...target,report}))};
     }
     if(channel==="ordinary") {
-      const listener=choose("understand");
-      const useListener=listener.model==="gpt-6-luna"||taskConnections.understand?.model;
+      const listener=!player&&session.useVoiceWindow&&taskEnabled(policy,"understand")?choose("understand"):undefined;
+      const associations=listener&&(listener.model==="gpt-6-luna"||taskConnections.understand?.model)&&
+        structuredHearing(listener.provider,listener.model);
       session.ordinary({
-        ...(taskEnabled(policy,"understand")&&session.useVoiceWindow&&useListener&&structuredHearing(listener.provider,listener.model)?{voiceAssociations:true}:{}),
+        ...(associations?{voiceAssociations:true}:{}),
         local:r=>!enabled(classify(r,player),r.actor??"",r.at??session.engine.nowMs),
         respond:async r=>{
           const kind=classify(r,player),actor=r.actor??"",at=r.at??session.engine.nowMs;

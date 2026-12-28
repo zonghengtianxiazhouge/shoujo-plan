@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bindMioSession } from "../src/app/mio-session.ts";
-import { townInteractionMock } from "../src/model/town-mock.ts";
 import { scrapbook } from "../src/player/scrapbook.ts";
 import { readManualSave, writeManualSave } from "../src/storage/schemas.ts";
 import { storyView } from "../src/story/runtime.ts";
@@ -57,25 +56,6 @@ test("保留星期五的上下文：读回后补时间、进行中与完成后�
   }
   const page=scrapbook(e).flatMap(l=>l.items).find(r=>r.began===slot.start)!;
   assert.deepEqual([page.at,page.past?.text,page.past?.leadIn],[at(11,16,42),instead,turn.reply!.text]);
-});
-
-test("同一提议分三路：换话题或截断钟点不能排约，略掉问号可以",async t=>{
-  const {file}=await opening();
-  for(const quote of [null,"那下午四点",instead.slice(0,-1)]){
-    const e=resume(file),s=bindMioSession(e,town);
-    t.after(()=>s.close());
-    if(!quote)await s.say("你读到哪一段了？");
-    else s.ordinary({async respond(r){
-      if(r.task!=="understand")return townInteractionMock.respond(r);
-      return {text:JSON.stringify({items:[{kind:"arrange",quote}],scope:"personal",idea:{key:"exchange",quote}})};
-    }});
-    await s.say(instead);
-    const loaded=resume(writeManualSave(e.snapshot()));
-    assert.equal(latestTurn(loaded).input,instead);
-    const complete=quote===instead.slice(0,-1);
-    assert.equal(Boolean(moment(loaded,"episode-exchange")),complete);
-    assert.equal(exchange(loaded)?.start,complete?at(11,16,20):undefined);
-  }
 });
 
 test("缺日期、否定、命令和歧义不排；周末同学换笔记可以成行",async t=>{

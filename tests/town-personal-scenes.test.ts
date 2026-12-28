@@ -51,30 +51,15 @@ test("想亲手做几顿饭：真实进展才补记，重新起意另开一条�
   assert.ok(fresh);assert.equal(develops(step!,fresh,later),false);
 });
 
-test("模型只看到本人的既有目标；未来一毫秒与其他人的目标不可引用",async t=>{
+test("本人已发生的目标可引用，未来一毫秒与其他人的目标不可引用",async t=>{
   const s=await afterCooking(),e=s.engine;
   t.after(()=>s.close());
-  const words="最近有什么想坚持做的事？";
-  let offered="",view="";
-  s.ordinary({async respond(r){
-    if(r.task==="understand"){
-      const topics=r.data.topics as Record<string,string>;
-      offered=JSON.stringify(topics);
-      const key=Object.keys(topics).find(k=>topics[k]!.includes("开过一回火"));
-      return {text:JSON.stringify({items:[{kind:"ask",quote:words}],scope:"personal",about:{key,quote:words}})};
-    }
-    view=JSON.stringify(r.data.episode);
-    return {text:JSON.stringify({say:"想多做几顿饭。前几天自己试过了。",refs:[]})};
-  }});
-  const turn=await exchange(s,words);
-  assert.equal(turn.reply.mode,"model");
-  assert.match(offered,/"p\d+":".*开过一回火/);
-  assert.match(view,/前几天试过了/);
-  assert.doesNotMatch(offered+view,/intention-|f-\d|近来亲自做过的事|手头开支|分开两天做的|reflection/);
+  const turn=await exchange(s,"你最近有什么打算？");
   const story=storyView(e);
   const other=story.facts.find(f=>f.kind==="personal"&&f.actors[0]!=="lead"&&f.chain?.startsWith("intention-"))!;
   const chosen=turn.receipt.scene!.fact;
   const event=story.facts.find(f=>f.id===chosen)!;
+  assert.ok(townScenes.topicKey(story,"lead",chosen,e.nowMs));
   for (const [actor,fact,when] of [["lead",other.id,e.nowMs],["lead",chosen,event.at-1],["rina",chosen,e.nowMs]] as const)
     assert.equal(townScenes.topicKey(story,actor,fact,when),undefined);
   forkSave(e,town.restore);

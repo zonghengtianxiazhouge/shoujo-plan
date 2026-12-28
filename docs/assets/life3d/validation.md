@@ -40,21 +40,9 @@ Windows，Node 24.19.0。原项目浏览器回归用 Playwright Chromium，3D �
 | `npm run replay:p0` | 初次失败：P0 原始答复检出成 CRLF；恢复原字节后，P1 的报告路径仍为反斜杠。[独立修复](https://github.com/zonghengtianxiazhouge/shoujo-plan/pull/31)后复测通过：P0 25 份原始答复，P1 23 份答复、6 条路线精确重放，0 次联网。 |
 | `npm run test:browser`、`npm run test:p0-browser`、`npm run test:p1-browser` | 均通过。涵盖单文件离线、旧版入口、交流、导入导出、档案和回到历史分支。 |
 
-## 复现 3D 验收
+## 复核资料
 
-先执行 `npm ci`、`npm run pack:3d`。可设置 `BROWSER_EXECUTABLE` 指向 Edge，否则使用项目安装的 Chromium。测试新开本机端口和隔离浏览器档，不接触玩家缓存。
-
-```
-npm run test:3d
-node tools/life3d/render-matrix.mjs
-node tools/life3d/overnight.mjs
-node tools/life3d/performance.mjs
-node tools/life3d/portraits.mjs library/desk/18 river/walkway/18
-node tools/life3d/record.mjs game
-node tools/life3d/record.mjs studio
-```
-
-连续运行需要约十分钟。录像需 FFmpeg，可设置 `FFMPEG` 为其完整路径。设置 `TEST_PACK` 为解压后的游戏目录再执行 `npm run test:3d`，可复测分发版。产物在 `dist/life-evidence`。[性能原始数据和统计方法](performance.md)
+以上是第一版网页实测。[性能数据和统计方法](performance.md)保留当时的口径。当前验收使用 [Windows 客户端](../../../desktop/verify/README.md)。
 
 ## 仍需留意
 

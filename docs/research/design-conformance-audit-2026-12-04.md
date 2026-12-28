@@ -20,7 +20,7 @@
 | A05 | P0 | [conversation.ts](../../src/interaction/conversation.ts)、[work.ts](../../src/interaction/work.ts)：原正式流程收到来话后安排理解、表达。R2 已提供实验沉默和意图，但未接正式入口。 | R2：区分沉默、拒绝、延迟、正常回复及故障，并验证自然语言人格。 |
 | A06 | P1 | [goals.ts](../../src/life/goals.ts)、[town/goals.ts](../../src/content/town/goals.ts)、[reflection.ts](../../src/interaction/reflection.ts)：每人三个动态目标候选，日记可提名，另有开局固定目标。 | R6：从经历和需求产生有意义的新目标；复用 P3，目标可调整或放弃而非强制行为。 |
 | A07 | P0 | [persona.ts](../../src/interaction/persona.ts)、[goals.ts](../../src/life/goals.ts)、[settlement.ts](../../src/story/settlement.ts)：特质、习惯和兴趣已能变化，但限预注册特质和特定成长证据；R2 的作者档案/编译不等同完整人格演化。 | R2、R3、R5：区分长期人格、临时状态与信念形成，建立证据和可演化接口；正式设定不由实验数值替代。 |
-| A08 | P0 | [r1-event-appraisal.md](../architecture/r1-event-appraisal.md)、[r2-language-personality.md](../architecture/r2-language-personality.md)、[player/runtime.ts](../../src/player/runtime.ts)：R1/R2 已合并的试验切片不等于正式玩家入口启用。 | 各 R 阶段必须另有正式集成门槛，不能仅以 PR 合并宣告完成。 |
+| A08 | P0 | [r1-event-appraisal.md](../archive/r1-event-appraisal.md)、[r2-language-personality.md](../archive/r2-language-personality.md)、[player/runtime.ts](../../src/player/runtime.ts)：R1/R2 已合并的试验切片不等于正式玩家入口启用。 | 各 R 阶段必须另有正式集成门槛，不能仅以 PR 合并宣告完成。 |
 
 ## B. 动态故事与事件
 
@@ -40,7 +40,7 @@
 | C02 | P1 | 已有重要度、时间半衰、概率回忆和强化，但原文本条目不分模糊、沉睡、真正遗忘等认知状态。 | R5：研究部分记忆、线索唤醒、真正遗忘与长期印象的独立机制；具体分类原设计暂定，须验证。 |
 | C03 | P0 | [daily.ts](../../src/interaction/daily.ts)、[work.ts](../../src/interaction/work.ts)、[speaker-knowledge.ts](../../src/interaction/speaker-knowledge.ts)：保存原话、经历、观察、摘要及说话者知情过滤，但持续演化的主观印象/信念不足。 | R5：主观认知档案，区分客观事实、转述、个人推断及信念；不能将推断升级成事实。 |
 | C04 | P0 | [context.ts](../../src/interaction/context.ts)：成功召回主要进入表达冻结帧，决策与关系系统未普遍消费相关主观认知。 | R3/R4/R5：共享受权限约束的认知证据，避免重复随机抽样和重复结算。 |
-| C05 | P1 | [town/diary.ts](../../src/content/town/diary.ts)、[round2-offline-diary.md](../architecture/round2-offline-diary.md)：本地日记通常组合一两件预写素材，不产生主观记忆摘要；这是第二轮明确选择的离线方案而非违反该方案。 | R5：改善覆盖与主观发展，离线不调用网络、不补造经历，不破坏旧日记。 |
+| C05 | P1 | [town/diary.ts](../../src/content/town/diary.ts)、[round2-offline-diary.md](https://github.com/zonghengtianxiazhouge/shoujo-plan/blob/5b2e27013de1ee9839ce92272dc9474f9d05439b/docs/architecture/round2-offline-diary.md)：本地日记通常组合一两件预写素材，不产生主观记忆摘要；这是第二轮明确选择的离线方案而非违反该方案。 | R5：改善覆盖与主观发展，离线不调用网络、不补造经历，不破坏旧日记。 |
 
 ## D. 小镇、NPC、日常生活
 

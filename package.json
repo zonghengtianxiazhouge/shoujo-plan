@@ -23,7 +23,7 @@
     "diagnose:p4": "node research/p4/replay.mjs",
     "diagnose:r-series": "node --test \"tests/research/r-series-*.test.ts\"",
     "check:pr": "npm run typecheck && npm test",
-    "check": "npm run typecheck && npm test && npm run simulate && npm run simulate:life && npm run simulate:story && npm run simulate:p4",
+    "check": "npm run typecheck && npm test && npm run simulate && npm run simulate:life && npm run simulate:story",
     "desktop:stage": "npm --prefix desktop run prepare:client",
     "desktop:dev": "npm --prefix desktop run dev",
     "desktop:win": "npm --prefix desktop run package:win",

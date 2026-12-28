@@ -43,4 +43,4 @@ node research/r2/run.mjs program research/r2/local-program
 
 **工程核查**：类型检查、82 项相关自动化测试通过；P0 原始记录完整性和 P1 六条路径按原字节重放、零联网；普通与独立 HTML 构建成功，Chromium 离线对白、日记和手动读档冒烟通过。R2 的语料审核、紧预算、合规沉默和沉默读档由新增测试覆盖。
 
-[运行时架构和人工语料审核](../../docs/architecture/r2-language-personality.md) · [外部项目源码与许可证](../../docs/research/r2-language-source-study.md)
+[运行时架构和人工语料审核](../../docs/archive/r2-language-personality.md) · [外部项目源码与许可证](../../docs/research/r2-language-source-study.md)

@@ -70,7 +70,6 @@ test("独立调试世界能恢复同刻队列与小数倍率；青庭不接受�
   before.runBehavior(ENQUEUE_TEST, "queued");
   before.scheduleAt(1010, TEST_EVENT, "same time");
   before.setRate("online", 0.333);
-  before.setRate("offline", 14);
   before.advanceOnline(1);
   before.setPaused(true);
   const snapshot = before.snapshot();

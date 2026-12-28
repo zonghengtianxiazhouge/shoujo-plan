@@ -28,8 +28,7 @@ async function checkout(t:TestContext,which:string|Parameters<typeof town.restor
     const {receipt,reply}=await exchange(s,words,point);
     const replies=packets.filter(p=>p.task==="express");
     assert.equal(replies.length,1);
-    const topics=packets.find(p=>p.task==="understand")?.data.topics;
-    return {id:receipt.scene?.fact,answer:reply.text,topics,episode:replies[0]!.data.episode as Record<string,unknown>};
+    return {id:receipt.scene?.fact,answer:reply.text,episode:replies[0]!.data.episode as Record<string,unknown>};
   }
   return {e,s,ask};
 }
@@ -77,34 +76,6 @@ test("折页上的书价属于书店，不泄露谜底、库存与其他商品�
     assert.equal((await ask(question,tag)).episode.payment,null);
 });
 
-test("一句话拆分两段：本人过去的消费可以问，代查价格的请求不能变成购买记录",async t=>{
-  const e=town.restore(await aftertalkFixture("ordinary")),s=bindMioSession(e,town);
-  t.after(()=>s.close());
-  const a="草莓牛奶不是五块一盒吗",b="你那盒多少钱啊";
-  const c="我刚喝了草莓牛奶",d="帮我查一下牛奶多少钱";
-  const packets:Record<string,unknown>[]=[];
-  s.ordinary({async respond(q){
-    if(q.task==="express")packets.push(q.data);
-    if(q.task!=="understand")return townInteractionMock.respond(q);
-    if(q.data.original===a+" "+b){
-      const key=Object.entries(q.data.topics!).find(([,line])=>String(line).includes("买了盒草莓牛奶"))?.[0];
-      assert.ok(key);
-      return {text:JSON.stringify({items:[{kind:"ask",quote:a},{kind:"ask",quote:b}],
-        scope:{personal:[a],past:[b]},about:{key,quote:b}})};
-    }
-    return {text:JSON.stringify({items:[{kind:"share",quote:c},{kind:"request",quote:d}],
-      scope:{personal:[c],outside:[d]}})};
-  }});
-  const actual=await exchange(s,a+" "+b);
-  assert.match(actual.reply.text,/4 块/);
-  assert.equal(actual.receipt.scene?.fact,moment(e,"happening-tried-milk")!.id);
-  assert.equal(packets[0]?.input,a+"\n"+b);
-  assert.equal(latestTurn(forkSave(e,town.restore)).reply!.text,actual.reply.text);
-  await s.say(c+"，"+d);
-  assert.equal(packets[1]?.input,c);
-  assert.ok(!(packets[1]?.episode as Record<string,unknown>|undefined)?.payment);
-});
-
 test("临时闭店的对照局不把标价当成实付",async t=>{
   const e=town.start(20261206,"aoniwa"),s=bindMioSession(e,town);
   await s.advance(at(7,18,20)-e.nowMs);
@@ -123,7 +94,6 @@ test("同商品复购按日查价，多次读档和跨话题省略追问均不�
   assert.equal(milk.length,2);
   const first=await a.ask("12月8日买的草莓牛奶多少钱？");
   assert.equal(first.id,milk[0]!.fact.id);
-  assert.ok(first.topics);
   assert.equal(first.episode.paidWhen,"12月8日 13:09");
   assert.equal(first.episode.daysAgo,4);
   assert.match(first.answer,/4 块/);
@@ -140,7 +110,6 @@ test("同商品复购按日查价，多次读档和跨话题省略追问均不�
     const miss=await b.ask(day+"买的草莓牛奶多少钱？");
     assert.equal(miss.episode.payment,null,day);
     assert.equal(miss.id,undefined,day);
-    assert.equal(miss.topics,undefined,day);
     assert.doesNotMatch(miss.answer,/\d/);
   }
   const c=await checkout(t,voiceArchive(b.e));
@@ -149,7 +118,6 @@ test("同商品复购按日查价，多次读档和跨话题省略追问均不�
   assert.match((await c.ask("那12.08呢？")).answer,/4 块/);
   const gap=await c.ask("12月9日呢？");
   assert.equal(gap.episode.payment,null);
-  assert.equal(gap.topics,undefined);
   const resumed=await checkout(t,voiceArchive(c.e));
   assert.equal((await resumed.ask("那12月12日呢？")).id,milk[1]!.fact.id);
   await resumed.ask("今天画画了吗？");
@@ -180,7 +148,6 @@ test("没有订阅报信：一张经历也能查真实的两笔成交，查询�
   const original=milk();
   assert.equal(original.length,1);
   const unmarked=await ask("12月12日买的草莓牛奶多少钱？");
-  assert.equal(unmarked.topics,undefined);
   assert.match(unmarked.answer,/5 块/);
   const now=await ask("这回草莓牛奶是多少钱呀？");
   assert.equal(now.episode.paidWhen,"12月12日 13:52");

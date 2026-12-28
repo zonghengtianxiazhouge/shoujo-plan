@@ -3,10 +3,8 @@ import test from "node:test";
 import { bindMioSession } from "../src/app/mio-session.ts";
 import { experiences } from "../src/content/town/experiences.ts";
 import { directPower } from "../src/divine/runtime.ts";
-import { interactionView } from "../src/interaction/state.ts";
 import { storyView, STORY } from "../src/story/runtime.ts";
 import type { StoryState } from "../src/story/types.ts";
-import { recordedHearing } from "../src/model/speech-scope.ts";
 import { at,latestTurn,meetVoice,moment,errands as town } from "./fixtures/lived-stories.ts";
 import { musicGraph } from "./fixtures/linked-stories.ts";
 import { forkSave, rejectEdits } from "./fixtures/world-contract.ts";
@@ -91,35 +89,4 @@ test("疑问、否定、强迫和无关话题均不代替选择；接受补笔�
   const plan=moment(copy,"episode-review")!;
   assert.equal(storyView(copy).active["episode-"+plan.id]?.slot?.action,"homework");
   assert.ok(!moment(copy,"episode-tutor"));
-});
-
-test("用引用原话的菜单键定位亲历；后台编号与偷换原话不能落成一次答复",async t=>{
-  const {e,s}=await notebook();
-  t.after(()=>s.close());
-  const words="你留的那个小圈圈，旁边空了几行呀？";
-  let menu="",current="",bad=false;
-  s.ordinary({async respond(r){
-    if(r.task==="understand"){
-      const topics=r.data.topics as Record<string,string>;
-      menu=JSON.stringify(topics);
-      const key=bad?"f-1":Object.keys(topics).find(k=>topics[k]!.includes("页边"));
-      return {text:JSON.stringify({items:[{kind:"ask",quote:words}],scope:"past",about:{key,quote:words}})};
-    }
-    current=JSON.stringify(r.data.episode);
-    return {text:JSON.stringify({say:"我没数。翻到那一页就能看见。",refs:[]})};
-  }});
-  await s.say(words);
-  assert.match(menu,/页边/);
-  assert.doesNotMatch(menu,/f-\d|莉奈的心情|我参与转发|reason|家庭款/);
-  assert.match(current,/页边/);
-  assert.equal(latestTurn(e).receipt?.scene?.fact,moment(e,"study-outline")!.id);
-  assert.equal(latestTurn(e).reply?.mode,"model");
-  const scene=latestTurn(e).receipt?.scene;
-  assert.deepEqual(latestTurn(forkSave(e,town.restore)).receipt?.scene,scene);
-  bad=true;
-  await s.say(words);
-  const failed=latestTurn(e);
-  assert.equal(failed.reply,null);
-  assert.equal(interactionView(e).jobs["u-"+failed.id]!.status,"failed");
-  assert.throws(()=>recordedHearing({items:[{kind:"ask",quote:words}],scope:"past",about:{key:"s3",quote:"别的事"}},words),/原话/);
 });

@@ -43,6 +43,20 @@ test("表达只走所选线路，不探测故事服务，不按字节或中文�
   assert.equal(Object.values(interactionView(e).turns).at(-1)?.reply?.text,voice.say);
   assert.deepEqual(totals(),{input:0,output:0});
 });
+test("关闭表达或裁断时，旧窗口不再读取已停用的单独服务配置",async t=>{
+  const wire=chatService(t),e=town.start(undefined,"aoniwa"),session=bindMioSession(e,town);
+  t.after(()=>session.close());
+  for(const name of ["express","understand"] as const){
+    wire.disable(name);
+    const overrides={[name]:{provider:local,model:""}};
+    await connectSession(session,"ordinary","base","",assert.fail,local,overrides);
+    session.ordinary();
+    wire.disable();
+    await assert.rejects(connectSession(session,"ordinary","base","",assert.fail,local,overrides),/模型 ID/);
+  }
+  assert.deepEqual(wire.calls.map(c=>[c.probe,c.model]),[[true,"base"],[true,"base"]]);
+});
+
 test("关闭交流不会花掉默认线路的授权，重连后才可回应",async t=>{
   const w=chatService(t),e=town.start(undefined,"aoniwa"),s=bindMioSession(e,town);
   t.after(()=>s.close());

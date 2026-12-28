@@ -38,7 +38,7 @@ Windows 客户端实测，使用隔离新局和本机测试服务。左侧是 #1
 | 诗织 | 1 | 0 | 0 | 1 | 0 | — |
 | 共享连接 | 0 | 0 | 2 | 0 | 0 | — |
 
-本机服务收到 **15 次** 请求，与账本一致。周一千夏、莉奈各做了 1 次交谈决定，澪、诗织都是 0 次，与当天进度中的记录一致。关闭后不抹掉约定，`tests/aoniwa-mind.test.ts` 还检查了两人已经约好的午餐仍会发生。
+本机服务收到 **15 次** 请求，与账本一致。周一千夏、莉奈各做了 1 次交谈决定，澪、诗织都是 0 次，与当天进度中的记录一致。关闭后不抹掉约定，[当前午餐对照](../../../tests/mind-agency.test.ts)另行核对两人已经约好的午餐仍会发生。
 
 ## 05 · 走路与生活互不借用连接
 
@@ -54,4 +54,4 @@ Windows 客户端实测，使用隔离新局和本机测试服务。左侧是 #1
 
 ## 复验
 
-在仓库根用 Node 24 运行 `node --test tests/school-life.test.ts tests/aoniwa-mind.test.ts tests/model-entry.test.ts tests/model-off.test.ts tests/player-discovery.test.ts tests/mind-v24.test.ts`。打包后在交互式 Windows 桌面运行 `node desktop/verify/prologue.mjs --screenshots` 和 `node desktop/verify/first-week.mjs --screenshots`。需使用系统文件对话框。可通过 `SHOUJO_VERIFY_EXE` 指定待测的解包版可执行文件。
+在仓库根用 Node 24 运行 `node --test tests/school-life.test.ts tests/mind-agency.test.ts tests/model-entry.test.ts tests/model-off.test.ts tests/player-discovery.test.ts tests/mind-opening.test.ts`。打包后在交互式 Windows 桌面运行 `node desktop/verify/prologue.mjs --screenshots` 和 `node desktop/verify/first-week.mjs --screenshots`。需使用系统文件对话框。可通过 `SHOUJO_VERIFY_EXE` 指定待测的解包版可执行文件。

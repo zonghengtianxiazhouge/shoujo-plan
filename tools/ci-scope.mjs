@@ -7,7 +7,7 @@ const semantic = [
   /^src\/app\/(?:.*session|mio-connection|model-.*)\.ts$/,
   /^src\/adapters\/(?:.*-runner|offline-simulation|first-meeting|divine-.*|provider-api)\.ts$/,
   /^src\/player\/(?:mio|narrator|runtime|town-entry|model-entry)\.ts$/,
-  /^tools\/(?:(?:life|story|town|p1|p4)-experiment|simulate|town-replay|current-opening|town-acceptance|p4-review)\.ts$/,
+  /^tools\/(?:(?:life|story|town|p1)-experiment|simulate|town-replay|current-opening|town-acceptance)\.ts$/,
   /^(?:tests\/fixtures\/first-meeting\.ts|tools\/p5-joint\.mjs|tools\/ci-evidence\.ts)$/,
 ];
 
