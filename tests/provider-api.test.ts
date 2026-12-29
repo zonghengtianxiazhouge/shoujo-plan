@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  discoverProviderModels,efforts,providerCapacity,providerCompletion,providerEfforts,providerPayload,
+  discoverProviderModels,efforts,providerCapacity,providerCompletion,providerPayload,
   providerPresets as presets,type ProviderConnection,type ModelProtocol,
 } from "../src/adapters/provider-api.ts";
 import { approved,chat,noNetwork } from "./fixtures/model-wire.ts";
@@ -75,26 +75,22 @@ test("只有相符的公开规格或本型号的元数据可用于上下文预�
   }
 });
 
-test("界面可选等级与实际请求构造一致；默认、关闭、强制上限不是同一个选项",()=>{
-  for(const [provider,id,rejected] of [
-    [presets.deepseek,"deepseek-flash",["minimal","medium","xhigh"]],
-    [presets.gemini,"models/gemini-4-hydrogen",["none"]],
-    [presets.gemini,"gemini-3-flash-preview",["none"]],
-    [presets.ollama,"gpt-oss:20b",["none","minimal","xhigh","max"]],
-    [presets.openai,"unit",["max"]],
-    [presets.anthropic,"unit",["minimal"]],
-  ] as const){
-    const unavailable=new Set<string>(rejected);
-    assert.deepEqual(providerEfforts(provider,id),efforts.filter(level=>!unavailable.has(level)));
+test("所有预设的六档原样构造请求，默认不发思考参数",()=>{
+  for(const [name,provider] of Object.entries(presets)){
     for(const effort of efforts){
-      const build=()=>providerPayload({...provider,effort},id,"s","u",64);
-      if(unavailable.has(effort))assert.throws(build);
-      else assert.doesNotThrow(build);
+      if(effort==="none"||effort==="minimal")continue;
+      const id=name==="ollama"?"gpt-oss:20b":"unit";
+      const {body}=providerPayload({...provider,effort},id,"s","u",64);
+      const wire=JSON.parse(JSON.stringify(body));
+      const sent=provider.protocol==="anthropic"?wire.output_config?.effort:
+        provider.protocol==="responses"||name==="openrouter"?wire.reasoning?.effort:wire.reasoning_effort;
+      assert.equal(sent,effort==="default"?undefined:effort,name+" "+effort);
+      if(effort==="default")assert.ok(!("thinking" in wire||"enable_thinking" in wire));
     }
   }
-  assert.deepEqual(providerEfforts({protocol:"chat",baseURL:""},"unit"),["default"]);
-  assert.ok(providerEfforts(presets.ollama,"different").includes("none"));
-  assert.ok(providerEfforts(presets.gemini,"gemini-2.5-flash").includes("none"));
+});
+
+test("默认、关闭、强制上限不是同一个选项",()=>{
   const auto=providerPayload(presets.deepseek,model,"s","u",64);
   const off=providerPayload({...presets.deepseek,effort:"none"},model,"s","u",64);
   assert.ok(!("thinking" in auto.body)&&!("reasoning_effort" in auto.body));
@@ -166,7 +162,7 @@ test("不合格的地址、配置和非桌面凭证不联网；HTTP 错误不回
   for(const baseURL of ["http://service.test/v1","https://alice:pass@service.test","https://service.test/v1?key=q","file:///tmp/local"])
     await assert.rejects(discoverProviderModels({protocol:"chat",baseURL},key,undefined,denied),/地址须使用 HTTPS/);
   await assert.rejects(discoverProviderModels(presets.ollama,approved,undefined,denied),/Windows 桌面版/);
-  await assert.rejects(providerCompletion({...presets.deepseek,effort:"medium"},model,key,"s","u",64,undefined,denied),/DeepSeek 支持/);
+  await assert.rejects(providerCompletion({...presets.deepseek,effort:"invalid" as never},model,key,"s","u",64,undefined,denied),/思考等级无效/);
   assert.equal(calls,0);
   await assert.rejects(discoverProviderModels(presets.deepseek,key,undefined,denied),{message:"服务 HTTP 404"});
   assert.equal(calls,1);

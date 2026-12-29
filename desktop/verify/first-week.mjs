@@ -386,11 +386,16 @@ run("school",async({app,p,loc,click,shot,service,counts})=>{
     assert.equal(await box.count(),0);
   };
   await click("#town-start");
-  await loc("#ordinary-provider").selectOption("custom");
+  await loc("#ordinary-effort").selectOption("max");
+  for(const preset of ["openai","deepseek","kimi","custom"]){
+    await loc("#ordinary-provider").selectOption(preset);
+    assert.equal(await loc("#ordinary-effort").inputValue(),"max");
+    for(const id of ["ordinary","task-express"])
+      assert.deepEqual(await loc("#"+id+"-effort option:enabled").evaluateAll(items=>items.map(o=>o.value)),
+        ["default","low","medium","high","xhigh","max"]);
+  }
   await loc("#ordinary-base").fill(service.url);await loc("#ordinary-model").fill(service.model);
   assert.equal(await box.count(),0);
-  assert.deepEqual(await loc("#ordinary-effort option").evaluateAll(items=>items.map(o=>o.value)),
-    ["default","low","medium","high","xhigh","max"]);
   await loc("#ordinary-effort").selectOption("medium");
   assert.equal(counts.probe,0);await shot("entry");await click("#ordinary-connect");
   await evening(loc);

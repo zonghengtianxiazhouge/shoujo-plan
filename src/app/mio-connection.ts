@@ -163,7 +163,16 @@ async function prepareConnection(scope:ProbeScope,channel:Channel,model:string,k
   if(!unique.size)
     throw Error("这组任务已关闭，请在高级配置里开启需要的任务。");
   async function probe(target:Target){
-    const result=await call(target,"只返回 JSON 对象。","返回 {\"ok\":true}",32,undefined,undefined,undefined,false,true);
+    let result;
+    try{
+      result=await call(target,"只返回 JSON 对象。","返回 {\"ok\":true}",32,undefined,undefined,undefined,false,true);
+    }catch(error){
+      const level=target.provider.effort;
+      if(level&&level!=="default"&&error instanceof Error&&/^服务 HTTP (400|422)$/.test(error.message)){
+        throw Error(error.message+"，服务拒绝了验证请求。请检查模型是否支持思考等级 "+level+"。未自动降档。");
+      }
+      throw error;
+    }
     let ok=false;
     try { ok=JSON.parse(result.text)?.ok===true;} catch { /* Keep provider output out of diagnostics. */ }
     if(!ok)throw new Error("模型没有返回要求的 JSON；请检查模型是否支持文本与结构化指令");

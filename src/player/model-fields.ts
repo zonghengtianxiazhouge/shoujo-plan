@@ -1,7 +1,7 @@
 import {selectModelServices} from "../adapters/desktop-client.ts";
 import {matchesModelProfile,savedModelCredential} from "../adapters/model-profile.ts";
 import type {ModelCredential,ModelFields,ModelProfileInput,ModelProfiles} from "../adapters/model-profile.ts";
-import {discoverProviderModels,providerEfforts,providerPresets,protocolLabels,protocols} from "../adapters/provider-api.ts";
+import {discoverProviderModels,providerPresets,protocolLabels,protocols} from "../adapters/provider-api.ts";
 import type {ModelEffort,ModelProtocol,ProviderConnection} from "../adapters/provider-api.ts";
 import type {Channel,ProviderTask,TaskConnections} from "../app/mio-connection.ts";
 import {tasks} from "../app/model-policy.ts";
@@ -26,26 +26,12 @@ function protocolOptions() {
 export const effortNames:Record<ModelEffort,string>={
   default:"服务默认",none:"关闭",minimal:"最低",low:"低",medium:"中",high:"高",xhigh:"超高",max:"最高",
 };
-// Keep saved values visible even if the player has just changed the service.
-// Silently selecting the first available value would change the request.
-export function showEfforts(select:HTMLSelectElement,service:ProviderConnection,model:string,selected:string,inherit?:string){
-  const allowed=providerEfforts(service,model);
+// Service capabilities are tested on connection. Keep older saved levels intact.
+function showEfforts(select:HTMLSelectElement,selected:string){
   const levels:ModelEffort[]=["default","low","medium","high","xhigh","max"];
   if(selected==="none"||selected==="minimal")levels.push(selected);
-  const choices=levels.map(value=>{
-    const option=new Option(value+" · "+effortNames[value],value);
-    option.disabled=!allowed.includes(value);
-    if(option.disabled)option.text+=value===selected?"（请重选）":"（不可用）";
-    return option;
-  });
-  if(inherit)choices.unshift(new Option(inherit,""));
-  const invalid=!!selected&&!allowed.includes(selected as ModelEffort);
-  if(invalid&&!levels.includes(selected as ModelEffort)){
-    const old=new Option(effortNames[selected as ModelEffort]+"（请重选）",selected);
-    old.disabled=true;choices.push(old);
-  }
-  select.replaceChildren(...choices);select.value=selected;
-  select.setCustomValidity(invalid?"当前服务和型号不支持这个等级，请重新选择。":"");
+  select.replaceChildren(...levels.map(value=>new Option(value+" · "+effortNames[value],value)));
+  select.value=selected;
 }
 function effortField(id:string,task=false) {
   const field=`<label class="settings-field"><span>思考等级</span><select id="${id}-effort"><option value="default">服务默认</option></select></label>`;
@@ -180,12 +166,7 @@ export function bindConnectionFields(node:HTMLElement,channels:readonly Channel[
     }
   }
   function refreshEfforts(channel:Channel,saved?:ModelFields){
-    const model=input(channel+"-model").value.trim();
-    const update=(id:string,level?:ModelEffort)=>{
-      const source=sourceOf(id,channel);
-      const own=input(id+"-model").value.trim();
-      showEfforts(choices(id,"effort"),connection(source),own||(source===channel?model:""),level??effort(id));
-    };
+    const update=(id:string,level?:ModelEffort)=>showEfforts(choices(id,"effort"),level??effort(id));
     update(channel,saved?.root.effort);
     for(const [task] of taskRows[channel])update("task-"+task,saved?.tasks[task]?.effort);
   }
@@ -193,11 +174,11 @@ export function bindConnectionFields(node:HTMLElement,channels:readonly Channel[
     el(id+"-available").replaceChildren();
     setText(el(id+"-model-list-note"),"");
   }
-  function applyProvider(id:string, presetID:keyof typeof providerPresets) {
+  function applyProvider(id:string, presetID:keyof typeof providerPresets,keepEffort=false) {
     const preset=providerPresets[presetID];
     choices(id,"provider").value=presetID;
     choices(id,"protocol").value=preset.protocol;
-    if(!id.startsWith("task-"))choices(id,"effort").value="default";
+    if(!keepEffort&&!id.startsWith("task-"))choices(id,"effort").value="default";
     input(id+"-base").value=preset.baseURL;
     input(id+"-model").value=preset.model;
     input(id+"-key").value="";
@@ -300,13 +281,12 @@ export function bindConnectionFields(node:HTMLElement,channels:readonly Channel[
         for(const field of ["base","key"])input(id+"-"+field).value="";
         clearList(id);
       }
-      else if(Object.hasOwn(providerPresets,value))applyProvider(id,value as keyof typeof providerPresets);
+      else if(Object.hasOwn(providerPresets,value))applyProvider(id,value as keyof typeof providerPresets,true);
       else {
         // Picking “custom” is a new destination, not permission to keep
         // submitting to the previous preset. Editing its address directly
         // still preserves the chosen protocol and model.
         choices(id,"protocol").value="chat";
-        if(!isTask)choices(id,"effort").value="default";
         for(const field of ["base","key","model"])input(id+"-"+field).value="";
         clearList(id);
       }
@@ -361,8 +341,6 @@ export function bindConnectionFields(node:HTMLElement,channels:readonly Channel[
         for(const event of ["input","change"])control.addEventListener(event,()=>{
           touchedProfiles.add(channel);
           if(field==="provider")services(channel);
-          if(field==="model"||field==="base"||field==="protocol"||field==="provider")refreshEfforts(channel);
-          if(field==="effort")choices(id,"effort").setCustomValidity("");
           queueMicrotask(refresh);
         });
       }
