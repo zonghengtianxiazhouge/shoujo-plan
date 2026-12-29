@@ -1,0 +1,36 @@
+少女计划 · 青庭町通学路
+2026-12-29
+
+自然景物沿用 R44f 地块原稿中的以下公共采集素材。场景布局、角色、住宅和本项目新作的权利仍按各自的原许可处理。下列 CC0 1.0 仅适用于列出的公共素材。
+
+Poly Haven
+Charlotte Baglioni、Amal Kumar
+Dirt                       https://polyhaven.com/a/dirt
+Sparse Grass               https://polyhaven.com/a/sparse_grass
+
+Charlotte Baglioni
+Japanese Zelkova Bark      https://polyhaven.com/a/japanese_zelkova_bark
+
+Rob Tuytel、Rico Cilliers
+Fern 02                    https://polyhaven.com/a/fern_02
+Nettle Plant               https://polyhaven.com/a/nettle_plant
+
+Rico Cilliers
+Shrub 03                   https://polyhaven.com/a/shrub_03
+Shrub 04                   https://polyhaven.com/a/shrub_04
+
+ambientCG
+Leaf Set 018               https://ambientcg.com/view?id=LeafSet018
+
+来源许可
+https://polyhaven.com/license
+https://docs.ambientcg.com/license/
+https://creativecommons.org/publicdomain/zero/1.0/
+
+街道标牌文字用 Noto Sans SC 2.04 和 Noto Sans 2.015 绘制。标牌只保留渲染结果。
+Noto Sans SC © 2014–2021 Adobe，保留字体名称 Source
+https://github.com/notofonts/noto-cjk
+Noto Sans © 2022 The Noto Project Authors
+https://github.com/notofonts/latin-greek-cyrillic
+SIL Open Font License 1.1
+https://scripts.sil.org/OFL

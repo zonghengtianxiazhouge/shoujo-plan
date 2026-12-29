@@ -6,13 +6,14 @@ import {drawStream} from './draw-stream.ts';
 import {StreetSun} from './street-sun.ts';
 import {windowCamera,windowCover} from './window-cover.ts';
 import {windowProfiles} from './window-profile.ts';
+import {commuteSlot} from './commute-layout.ts';
 
 type Piece=Plan['items'][number];
 type Band='avenue'|'blossoms'|'fixtures'|'treeLine';
 type Row={record:Piece;min:number;max:number;near:number};
 
 type Plant={id:number;x:number;z:number;min:number;max:number;near:number;fine:number;mid:number;
- level:number;bounds:T.Sphere;visible:boolean};
+ level:number;slot:number;bounds:T.Sphere;visible:boolean};
 type Patch={x:number;z:number;reach:number;rows:Plant[];active:Plant[];bounds:T.Sphere;mode:number;
  range?:{x:number;z:number;clearanceSq:number}};
 
@@ -85,6 +86,8 @@ function* assembleStreet(scene:T.Scene|StreetSun,plan:Plan,shapes:ReadonlyMap<st
    const max=key==='wisteria'?46:crop?57:wood?77:key==='grassTassels'?54:tree?83:orchard?96:hedge?64:key==='dogwoodSprays'?27:36;
    bands[tree||hedge||orchard?'avenue':'blossoms'].push({record:p,min:0,max,near});
    if(tree)bands.treeLine.push({record:[key.replace('tree','distantTree'),x,y,z,angle],min:max,max:wood?354:460,near:0});
+  }else if(key==='herbBed'&&commuteSlot(key,x,z)){
+   bands.fixtures.push({record:p,min:0,max:138,near:0});
   }else if(/^(meadow|rootBed|verge)/.test(key)){
    bands.blossoms.push({record:p,min:0,max:key.startsWith('meadow')?36:27,near:0});
   }else if(/^(fence|stoneFence|cedarFence|fernFence|wallAc|airCabinet|gardenLight|flagstones|streetPlanter|pot\w+|lamp|tvMast|drive|planterWall|flue|wirepole|rainTank|towels|cycle\w*|riverRail|terraceHerbs|crate|yardNet|grate|sewer|poleMirror|crosswalkSign)$/.test(key)){
@@ -154,7 +157,7 @@ function* assembleStreet(scene:T.Scene|StreetSun,plan:Plan,shapes:ReadonlyMap<st
     groups.set(key,patch);
    }
    patch.reach=Math.max(patch.reach,max+side*.5);
-   patch.rows.push({id,x,z,min:min**2,max:max**2,near,fine,mid,level:-1,bounds:new T.Sphere(),visible:false});
+   patch.rows.push({id,x,z,min:min**2,max:max**2,near,fine,mid,level:-1,slot:commuteSlot(k,x,z),bounds:new T.Sphere(),visible:false});
   }
   const stream=steadyBatch(mesh,sight,offset,bounded);
   offset+=records.length;
@@ -166,14 +169,16 @@ function* assembleStreet(scene:T.Scene|StreetSun,plan:Plan,shapes:ReadonlyMap<st
   yield;
  }
  const transform=new T.Matrix4();
- let X=Infinity,Z=Infinity,initialized=false,revision=0;
- function update(x:number,z:number,restore?:Set<Plant>){
-  if((x-X)**2+(z-Z)**2<.043)return;
-  X=x;Z=z;
+ let X=Infinity,Z=Infinity,initialized=false,revision=0,replaced=0;
+ function update(x:number,z:number,slots=0,restore?:Set<Plant>){
+  const changed=replaced!==slots;
+  if(!changed&&(x-X)**2+(z-Z)**2<.043)return;
+  X=x;Z=z;replaced=slots;
   for(const {mesh,patches,active,mark,invalidate} of batches){
    invalidate();
    active.length=0;
    for(const patch of patches){
+    if(changed&&patch.range)patch.range.clearanceSq=0;
     if(!patch.active.length&&Math.max(Math.abs(x-patch.x),Math.abs(z-patch.z))>patch.reach)continue;
     // A treeLine entry has one fixed LOD. Moving less than the closest
     // min/max boundary cannot change any distance decision in this patch.
@@ -192,7 +197,7 @@ function* assembleStreet(scene:T.Scene|StreetSun,plan:Plan,shapes:ReadonlyMap<st
       slack=Math.min(slack,Math.abs(distance-Math.sqrt(p.min)),Math.abs(distance-Math.sqrt(p.max)));
      }
      const fine=restore?restore.has(p):p.level===p.fine||!initialized;
-     const level=d<p.min||d>=p.max?-1:d<(p.near+(fine?1:0))**2?p.fine:p.mid;
+     const level=(p.slot&slots)||d<p.min||d>=p.max?-1:d<(p.near+(fine?1:0))**2?p.fine:p.mid;
      if(level!==p.level){
       if(mesh.castShadow)revision++;
       patch.mode=0;
@@ -239,24 +244,24 @@ function* assembleStreet(scene:T.Scene|StreetSun,plan:Plan,shapes:ReadonlyMap<st
  attach(scene,material,canopy);
  function visit(to:T.Scene|StreetSun,wall:T.Material,leaves:T.Material){
   const fine=new Set<Plant>();
-  let x:number,z:number;
+  let x:number,z:number,oldSlots:number;
   let attached=false;
   return {
-   update(u:number,v:number){
+   update(u:number,v:number,slots=0){
     if(!attached){
      // A visit may have been assembled during an earlier idle interval.
      // Snapshot the observer's actual departure point, not its old camera.
-     x=X;z=Z;
+     x=X;z=Z;oldSlots=replaced;
      for(const {active} of batches)for(const patch of active)for(const p of patch.active)
       if(p.level===p.fine&&p.fine!==p.mid)fine.add(p);
      attach(to,wall,leaves);attached=true;
     }
-    update(u,v);
+    update(u,v,slots);
    },
    dispose(){
     if(attached){
      attach(scene,material,canopy);attached=false;
-     if(Number.isFinite(x))update(x,z,fine);
+     if(Number.isFinite(x))update(x,z,oldSlots,fine);
     }
     leaves.dispose();
    },

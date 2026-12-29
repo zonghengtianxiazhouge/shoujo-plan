@@ -1,3 +1,5 @@
+import {commuteDetail} from "./commute-detail.ts";
+import {roadside} from "./commute-layout.ts";
 import { travelCheck } from "./travel-check.ts";
 import {townQuality,defaultQuality,type Quality} from "../quality.ts";
 import {alongRail,shift} from './geography.ts';
@@ -112,7 +114,7 @@ export function crowdFinishes(shapes:Iterable<T.BufferGeometry>){
 // Observation and a walk never submit at the same time. All pixels of
 // Contact's two scratch targets are rewritten on each draw. Keep the
 // camera-dependent light maps and mirrors separate, never the final frame.
-type TownResources={contact:Contact|undefined;lamps:T.DataTexture;level:Quality};
+type TownResources={contact:Contact|undefined;lamps:T.DataTexture;level:Quality;commute?:ReadonlyMap<string,T.Group>};
 export function townPass(render:T.WebGLRenderer,plan:Plan,shared?:TownResources){
  const contact=shared?shared.contact:render.extensions.has(floatTarget)?new Contact():undefined;
  const scene=new T.Scene();
@@ -221,11 +223,13 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  }
  const pass=prepared?.pass??townPass(render,plan,borrowed?.resources);
  const {scene,contact,day,sky,clock,axis,light,hemi,fog}=pass;
- // The scene and all its transforms live for the whole visit. No grade
- // change reloads meshes, alters traffic, or resets the character clock.
+ // Switching grades preserves the base scene, traffic and character clock.
+ // Only the optional street detail can load on entering the top grade.
  let budget:(typeof townQuality)[Quality]=townQuality[defaultQuality];
- const resources:TownResources={contact,lamps:day.lamps,level:defaultQuality};
+ const commute=commuteDetail(scene,day,clock,axis,borrowed?.resources.commute);
+ const resources:TownResources={contact,lamps:day.lamps,level:defaultQuality,commute:commute.models};
  const cadence=new LightCadence();
+ let slots=0;
  const anchor=new T.Vector3(),sun=new T.Vector3();
  function quality(level:Quality){
   resources.level=level;
@@ -487,8 +491,15 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   if(hour>=8&&hour<17)for(const fan of fans)fan.rotation.y+=dt*(1.864+Math.sin(fan.position.z)*.224);
   if(mill)mill.rotation.z+=dt*(rain?.447:.328);
   if(rotor)rotor.rotation.y+=dt*(2.24+Math.sin(clock.value*.733)+(rain?1.91:0));
-  (visit??scenery).update(x,z);
-  if(ranges(x,z))pass.street.fixedChanged();
+  const active=commute.update(resources.level,x,z);
+  (visit??scenery).update(x,z,active);
+  if(ranges(x,z)||active!==slots)pass.street.fixedChanged();
+  if(active!==slots){
+   slots=active;
+   day.uniforms.roofCenter.value.setScalar(Infinity);
+   day.uniforms.below.value.setScalar(Infinity);
+   cadence.reset();
+  }
   doorways(point,dt,cut,corridor);
   const announcement=shapes.get('railNote'+traffic.announcement)!;
   for(const sign of notices)sign.geometry=announcement;
@@ -593,14 +604,14 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
    day.sample(render,scene,x,y,z,cadence.local);
    day.uniforms.sheen.value=0;
    day.uniforms.frontView.value=null;day.uniforms.frontPlane.value.w=0;
-   corners.view(render,cam,budget.reflections);
+   corners.view(render,cam,budget.reflections,!!(slots&roadside));
    const vanityVisible=!!contact&&(cam.position.x-gx)*Math.cos(vanityYaw)>(cam.position.z-gz)*Math.sin(vanityYaw)&&cam.position.distanceToSquared(glass.position)<22;
    const riverVisible=!!(water&&distantWater&&budget.reflections&&water.view(cam));
    scenery.sight?.view(cam,x,z);
    if(budget.reflections){
     wetStreet?.view(render,scene,cam);
     // A subsequent water or vanity pass may see another part of the facade.
-    windows?.view(render,scene,cam,cadence.local,vanityVisible||riverVisible?undefined:scenery.sight?.windows(cam),train);
+    windows?.view(render,scene,cam,cadence.local,vanityVisible||riverVisible?undefined:scenery.sight?.windows(cam),train,commute.windows());
    }
    glass.visible=vanityVisible;
    if(glass.visible)glass.getReflectionCamera(cam).layers.enable(walkerLayer);
@@ -632,6 +643,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   };
  }
  function dispose(){
+  commute.dispose();
   visit?.dispose();
   if(borrowed)contact?.quality(borrowed.resources.level);
   opaque?.dispose();

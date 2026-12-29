@@ -6,6 +6,8 @@ import {openWindow} from './window-cover.ts';
 import type {Daylight} from './daylight.ts';
 import type {Plan} from './path.ts';
 
+export type WindowPane={center:T.Vector3;normal:T.Vector3;box:T.Box3;large:boolean;outer:T.Box3;rigid?:boolean|undefined};
+
 // A shopfront (or corridor) can have many separate panes on a single
 // plane. Render only one outward view, only when close to a large pane.
 // Both the player outside and a visitor inside see their own surroundings.
@@ -44,21 +46,22 @@ export function frontWindows(plan:Plan,shapes:Map<string,T.BufferGeometry>,day:D
  const samples:T.Box3[]=[],stationary:T.Box3[]=[],surface=new T.Plane(),trainBox=new T.Box3();
  const sampled=(box:T.Box3)=>box.intersectsPlane(surface)&&frustum.intersectsBox(box);
  let cropped=false;
- let last:typeof panes[number]|undefined;
+ let last:WindowPane|undefined;
  const viewAt=new T.Matrix4(),framing=new T.Matrix4();
- function view(renderer:T.WebGLRenderer,scene:T.Scene,cam:T.PerspectiveCamera,refresh:boolean,hidden?:Uint8Array,train?:T.Group){
+ function view(renderer:T.WebGLRenderer,scene:T.Scene,cam:T.PerspectiveCamera,refresh:boolean,hidden?:Uint8Array,train?:T.Group,fronts:readonly WindowPane[]=[]){
   cam.updateMatrixWorld();
   frustum.setFromProjectionMatrix(clip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
   cam.getWorldDirection(axis);
   let score=0,gain=0;
   let pane:typeof last;
-  for(const item of panes){
+  for(const group of [panes,fronts])for(const item of group){
    if(!item.large)continue;
    const {center,normal,box}=item;
    offset.subVectors(cam.position,center);
    if(offset.lengthSq()>17**2||!frustum.intersectsBox(box))continue;
    const distance=box.distanceToPoint(cam.position);
    const side=offset.dot(normal);
+   if(group===fronts&&side<=0)continue;
    const fade=T.MathUtils.smoothstep(Math.abs(side),.115,.491)*(1-T.MathUtils.smoothstep(distance,7.4,12));
    const vote=fade*(1.2-offset.normalize().dot(axis))/(1+distance);
    if(vote<=score)continue;
@@ -93,6 +96,9 @@ export function frontWindows(plan:Plan,shapes:Map<string,T.BufferGeometry>,day:D
     if(rigid)stationary.push(box);
    }
    for(const box of sliders)if(sampled(box))samples.push(box);
+   // The worker indexes the base plan only. Include the full swept depth
+   // of the sliding panes in each new sash, outside the worker mask.
+   for(const {outer} of fronts)if(sampled(outer))samples.push(outer);
    // No pane can look up this plane. In particular, an opaque wall
    // can cover the winning pane. Do not cache a skipped view as drawn.
    if(!samples.length){last=undefined;return;}

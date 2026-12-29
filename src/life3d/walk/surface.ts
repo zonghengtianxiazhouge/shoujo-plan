@@ -23,7 +23,7 @@ export const noise=`
 `;
 // The texels here are procedural. Compute the principal axes of a pixel in
 // surface metres once, before material branches, then reuse them at each scale.
-const surfaceFilter=`
+export const surfaceFilter=`
  vec4 grainFootprint(vec2 dx,vec2 dy){
   vec2 variance=dx*dx+dy*dy;
   float crossTerm=dx.x*dx.y+dy.x*dy.y;
@@ -54,15 +54,44 @@ const surfaceFilter=`
 // The directional shadow camera follows the player. Its rectangular boundary
 // can cross the middle of one facade. Fade only direct sun shadows over the
 // outer 10% of the map, using the actual (possibly reused) projection.
-const townLights=T.ShaderChunk.lights_fragment_begin.replace(
+export const townLights=T.ShaderChunk.lights_fragment_begin.replace(
  "directionalLightShadow.shadowIntensity",
  "directionalLightShadow.shadowIntensity * sunCoverage( vDirectionalShadowCoord[ i ] )"
 );
-const sunCoverage=`
+export const sunCoverage=`
  float sunCoverage(vec4 coord){
   vec2 edge=abs(coord.xy/coord.w-.5);
   return 1.-smoothstep(.4,.5,max(edge.x,edge.y));
  }
+`;
+// The new road surface and the rest of the town share a single wet pass.
+export const wetPavement=`
+  if(wet>.5&&sheen>.01&&dist<34.&&N.y>.81&&aperture>.621){
+   // Water collects in hollows; the high, jointed tiles of the
+   // pedestrian way should never turn into a second sheet of glass.
+   vec2 wetPos=p*vec2(1.,1.742);
+   float skin=kind==7?1.:kind==8?.542:.397;
+   float pool=smoothstep(.594,.82,grain(wetPos*.731)+.26*grain(p*3.26)+.077*grit);
+   float puddle=skin*(.128+.468*pool)*(.376+.651*sqrt(fresnel))*(1.-smoothstep(19.,34.,dist));
+   vec4 proj=probe*vec4(site.x,-site.z,0.,1.);
+   vec2 uv=proj.xy/max(.01,proj.w);
+   float edge=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
+   float drift=grain(p*vec2(7.,13.))-.5;
+   vec2 cell=p*1.731,origin=floor(cell);
+   float seed=valueAt(origin);
+   vec2 q=fract(cell)-vec2(.228+.532*seed,.214+.547*valueAt(origin+37.));
+   float t=fract(tick*1.513+valueAt(origin+9.65));
+   float front=length(q)-.243*t;
+   float wave=(1.-smoothstep(.0,.027,abs(front)))*(1.-t);
+   float ring=(1.-smoothstep(.0,.014,abs(front+.047)))*.49*(1.-t);
+   float rings=(wave+ring)*pool*(1.-smoothstep(5.,13.,dist));
+   uv+=vec2(.0034*grit,.024*drift+.005*grit)*(1.-pool*.617)+q*.129*rings;
+   vec3 wetSky=texture2D(pavement,uv).rgb;
+   wetSky+=texture2D(pavement,uv+vec2(.001,-.006)).rgb;
+   wetSky+=texture2D(pavement,uv+vec2(-.001,.006)).rgb;
+   outgoingLight=mix(.764*outgoingLight,wetSky/3.,puddle*smoothstep(.0,.066,edge));
+   outgoingLight+=.093*vec3(.49,.61,.716)*rings*(1.-.721*dusk);
+  }
 `;
 const coats=`
  vec3 N=inverseTransformDirection(normal,viewMatrix),A=abs(N);
@@ -241,32 +270,7 @@ const coats=`
    outgoingLight+=vec3(.019,.021,.021)*near*smoothstep(.783,.91,surfaceGrain(p,118.21,footprint));
   }
   outgoingLight+=pow(spec,18.)*vec3(.026,.033,.043);
-  if(wet>.5&&sheen>.01&&dist<34.&&N.y>.81&&aperture>.621){
-   // Water collects in hollows; the high, jointed tiles of the
-   // pedestrian way should never turn into a second sheet of glass.
-   vec2 wetPos=p*vec2(1.,1.742);
-   float skin=kind==7?1.:kind==8?.542:.397;
-   float pool=smoothstep(.594,.82,grain(wetPos*.731)+.26*grain(p*3.26)+.077*grit);
-   float puddle=skin*(.128+.468*pool)*(.376+.651*sqrt(fresnel))*(1.-smoothstep(19.,34.,dist));
-   vec4 proj=probe*vec4(site.x,-site.z,0.,1.);
-   vec2 uv=proj.xy/max(.01,proj.w);
-   float edge=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
-   float drift=grain(p*vec2(7.,13.))-.5;
-   vec2 cell=p*1.731,origin=floor(cell);
-   float seed=valueAt(origin);
-   vec2 q=fract(cell)-vec2(.228+.532*seed,.214+.547*valueAt(origin+37.));
-   float t=fract(tick*1.513+valueAt(origin+9.65));
-   float front=length(q)-.243*t;
-   float wave=(1.-smoothstep(.0,.027,abs(front)))*(1.-t);
-   float ring=(1.-smoothstep(.0,.014,abs(front+.047)))*.49*(1.-t);
-   float rings=(wave+ring)*pool*(1.-smoothstep(5.,13.,dist));
-   uv+=vec2(.0034*grit,.024*drift+.005*grit)*(1.-pool*.617)+q*.129*rings;
-   vec3 wetSky=texture2D(pavement,uv).rgb;
-   wetSky+=texture2D(pavement,uv+vec2(.001,-.006)).rgb;
-   wetSky+=texture2D(pavement,uv+vec2(-.001,.006)).rgb;
-   outgoingLight=mix(.764*outgoingLight,wetSky/3.,puddle*smoothstep(.0,.066,edge));
-   outgoingLight+=.093*vec3(.49,.61,.716)*rings*(1.-.721*dusk);
-  }
+  ${wetPavement}
  }else if(landscape&&kind==52){
   // Coarse and fine recycled rubber, worn smoother along the centre
   // of each lane, outside the hand-painted lane dividers.

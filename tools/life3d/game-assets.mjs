@@ -1,10 +1,11 @@
 import {readFile,realpath,rm,writeFile,lstat} from "node:fs/promises";
 import {dirname,join,relative} from "node:path";
 import {artFiles} from "../../src/life3d/atelier-list.ts";
+import {commuteFiles} from "../../src/life3d/walk/commute-layout.ts";
 
-// Only the town, its four actors and the track uniform ship to players.
+// The registered detail layer is loaded separately on the school route.
 // The historical workshop scenes remain source material, never a quality tier.
-export const townModels=["town.glb","training.glb","mio.glb",
+export const townModels=["town.glb",...commuteFiles.map(item=>item.file),"training.glb","mio.glb",
   ...["chinatsu","new_friend","rina"].map(id=>"characters/"+id+"/rigged.glb")];
 export const townData=["motions.json","places.json","plan.json"];
 

@@ -1,6 +1,7 @@
 import {ArrayCamera,BufferAttribute,Frustum,InstancedMesh,Matrix4,Mesh,Vector3,type BufferGeometry,type Camera,type FrustumArray,type PerspectiveCamera} from 'three';
 import {margin,maxEye,reachSlack,type Panel,type Point3,type SightMap,type SightReply} from './sight-cones.ts';
 import type {Plan} from './path.ts';
+import {commuteSlot} from './commute-layout.ts';
 
 type Placement={record:Plan['items'][number];near:number;max?:number};
 type GeometryMap=ReadonlyMap<string,BufferGeometry>;
@@ -88,7 +89,9 @@ export function makeSightMap(plan:Plan,shapes:GeometryMap,groups:readonly Placem
  const cache=new Map<string,Panel[]>(),blocks:SightMap['blocks']=[];
  for(const [name,x,y,z,yaw] of plan.items){
   // These are the opaque shells, never the sliding panels or glass.
-  if(!shell.test(name))continue;
+  // The optional street fronts have different openings. The worker can
+  // outlive a quality change, so never use the old walls to hide scenery.
+  if(!shell.test(name)||commuteSlot(name,x,z))continue;
   if(!cache.has(name))cache.set(name,solidPanels(shapes.get(name)!));
   const panels=cache.get(name)!;
   if(panels.length)blocks.push({x,y,z,yaw,panels});

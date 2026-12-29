@@ -1,6 +1,7 @@
 import * as T from 'three';
 import type {Plan} from './path.ts';
 import type {Daylight} from './daylight.ts';
+import {laneMirror} from './commute-layout.ts';
 
 // Layer 0 is the town, 1 the roof survey and 2 the lamp pass. A
 // first-person camera must not see the back of the player's own eyes,
@@ -17,6 +18,8 @@ export function roadMirrors(scene:T.Scene,plan:Plan,lens:T.BufferGeometry,day:Da
  const clip=new T.Matrix4(),eye=new T.Vector3(),projection=new T.Matrix4();
  const frustum=new T.Frustum();
  const lensIndex={value:-1};
+ const records=plan.items.filter(([name])=>name==='junctionLens');
+ const laneIndex=records.length;
  const mat=new T.ShaderMaterial({
   uniforms:{
    live:{value:target.texture},project:{value:projection},lensIndex,
@@ -51,7 +54,7 @@ export function roadMirrors(scene:T.Scene,plan:Plan,lens:T.BufferGeometry,day:Da
      vec4 q=project*vec4(r,0.);
      vec2 uv=.5+.5*q.xy/max(.01,q.w);
      float edge=1.-smoothstep(.461,.5,max(abs(uv.x-.5),abs(uv.y-.5)));
-     float amount=edge*(1.-smoothstep(12.,17.,dist));
+     float amount=edge*(1.-smoothstep(12.,id==${laneIndex}?26.:17.,dist));
      tint=mix(tint,texture2D(live,uv).rgb,amount);
     }
     float rim=pow(1.-max(dot(V,N),0.),4.);
@@ -60,7 +63,7 @@ export function roadMirrors(scene:T.Scene,plan:Plan,lens:T.BufferGeometry,day:Da
     #include <colorspace_fragment>
    }`
  });
- const records=plan.items.filter(([name])=>name==='junctionLens');
+ records.push(laneMirror);
  const glass=new T.InstancedMesh(lens,mat,records.length);
  const attr=lens.getAttribute('position');
  const axis=new T.Vector3(),v=new T.Vector3();
@@ -74,17 +77,20 @@ export function roadMirrors(scene:T.Scene,plan:Plan,lens:T.BufferGeometry,day:Da
   const center=new T.Vector3(x,y,z).addScaledVector(normal,radius);
   return {normal,bounds:new T.Sphere(center,.35)};
  });
+ glass.computeBoundingSphere();
+ glass.count--;
  glass.name='junctionLens';scene.add(glass);
- function view(renderer:T.WebGLRenderer,cam:T.PerspectiveCamera,reflections:boolean){
+ function view(renderer:T.WebGLRenderer,cam:T.PerspectiveCamera,reflections:boolean,corner=false){
+  glass.count=mirrors.length-(corner?0:1);
   lensIndex.value=-1;
   if(!reflections)return;
   cam.updateMatrixWorld();
   frustum.setFromProjectionMatrix(clip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
-  for(let i=0;i<mirrors.length;i++){
+  for(let i=0;i<glass.count;i++){
    const {normal,bounds}=mirrors[i]!;
    const p=bounds.center;
    eye.subVectors(p,cam.position);
-   if(eye.lengthSq()>17.3**2||eye.dot(normal)>=-.04||!frustum.intersectsSphere(bounds))continue;
+   if(eye.lengthSq()>(i===laneIndex?26.3:17.3)**2||eye.dot(normal)>=-.04||!frustum.intersectsSphere(bounds))continue;
    probe.position.copy(p).addScaledVector(normal,.034);
    probe.lookAt(eye.normalize().reflect(normal).add(probe.position));
    probe.updateMatrixWorld();
