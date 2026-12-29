@@ -214,12 +214,30 @@ def garden_patch(grid,selected,frame,style,maps,outlines):
         mass*=.82
     # Source samples have the same tiling and light response as GardenLawn.
     # The linear tint is folded into the colour texture for these cells only.
-    uv=cv2.remap(grid[:,:,6:8].astype('f'),gx,gz,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)
-    paint=cv2.remap(grid[:,:,8:11].astype('f'),gx,gz,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)
+    # Reuse the exact diagonal and barycentric weights of the original sod.
+    # At 34 texels per cell, a 1/32-pixel remap table would repeat two samples.
+    def interpolate():
+        data=grid[:,:,6:11].astype('f')
+        out=np.empty((h,w,5),dtype='f')
+        for start in range(0,h,96):
+            rows=slice(start,start+96)
+            a,b=gx[rows].astype('i'),gz[rows].astype('i')
+            s=gx[rows]-a.astype('f')
+            t=gz[rows]-b.astype('f')
+            lower=s+t>1.
+            out[rows]=(data[b+lower,a+lower]*np.abs(1.-s-t)[...,None]+
+                       data[b,a+1]*np.minimum(s,1.-t)[...,None]+
+                       data[b+1,a]*np.minimum(t,1.-s)[...,None])
+        return out
+    def filtered(tile):
+        wrapped=cv2.copyMakeBorder(tile,2,2,2,2,cv2.BORDER_WRAP)
+        return cv2.GaussianBlur(wrapped,(5,5),.94)[2:-2,2:-2]
+    samples=interpolate()
+    uv,paint=samples[:,:,:2],samples[:,:,2:]
     source,relief=maps[True]
-    turf=sample(cv2.GaussianBlur(source,(5,5),.94),uv[:,:,0],uv[:,:,1])
+    turf=sample(filtered(source),uv[:,:,0],uv[:,:,1])
     lawn=(turf+14.025)*np.maximum(.001,paint)**(1/2.4)-14.025
-    old=sample(cv2.GaussianBlur(relief,(5,5),.94),uv[:,:,0],uv[:,:,1])
+    old=sample(filtered(relief),uv[:,:,0],uv[:,:,1])
     chips,rough=maps[False]
     gravel=sample(chips,x/2.36,z/2.36)
     stones_normal=sample(rough,x/2.36,z/2.36)
@@ -326,18 +344,24 @@ def courts(m,grid,faces,nx,houses,sources,road,beds):
         vertices[:,7]=pad+step*(ids//nx-j0)
         vertices[:,8:11]=1.
         cells.append((color,normals,vertices,idx))
-    width=sum(c.shape[1] for c,*_ in cells)
-    height=max(c.shape[0] for c,*_ in cells)
-    color=np.zeros((height,width,3),dtype='u1')
-    normals=np.full_like(color,(128,128,255))
+    # Give each island a gutter in addition to its baked feather. Continue
+    # the shorter court all the way down: its lowest UVs otherwise fetch black
+    # from the unused rectangle at oblique angles and in coarse mip levels.
+    gutter=9
+    width=sum(c.shape[1]+2*gutter for c,*_ in cells)
+    height=max(c.shape[0] for c,*_ in cells)+2*gutter
+    color=np.empty((height,width,3),dtype='u1')
+    normals=np.empty_like(color)
     base=offset=0
     pts=[];idx=[]
     for c,n,v,i in cells:
-        h,w=c.shape[:2]
-        color[:h,offset:offset+w]=c
-        normals[:h,offset:offset+w]=n
-        v[:,6]=(v[:,6]+offset)/width
-        v[:,7]/=height
+        h=c.shape[0]
+        w=c.shape[1]+2*gutter
+        for atlas,tile in ((color,c),(normals,n)):
+            atlas[:,offset:offset+w]=cv2.copyMakeBorder(
+                tile,gutter,height-gutter-h,gutter,gutter,cv2.BORDER_REPLICATE)
+        v[:,6]=(v[:,6]+offset+gutter)/width
+        v[:,7]=(v[:,7]+gutter)/height
         pts.append(v)
         idx.append(i+base)
         base+=len(v)
