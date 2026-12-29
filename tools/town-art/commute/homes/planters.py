@@ -1,7 +1,7 @@
 """Window and rail planters. Dimensions in aperture coordinates, no loose leaf cards."""
 from math import cos, pi, sin
 from random import Random
-from model import O, add, mul, tone
+from model import O, Y, Batch, Frame, add, cross, mul, rgb, sub, tone, unit
 
 # Vessel, lip, leaf base, leaf tips, blossom. Pigment changes with the household,
 # while a shared leaf shader keeps all the plants under the same sky.
@@ -98,74 +98,264 @@ def pot(p,w,style,rail,rng):
     return top
 
 
-def leaf(p,base,a,length,width,rise,arch,c,rng):
-    # A simple convex eight-point outline follows the curved midrib. A shared
-    # vertex fan gives a single silken surface instead of two flat triangles.
-    forward=(cos(a),0,sin(a))
-    side=(-sin(a),0,cos(a))
-    if forward[2]<-.5:
-        length=min(length,max(.045,(base[2]+.139)/-forward[2]))
-    twist=rng.uniform(-.4,.4)
-    skew=rng.uniform(-.082,.082)
-    samples=[(0,.483),(0,0),(.728,.247),(1,.527),(.645,.793),(0,1),
-             (-.595,.819),(-.965,.561),(-.783,.254)]
-    pts=[]
-    for lateral,t in samples:
-        lift=rise*t+arch*sin(pi*t)+width*(twist*lateral-.189*abs(lateral))
-        v=add(mul(forward,length*t),mul(side,width*lateral+skew*length*sin(pi*t)))
-        pts.append(add(base,add(v,(0,lift,0))))
-    p.blade(pts,c,[1.19,.604,.73,.898,1.041,1.207,.922,.856,.758],
-            [(.5+.458*u,.032+.931*t) for u,t in samples])
+def mix(a,b,t):
+    """Interpolate pigments in the same linear space as the glTF vertex colours."""
+    return add(mul(rgb(a),1-t),mul(rgb(b),t))
 
 
-def bloom(p,tip,color,rng):
-    m=p.yaw(tip,rng.uniform(-.88,.88)).tilt(O,rng.uniform(-.84,-.25))
-    r=rng.uniform(.024,.038)
-    phase=rng.random()*pi
+def surface(p,rows):
+    """A tapered, indexed strip, with continuous normals across the midrib."""
+    batch=p.batches.setdefault('foliage',Batch())
+    offset=len(batch.vertices)
+    vs=[]
+    faces=[]
+    for row in rows:
+        current=list(range(len(vs),len(vs)+len(row)))
+        if vs:
+            if len(prev)==1:
+                faces.extend((prev[0],b,a) for a,b in zip(current,current[1:]))
+            elif len(current)==1:
+                faces.extend((a,b,current[0]) for a,b in zip(prev,prev[1:]))
+            else:
+                for a,b,c,d in zip(prev,prev[1:],current,current[1:]):
+                    faces.extend(((a,b,d),(a,d,c)))
+        vs.extend(row)
+        prev=current
+    normals=[O]*len(vs)
+    for i,j,k in faces:
+        a,b,c=vs[i][0],vs[j][0],vs[k][0]
+        n=unit(cross(sub(b,a),sub(c,a)))
+        for v in (i,j,k):
+            normals[v]=add(normals[v],n)
+            batch.indices.append(offset+v)
+    for (pos,uv,color),n in zip(vs,normals):
+        batch.vertices.append((*p.point(pos),*p.vector(unit(n)),*uv,*color))
+
+
+def leaf(p,base,angle,length,slope,pigment,rng,fine):
+    # A bent, asymmetric lamina with its own tilt around the growing axis.
+    # Larger leaves have a distinct raised vein and a longer rolled tip.
+    axis=unit((cos(angle),slope,sin(angle)))
+    lateral=unit(cross(axis,Y))
+    normal=cross(lateral,axis)
+    twist=-cos(angle)*rng.uniform(.32,.95)+rng.uniform(-.31,.29)
+    side=add(mul(lateral,cos(twist)),mul(normal,sin(twist)))
+    up=cross(side,axis)
+    width=length*rng.uniform(.295,.427)
+    roll=rng.uniform(-.21,.21)
+    skew=rng.uniform(-.126,.126)
+    spring=rng.uniform(.113,.194)
+    broad=fine and length>.097
+    if broad:
+        profile=((0,0),(.066,.422),(.166,.712),(.318,.932),(.487,1),(.642,.9),(.775,.681),(.912,.307),(1,0))
+    elif fine:
+        profile=((0,0),(.174,.64),(.39,.978),(.61,.913),(.805,.58),(1,0))
+    else:
+        profile=((0,0),(.219,.772),(.488,1),(.782,.601),(1,0))
+    rows=[]
+    for t,r in profile:
+        row=[]
+        arc=sin(pi*t)
+        along=add(mul(axis,length*t),mul(side,length*skew*arc))
+        center=add(base,add(along,mul(up,spring*length*arc*(1.13-.294*t))))
+        ink=mix(pigment,0xC9D66C,.026+.204*t*t)
+        cols=(-1,-.023,.023,1) if broad else (-1,0,1)
+        for u in cols if r else (0,):
+            crease=width*r*(roll*u*(2*t-1)-.202*abs(u))
+            x=width*r*u*(1+.089*u*sin(pi*t*2))
+            pos=add(center,add(mul(side,x),mul(up,crease)))
+            light=(.664+.462*t)*(.91+.084*u if abs(u)>.3 else 1.19)
+            row.append((pos,(.5+.459*u*r,.026+.935*t),tone(ink,light)))
+        rows.append(row)
+    surface(p,rows)
+
+
+def shoot(p,base,offset,bow,color,steps,radius):
+    """Taper a stem along an arc. Child shoots start at actual arc vertices."""
+    pts=[base]
+    for j in range(1,steps+1):
+        t=j/steps
+        pos=add(base,add(mul(offset,t),mul(bow,4*t*(1-t))))
+        p.pipe(pts[-1],pos,radius*(1-.46*t),tone(color,.81+.33*t),'fabric',n=3,caps=False)
+        pts.append(pos)
+    return pts
+
+
+def blossom(p,tip,axis,color,r,rng,fine):
+    """Cupped five-petal bloom. The throat and pollen dome face the sky together."""
+    m=p.yaw(tip,axis).tilt(O,-rng.uniform(.256,.791)).roll(O,rng.random()*pi)
+    throat=mix(color,0xE08649,.49)
+    edge=mix(color,0xFFF5DB,.397)
+    profile=((.042,0),(.254,.258),(.563,.454),(.786,.429),(.942,.284),(1,0)) if fine else (
+             (.043,0),(.396,.342),(.747,.433),(1,0))
     for j in range(5):
-        petal=m.roll(O,phase+j*2*pi/5)
-        outline2=((-0.17,.07),(.25,.157),(.427,.664),(.193,.983),(-.144,1),(-.435,.682))
-        petal.face([(x*r,y*r,.103*r*y) for x,y in outline2],color,'foliage',
-                   shade=[.721,.766,1.01,1.151,1.081,.942],
-                   uv=[(.5+.71*x,y*.918) for x,y in outline2])
-    m.face([(.276*r*cos(j*pi/4),.276*r*sin(j*pi/4),.003) for j in range(8)],
-           0xF2B961,'foliage',uv=[(.5,.5)]*8)
+        q=m.roll(O,2*pi*j/5+rng.uniform(-.049,.049))
+        size=r*rng.uniform(.88,1.09)
+        curl=rng.uniform(.168,.321)
+        rows=[]
+        for t,w in profile:
+            row=[]
+            c=mix(throat,color,t/.6) if t<.6 else mix(color,edge,(t-.6)/.4)
+            for u in ((-1,0,1) if w else (0,)):
+                spread=w*u+.055*sin(pi*t)*t
+                height=curl*t*t+.152*abs(u)*w+.083*u*w+.056*sin(t*pi*1.72)
+                point=mul((spread,t,height),size)
+                # Sample the smooth outer margin of the leaf map for petals.
+                row.append((point,(.194+u*.123,.13+.733*t),tone(c,.864+.226*t+.076*u)))
+            rows.append(row)
+        surface(q,rows)
+    # Raised calyx behind the flower and a fluted two-tone pollen centre.
+    m.pipe((0,0,-.116*r),(0,0,.061*r),.154*r,0x82984D,'fabric',n=6)
+    def button(origin,rad,c,n):
+        top=add(origin,(0,0,.676*rad))
+        pts=[top]+[add(origin,(rad*cos(i*2*pi/n),rad*sin(i*2*pi/n),0)) for i in range(n)]
+        m.blade(pts,c,[1.314]+[.816+.136*sin(i*1.76) for i in range(n)],[(.5,.295)]*(n+1))
+    button((0,0,.058*r),.224*r,0xF5AE37,9)
+    if fine:
+        for j in range(5):
+            a=j*2*pi/5
+            button((.13*r*cos(a),.13*r*sin(a),.124*r),.063*r,0xFFE888,5)
 
 
-def sprig(p,root,height,angle,colors,star,rng):
-    dark,lime,petal=colors
-    stem=tone(dark,.748)
-    prev=root
-    radius=rng.uniform(.018,.049)
-    pitch=rng.uniform(.77,1.394)
-    for j,t in enumerate((.277,.544,.761,.962)):
-        node=add(root,(radius*t*cos(angle+.03*j),height*t,radius*t*sin(angle-.15)))
-        p.pipe(prev,node,.0041-.00045*j,stem,'fabric',n=3,caps=False)
-        for sign in (0,1):
-            a=angle+pitch*j+sign*pi+rng.uniform(-.238,.238)
-            length=rng.uniform(.083,.138)*(1.071-.091*j)
-            width=length*rng.uniform(.283,.426)
-            tone0=lime if (j>=2 and rng.random()<.451) else dark
-            leaf(p,node,a,length,width,length*(-.017+.186*j+rng.uniform(-.092,.13)),
-                 length*(.25-.041*j),tone(tone0,rng.uniform(.65,1.124)),rng)
-        prev=node
-    if star:
-        tip=add(prev,(.031*cos(angle),.064,.015+.033*sin(angle)))
-        p.pipe(prev,tip,.0029,stem,'fabric',n=3,caps=False)
-        bloom(p,tip,petal if rng.random()<.79 else 0xF9E5C1,rng)
+def bud(p,tip,a,r,petal):
+    # A young flower, still held at the base by a green cup.
+    m=p.yaw(tip,a).tilt(O,-1.03)
+    m.pipe((0,0,-.33*r),(0,0,.12*r),r*.537,0x7B9C52,'fabric',n=6)
+    for j in range(5):
+        q=m.roll(O,j*2*pi/5)
+        q.face([(-.311*r,.421*r,0),(.311*r,.421*r,0),(.445*r,.609*r,.853*r),
+                (.112*r,.154*r,1.66*r),(-.112*r,.154*r,1.66*r),(-.445*r,.609*r,.853*r)],
+               petal,'foliage',shade=[.63,.72,.995,1.26,1.22,.889],uv=[(.5,.3)]*6)
 
 
-def trailer(p,x,y,colors,rng):
-    """A cascade over the outer edge, with every leaf borne on the same stem."""
-    prev=(x,y-.032,.054)
-    for j,(dy,z) in enumerate(((.053,.129),(.025,.17),(-.062,.188),(-.126,.181))):
-        node=(x+.042*sin(j*1.2),y+dy,z)
-        p.pipe(prev,node,.0036,colors[0],'fabric',n=3,caps=False)
-        for s in (-1,1):
-            a=pi*.5+s*1.123+rng.uniform(-.25,.25)
-            leaf(p,node,a,.079,.027,rng.uniform(-.062,-.021),.019,
-                 tone(colors[0],rng.uniform(.861,1.192)),rng)
-        prev=node
+def cyme(p,base,ink,rng,fine,weight):
+    # Unequal pedicels turn away from the centre and then rise to the light.
+    sign=rng.choice((-1,1))
+    poses=[(.008*sign,.069,.029,.045),(.063*sign,.023,.069,.036)]
+    if fine and weight>1:
+        poses.append((-.073*sign,.037,.047,.032))
+    elif fine and weight<.85:
+        poses[1]=(-.067*sign,.062,.044,.026)
+    for j,(x,y,z,r) in enumerate(poses):
+        delta=(x*weight+rng.uniform(-.011,.011),y*weight+rng.uniform(-.007,.009),z)
+        bend=(x*.136,-.013,rng.uniform(-.009,.012))
+        tip=shoot(p,base,delta,bend,0x719350,3,.0029)[-1]
+        color=mix(ink,0xFFDFBC,j*.144)
+        blossom(p,tip,x*7+rng.uniform(-.31,.31),color,r*weight,rng,fine)
+    end=shoot(p,base,(-sign*.044,.058,-.008),(-.009,-.011,.007),0x8BA655,3,.0024)[-1]
+    bud(p,end,-.66*sign,.016*weight,ink)
+
+
+def crown(p,base,height,drift,pigment,ink,rng,fine,weight):
+    # Each bush grows from one crown. Laterals fork at different
+    # heights and fan out over the bare lower part of the main shoot.
+    x,z=drift
+    sign=rng.choice((-1,1))
+    stem=mix(pigment,0x8E9652,.29)
+    main=shoot(p,base,(x,height,z),(.037*sign,.019,-.021),stem,6,.005)
+    phase=rng.uniform(0,2*pi)
+    for i,point in enumerate(main[1:]):
+        a=phase+2.4*i+rng.uniform(-.35,.35)
+        length=rng.uniform(.102,.142)*(1-.071*i)
+        hue=mix(pigment,0xABC959,.042*i)
+        leaf(p,point,a,length,rng.uniform(-.055,.285)+.044*i,hue,rng,fine)
+    for j,s in enumerate((sign,-sign)):
+        branch=main[1+j]
+        length=rng.uniform(.061,.106)
+        sweep=(s*length,height*rng.uniform(.275,.574),rng.uniform(.026,.082))
+        path=shoot(p,branch,sweep,(.024*s,-.014,.013),stem,4,.0036)
+        for k,pt in enumerate(path[1:]):
+            a=phase+2.344*k+j*1.565
+            scale=rng.uniform(.077,.124)
+            hue=mix(pigment,0xA0B559,.096+.079*k)
+            leaf(p,pt,a,scale,rng.uniform(-.398,.283)+.116*k,hue,rng,fine)
+        if not ink and j==0:
+            leaf(p,path[-1],phase+.771,.085,.733,0x98B860,rng,fine)
+    if ink:
+        cyme(p,main[-1],ink,rng,fine,weight)
+    else:
+        for j in (-1,1):
+            leaf(p,main[-1],phase+j*1.26,.079,.692,mix(pigment,0xABC663,.487),rng,fine)
+
+
+def trail(p,x,y,sign,pigment,rng,fine):
+    # The growing point crests the lip in a shallow arc and hangs forward.
+    root=(x,y-.035,.042)
+    stem=tone(pigment,.896)
+    rise=shoot(p,root,(.033*sign,.094,.093),(-.012*sign,.026,-.012),stem,4,.0041)
+    length=rng.uniform(.153,.209) if x<0 else rng.uniform(.083,.123)
+    tail=shoot(p,rise[-1],(.096*sign,-length,.071),(.04*sign,.013,.041),stem,6,.0037)
+    nodes=rise[2:]+tail[1:]
+    for j,node in enumerate(nodes):
+        a=(.29 if j%2 else pi-.296)+rng.uniform(-.42,.42)
+        scale=rng.uniform(.077,.099)*(1-.028*j)
+        slope=rng.uniform(-.438,.416)-.066*j
+        leaf(p,node,a,scale,slope,mix(pigment,0x9FBD6D,.05*j),rng,fine)
+    leaf(p,tail[-1],1.49,.075,-1.131,0x85A958,rng,fine)
+
+
+def bed(p,w,y,style,rng,rail):
+    """Arrange uneven mounds with two or three flowering shoots facing outside."""
+    near=p.at[1]<1.5 and not rail
+    compact=w<.84
+    dark,lime,bloom=GARDENS[style['id']][2:]
+    # Relative root positions, stem heights, lateral lean and flower size.
+    # Taller shoots have little neighbours spreading across their feet.
+    if compact:
+        roots=[(-.264,.022,.128,.013,0),(.016,-.046,.191,-.052,.88),(.24,.007,.147,.05,0)]
+    elif near and style['id']==7 and abs(p.z[0])>.5:
+        roots=[(-.379,.014,.142,.028,.811),(-.269,-.021,.18,.052,0),
+               (-.102,-.021,.209,-.019,1.04),(.092,.017,.127,.024,0),
+               (.322,-.029,.173,.016,.92)]
+    elif near:
+        roots=[(-.376,-.033,.189,.037,.901),(-.252,.042,.114,-.062,0),
+               (-.038,-.037,.229,-.063,1.09),(.108,.028,.149,.022,0),
+               (.324,-.014,.181,.043,.828)]
+    else:
+        roots=[(-.347,-.045,.173,.056,.934),(-.112,.021,.129,-.054,0),
+               (.064,-.037,.212,.065,1),(.334,.031,.144,-.031,0)]
+    mirror=rng.choice((-1,1))
+    bed=Frame()
+    for j,(u,z,h,lean,weight) in enumerate(roots):
+        root=(mirror*w*(u+rng.uniform(-.032,.032)),y-.036,z+rng.uniform(-.015,.015))
+        drift=(mirror*lean,rng.uniform(.008,.061))
+        color=mix(dark,lime,rng.uniform(.048,.34))
+        color=tone(mix(color,0x669D7C,.18 if j%2 else .038),1.32)
+        ink=None
+        if weight:
+            ink=mix(bloom,0xFFEBC6,.73 if j==0 else rng.uniform(.026,.147))
+        crown(bed,root,h*rng.uniform(.917,1.124),drift,color,ink,rng,near,weight)
+    if near:
+        # Low, irregular whorls fill the soil line. Let dark soil peek through
+        # between the clumps instead of making a uniform green band.
+        for u in (-.18,.031,.267):
+            root=(mirror*w*u,y-.033,.061)
+            neck=shoot(bed,root,(.016,.081,.032),(.006,.001,.01),dark,2,.004)[-1]
+            if u==.031:
+                tip=shoot(bed,neck,(-.044*mirror,.062,.057),(-.018,.009,.006),dark,3,.0029)[-1]
+                blossom(bed,tip,.4*mirror,mix(bloom,0xFFC79B,.55),.031,rng,True)
+                bud_tip=shoot(bed,neck,(.006,.085,.037),(-.012,-.008,.014),dark,3,.0023)[-1]
+                bud(bed,bud_tip,.15,.014,bloom)
+            for j in range(5):
+                leaf(bed,neck,2.4*j+mirror*.82,rng.uniform(.062,.098),rng.uniform(.172,.712),
+                     mix(dark,0xA2BC6F,rng.uniform(.21,.585)),rng,True)
+    if not compact and (not rail or style['id']==3):
+        trail(bed,-mirror*w*.314,y,-mirror,mix(dark,0x668953,.29),rng,near)
+        if near:
+            trail(bed,mirror*w*.122,y,mirror,mix(dark,0x65925D,.44),rng,True)
+    # Scale the whole planting, never disconnected leaves, into the individual
+    # clearances. Keep the original pot, shelf, soil and AC positions fixed.
+    points=[v for batch in bed.batches.values() for v in batch.vertices]
+    sx=min(1,(w*.5+(.039 if near else -.021))/max(abs(v[0]) for v in points))
+    sz=min(1,.147/max(-v[2] for v in points),.292/max(v[2] for v in points))
+    for key,src in bed.batches.items():
+        dst=p.batches.setdefault(key,Batch())
+        start=len(dst.vertices)
+        for v in src.vertices:
+            xyz=p.point((v[0]*sx,v[1],v[2]*sz))
+            n=p.vector(unit((v[3]/sx,v[4],v[5]/sz)))
+            dst.vertices.append((*xyz,*n,*v[6:]))
+        dst.indices.extend(i+start for i in src.indices)
 
 
 def planter(p,style,w,rail=False):
@@ -177,17 +367,7 @@ def planter(p,style,w,rail=False):
     seed=style['id']*91313+round(p.at[0]*173)+round(p.at[1]*71)+round(p.at[2]*331)
     rng=Random(seed)
     y=pot(p,w,style,rail,rng)
-    colors=GARDENS[style['id']][2:]
-    count=round(8.7*w)
-    groups=3 if count>9 else 2
-    bloom_ids=[rng.randrange(i*count//groups,(i+1)*count//groups) for i in range(groups)]
-    for i in range(count):
-        x=(w-.223)*(i/(count-1)-.5)+rng.uniform(-.012,.012)
-        z=(-.047 if i%2==0 else .048)+rng.uniform(-.014,.014)
-        height=rng.uniform(.142,.243)*(1 if i%2==0 else .814)
-        sprig(p,(x,y-.032,z),height,rng.uniform(0,2*pi),colors,i in bloom_ids,rng)
-    if not rail or style['id']==3:
-        trailer(p,w*rng.choice((-.27,.206,.319)),y,colors,rng)
+    bed(p,w,y,style,rng,rail)
 
 
 def shelf(p,style,kind):

@@ -26,7 +26,7 @@ SAND = ('d8cab4','e4d8c2','e4ddce','c4baaa','dacea9')
 STONE = ('9d9b91','999789','9d9a96','a69f8f','908e87')
 
 
-def tile(turf):
+def tile(turf,sources):
     """Periodic, brushed sod or washed pea gravel. Derive normals from grain."""
     size = 768
     rng = np.random.default_rng(237 if turf else 511)
@@ -88,6 +88,7 @@ def tile(turf):
     dz = np.roll(height,-1,0)-np.roll(height,1,0)
     k = 127.5/np.sqrt(1.+dx*dx+dz*dz)
     normal = raw(np.dstack([127.5+dx*k,127.5+dz*k,127.5+k]))
+    sources[turf]=(color,normal)
     return {'baseColor':encode(label,Image.fromarray(color)),
             'normal':encode(label+' relief',Image.fromarray(normal))}
 
@@ -97,7 +98,7 @@ def station(f,x,z):
     return a*f.x[0]+b*f.x[2],a*f.z[0]+b*f.z[2]
 
 
-def grass(m,poly,houses):
+def grass(m,poly,houses,sources,beds):
     """The field's surveyed surface can fade onto this layer at -11 mm."""
     west, north, east, south = -241., -173., -196.5, -133.4
     xs,zs = np.linspace(west,east,149),np.linspace(north,south,133)
@@ -135,7 +136,9 @@ def grass(m,poly,houses):
     faces = (faces+[[0,n,1],[1,n,n+1]]).reshape(-1,3)
     faces = faces[~keep.ravel()[faces].all(1)&(a.ravel()[faces].max(1)>.001)]
     inner = a.ravel()[faces].min(1)>=1.
-    for batch,tri in ((m.turf,faces[inner]),(m.fade,faces[~inner])):
+    from garden import courts
+    main = courts(m,grid,faces[inner],n,houses,sources,poly,beds)
+    for batch,tri in ((m.turf,main),(m.fade,faces[~inner])):
         ids,local = np.unique(tri.ravel(),return_inverse=True)
         batch.v = grid[ids]
         batch.f = local.tolist()
@@ -362,10 +365,9 @@ def walk_side(m,edges,rng):
                 cobble(m,f(0,.002,rng.uniform(width+.021,width+.182)),rng.uniform(.012,.039),rng)
 
 
-def planting(m,houses):
+def planting(m,houses,beds):
     """Blend into the same registered 30 planting beds as the live shrubs."""
     rng = Random(1843)
-    beds = json.loads((Path(__file__).parents[1]/'beds.json').read_bytes())
     for x,z,rx,rz,a,style in beds:
         f = Frame((x,0,z),a)
         n = max(19,int(11*(rx+rz)))
@@ -405,21 +407,23 @@ def build(m,poly,edges):
     houses = {k:(Frame((x,0,z),a),*blocks[k]) for k,x,y,z,a in plan['items']
               if k in STOPS and -236<x<-199 and -166<z<-150}
     assert set(houses)==set(STOPS)
-    m.turf = m.batch('GardenLawn',.94,0,tile(True),.61)
+    sources = {}
+    beds = json.loads((Path(__file__).parents[1]/'beds.json').read_bytes())
+    m.turf = m.batch('GardenLawn',.94,0,tile(True,sources),.61)
     m.fade = m.batch('GardenEdge',.94,0,m.turf.maps,.61)
     m.fade.material.update(alphaMode='BLEND')
-    m.pebble = m.batch('GardenGravel',.91,0,tile(False),.77)
+    m.pebble = m.batch('GardenGravel',.91,0,tile(False,sources),.77)
     m.trim = m.batch('GardenTrim',.83)
     m.foliage = m.batch('GardenFoliage',.81)
     m.foliage.material.update(doubleSided=True)
     m.mulch = m.batch('GardenMulch',.93,0,m.pebble.maps,.58)
     m.mulch.material.update(alphaMode='BLEND')
-    grass(m,poly,houses)
+    grass(m,poly,houses,sources,beds)
     rng = Random(461)
     for key in STOPS:
         entry(m,*houses[key],key,rng,poly)
     walk_side(m,edges,rng)
-    planting(m,houses)
+    planting(m,houses,beds)
     # Keep these three rear strips separate from the main lawn.
     for key in RETURNS:
         (_,x,_,z,a), = [q for q in plan['items'] if q[0]==key and -224<q[1]<-185 and -185<q[3]<-162]
