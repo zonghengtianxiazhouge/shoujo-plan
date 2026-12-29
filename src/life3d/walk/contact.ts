@@ -1,4 +1,5 @@
 import {townQuality,type Quality} from "../quality.ts";
+import {StreetHistory} from './street-history.ts';
 import {
  BufferGeometry,DepthTexture,Float32BufferAttribute,HalfFloatType,Mesh,OrthographicCamera,RGFormat,
  ShaderMaterial,Vector2,WebGLRenderTarget,type Scene,type PerspectiveCamera,type WebGLRenderer,
@@ -108,6 +109,11 @@ const merge=`
    // MSAA resolves coverage into the same pixel. Leave opaque scenery at
    // full strength, but don't darken painted cheeks with hair or phone depth.
    shade=mix(shade,1.,clamp(surface.a-1.,0.,1.));
+   #ifdef STREET_HISTORY
+    // A blade is thinner than the depth samples used for contact. Its
+    // neighbours are other blades, not a roof over the entire pixel.
+    if(surface.a>.06&&surface.a<.36)shade=mix(.92,shade,.36);
+   #endif
    c*=mix(vec3(.108,.124,.179),vec3(1.),shade);
   }
   float y=dot(c,vec3(.2126,.7152,.0722));
@@ -115,8 +121,12 @@ const merge=`
   c=pow(max(c,vec3(0.)),vec3(1.034,1.042,1.034));
   vec3 knee=max(vec3(0.),c-.681);
   c=min(vec3(.681),c)+.319*(1.-exp(-knee/.319));
-  gl_FragColor=vec4(c,1.);
-  #include <colorspace_fragment>
+  #ifdef STREET_HISTORY
+   gl_FragColor=settle(c,surface.a,distanceZ,color);
+  #else
+   gl_FragColor=vec4(c,1.);
+   #include <colorspace_fragment>
+  #endif
  }
 `;
 export class Contact {
@@ -134,6 +144,8 @@ export class Contact {
  }
  private ao=this.pass(occlusion);
  private blend=this.pass(merge);
+ private history:StreetHistory|undefined;
+ resetHistory(){this.history?.reset();}
  // Link the actual postprocess materials while town geometry is loading.
  // Three keys on the presence of a position attribute and on the target's
  // output transform. Match FullScreenQuad's layout without drawing a frame.
@@ -162,6 +174,8 @@ export class Contact {
   }finally{render.setRenderTarget(previous)}
  }
  quality(level:Quality){
+  this.resetHistory();
+  if(level!=='ultra'&&this.history){this.history.dispose();this.history=undefined;}
   const {samples,occlusion}=townQuality[level];
   if(this.scene.samples!==samples){
    // WebGL allocates the multisample buffers on first use, not on assignment.
@@ -170,7 +184,7 @@ export class Contact {
   }
   this.density=occlusion;
  }
- draw(render:WebGLRenderer,root:Scene,cam:PerspectiveCamera,focus=0){
+ draw(render:WebGLRenderer,root:Scene,cam:PerspectiveCamera,focus=0,street=false){
   this.uniforms.focus.value=focus;
   const {width,height}=render.domElement,t=Math.tan(cam.fov*Math.PI/360);
   this.scene.setSize(width,height);
@@ -185,9 +199,16 @@ export class Contact {
   this.local.setSize(Math.ceil(width*this.density),Math.ceil(height*this.density));
   this.uniforms.maskDelta.value.set(1/this.local.width,1/this.local.height);
   render.setRenderTarget(this.local);this.ao.render(render);
-  render.setRenderTarget(null);this.blend.render(render);
+  if(street&&focus<=.01){
+   this.history??=new StreetHistory(vertexShader,depth,merge,this.uniforms);
+   this.history.draw(render,cam);
+  }else{
+   this.resetHistory();
+   render.setRenderTarget(null);this.blend.render(render);
+  }
  }
  dispose(){
+  this.history?.dispose();
   this.scene.dispose();this.local.dispose();
   for(const p of [this.ao,this.blend]){p.material.dispose();p.dispose();}
  }

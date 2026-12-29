@@ -1,10 +1,28 @@
-// Keep plan.json authoritative for routes, colliders, lights and ownership.
-// Each export may replace only the exact placements it was authored against.
+import type {Plan} from './path.ts';
+// The town owns its routes, entrances and lights. Exterior buildings
+// share one physical footprint across every grade and the native tracer.
+export const commuteRays='commute-rays.bin';
+// The small exterior mesh carries the solid survey for all grades. Never
+// install an invisible wall when its matching model cannot be read.
+export function validSurvey(rows:unknown):rows is Plan['walls']{
+ return Array.isArray(rows)&&rows.length>=3&&rows.length<1024&&rows.every(b=>{
+  if(!Array.isArray(b)||b.length!==7||!b.every(Number.isFinite))return false;
+  const [x,z,w,d,low,high,yaw]=b;
+  return x> -245&&x< -175&&z> -186&&z< -131&&w>0&&w<18&&d>0&&d<18
+   &&low> -2&&low<high&&high<18&&Math.abs(yaw)<7;
+ });
+}
+
 export const homes=1,trees=2,roadside=4;
+export const courtBase='commute-block.glb';
 export const commuteFiles=[
- {slot:homes,file:'commute-homes.glb'},
- {slot:trees,file:'commute.glb'},
- {slot:roadside,file:'commute-roads.glb'},
+ {slot:homes,file:'commute-homes.glb',required:['Home1','Home3','Home5','Home7','Home10','Home11','Home1East','Home1Bend','ParkedVan']},
+ {slot:trees,file:'commute.glb',required:['Soil','StreetTrunks','StreetLeaves0','StreetTrunksTransition','Hydrangea','HydrangeaHedge']},
+ {slot:roadside,file:'commute-roads.glb',required:['LaneAsphalt','GardenGravel','GardenMasonry','LampOpal']},
+ {slot:homes,file:'commute-infill.glb',required:['InfillA','InfillB','InfillC']},
+ {slot:roadside,file:'commute-courts.glb',required:['YardPaving','YardMasonry','YardPolycarbonate']},
+ {slot:roadside,file:'commute-cycle.glb',required:['CourtPath','CourtRoof','CourtNotices']},
+ {slot:trees,file:'commute-gardens.glb',required:['GardenTrunks','LawnBlades0']},
 ] as const;
 
 const slots=new Map<string,number>();
@@ -28,6 +46,26 @@ home(10,-201.1101,-164.27299,true);
 home(5,-221.14172,-181.60984);
 home(3,-206.53952,-184.39086);
 home(11,-186.81452,-162.29233);
+home(1,-187.53607,-146.88312);
+home(1,-166.61129,-155.91253);
+register(homes,'car3',-189.93318,-160.57004);
+register(homes,'terraceHerbs',-189.43989,-148.15071);
+register(homes,'terraceHerbs',-186.50144,-139.85089);
+register(homes,'terraceHerbs',-193.94035,-143.79963);
+register(homes,'wallAc',-189.54585,-148.40621);
+register(homes,'wallAc',-184.9288,-145.92595);
+register(homes,'climber',-190.10221,-138.9537);
+register(homes,'airCabinet',-190.56577,-148.71891);
+register(homes,'rainTank',-194.6753,-140.994);
+register(homes,'terraceHerbs',-165.88051,-158.07985);
+register(homes,'terraceHerbs',-173.13498,-153.09044);
+register(homes,'terraceHerbs',-171.24944,-161.29866);
+register(homes,'wallAc',-165.66121,-158.24842);
+register(homes,'wallAc',-166.85992,-153.14627);
+register(homes,'climber',-174.93486,-156.33559);
+register(homes,'airCabinet',-165.62357,-159.31453);
+register(homes,'rainTank',-174.14968,-161.28124);
+register(homes,'towels',-165.7583,-156.4143);
 // Retain the planters of the lived-in houses and the unrelated neighbours.
 register(homes,'terraceHerbs',-223.71568,-181.16);
 register(homes,'terraceHerbs',-215.06582,-177.36722);
@@ -67,9 +105,14 @@ tree(3,-211.80732,-147.75819);
 tree(0,-211.1762,-140.78061);
 tree(3,-203.7771,-137.08065);
 tree(0,-196.77634,-137.0111);
+tree(0,-181.59639,-146.82903);
+tree(3,-166.02766,-149.4907);
+tree(0,-164.44935,-163.70263);
 register(roadside,'wirepole',-235.75365,-161.31172);
 register(roadside,'wirepole',-206.20375,-161.64146);
 register(roadside,'wirepole',-213.15442,-153.69978);
+register(roadside,'wirepole',-177.51056,-153.06272);
+register(roadside,'lamp',-189.6645,-152.72268);
 register(roadside,'lamp',-211.26599,-162.20922);
 register(roadside,'lamp',-213.04731,-151.70263);
 register(roadside,'drive',-198.47187,-153.19979);
@@ -87,7 +130,7 @@ register(roadside,'meadow0',-232.97987,-153.91078);
 register(roadside,'meadow1',-233.45128,-153.88719);
 
 export function commuteSlot(key:string,x:number,z:number){
- if(x< -241||x> -180||z< -186||z> -137)return 0;
+ if(x< -241||x> -163||z< -186||z> -137)return 0;
  // The two beds along the gate belong to Shiori's house. Only the
  // existing flowers and hedges change there; leave the gate and box.
  if(/^(hedge[01]|hydrangea[013])$/.test(key)&&(

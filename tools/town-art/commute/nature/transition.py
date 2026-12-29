@@ -1,4 +1,4 @@
-"""Two lighter crowns behind the near row, at the existing plan roots."""
+"""Lighter crowns behind the rows and at the next bend, on measured roots."""
 import numpy as np
 
 from .beds import tree_beds
@@ -11,6 +11,9 @@ from .wood import branch, leaf, tube
 BACK_ROW = [
     (-203.77710, -137.08065, 7.93, 3.79),
     (-196.77634, -137.01110, 6.48, 3.11),
+    (-181.59639, -146.82903, 6.88, 2.87),
+    (-166.02766, -149.49070, 7.01, 2.79),
+    (-164.44935, -163.70263, 6.62, 2.61),
 ]
 
 
@@ -38,13 +41,78 @@ def twigs(seed, tint):
     return stems, leaves
 
 
+def turn_corner(point):
+    """Steer the back-row tree around the projecting front corner of the lane house."""
+    # R44f relative X/Y, with Y pointing toward the rear of InfillC.
+    # The corner is about 1.47 m west and .81 m south of the trunk.
+    x, y, z = point
+    if x < -.348 and y > -.165:
+        # Forks already heading west continue along the lane; the others
+        # turn along the east elevation. Leave an air gap for the leaf tips.
+        if -x > y:
+            y = -.165 + .095 * np.tanh((y + .165) / .135) - .103 * np.sin(z * 2.28) ** 2
+        else:
+            x = -.348 + .101 * np.tanh((x + .348) / .132)
+    if y > .306:
+        # The recessed second entrance leaves 1.64 m to the trunk. Fan
+        # the high forks parallel to that wall, keeping the full leaf sprays.
+        excess = y - .306
+        x += .595 * excess * (.26 + .71 * np.tanh(.79 * x + .97 * np.sin(z * 3.5)))
+        x = max(x, -.357 + .092 * np.sin(z * 2.98) ** 2 + .093 * max(0., excess - .8))
+        y = .306 + (.168 + .048 * np.sin(z + x)) * np.tanh(excess / .244)
+    return np.array([x, y, z])
+
+
+def inner_fork(site, index, angle, primary, timber, groups):
+    """Grow short ascending laterals from a limb, then divide each fan.
+    These share the existing four twig batches; an independent seed leaves
+    the outside silhouette, the near row and the original branch joins intact.
+    """
+    x, z, height, width = BACK_ROW[site]
+    origin = local(x,z)
+    rng = np.random.default_rng(7964+site*100+index)
+    side = 1 if (site+index)%2 else -1
+    a = angle + side*rng.uniform(.84,1.38)
+    along = direction(a)
+    across = direction(a+TAU*.25)
+    # Alternate attachment points on each main branch. Let the centre
+    # stay open just above the trunk, particularly opposite the windows.
+    u = rng.uniform(.11,.72)
+    base = primary[1]*(1.-u)+primary[2]*u
+    q = (base-origin) + along*rng.uniform(.42,.79)
+    q[2] += rng.uniform(.27,.71)
+    q[2] = np.clip(q[2],3.34,height-.67)
+    q[:2] *= min(1.,(width-1.34)/max(np.linalg.norm(q[:2]),.01))
+    arm = branch(timber,base,origin+q,rng.uniform(.017,.026),rng,[.56,.53,.46])
+    # At the bend the main leader rises above a pronounced pair of forks.
+    # Bridge their open sides on alternate branches, leaving skylights.
+    extra = (site==3 and index in (1,2,3,4,5,6)) or (site!=3 and index in (3,6))
+    for k in range(3 if extra else 2):
+        start = arm[2] if k==0 else arm[3] if k==1 else arm[1]
+        tip = start-origin
+        tip += across*((-1 if k==0 else 1)*rng.uniform(.19,.45))
+        tip += along*(rng.uniform(.14,.37) if k!=2 else -.19)
+        tip[2] += rng.uniform(-.19,.18) if k==0 else rng.uniform(.07,.32)
+        tip[2] = np.clip(tip[2],3.16,height-.42)
+        radius = np.linalg.norm(tip[:2])
+        tip[:2] *= min(1.,(width-1.04)/max(radius,.01))
+        end = tip+origin
+        mid = .54*start+.46*end+UP*.078+across*rng.uniform(-.047,.047)
+        tube(timber,[start,mid,end],[.011,.007,.003],[.47,.48,.39],4)
+        light = tip[2]/height + .046*radius + rng.uniform(-.09,.026)
+        tier = 0 if light<.65 else 1 if light<.855 else 2+site%2
+        size = rng.uniform(.65,.86) if k!=1 else rng.uniform(.90,1.16)
+        scale = [size,size*rng.uniform(.86,1.12),size*rng.uniform(.84,1.13)]
+        groups[tier].append(transform(end,a+rng.uniform(-.87,.87),scale))
+
+
 def grow(site, timber, groups):
     x, z, height, width = BACK_ROW[site]
     origin = local(x, z)
     rng = np.random.default_rng(51065 + site)
     # A tall, wind-shaped tree and a lower rounded one. The two leaders lean apart.
     lean = np.array([-.461, .32, 0.]) if site == 0 else np.array([.314, -.13, 0.])
-    phase = .974 if site == 0 else -.511
+    phase = [.974,-.511,1.52,-2.74,.04][site]
     shade = [.555, .571, .569] if site == 0 else [.609, .574, .523]
     for j in range(6):
         d = direction(phase + j * TAU / 6 + rng.uniform(-.23, .23))
@@ -66,6 +134,8 @@ def grow(site, timber, groups):
         r *= rng.uniform(.838, 1.107)
         high = height * (.458 + .405 * t) + .347 * np.sin(a + phase) + rng.uniform(-.236, .263)
         end = lean * (.56 + .64 * t) + d * r + UP * high
+        if site == 0:
+            end = turn_corner(end)
         start = axis[4 + min(3, int(4. * t))]
         primary = branch(timber, origin + start, origin + end, .068 - .029 * t, rng, shade)
         for k in range(5 if site == 0 else 4):
@@ -78,12 +148,16 @@ def grow(site, timber, groups):
             tip[1] = max(-2.31, tip[1])
             reach = np.linalg.norm(tip[:2])
             tip[:2] *= min(1., (width - .612) / max(.001, reach))
+            if site == 0:
+                tip = turn_corner(tip)
             branch(timber, node, origin + tip, rng.uniform(.016, .028), rng, shade)
             brightness = tip[2] / height + .037 * reach + rng.uniform(-.083, .083)
-            tier = 0 if brightness < .66 else 1 if brightness < .84 else 2 + site
+            tier = 0 if brightness < .66 else 1 if brightness < .84 else 2 + site%2
             size = rng.uniform(.917, 1.18)
             scale = [size, size * rng.uniform(.821, 1.092), size * (1.154 if site == 0 else .946)]
             groups[tier].append(transform(origin + tip, rng.uniform(0, TAU), scale))
+        if site >= 2:
+            inner_fork(site, j, a, primary, timber, groups)
 
 
 def transition(asset):

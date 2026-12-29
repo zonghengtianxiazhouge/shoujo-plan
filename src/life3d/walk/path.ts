@@ -100,7 +100,19 @@ export class TownPath {
    for(let u=cx-1;u<=cx+1;u+=.5)for(let v=e;v<=s;v+=.5)
     this.pavement.set(line(u,v),.012+.128*Math.abs(u-cx));
   }
-  for(const b of plan.walls){
+  this.addWalls(plan.walls);
+ }
+ // A visit can borrow its observer's TownPath. The same wall must not be
+ // inserted twice. Invalidate only the lazy footpath lookup, never a trip.
+ private courts=false;
+ placeCourts(walls:Plan['walls']){
+  if(this.courts)return;
+  this.courts=true;
+  this.addWalls(walls);
+  delete this.footnet;
+ }
+ private addWalls(walls:Plan['walls']){
+  for(const b of walls){
    const [x,z,w,d,,,t]=b;
    const [l,r,n,s]=footprint(x,z,w,d,t);
    for(let i=Math.floor((l-.61)/4);i<=Math.floor((r+.61)/4);i++)

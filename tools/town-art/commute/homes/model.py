@@ -60,6 +60,14 @@ FINISH = {
     'foliage': ('HomeFoliage', None, .82, 0, 1),
     'light': ('HomeLight', None, .88, 0, 1),
     'glass': ('HomeGlass', None, .093, .083, 1),
+    # The parked car has its own smooth automotive finishes. No wall grain
+    # or directional metal noise on its continuous blue body or window glass.
+    'vanpaint': ('VanPaint', None, .273, .31, 1),
+    'vantrim': ('VanTrim', None, .667, .02, 1),
+    'vanglass': ('VanGlass', None, .074, .017, 1),
+    'vansatin': ('VanSatin', None, .314, .52, 1),
+    'vanlens': ('VanLens', None, .154, .225, 1),
+    'vancloth': ('VanCloth', None, .886, 0, 1),
 }
 
 
@@ -328,6 +336,10 @@ class GLB:
             value=219+23*spine+13*veins+11*v+2*np.cos(57*u+9*v)
             mr['baseColorTexture']=self.texture(np.clip(value,0,255).astype('uint8'),'HomeLeafVein')
             mat['doubleSided']=True
+        if key == 'vanglass':
+            mat['alphaMode'] = 'BLEND'
+            mat['doubleSided'] = True
+            mr['baseColorFactor'] = [1, 1, 1, .27]
         if key == 'glass':
             mat['alphaMode'] = 'BLEND'
             mr['baseColorFactor'] = [1, 1, 1, .34]

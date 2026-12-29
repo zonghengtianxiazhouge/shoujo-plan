@@ -3,6 +3,7 @@ from pathlib import Path
 import json
 import argparse
 
+import aggregate
 import finishes
 import pavement
 from mesh import Model
@@ -13,10 +14,11 @@ ASSET=ROOT/'assets/life3d'
 
 def build(output,frontage_enabled=True):
     m=Model()
-    m.asphalt=m.batch('LaneAsphalt',1.,0.,finishes.stone('Aoniwa binder',True),.86)
-    m.edge=m.batch('LaneAsphaltEdge',1.,0.,m.asphalt.maps,.86)
+    m.asphalt=m.batch('LaneAsphalt',1.,0.,aggregate.dense_mix(),.96)
+    m.edge=m.batch('LaneAsphaltEdge',1.,0.,m.asphalt.maps,.96)
     m.edge.material.update(alphaMode='BLEND')
     m.cast=m.batch('KerbConcrete',1.,0.,finishes.stone('Aoniwa cement',False),.83)
+    m.curb=m.batch('KerbDrainage',.98,0.,aggregate.precast(),.91)
     m.iron=m.batch('CastIron',.84,.54,finishes.iron(),.79)
     m.dark=m.batch('JointSeal',.94,.02)
     m.paint=m.batch('PorcelainEnamel',.42,.16)
@@ -32,6 +34,9 @@ def build(output,frontage_enabled=True):
         planters.build(m,plan)
     from furniture import make
     make(m,plan)
+    if frontage_enabled:
+        from bend_path import approach
+        approach(m,plan,ASSET/'town.glb')
     m.save(output)
 
 

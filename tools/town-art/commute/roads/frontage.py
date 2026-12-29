@@ -16,7 +16,7 @@ from PIL import Image
 
 from finishes import encode
 from mesh import Frame, Y, add, box, mul, pin, tint, turn
-from pavement import Edge
+from pavement import Edge, read_lane
 
 ROOT = Path(__file__).resolve().parents[4]
 STOPS = ('house1', 'house7', 'house10')
@@ -28,7 +28,7 @@ STONE = ('9d9b91','999789','9d9a96','a69f8f','908e87')
 
 def tile(turf,sources):
     """Periodic, brushed sod or washed pea gravel. Derive normals from grain."""
-    size = 768
+    size = 896 if turf else 768
     rng = np.random.default_rng(237 if turf else 511)
 
     def noise(n):
@@ -40,27 +40,43 @@ def tile(turf,sources):
         return np.clip(np.rint(a),0,255).astype('u1')
 
     if turf:
-        # Broad wisps, cut blades and broken thatch, on every side of the tile.
+        # A laid mat of overlapping, clipped leaves. Keep the lay continuous
+        # across the tile, including the lifted tips and the occlusion beneath.
         label = 'Short grass'
-        stems = np.zeros((size+76, size+76), dtype=np.float32)
+        lay = .87 + .76*noise(7) + .47*noise(17)
+        pad = 48
+        fibre = np.zeros((size+2*pad,)*2,dtype='f')
+        occlusion = np.zeros_like(fibre)
         rng2 = Random(7193)
-        for _ in range(21530):
+        for _ in range(19750):
             x,z = rng2.randrange(size),rng2.randrange(size)
-            angle = 1.46 + .71*sin(z*.05)*cos(x*.023) + rng2.gauss(0,.61)
-            length = rng2.uniform(3.,21.)
-            offset = (int(cos(angle)*length),int(sin(angle)*length))
-            h = rng2.uniform(-.69,1.)
-            w = rng2.choice((1,1,2,3))
+            angle = lay[z,x].item()+rng2.gauss(0,.47)
+            length = rng2.uniform(7.,24.)
+            dx,dz = round(cos(angle)*length),round(sin(angle)*length)
+            bend = rng2.uniform(-.11,.11)
+            mx,mz = round(dx*.49-bend*dz),round(dz*.49+bend*dx)
+            width = rng2.choice((1,1,1,2,2))
+            light = rng2.uniform(-.29,1.06)
             for i in (0,size,-size):
+                u = x+i+pad
+                if not 0<=u<size+2*pad:continue
                 for j in (0,size,-size):
-                    u,v = x+i+38,z+j+38
-                    if 0<=u<size+76 and 0<=v<size+76:
-                        cv2.line(stems,(u,v),(u+offset[0],v+offset[1]),h,w)
-        marks = cv2.GaussianBlur(stems,(5,5),.83)[38:-38,38:-38]
-        broad = noise(13)*2.6+noise(53)*4.3
-        dry = noise(91)*4.+marks*8.
-        height = .095*noise(203)+marks*.46+.051*noise(size)
-        value = 213.+broad+height*57.+noise(size)*3.3
+                    v = z+j+pad
+                    if not 0<=v<size+2*pad:continue
+                    mid,tip = (u+mx,v+mz),(u+dx,v+dz)
+                    cv2.line(occlusion,(u+1,v+2),(u+dx+1,v+dz+2),1.,width+2)
+                    cv2.line(fibre,(u,v),mid,light*.66-.20,width)
+                    cv2.line(fibre,mid,tip,light,1)
+        def blur(field,r):
+            return cv2.GaussianBlur(field,(0,0),r)[pad:-pad,pad:-pad]
+        shadow = blur(occlusion,1.8)
+        leaf = blur(fibre,.73)
+        lay = blur(fibre,2.96)
+        flock = noise(31)
+        broad = noise(11)*3.2+flock*5.5
+        dry = noise(52)*5.+lay*16.+flock*2.1
+        height = .078*noise(81)+.065*noise(214)+.58*leaf+.38*lay
+        value = 215.+broad+leaf*55.+lay*26.-shadow*12.+noise(size)*2.9
     else:
         label = 'Washed gravel'
         # Repeatable Voronoi aggregate, shadowed mortar between chips.
@@ -100,10 +116,18 @@ def station(f,x,z):
 
 def grass(m,poly,houses,sources,beds):
     """The field's surveyed surface can fade onto this layer at -11 mm."""
-    west, north, east, south = -241., -173., -196.5, -133.4
-    xs,zs = np.linspace(west,east,149),np.linspace(north,south,133)
+    # Extend the same sod grid to the two lots at the bend. Keep existing
+    # vertex positions (and both court UV islands) at their original pitch.
+    west, north, south = -241., -173., -133.4
+    xs = west + np.arange(262)*(44.5/148)
+    east = xs[203]
+    zs = np.linspace(north,south,133)
     x,z = np.meshgrid(xs,zs)
     edge = np.minimum.reduce([x-west,east-x,z-north,south-z])
+    # Stay within the last house's front and rear garden. This narrow return
+    # joins the bend at the old telegraph pole and ends before the next lot.
+    east_lot = np.minimum.reduce([x+184.,xs[-1]-x,z+164.6,-147.26-z])
+    edge = np.maximum(edge,east_lot)
     # Preserve Shiori's playable compound, its planted path, and gate.
     edge = np.minimum(edge, np.maximum(x+228.45,z+160.18))
     t = np.clip(edge/1.67,0,1)
@@ -113,8 +137,9 @@ def grass(m,poly,houses,sources,beds):
     # Mown path at the back of the crossing, cream at exposed soil edges.
     cut = np.exp(-((x+208.25+.071*(z+152))/.74)**2)*np.clip((z+158)*.5,0,1)
     grit = np.maximum(np.exp(-np.abs(distance-.2)/.49),.61*cut)
-    color = np.stack([.144+.167*warm,.304+.139*warm,.157-.046*warm],axis=-1)
-    color += grit[:,:,None]*[.112,.033,.021]
+    # Shaded, moist sward behind the verge, faded spring tips on the shoulders.
+    color = np.stack([.129+.156*warm,.271+.158*warm,.123-.021*warm],axis=-1)
+    color += grit[:,:,None]*[.130,.047,.031]
     y = -.011 + x*0.
     keep = (distance<.001)&(sg.distance(sg.points(x,z),poly.boundary)>.57)
     for f,w,d in houses.values():
@@ -125,7 +150,8 @@ def grass(m,poly,houses,sources,beds):
         y = np.maximum(y,-.002- .009*np.clip((gap-1.92)/.78,0.,1.))
         keep |= (du<-.49)&(dv<-.49)
         color *= (1.-.33*np.exp(-gap*.92))[:,:,None]
-    value = 1.+.055*np.sin(.51*x+z*.63)+.036*np.sin(3.56*x-z*2.11)
+    lay = np.sin(2.51*x+.84*z+.57*np.sin(2.34*z))
+    value = 1.+.052*np.sin(.51*x+z*.63)+.043*lay+.042*np.cos(4.87*z-x*3.03)
     color *= value[:,:,None]
     u = (x+.093*np.sin(1.65*z+x*.31))/2.87
     v = (z+.041*np.cos(1.82*x-z*.55))/2.5
@@ -418,7 +444,14 @@ def build(m,poly,edges):
     m.foliage.material.update(doubleSided=True)
     m.mulch = m.batch('GardenMulch',.93,0,m.pebble.maps,.58)
     m.mulch.material.update(alphaMode='BLEND')
-    grass(m,poly,houses,sources,beds)
+    # The road itself fades across a perpendicular cut. Sample the full
+    # lane beyond that cut, so the last blades never stand on old asphalt.
+    lawn_edge,_ = read_lane(ROOT/'assets/life3d/town.glb',east=-167.)
+    grounds = houses.copy()
+    for k,x,z,w,d,a in plan['blocks']:
+        if k in ('house1','house11') and -192.<x<-169. and -170.<z<-139.:
+            grounds[k,x] = (Frame((x+sin(a)*d*.5,0,z+cos(a)*d*.5),a),w,d)
+    grass(m,lawn_edge,grounds,sources,beds)
     rng = Random(461)
     for key in STOPS:
         entry(m,*houses[key],key,rng,poly)

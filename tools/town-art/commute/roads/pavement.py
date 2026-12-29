@@ -5,14 +5,17 @@ from struct import unpack
 import json
 import numpy as np
 import shapely as sg
+from shapely.ops import substring
 
-from mesh import Frame, Y, add, box, mul, pin, pipe, tint, turn
+from aggregate import PRECAST
+from lane_finish import LIDS, asphalt
+from mesh import Frame, Y, add, box, dot, mul, pin, pipe, sub, tint, turn
 
 Y_ROAD=.015
 WEST,EAST,SOUTH=-241.,-197.,-134.7
 
 
-def read_lane(path):
+def read_lane(path,east=EAST):
     # Read the existing road surface, rather than offsetting a second, nearly
     # coincident copy of the navigation polyline. Only the two arrays are read.
     with Path(path).open('rb') as f:
@@ -28,24 +31,50 @@ def read_lane(path):
 
         q=next(m for m in g['meshes'] if m['name']=='roadSheet_lane')['primitives'][0]
         tri=load(q['attributes']['POSITION'],3)[load(q['indices'],1).reshape(-1,3)]
-        tri=tri[(tri[:,:,0].min(1)<EAST)&(tri[:,:,0].max(1)>WEST)&
+        tri=tri[(tri[:,:,0].min(1)<east)&(tri[:,:,0].max(1)>WEST)&
                 (tri[:,:,2].min(1)<SOUTH)&(tri[:,:,2].max(1)>-166)]
         assert np.allclose(tri[:,:,1],.012),'lane elevation changed'
-        poly=sg.union_all(sg.polygons(tri[:,:,[0,2]])).intersection(sg.box(WEST,-166.,EAST,SOUTH))
+        poly=sg.union_all(sg.polygons(tri[:,:,[0,2]])).intersection(sg.box(WEST,-166.,east,SOUTH))
     # The routes meet only once. The three artificial crop lines have no kerb.
     points=list(sg.orient_polygons(poly,exterior_cw=True).exterior.coords)[:-1]
     def cut(p,q):
         a,b=p;x,z=q
-        return (a==x and a in {WEST,EAST}) or b==z==SOUTH
+        return (a==x and a in {WEST,east}) or b==z==SOUTH
     starts=[(i+1)%len(points) for i,p in enumerate(points) if cut(p,points[(i+1)%len(points)])]
     assert len(starts)==3, 'lane topology changed'
     edges=[]
     for i,j in zip(starts,starts[1:]+starts[:1]):
         path=(points+points)[i:(j if i<j else j+len(points))]
         edges.append(fillet(path))
+    # GEOS may choose a different starting vertex after the eastern recut.
+    first=next(i for i,path in enumerate(edges) if path[0][0]==WEST)
+    edges=edges[first:]+edges[:first]
     rounded=sg.Polygon(sum(edges,[]))
     assert rounded.is_valid and 0<rounded.area-poly.area<.6
     return rounded,edges
+
+
+def extended_lane(town,base=None):
+    """Extend to a perpendicular cut through the bend, 7.3 m beyond the blue car.
+
+    Retain the first three kerb station origins for the entrance flags and
+    verges. Only the new east section is cut from the longer town survey.
+    """
+    _,base_edges=base or read_lane(town)
+    _,survey=read_lane(town,east=-180.8)
+    cross=sg.LineString([(-179.083,-158.85),(-186.217,-146.81)])
+    edges=[base_edges[0]]
+    for i in (1,2):
+        line=sg.LineString(survey[i])
+        end=line.intersection(cross)
+        original=base_edges[i]
+        join=sg.Point(original[-1 if i==1 else 0])
+        assert end.geom_type=='Point' and join.distance(line)<.0001
+        section=list(substring(line,line.project(join),line.project(end)).coords)[1:]
+        edges.append(original+section if i==1 else section[::-1]+original)
+    poly=sg.Polygon(sum(edges,[]))
+    assert poly.is_valid
+    return poly,edges
 
 
 def fillet(path):
@@ -67,56 +96,6 @@ def fillet(path):
 def fade(lo,hi,v):
     t=min(1,max(0,(v-lo)/(hi-lo)))
     return t*t*(3-2*t)
-
-
-def asphalt(m,poly,edges):
-    # Continuous UVs and wear across the junction. Build the local repair into
-    # the same triangulation as its surroundings, never a second coplanar decal.
-    boundary=sg.MultiLineString(edges)
-    grid=np.mgrid[WEST:EAST:.275,-162.:SOUTH:.275].reshape(2,-1).T
-    inside=grid[sg.contains_xy(poly,*grid.T)]
-    inside=inside[sg.distance(boundary,sg.points(inside))>.36]
-    repair=sg.Polygon([(-222.871,-159.594),(-221.787,-159.679),
-                       (-221.654,-158.705),(-221.677,-158.524),(-222.755,-158.45)])
-    repair=repair.buffer(.051,quad_segs=3)
-    inside=inside[sg.distance(repair.exterior,sg.points(inside))>.055]
-    extra=[]
-    for margin in (-.05,-.012,.012,.046):
-        rim=repair.buffer(margin,quad_segs=1).exterior.simplify(.004)
-        extra+=list(rim.segmentize(.11).coords)[:-1]
-    for line in boundary.geoms:
-        for dist in (.199,.232,.266,.352):
-            edge=sg.offset_curve(line,-dist,quad_segs=3)
-            extra+=[p for p in edge.segmentize(.17).coords if
-                    sg.contains_xy(poly,*p) and min(p[0]-WEST,EAST-p[0],SOUTH-p[1])>.05]
-    verts=sg.MultiPoint(list(poly.exterior.segmentize(.22).coords)+list(inside)+extra)
-    tris=sg.get_parts(sg.delaunay_triangles(verts))
-    tris=tris[sg.contains(poly,sg.centroid(tris)) & (sg.area(tris)>1e-8)]
-    assert abs(sg.area(tris).sum()-poly.area)<.0001
-    points=sg.get_coordinates(tris).reshape(-1,4,2)[:,:3]
-    dist=sg.distance(boundary,sg.points(points))
-    to_patch=sg.distance(repair.exterior,sg.points(points))
-    to_patch[sg.contains_xy(repair,*np.moveaxis(points,2,0))]*=-1
-    for coords,d,border in zip(points,dist,to_patch):
-        colors=[];opacity=[]
-        for (x,z),offset,weld in zip(coords,d,border):
-            # Flow follows the two access lanes, not the crop rectangle. An
-            # occasional, shallow tar seal surrounds the older utility cut.
-            wear=abs(offset-1.186+.067*sin(.86*x-.7*z))
-            v=.958+.043*sin(.66*x+1.4*z)*sin(.59*x-.8*z)
-            v+=.031*sin(.42*x-2.32*z)+.024*cos(3.38*x+1.17*z)
-            v-=.137*fade(.48,.038,wear)+.247*fade(.68,.19,offset)
-            v*=1.-.24*fade(.281,.230,offset)
-            v*=1.-.16*fade(.025,-.036,weld)
-            v*=1.-.37*fade(.048,.003,abs(weld))
-            colors.append(v*1.105)
-            # A few end triangles fade to the original *live* surface. Keep
-            # the actual crossing opaque so the player and puddles sort normally.
-            seam=min(x-WEST,EAST-x,SOUTH-z)
-            opacity.append(fade(.06,2.94+.36*sin(.95*z+.94*x),seam))
-        target=m.asphalt if min(opacity)==1. else m.edge
-        target.face([(x,Y_ROAD,z) for x,z in coords],'afb0b1',Y,
-                 [((x+221)/2.96,(z+154)/2.96) for x,z in coords],shades=colors,alpha=opacity)
 
 
 class Edge:
@@ -154,7 +133,30 @@ class Edge:
         return .031+.033*lowered*transition
 
 
-def extrusion(batch,edge,s0,s1,profile,color,chamfer=0.,tex=1.54):
+class BendEdge(Edge):
+    def __init__(self,path,car_side):
+        super().__init__(path)
+        self.north=False
+        self.car_side=car_side
+
+    def width(self,s):
+        t=self.length-s
+        # 11.8 cm is the smallest measured road-to-apron clearance. Thin the
+        # dropped kerb gradually while retaining the full watercourse inside it.
+        if self.car_side:return .20-.104*fade(3.56,7.64,t)*fade(9.4,8.05,t)
+        return .20
+
+    def height(self,s):
+        t=self.length-s if self.car_side else s
+        heel=fade(.0,1.28,t)*fade(.0,1.55,self.length-t)
+        if self.car_side:
+            low=fade(1.86,.75,t)+fade(10.21,11.52,t)
+            return .031+(.034*low-.004)*heel
+        at_gates=min(fade(.72,1.31,abs(t-stop)) for stop in (3.24,10.86))
+        return .031+.031*heel*at_gates
+
+
+def extrusion(batch,edge,s0,s1,profile,color,chamfer=0.,tex=PRECAST):
     """Cast one short unit along an offset polyline, including the cut ends."""
     stations=[s0,s1]
     if chamfer: stations+=[s0+chamfer,s1-chamfer]
@@ -168,13 +170,29 @@ def extrusion(batch,edge,s0,s1,profile,color,chamfer=0.,tex=1.54):
         f=edge.frame(s)
         frames.append(f)
         section=profile(edge.height(s)) if callable(profile) else profile
+        if isinstance(edge,BendEdge):
+            span=edge.width(s)/.20
+            t=edge.length-s if edge.car_side else s
+            settle=1.-.23*fade(edge.length-1.13,edge.length,t)
+            section=[(v*span if v>0 else v,y*settle if y>0 else y,c) for v,y,c in section]
         end=chamfer if i in (0,len(stations)-1) else 0.
         height.append([(v,y-end*min(1,max(0,(y-.009)/.01))) for v,y,_ in section])
         shades.append([v[2] for v in section])
         rings.append([f(0,y,v) for v,y in height[-1]])
     for i in (0,-1):
+        # The watercourse is slightly concave and the wall has an extra point
+        # for its damp transition. Fan from a point inside the casting, not an
+        # endpoint with collinear neighbours or an exposed sloping top edge.
+        vv,yy=zip(*height[i])
+        v0=.5*(min(vv)+max(vv))
+        y0=.61*min(yy)+.39*max(yy)
+        center=frames[i](0.,y0,v0)
+        direction=mul(frames[i].x,-1 if i==0 else 1)
         uv=[(v/tex,-y/tex) for v,y in height[i]]
-        batch.face(rings[i],color,mul(frames[i].x,-1 if i==0 else 1),uv,shades=shades[i])
+        for j in range(len(rings[i])):
+            batch.face((center,rings[i][j-1],rings[i][j]),color,direction,
+                       ((v0/tex,-y0/tex),uv[j-1],uv[j]),
+                       shades=(.63,shades[i][j-1],shades[i][j]))
     for i in range(len(stations)-1):
         uv0=0.
         for j in range(len(rings[i])):
@@ -197,17 +215,21 @@ def grate(m,f):
         box(iron,f,'716e66',(0,.022,z),(.466,.010,.016),.0016)
     for x in (-.228,.228):
         box(iron,f,'676761',(x,.022,-.110),(.015,.010,.201),.0015)
-    for i in range(-7,8):
-        box(iron,f,'aaaca4',(i*.029,.023,-.110),(.012,.009,.188),.0013)
-    for z in (-.142,-.078):
-        box(iron,f,'6b706e',(0,.021,z),(.439,.006,.009))
+    for i in range(-6,7):
+        # Small changes in worn upper arrises make the highlights less uniform.
+        tone=('969b96','a2a298','949893','aba99d')[(i+6)%4]
+        box(iron,f,tone,(i*.0334,.02265,-.110),(.0153,.009,.188),.0016)
+    for z in (-.148,-.072):
+        box(iron,f,'6b706e',(0,.0209,z),(.439,.0054,.011))
+    for x in (-.164,.164):
+        box(iron,f,'767d77',(x,.024,-.022),(.057,.005,.018),.001)
     for x in (-.228,.228):
         for z in (-.173,-.046):
             pin(iron,f(x,.026,z),f(x,.029,z),.0055,'bab69e',6,smooth=False)
 
 
-def drainage(m,path):
-    edge=Edge(path)
+def drainage(m,path,car_side=None):
+    edge=Edge(path) if car_side is None else BendEdge(path,car_side)
     end=edge.length
     if edge.north: end=sg.LineString(path).project(sg.Point(-228.13,-161.05))
     units=round(end/.965)
@@ -215,27 +237,35 @@ def drainage(m,path):
     rng=np.random.default_rng(9183+units)
     # The lip and the watercourse remain separate castings. Dark mortar
     # underneath is visible only through the 7 mm joints between units.
-    curb=lambda h:[(.002,-.023,.38),(.002,h-.009,.75),(.012,h,.94),(.188,h,1),
-                   (.200,h-.011,.91),(.200,-.024,.53)]
+    # A rolled nosing and a shallow service channel give the two cast pieces
+    # separate highlights. The darker wetted toe lies where the invert meets it.
+    curb=lambda h:[(.002,-.023,.32),(.002,.015,.49),(.002,h-.009,.77),
+                   (.006,h-.003,.92),(.014,h,.994),(.185,h,1.02),
+                   (.195,h-.004,.94),(.200,h-.011,.83),(.200,-.024,.51)]
     inner=lambda h:[(.008,-.021,.6),(.008,h-.014,.95),(.192,h-.014,.95),(.192,-.021,.6)]
-    gutter=[(-.220,.004,.69),(-.220,.024,.92),(-.206,.028,1),(-.032,.026,.85),
-            (-.019,.024,.74),(-.003,.024,.61),(-.003,.004,.47)]
-    under=[(-.217,.004,.51),(-.217,.019,.75),(.002,.019,.64),(.002,.004,.34)]
+    gutter=[(-.220,.004,.43),(-.220,.020,.63),(-.214,.026,.82),
+            (-.202,.027,.994),(-.116,.024,.949),(-.073,.022,.84),
+            (-.044,.021,.714),(-.018,.022,.623),(-.003,.0227,.503),(-.003,.004,.37)]
+    under=[(-.217,.004,.43),(-.217,.017,.65),(.002,.017,.57),(.002,.004,.34)]
     # Per-corner and per-side drain positions in station order, in metres.
     drains=[4.,10.,16.5,21.4,33.,39.2] if edge.plot else (
             [5.,12.,17.5,26.] if edge.north else [5.,12.,19.,26.,33.])
+    if car_side is not None:
+        drains=[end-1.45,end-12.246] if car_side else [5.36,11.071]
     for i in range(units):
         a=i*length;b=(i+1)*length;s=(a+b)/2
         f=edge.frame(s)
-        c=tint('d9d5ca',rng.uniform(.936,1.048))
-        g=tint('bdbeb9',rng.uniform(.91,1.042))
-        extrusion(m.cast,edge,a,b,inner,'787267')
-        extrusion(m.cast,edge,a+.0035,b-.0035,curb,c,.005)
+        c=tint('dad6cb',rng.uniform(.931,1.065))
+        near=min(abs(q-s) for q in drains)
+        wash=.948+.052*fade(.11,1.27,near)
+        g=tint('b8b6ac',rng.uniform(.923,1.042)*wash)
+        extrusion(m.curb,edge,a,b,inner,'787267')
+        extrusion(m.curb,edge,a+.0035,b-.0035,curb,c,.005)
         has_drain=any(abs(q-s)<length*.5 for q in drains)
         if any(abs(t-s)<.29 for t in edge.mark): has_drain=False
         for u,v in ([(a,s-.236),(s+.236,b)] if has_drain else [(a,b)]):
-            extrusion(m.cast,edge,u,v,under,'726e68')
-            extrusion(m.cast,edge,u+.0035,v-.0035,gutter,g,.003)
+            extrusion(m.curb,edge,u,v,under,'726e68')
+            extrusion(m.curb,edge,u+.0035,v-.0035,gutter,g,.003)
         if has_drain: grate(m,f)
         # The strip meets the outside of the drop kerb at the west house.
         # Trim the first piece to the approach instead of paving over it.
@@ -247,7 +277,7 @@ def drainage(m,path):
                        rng.uniform(.937,1.027))
                 slab=lambda h:[(.201,-.024,.47),(.201,h-.009,.86),(.208,h-.004,.98),
                                (.668,h-.010,1),(.675,h-.016,.87),(.675,-.024,.68)]
-                extrusion(m.cast,edge,u,v,slab,c,.004)
+                extrusion(m.curb,edge,u,v,slab,c,.004)
                 if i==19 and j==0: valve(m,edge.frame((u+v)/2))
         # Pair of brass survey points marking the corner's two tangents.
         if edge.plot and i in (22,25):
@@ -255,6 +285,35 @@ def drainage(m,path):
             turn(m.dark,base,Y,[(-.004,.024),(.0005,.024)],'6c695d',16)
             turn(m.steel,base,Y,[(.0004,.021),(.002,.019)],'b29c73',16)
             pin(m.dark,add(base,(0,.0017,0)),add(base,(0,.0025,0)),.003,'504b40',8)
+
+
+def apron_joint(m,edge):
+    """Scribe the narrow bedding strip to the blue car's existing angled apron."""
+    car=Frame((-189.93318,0.,-160.57004),-.258)
+    def section(t):
+        s=edge.length-t
+        f=edge.frame(s)
+        # The outer rim in carport.apron ends at local z=2.394. Leave expansion
+        # space for that existing apron and for the castings on both sides.
+        recess=(2.394-dot(sub(f.origin,car.origin),car.z))/dot(f.z,car.z)
+        u=dot(sub(f(0.,0.,recess),car.origin),car.x)
+        front=edge.width(s)+.007
+        back=recess-.0028
+        assert -4.284<u<1.483 and back-front>.003
+        return (f(0.,.0179,front),f(0.,.0154,back),
+                f(0.,-.015,back),f(0.,-.015,front))
+    marks=list(np.linspace(2.284,8.024,11))
+    marks+= [t for t in edge.length-edge.mark if 2.30<t<8.]
+    marks.sort()
+    for a,b in zip(marks,marks[1:]):
+        left,right=section(a+.002),section(b-.002)
+        g=edge.frame(edge.length-(a+b)*.5)
+        for j,n in enumerate((Y,g.z,mul(Y,-1.),mul(g.z,-1.))):
+            k=(j+1)%4
+            points=[left[j],right[j],right[k],left[k]]
+            m.curb.face(points,'adaba0',n)
+        for ring,side in ((left,1.),(right,-1.)):
+            m.curb.face(ring,'777a72',mul(g.x,side))
 
 
 def valve(m,f):
@@ -309,8 +368,12 @@ def cover(m,x,z,a):
 
 def make(m,town):
     poly,edges=read_lane(town)
-    asphalt(m,poly,edges)
+    surface,runs=extended_lane(town,(poly,edges))
+    asphalt(m,surface,runs,Y_ROAD)
     for path in edges: drainage(m,path)
-    cover(m,-222.25,-159.11,-.16)
-    cover(m,-215.41,-145.54,-.87)
+    drainage(m,runs[1][len(edges[1])-1:],False)
+    bank=runs[2][:len(runs[2])-len(edges[2])+1]
+    drainage(m,bank,True)
+    apron_joint(m,BendEdge(bank,True))
+    for x,z,angle in LIDS:cover(m,x,z,angle)
     return poly,edges

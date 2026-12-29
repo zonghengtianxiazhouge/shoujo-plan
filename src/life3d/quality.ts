@@ -42,7 +42,7 @@ export const selectedTracing=()=>tracing.get()==="on";
 export function tracingMenu(menu:HTMLSelectElement,canvas:HTMLCanvasElement,signal:AbortSignal){
   const enable=new Option("光追 · 开","on");
   menu.replaceChildren(new Option("光追 · 关","off"),enable);
-  menu.title="环境光遮蔽 · 优先使用 CUDA，不支持时用多核 CPU";
+  menu.title="环境光遮蔽优先使用 CUDA，支持多核 CPU。极致档通学路额外追踪反射与间接光";
   const sync=()=>{
     const state=canvas.dataset.tracing;
     menu.value=tracing.get();

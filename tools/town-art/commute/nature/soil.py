@@ -39,6 +39,10 @@ def height(x, y):
     t = trail(x, y)
     h = .003 + .005 * np.sin(2.03 * x + y * .77) * np.cos(1.75 * y) + .003 * np.cos(6.2 * x + 3 * y)
     h += .009 * np.exp(-((abs(t) - 1.07) / .53) ** 2) - .004 * np.exp(-(t / .7) ** 2)
+    # Low root cushions survive in sheltered patches. The footfall line stays
+    # smooth and the grade returns to the measured level at the pavement.
+    tuft = .5+.21*np.sin(8.1*x+2.8*y)+.19*np.cos(7.03*y-1.23*x)+.1*np.sin(5*x-9.7*y)
+    h += .022*tuft**2*mix((abs(t)-.38)/.87)
     return -.006 + (h + .006) * mix(margin(x, y) / .6)
 
 
@@ -60,6 +64,23 @@ def chart(asset, points, dimensions):
     extrapolated = np.dstack([fallback, fallback * 0., .137 - .11 * fallback,
                               .092 - .012 * fallback, .054 - .046 * fallback])
     return np.where(fringe, extrapolated, field).astype('f')
+
+
+def contacts(asset, w, h):
+    """Soft skylight occlusion under the measured roots. The grain is finest
+    at the attachment and falls off across the laid outside leaves.
+    """
+    mask = np.zeros((h,w),'f')
+    plants = np.vstack([asset.src['00'],asset.src['R45b']])
+    pos = plants[:,:2]
+    q = np.rint((pos+ORIGIN)/SPAN*[w,h]).astype('i')
+    press = mix((np.abs(trail(*pos.T))-.24)/.84)
+    force = np.minimum(1.,plants[:,5]*.61)*press
+    for (x,y),s in zip(q,force):
+        if s>.085:
+            cv2.ellipse(mask,(int(x),int(y)),(int(2+5*s),int(2+3.8*s)),24,0,360,float(s),-1)
+    soft = cv2.GaussianBlur(mask,(0,0),5.9)
+    return np.clip(.148*cv2.GaussianBlur(mask,(0,0),2.4)+.081*soft,0.,.17)
 
 
 def maps(asset, field):
@@ -87,14 +108,24 @@ def maps(asset, field):
     # Pebble rims, small flints, fine lashes of dried grass and a warm, compacted centre.
     dirt = sample('dirt-color', True)
     sod = sample('sparse-grass-color', True)
-    dirt = (dirt / [167, 153, 135] - 1.) * 1.85 + 1.
-    sod = (sod / [150, 133, 78] - 1.) * .87 + 1.
-    amount = mix((cover - .13 + broad * .088 + detail * .124 + grain * .079) * 1.45)[:, :, None]
-    tone = (1 + .043 * broad + .046 * detail + .024 * grain - .31 * litter)[:, :, None]
-    base = (dirt * [186, 166, 135] * (1 - amount) + sod * [154, 165, 112] * amount) * tone
+    dirt /= np.array([167,153,135],dtype='f')
+    dirt = 1. + (dirt-1.)*1.68
+    sod /= np.array([150,133,78],dtype='f')
+    sod = 1. + (sod-1.)*.83
+    # Broken green fringe and a cooler, moist felt beneath the tussocks.
+    # Retain the original scan and decompress the edge of the scuffed soil.
+    contact = contacts(asset, w, h)
+    amount = mix((cover - .11 + broad * .078 + detail * .125 + grain * .055 + .44*contact)*1.47)
+    tone = 1.+.047*broad+.046*detail+.027*grain-.31*litter-contact
+    dirt *= np.array([180, 160, 129],dtype='f')
+    sod *= np.array([134, 157, 101],dtype='f')
+    amount = amount[:,:,None]
+    base = (dirt*(1.-amount)+sod*amount)*tone[:,:,None]
+    del contact, dirt, sod, tone, cover, litter
     def image(rgb):
         return Image.fromarray(np.clip(rgb[::-1], 0, 255).astype('u1'))
     pigment = asset.texture('trail', bitmap=image(base), quality=93)
+    del base
     normal = sample('dirt-relief', False) * (1 - amount) + sample('sparse-grass-relief', False) * amount
     normal[:, :, :2] += np.stack([cv2.Sobel(grain, cv2.CV_32F, dx=1, dy=0),
                                   cv2.Sobel(grain, cv2.CV_32F, dx=0, dy=1)], axis=2) * 2.5

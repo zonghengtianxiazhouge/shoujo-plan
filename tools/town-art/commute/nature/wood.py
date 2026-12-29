@@ -186,12 +186,23 @@ def prune(point, site):
             # Allow for the lamp head at (-213.05, -151.70), not only its narrow post.
             x = max(x, -.57 + .24 * (-y - 2.))
         # The high leaders are pruned back from the utilities and grow toward the garden.
-        limit = [.0, .62, 1.18, 1.18, .0][site] - .09 * y
+        limit = [.0, .62, 1.18, .19, .0][site] - .09 * y
         if z > 4.91 and (site != 1 or y < -.18):
             if x > -.16:
                 x = max(x, limit + (z - 4.91) * .21)
             else:
                 z = 4.57 + .18 * (x + 1.) + .28 * np.sin(y * 1.7 + site)
+    if site == 3 and x > .11:
+        # The lane house stands 1.20 m east of the trunk. Deflect leaders
+        # along the facade as they approach it, keeping the high shoots in
+        # the narrow gap between the western parapet and the overhead wire.
+        extent = x - .11
+        turn = np.tanh(1.96 * y + .63 * np.sin(z * 2.74))
+        y += .402 * extent * turn / (1. + .311 * y * y)
+        x = .11 + (.189 - .029 * y + .032 * np.sin(z * 3.1)) * np.tanh(extent / .246)
+        # Let the upper tier drift back into the light above the main fork.
+        x -= .224 * np.clip((z - 4.624) / 1.355, 0., 1.)
+        x -= .198 * max(0., extent - .908)
     if site == 4:
         if x > 1.19:
             x = 1.19 + .43 * (x - 1.19)
@@ -270,6 +281,10 @@ def street_tree(site, trunk, bunches):
                 sun = target[2] / high + .072 * np.linalg.norm(target[:2]) + rng.normal(0., .079)
                 choice = 0 if sun < .616 else 1 if sun < .797 else 2 if sun < .977 else 3
                 size = rng.uniform(.73, 1.18) * (.82 if site == 4 else 1.)
+                if site == 3:
+                    # The full spray still starts at the tip. Only its fine
+                    # outer shoots shorten on the wall side of this crown.
+                    size *= 1. - .241 * np.clip((target[0] + .233) / .505, 0., 1.)
                 bunches[choice].append(transform(target + origin, rng.uniform(0., TAU),
                                                   [size, size * rng.uniform(.78, 1.13), size * rng.uniform(.81, 1.24)]))
 

@@ -164,7 +164,8 @@ def wirepole(m,f,kind):
         # Real wire spans fan out toward adjacent poles, especially at the
         # eastern bend. Clamp both incoming tips without moving a span.
         offsets={'west':[(.06154,.91794),(.01026,.91994)],
-                 'east':[(.01027,.91993),(-.26354,.88145)],'elbow':[(-.91635,.08192)]}
+                 'east':[(.01027,.91993),(-.26354,.88145)],'elbow':[(-.91635,.08192)],
+                 'bend':[(-.26354,.88145)]}
         for dx,dz in offsets[kind]:
             q=add(p,(v*dx,8.558,v*dz))
             pin(m.dark,add(p0,(0,.009,0)),q,.021,BLACK,8)
@@ -222,3 +223,10 @@ def make(m,plan):
             wirepole(m,f,kind)
             if kind=='elbow':mirror(m,f.origin)
     assert count=={'wirepole':3,'lamp':2}
+    # Only the two bend fixtures. The terminating wire_104 conductor ends
+    # are clamped to the new crossarm; all the original wire spans remain.
+    for key,px,pz in (('wirepole',-177.51056,-153.06272),('lamp',-189.6645,-152.72268)):
+        (_,x,y,z,yaw),=[v for v in plan['items'] if v[0]==key and v[1]==px and v[3]==pz]
+        f=Frame((x,y,z),yaw)
+        if key=='wirepole':wirepole(m,f,'bend')
+        else:lamp(m,f,False)

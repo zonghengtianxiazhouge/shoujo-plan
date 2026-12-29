@@ -1,4 +1,5 @@
 import {SkyVolume} from './sky-volume.ts';
+import {StreetRadiance} from './street-radiance.ts';
 import {WorkLight} from './pool.ts';
 import {type DataTexture,Matrix4,type Texture,Color,DepthTexture,DoubleSide,LinearMipmapLinearFilter,MeshBasicMaterial,OrthographicCamera,Vector2,Vector3,Vector4,WebGLRenderTarget,type WebGLRenderer,type Scene} from 'three';
 import {lightTable,lighting,headlamps} from './lamps.ts';
@@ -9,6 +10,7 @@ import type {Plan} from './path.ts';
 // Separate from the sun map: the shadow under eaves ought not follow the camera.
 const span=56;
 export class Daylight {
+ readonly street=new StreetRadiance();
  private task:WorkLight;
  private trace=new SkyVolume();
  private roof=new WebGLRenderTarget(2048,2048,{depthTexture:new DepthTexture(2048,2048)});
@@ -103,6 +105,7 @@ export class Daylight {
  }
  dispose(){
   this.useLights();
+  this.street.dispose();
   if(this.ownsLamps)this.lamps.dispose();
   this.trace.dispose();this.task.dispose();this.solid.dispose();this.roof.dispose();this.low.dispose();this.occupied.dispose();
  }

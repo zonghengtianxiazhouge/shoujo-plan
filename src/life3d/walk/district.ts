@@ -226,7 +226,22 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  // Switching grades preserves the base scene, traffic and character clock.
  // Only the optional street detail can load on entering the top grade.
  let budget:(typeof townQuality)[Quality]=townQuality[defaultQuality];
- const commute=commuteDetail(scene,day,clock,axis,borrowed?.resources.commute);
+ const linkStreet=async(root:T.Group,maps:ReadonlySet<T.Texture>,signal:AbortSignal)=>{
+  day.street.prepare(render,day.uniforms,axis.value);
+  const compile=()=>render.compileAsync(root,new T.PerspectiveCamera(),scene);
+  if(contact)await contact.prepare(render,compile);
+  else await compile();
+  if(signal.aborted)return;
+  // Upload maps before the swap. Otherwise the first visible frame pays
+  // for every image and mip level on both sides of the street at once.
+  const pause=responsiveLoad();
+  for(const map of maps){
+   if(signal.aborted)return;
+   render.initTexture(map);
+   if(pause)await pause();
+  }
+ };
+ const commute=commuteDetail(scene,day,clock,axis,borrowed?.resources.commute,undefined,linkStreet);
  const resources:TownResources={contact,lamps:day.lamps,level:defaultQuality,commute:commute.models};
  const cadence=new LightCadence();
  let slots=0;
@@ -469,7 +484,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   for(const [name,apply] of bedStates)apply(name===place?pose:undefined);
  }
  function update(point:Point,dt:number,cut:boolean,hour=15.21,rain=false,others:readonly T.Object3D[]=[],period:SchoolTime="empty",weekday=0,scheduled=false){
-  if(cut||drops.visible!==rain)cadence.reset();
+  if(cut||drops.visible!==rain){cadence.reset();contact?.resetHistory();}
   climate(hour,rain);drops.visible=rain;
   for(const arm of hands)arm.rotation.z=-Math.PI*2*hour/(arm.name.startsWith('shortHand')?12:arm.name.startsWith('longHand')?1:1/60);
   const [x,y,z]=point;
@@ -592,8 +607,10 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   render.info.reset();
   // Keep the last sun map briefly between frames. A jump in geography,
   // sun angle or shot must get a new map on the very first visible frame.
+  const shifted=sun.distanceToSquared(axis.value)>.0625;
+  if(shifted)contact?.resetHistory();
   cadence.step(performance.now(),budget.shadowHz,
-     anchor.distanceToSquared(light.target.position)>.25||sun.distanceToSquared(axis.value)>.0625);
+     anchor.distanceToSquared(light.target.position)>.25||shifted);
   if(cadence.sun){
    anchor.copy(light.target.position);sun.copy(axis.value);
    pass.street.focusAt(x,y,z);
@@ -602,6 +619,10 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
   beginCastViews();
   try{
    day.sample(render,scene,x,y,z,cadence.local);
+   const {streetGI,raySize}=day.street.uniforms;
+   const gi=streetGI.value,rays=raySize.value;
+   day.street.update(render,day.uniforms,axis.value,!!slots);
+   if(gi!==streetGI.value||rays!==raySize.value)contact?.resetHistory();
    day.uniforms.sheen.value=0;
    day.uniforms.frontView.value=null;day.uniforms.frontPlane.value.w=0;
    corners.view(render,cam,budget.reflections,!!(slots&roadside));
@@ -609,7 +630,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
    const riverVisible=!!(water&&distantWater&&budget.reflections&&water.view(cam));
    scenery.sight?.view(cam,x,z);
    if(budget.reflections){
-    wetStreet?.view(render,scene,cam);
+    wetStreet?.view(render,scene,cam,!!(slots&roadside));
     // A subsequent water or vanity pass may see another part of the facade.
     windows?.view(render,scene,cam,cadence.local,vanityVisible||riverVisible?undefined:scenery.sight?.windows(cam),train,commute.windows());
    }
@@ -621,7 +642,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
     distantWater.visible=!water.surface.visible;
    }
    if(!vanityVisible&&!riverVisible&&!cam.parent)opaque?.select(eye,day.uniforms.lead.value);
-   if(contact)contact.draw(render,scene,cam,focus);else render.render(scene,cam);
+   if(contact)contact.draw(render,scene,cam,focus,!!slots);else render.render(scene,cam);
   }finally{
    opaque?.restore();
    endCastViews();
@@ -658,8 +679,14 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
  for(const [name,shape] of shapes)if(/^(linen|asleep|railNote)/.test(name))changing.add(shape);
  layouts.install(scene,mats.values(),{shared:scenery.wallBatches,changing});
  if(uniformCrowd)opaque=opaqueCrowd(scene,cloth);
- try{if(!borrowed&&!signal?.aborted)await prepareDistrict(render,scene,contact,prepared?.actor,
-  contact&&prepared?.pass?{day,facade:layouts.facade}:undefined,opaque?.sample);}
+ try{
+  await commute.placeCourts(nav,signal);
+  signal?.throwIfAborted();
+  if(!borrowed)await prepareDistrict(render,scene,contact,prepared?.actor,
+   contact&&prepared?.pass?{day,facade:layouts.facade}:undefined,opaque?.sample);
+ }
  catch(error){dispose();throw error;}
- return {scene,quality,resources,useLights:day.useLights.bind(day),scenery,lighting:day.uniforms,source:city.scene,bed,footContact,update,surface,draw,dispose,canTravel,obstructed,doorways};
+ return {scene,quality,resources,useLights:day.useLights.bind(day),scenery,lighting:day.uniforms,source:city.scene,bed,footContact,update,surface,draw,dispose,canTravel,obstructed,doorways,
+  get street(){return !slots?'base':day.street.uniforms.streetGI.value?'indirect':day.street.uniforms.raySize.value?'reflections':'detail';}
+ };
 }

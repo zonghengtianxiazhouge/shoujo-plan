@@ -317,7 +317,7 @@ async function assemble(render:T.WebGLRenderer,plan:Plan,actor:WalkAssets["actor
    const {person,yaw,held,walking,travelled,remaining}=walker;
    const marked=!!signs.route.length,route=marked?signs.route:walker.route;
    const bearing=route.length?heading(person[0],person[2],route)-yaw:0;
-   return {quality:grade,person,yaw,first,hour,rain,route,held,walking,travelled,remaining,bearing,marked,clip:last,
+   return {quality:grade,street:district.street,person,yaw,first,hour,rain,route,held,walking,travelled,remaining,bearing,marked,clip:last,
     bench:rest?rest.rising?'':'起身':seat?'坐下':'',faces:render.info.render.triangles,calls:render.info.render.calls};
   }
  };

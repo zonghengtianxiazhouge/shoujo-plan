@@ -86,8 +86,8 @@ function* assembleStreet(scene:T.Scene|StreetSun,plan:Plan,shapes:ReadonlyMap<st
    const max=key==='wisteria'?46:crop?57:wood?77:key==='grassTassels'?54:tree?83:orchard?96:hedge?64:key==='dogwoodSprays'?27:36;
    bands[tree||hedge||orchard?'avenue':'blossoms'].push({record:p,min:0,max,near});
    if(tree)bands.treeLine.push({record:[key.replace('tree','distantTree'),x,y,z,angle],min:max,max:wood?354:460,near:0});
-  }else if(key==='herbBed'&&commuteSlot(key,x,z)){
-   bands.fixtures.push({record:p,min:0,max:138,near:0});
+  }else if((key==='herbBed'||key==='climber'||key==='car3')&&commuteSlot(key,x,z)){
+   bands.fixtures.push({record:p,min:0,max:key==='climber'?36:138,near:0});
   }else if(/^(meadow|rootBed|verge)/.test(key)){
    bands.blossoms.push({record:p,min:0,max:key.startsWith('meadow')?36:27,near:0});
   }else if(/^(fence|stoneFence|cedarFence|fernFence|wallAc|airCabinet|gardenLight|flagstones|streetPlanter|pot\w+|lamp|tvMast|drive|planterWall|flue|wirepole|rainTank|towels|cycle\w*|riverRail|terraceHerbs|crate|yardNet|grate|sewer|poleMirror|crosswalkSign)$/.test(key)){

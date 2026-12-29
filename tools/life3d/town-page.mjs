@@ -3,7 +3,7 @@
 // the Chromium inspector will close the tab on messages larger than 100 MiB.
 import {open,readFile,mkdir} from 'node:fs/promises';
 import {chartLayers} from '../../src/player/atlas-files.ts';
-import {commuteFiles} from '../../src/life3d/walk/commute-layout.ts';
+import {commuteFiles,courtBase,commuteRays} from '../../src/life3d/walk/commute-layout.ts';
 import {dirname,join} from 'node:path';
 
 const header=`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
@@ -19,7 +19,7 @@ export async function writeTownPage(file,models,code,{canvas=false,cast=false,ge
   const bundle='<script>'+code.replace(/<\/script/gi,'<\\/script')+'</script>';
   if(!canvas)await handle.writeFile(bundle);
   const files=['town.glb','plan.json'];
-  if(!geometryOnly)files.push('motions.json','places.json','mio.glb',...commuteFiles.map(item=>item.file),...(canvas?['training.glb']:chartLayers));
+  if(!geometryOnly)files.push('motions.json','places.json','mio.glb',courtBase,commuteRays,...commuteFiles.map(item=>item.file),...(canvas?['training.glb']:chartLayers));
   if(cast)for(const name of ['rina','chinatsu','new_friend'])files.push('characters/'+name+'/rigged.glb');
   for(const name of files){
    const source=name==='town.glb'||name==='plan.json'?models:'assets/life3d';

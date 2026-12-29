@@ -27,7 +27,7 @@ https://polyhaven.com/license
 https://docs.ambientcg.com/license/
 https://creativecommons.org/publicdomain/zero/1.0/
 
-街道标牌文字用 Noto Sans SC 2.04 和 Noto Sans 2.015 绘制。标牌只保留渲染结果。
+街道标牌和町内会揭示板文字用 Noto Sans SC 2.04 和 Noto Sans 2.015 绘制。只保留渲染结果。
 Noto Sans SC © 2014–2021 Adobe，保留字体名称 Source
 https://github.com/notofonts/noto-cjk
 Noto Sans © 2022 The Noto Project Authors

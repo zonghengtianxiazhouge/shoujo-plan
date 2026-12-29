@@ -120,7 +120,7 @@ def garden_patch(grid,selected,frame,style,maps,outlines):
     Sample their UVs and linear vertex colours at texel centres, so an irregular
     earthen path or moss fringe needs no transparent sheet above the lawn.
     """
-    cells_per_side=34
+    cells_per_side=40
     pad=10
     x0,x1,z0,z1=map(int,selected)
     ny,nx=grid.shape[:2]
@@ -215,7 +215,7 @@ def garden_patch(grid,selected,frame,style,maps,outlines):
     # Source samples have the same tiling and light response as GardenLawn.
     # The linear tint is folded into the colour texture for these cells only.
     # Reuse the exact diagonal and barycentric weights of the original sod.
-    # At 34 texels per cell, a 1/32-pixel remap table would repeat two samples.
+    # At 40 texels per cell, a 1/32-pixel remap table would repeat two samples.
     def interpolate():
         data=grid[:,:,6:11].astype('f')
         out=np.empty((h,w,5),dtype='f')
@@ -231,7 +231,9 @@ def garden_patch(grid,selected,frame,style,maps,outlines):
         return out
     def filtered(tile):
         wrapped=cv2.copyMakeBorder(tile,2,2,2,2,cv2.BORDER_WRAP)
-        return cv2.GaussianBlur(wrapped,(5,5),.94)[2:-2,2:-2]
+        # The sod already has feathered blade silhouettes. Integrate over
+        # each court texel once, keeping the lay visible up to the worn edge.
+        return cv2.GaussianBlur(wrapped,(5,5),.66)[2:-2,2:-2]
     samples=interpolate()
     uv,paint=samples[:,:,:2],samples[:,:,2:]
     source,relief=maps[True]
@@ -242,7 +244,7 @@ def garden_patch(grid,selected,frame,style,maps,outlines):
     gravel=sample(chips,x/2.36,z/2.36)
     stones_normal=sample(rough,x/2.36,z/2.36)
     # Vary the sod before the soil, then put loose chips along the darker lip.
-    speckle=.85+.063*broad+.049*fine+.055*flecks+.038*grit
+    speckle=.939+.054*broad+.045*fine+.032*flecks+.018*grit
     field=lawn*speckle[...,None]
     field+=np.array([6.,3.,-1.],dtype='f')*broad[...,None]
     earth=np.array([145.,124.,91.],dtype='f')+(6*broad+7*fine+6*flecks+7*grit)[...,None]

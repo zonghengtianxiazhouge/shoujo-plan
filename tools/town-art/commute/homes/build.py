@@ -4,12 +4,14 @@ import json
 import math
 from pathlib import Path
 
+from bend import HOUSES as END_HOUSES, bend_home
 from envelope import skin, foot, wrap, juliet
 from model import Frame, GLB
 from frontage import picture_frame, amado, timber_oriel
 from fittings import cistern, condenser
 from roofs import flat, gable, hip
 from street_end import STYLES, layout
+from van import append_van
 
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -145,7 +147,7 @@ def house(style):
 def placement(plans,style):
     """Protect the registered footprint and separate accessories from a stale export."""
     i=style['id']
-    anchor=ANCHORS[i]
+    anchor=style.get('anchor',ANCHORS[i])
     entries=[(x,y,z,yaw) for name,x,y,z,yaw,*_ in plans if name=='house'+str(i)
              and math.hypot(x-anchor[0],z-anchor[2])<.005]
     if len(entries)!=1 or any(abs(a-b)>.00001 for a,b in zip(entries[0],anchor)):
@@ -173,6 +175,11 @@ def placement(plans,style):
     for s,q in {1:((-1,.714),(1,.714)),3:((-1,.26),),5:((-1,.714),(1,.26)),
                 7:((1,.714),),10:((-1,.26),),11:((-1,.714),(1,.714))}[i]:
         attachments.append(('terraceHerbs',s*(w*.5+.246),1.053,-d*q))
+    if 'anchor' in style:
+        attachments.extend([('wallAc',2.489,3.11,.403),('climber',-w*.183,0,-d-.187),
+                            ('tvMast',-w*.312,5.941,-d*.682),('flue',-w*.299,6.283,-d+.578)])
+        if style['name']=='Home1Bend':
+            attachments.append(('towels',.68,3.745,.719))
     for name,u,v,r in attachments:
         expected=lot.point((u,v,r))
         if not any(a[0]==name and math.dist(expected,a[1:4])<.002 for a in plans):
@@ -188,17 +195,18 @@ def main():
     args=cli.parse_args()
     plans=json.loads((ART/'plan.json').read_text(encoding='utf-8'))['items']
     glb=GLB()
-    for style in HOMES+STYLES:
-        i=style['id']
+    for style in HOMES+STYLES+END_HOUSES:
+        label=style.get('name','Home%d'%style['id'])
         x,y,z,yaw=placement(plans,style)
-        p=house(style)
+        p=bend_home(style) if 'anchor' in style else house(style)
         # No more geometry is appended to this house. Release deduplication
         # dictionaries before constructing the packed GPU buffers.
         for batch in p.batches.values():
             batch.ids.clear()
-        print('Home%d'%i,len(p.batches),'batches',sum(len(b.indices)//3 for b in p.batches.values()),'triangles')
-        glb.house('Home%d'%i,[x,y,z],yaw,p)
+        print(label,len(p.batches),'batches',sum(len(b.indices)//3 for b in p.batches.values()),'triangles')
+        glb.house(label,[x,y,z],yaw,p)
         del p
+    append_van(glb,plans)
     data=glb.binary()
     target=ART/'commute-homes.glb'
     if args.check:

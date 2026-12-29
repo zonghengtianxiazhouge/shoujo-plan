@@ -1,6 +1,6 @@
 # 通学路 · 公寓前巷和坡上转角
 
-青庭项目组，2026-12-29。以主线 `7e9b53ffd` 的原镇为准，使用原通学路、住宅位置和空地轮廓。美术原稿保留地块上的弯曲土径、灌木和树位，重做六栋临街住宅、七棵行道树、路口和庭院。玩家、可进入的房屋、路线、通行高度及光源仍由同一套城镇数据决定。
+青庭项目组，2026-12-29。以主线 `7e9b53ffd` 的原镇为准，使用原通学路、住宅位置和空地轮廓。美术原稿保留地块上的弯曲土径、灌木和树位，重做八栋普通住宅、十棵行道树、路口和庭院。沿街增加共墙的三户和双拼的两户，保留空地的穿行视野。玩家、可进入的房屋、路线、通行高度及光源仍由同一套城镇数据决定。
 
 ## 地块与场景版本
 
@@ -17,18 +17,44 @@ R45c 是作者场景。其 V30 地表高程、城镇模型与主线不同，不�
 
 | 制作入口 | 运行时文件 | 分工 |
 | --- | --- | --- |
-| [住宅](homes/README.md) | `commute-homes.glb` | 以原宅的门口为局部原点。墙体按窗洞留空，重建窗扇、百叶、屋面、室内可见部分、花箱和附属设备。 |
-| [自然景物](nature/README.md) | `commute.glb` | 四棵自生树、草甸、林下植物、七棵行道树、花床、绣球和绿篱。 |
+| [住宅](homes/README.md) | `commute-homes.glb` | 以原宅的门口为局部原点。墙体按窗洞留空，重建窗扇、百叶、屋面、室内可见部分、花箱和附属设备，重建车棚下静止的蓝车。 |
+| [联排与双拼](homes/infill.py) | `commute-infill.glb` | 三户共享侧墙，前后错落，另一侧两户使用连续屋面和各自的入口。 |
+| [自然景物](nature/README.md) | `commute.glb` | 四棵自生树、草甸、林下植物、十棵行道树、花床、绣球和绿篱。 |
 | [道路与庭院](roads/README.md) | `commute-roads.glb` | 以原车道路面为边线。道路、路缘、进户铺装、排水、路灯、电杆和凸面镜外壳。 |
+| [邻家庭院](roads/courts.py) | `commute-courts.glb` | 车棚、附屋、围墙和外院。 |
+| [入口与街具](courtyard/build.py) | `commute-cycle.glb` | 连接五户的铺装、院门、信箱、揭示板与两台自行车。 |
+| [草坪](backyards.py) | `commute-gardens.glb` | 庭院树、花边及草叶，按实际石板与墙脚留空。 |
+| [基础外景](block.py) | `commute-block.glb` | 从新增建筑、庭院与草木生成全档位共用的外景和实体边界。 |
+| [反射数据](rays.py) | `commute-rays.bin` | 生成静态街景的空间索引、树冠近似与地面反射率。 |
 
-`beds.json` 的 30 组数据依次为世界 X、Z、两个半径、绕 Y 轴的旋转角及种植方案。改变花床后同步导出地面与植株。三份 GLB 通过 Git LFS 提交，贴图内嵌。[外部素材和字体来源](../../../docs/assets/life3d/commute-sources.txt)随客户端资源清单附带。作品其他部分的权利归属不变。
+`beds.json` 的 30 组数据依次为世界 X、Z、两个半径、绕 Y 轴的旋转角及种植方案。改变花床后同步导出地面与植株。八份 GLB 和反射数据通过 Git LFS 提交，贴图内嵌。[外部素材和字体来源](../../../docs/assets/life3d/commute-sources.txt)随客户端资源清单附带。作品其他部分的权利归属不变。
+
+## 重建顺序
+
+在工程根目录运行。美术环境和地块提取方法见上表分项说明。以下步骤会更新对应的发布资源和边界，先确认本地有核过来源的自然景物提取物。日常游戏和桌面构建直接读取仓库中的资源。
+
+```powershell
+python -B tools/town-art/commute/homes/build.py --publish
+python -B tools/town-art/commute/homes/infill.py --publish
+python -B tools/town-art/commute/bake.py dist/r46/nature/source assets/life3d/commute.glb
+python -B tools/town-art/commute/roads/build.py
+python -B tools/town-art/commute/roads/courts.py
+python -B tools/town-art/commute/courtyard/build.py
+python -B tools/town-art/commute/backyards.py dist/r46/nature/source assets/life3d/commute-gardens.glb
+python -B tools/town-art/commute/block.py
+python -B tools/town-art/commute/rays.py
+```
+
+道路、庭院和小径的铺装先于草坪生成。改变五户或院落后重新导出基础外景，四份 `*-walls.json` 供审查和通行测试使用。反射数据最后生成。调整光照和天气无需重建几何。
 
 ## 游戏内替换
 
 - [放置清单](../../../src/life3d/walk/commute-layout.ts)使用原型名和世界坐标。原街区中的同型邻居保持不变。诗织家沿街仅替换两段花槽里的绣球和绿篱，保留原宅、门、盆器和灯。
-- [加载器](../../../src/life3d/walk/commute-detail.ts)按位置与画质预读三份文件，等所有部件就绪再于同一帧切换。读取中、缺件和低档位都沿用原街景。重新进入预读区时，仅重试未成功的资源。
+- [加载器](../../../src/life3d/walk/commute-detail.ts)随城镇放置基础外景和 146 处实体边界。极致档按位置预读七份模型，贴图和材质准备好后同帧替换。读取中、缺件和其他档位保留基础外景。重新进入预读区时，仅重试未成功的资源。
 - 从观察进入探索时，已就绪的模型沿用同一份几何和纹理。探索镜头单独维护材质和照明，归还时保留观察场景的资源及原画质。
-- [材质](../../../src/life3d/walk/commute-light.ts)沿用原镇太阳阴影边缘过滤、天空、灯表、脚下遮蔽和雨天道路反射。共面玻璃借用原橱窗的单次倒影，凸面镜反射面由原路镜系统提供。水平透明边缘按实际铺设顺序绘制。
+- [材质](../../../src/life3d/walk/commute-light.ts)沿用原镇太阳阴影边缘过滤、天空、灯表、脚下遮蔽和雨天道路反射。共面玻璃借用原橱窗的单次倒影，凸面镜反射面由原路镜系统提供。干路按骨料的粗糙度和轮迹压实程度采样模糊倒影，雨天沿用积水和雨滴波纹。水平透明边缘按实际铺设顺序绘制。
+- 光追打开时，[街区光照](../../../src/life3d/walk/street-radiance.ts)在 WebGL 2 上追踪玻璃与金属反射，使用 64 × 40 × 7 个位置、六个方向的余弦加权采样估算一次间接光。反射覆盖静态物体，树叶用透光的枝簇近似。桌面端的 CUDA 或多核 CPU 仍负责环境光遮蔽。
+- [运动中的细节](../../../src/life3d/walk/street-history.ts)把上帧街景按当前像素的深度和视角对齐。只有相机连续且深度和颜色匹配时才参考上一帧，保留近处窗框、草叶和路面的纹理。
 - [专项测试](../../../tests/commute-street.test.ts)检查替换点、镜头借还、画质切换、失败重试与销毁。改动几何时再逐一检查首层窗台、屋檐、栏杆与挂件、雨水罐底脚、花坛、坡道及路缘端口。
 
 ## 复看位置

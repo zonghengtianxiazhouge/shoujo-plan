@@ -85,7 +85,7 @@ class Model:
         q=Batch(*args,**kwargs); self.batches.append(q)
         return q
 
-    def save(self,output):
+    def save(self,output,scene_extras=None):
         data=bytearray()
         g={k:[] for k in ('meshes','nodes','materials','bufferViews','accessors','images','textures')}
         g.update(asset={'version':'2.0','generator':'Aoniwa / commute roads'},scene=0,
@@ -132,6 +132,8 @@ class Model:
             g['scenes'][0]['nodes'].append(bind('nodes',dict(name=b.name,mesh=mesh_idx)))
             print(f'{b.name:18s} {len(v):7,d} vertices {len(f)//3:7,d} tris')
         g['buffers']=[dict(byteLength=len(data))]
+        if scene_extras is not None:
+            g['scenes'][0]['extras']=scene_extras
         header=json.dumps(g,separators=(',',':')).encode()
         header+=b' '*((-len(header))%4)
         glb=pack('<4sIIII',b'glTF',2,28+len(header)+len(data),len(header),0x4e4f534a)
