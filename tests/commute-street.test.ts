@@ -6,20 +6,20 @@ import {BatchedMesh,BoxGeometry,Group,InstancedMesh,Mesh,MeshStandardMaterial,Pe
 import {commuteDetail} from "../src/life3d/walk/commute-detail.ts";
 import {Contact} from "../src/life3d/walk/contact.ts";
 import {readStreetRays,StreetRadiance} from "../src/life3d/walk/street-radiance.ts";
-import {commuteFiles,commuteSlot,courtBase,homes,roadside,trees,validSurvey} from "../src/life3d/walk/commute-layout.ts";
+import {buildingSlot,campus,campusFiles,commuteFiles,commuteSlot,courtBase,detailFiles,homes,interiors,millFiles,millSurface,network,paving,roadside,trees,validSurvey,woodland} from "../src/life3d/walk/commute-layout.ts";
 import type {Daylight} from "../src/life3d/walk/daylight.ts";
 import {streetscape} from "../src/life3d/walk/grove.ts";
 import {roadMirrors} from "../src/life3d/walk/mirrors.ts";
 import {TownPath,type Plan} from "../src/life3d/walk/path.ts";
 
-const full=homes|roadside|trees;
+const full=homes|roadside|trees|interiors|paving;
 const day={uniforms:{}} as Daylight;
 const axis={value:new Vector3(0,1,0)};
 const atHome:[number,number]=[-220,-153];
 const settle=()=>new Promise<void>(resolve=>setImmediate(resolve));
 const plan:Plan=JSON.parse(readFileSync(new URL("../assets/life3d/plan.json",import.meta.url),"utf8"));
 const basic={placeCourts(){}};
-const all=commuteFiles.length+1;
+const all=commuteFiles.length+2;
 
 test("街景只复用同一镜头的连续帧，切档、换镜、跳时和改尺寸不留旧画",()=>{
  const pass=new Contact(),scene=new Scene(),walk=new PerspectiveCamera(),other=new PerspectiveCamera();
@@ -43,29 +43,32 @@ test("街景只复用同一镜头的连续帧，切档、换镜、跳时和改�
  }finally{pass.dispose();}
 });
 
-test("反射树先校验跳转、材质和地面，禁用时不取数据",()=>{
- // One branch with a one-triangle leaf on each side.
- const file=new ArrayBuffer(16+16*12+768*512*3);
- const header=new DataView(file);
- header.setUint32(0,0x51545231);
- header.setUint32(4,12,true);header.setUint32(8,768,true);header.setUint32(12,512,true);
- const record=new Float32Array(file,16,4*12);
- record[3]=12;
- record[2*4+3]=7;record[2*4+7]=1;
- record[7*4+3]=12;record[7*4+7]=1;
+test("光追按实体网格和实例校验跳转、顶点与材质，禁用时不取数据",()=>{
+ // A single local triangle, followed by one placement of its root.
+ const file=new ArrayBuffer(32+4096*16+2);
+ const header=new Uint32Array(file,0,8);
+ header.set([0x32525451,269,264,1,1,1,1,2]);
+ new Uint8Array(file,32+4096*16).set([91,93]);
+ const record=new Uint32Array(file,32,4096*4);
+ record[259*4+3]=264;record[259*4+7]=1;
+ for(let i=0;i<3;i++)record[(261+i)*4+3]=256+i;
+ record[264*4+3]=269;record[264*4+7]=259;
+ for(let i=0;i<3;i++)record[266*4+5*i]=0x3f800000;
  const data=readStreetRays(file);
- assert.equal(data.size,12);
- assert.equal(data.tree.image.width,1024);
- assert.equal(data.land.internalFormat,'RGB8');
- data.land.dispose();data.tree.dispose();
+ assert.equal(data.size,269);
+ assert.equal(data.placed,1);
+ assert.equal(data.tree.image.width,4096);
+ assert.equal(data.tree.internalFormat,'RGBA32UI');
+ assert.equal(data.words.buffer,file);
+ data.tree.dispose();
  assert.throws(()=>readStreetRays(file.slice(0,-1)));
- record[3]=2;
- assert.throws(()=>readStreetRays(file));
- record[3]=12;
- record[2*4+3]=12;
- assert.throws(()=>readStreetRays(file));
- record[2*4+3]=7;
- record[4*4]=NaN;
+ for(const [at,value] of [[259*4+3,259],[264*4+7,264],[261*4+3,259],[256*4+3,1],[266*4,0x7fc00000]] as const){
+  const prior=record[at]!;
+  record[at]=value;
+  assert.throws(()=>readStreetRays(file));
+  record[at]=prior;
+ }
+ header[4]=2;
  assert.throws(()=>readStreetRays(file));
  const street=new StreetRadiance();
  street.update({} as WebGLRenderer,{wet:{value:0},dusk:{value:0}},new Vector3(),false);
@@ -96,7 +99,7 @@ test("通学路只替换原规划中的八栋住宅、十棵树及指定花坛�
 
 function model(file:string){
  const root=new Group();
- const row=commuteFiles.find(v=>v.file===file);
+ const row=detailFiles.find(v=>v.file===file);
  const required=file===courtBase?["BlockSolid"]:row!.required;
  if(file===courtBase)root.userData.courts=[
   [-212.95,-169.62,6.54,7.24,0,6.2,-.058],
@@ -129,8 +132,169 @@ test("新增院落先有实体再加入通行范围，切画质不移动墙体�
  street.dispose();
 });
 
+test("住宅和校园仅覆盖原定室内陈设与建筑，不接管门、指针、风扇和睡眠互动",()=>{
+ const count=new Map<number,number>();
+ for(const [name,x,y,z] of plan.items){
+  const slot=buildingSlot(name,x,z,y);
+  if(!slot)continue;
+  assert.doesNotMatch(name,/^(homeSlider|verandaSlider|classFan|linen|asleep|shortHand|longHand|sweepHand)/);
+  count.set(slot,(count.get(slot)??0)+1);
+ }
+ assert.equal(count.get(interiors),579);
+ assert.equal(count.get(campus),2517);
+ assert.equal(count.get(paving),829);
+ assert.equal(count.get(homes),188);
+ assert.equal(buildingSlot('house1',-223.08287,-196.77462,0),homes);
+ assert.equal(buildingSlot('distantHome10',-313.63093,-103.7652,0),homes);
+ assert.equal(buildingSlot('airCabinet',-219.66706,-197.71347,.612),homes);
+ assert.equal(buildingSlot('airCabinet',-219.66706,-197.71347,0),0);
+ assert.equal(count.get(woodland),711);
+ assert.equal(buildingSlot("roadSheet_lane",0,0,0),paving);
+ assert.equal(buildingSlot("roadSheet_lane",5,0,0),0);
+ assert.equal(buildingSlot("roadSheet_lake",0,0,0),0);
+ assert.equal(buildingSlot('schoolWing',56,-84,0),campus);
+ assert.equal(buildingSlot('Glass3762x1780',18,-84,1.836),campus);
+ assert.equal(buildingSlot('Glass3762x1780',54,-84,1.836),0);
+ assert.equal(buildingSlot('classChair',90,-83,0),0);
+ assert.equal(buildingSlot('annexWest',-12,-84.73,0),campus);
+ assert.equal(buildingSlot('annexWest',-12,-84.73,3.6),0);
+ assert.equal(buildingSlot('tennisCourt',16.42,-142.42,0),campus);
+ assert.equal(buildingSlot('bench',24.732,-140.379,.016),campus);
+ assert.equal(buildingSlot('bench',24.732,-140.379,0),0);
+ assert.equal(buildingSlot('yardNet',8.42,-162.42,0),campus);
+ assert.equal(buildingSlot('yardNet',6.42,-140.42,0),0);
+ assert.equal(buildingSlot('vending',38.102,-44.014,.011),campus);
+ assert.equal(buildingSlot('vending',49,-116.334,0),campus);
+ assert.equal(buildingSlot('vending',-359.82291,-7.18383,.004),0);
+ assert.equal(buildingSlot('vending',39.392,-44.014,0),0);
+ assert.equal(buildingSlot('waterStation',50.652,-116.338,0),campus);
+ assert.equal(buildingSlot('waterStation',50.652,-116.339,0),0);
+ assert.equal(buildingSlot('car2',-615.96082,134.43892,.024),woodland);
+ assert.equal(buildingSlot('car6',-644.3708,63.74933,.024),woodland);
+ assert.equal(buildingSlot('car6',-671.25984,-221.50366,.024),0);
+ assert.equal(buildingSlot('car1',-308.29664,-185.32851,.024),interiors);
+ assert.equal(buildingSlot('car1',-308.29664,-185.32851,0),0);
+ assert.equal(buildingSlot('railwalk',-660.54219,40.43731,0),woodland);
+ assert.equal(buildingSlot('rail',-665.18344,42.47023,0),woodland);
+ assert.equal(buildingSlot('blinker',-660.54219,40.43731,0),0);
+ assert.equal(buildingSlot('barrier',-660.54219,40.43731,0),0);
+ for(const prefix of ['tree','leafCrown','distantTree']){
+  assert.equal(buildingSlot(prefix+'3',27.651,-116.017,0),campus);
+  assert.equal(buildingSlot(prefix+'3',27.651,-116.019,0),0);
+  assert.equal(buildingSlot(prefix+'1',-232.14719,-177.2533,0),interiors);
+ }
+});
+
+test("校内外同时就绪才替换原楼，西侧街区缺件不影响校园",async()=>{
+ const scene=new Scene(),requests:string[]=[];
+ let finish!:()=>void;
+ const school=commuteDetail(scene,day,{value:0},axis,undefined,async file=>{
+  requests.push(file);
+  if(file==='ultra-classroom.glb')await new Promise<void>(done=>{finish=done;});
+  const layer=model(file);
+  if(file==='ultra-classroom.glb'){
+   const glass=layer.scene.getObjectByName('AnnexWestSash_glass') as Mesh<PlaneGeometry,MeshStandardMaterial>;
+   glass.material.name='CampusGlass';
+  }
+  return layer;
+ });
+ const enter=()=>school.update("ultra",56,-85);
+ assert.equal(school.update("high",56,-85),0);
+ assert.equal(requests.length,0);
+ assert.equal(enter(),0);
+ await settle();
+ assert.deepEqual(requests,[network.file,...campusFiles.map(f=>f.file)]);
+ assert.equal(enter(),paving);
+ assert.deepEqual(scene.children.filter(o=>o.visible),[school.models.get(network.file)]);
+ assert.equal(school.windows(),undefined);
+ finish();await settle();
+ assert.equal(enter(),campus|paving);
+ assert.equal(school.windows()?.length,1);
+ assert.ok(scene.children.every(o=>o.visible));
+ assert.equal(school.update("high",56,-85),0);
+ assert.equal(school.windows(),undefined);
+ assert.ok(scene.children.every(o=>!o.visible));
+ assert.equal(enter(),campus|paving);
+ assert.equal(school.windows()?.length,1);
+ school.dispose();
+ assert.equal(scene.children.length,0);
+});
+
+test("河湾住宅和树木一起切换，回家沿用同一份房型且不留下旧门面",async()=>{
+ const scene=new Scene(),requests:string[]=[];
+ let finish!:()=>void;
+ const street=commuteDetail(scene,day,{value:0},axis,undefined,async file=>{
+  requests.push(file);
+  if(file==='ultra-woodland.glb')await new Promise<void>(done=>{finish=done;});
+  return model(file);
+ });
+ await street.placeCourts(basic);
+ assert.equal(street.update("high",-657,55),0);
+ const approach=()=>street.update("ultra",-657,55);
+ assert.equal(approach(),0);
+ await settle();
+ assert.deepEqual(requests,[courtBase,network.file,...millFiles.map(f=>f.file)]);
+ assert.equal(approach(),paving);
+ finish();await settle();
+ assert.equal(approach(),paving|homes|woodland);
+ const shared=street.models.get(millFiles[0].file);
+ assert.ok(shared?.visible);
+ assert.ok(street.models.get(courtBase)?.visible);
+ assert.equal(street.update("ultra",...atHome),paving);
+ assert.ok(!shared.visible);
+ await settle();
+ assert.equal(street.update("ultra",...atHome),full);
+ assert.ok(shared.visible);
+ assert.ok(!street.models.get(courtBase)?.visible);
+ assert.equal(requests.filter(f=>f===millFiles[0].file).length,1);
+ assert.equal(requests.length,new Set(requests).size);
+ assert.equal(approach(),paving|homes|woodland);
+ assert.ok(street.models.get(courtBase)?.visible);
+ street.dispose();
+ assert.equal(scene.children.length,0);
+});
+
+test("澡堂两张长椅与院面齐平，保留外沿倒角、门槛和街面高度",()=>{
+ const x=-641.04094,z=102.01587,c=Math.cos(2.10859),s=Math.sin(2.10859);
+ const elevation=(u:number,v:number,y=.022)=>millSurface(x+c*u+s*v,z-s*u+c*v,y);
+ const benches=plan.items.filter(([key,X,Y,Z])=>key==="bench"&&buildingSlot(key,X,Z,Y)===homes);
+ assert.equal(benches.length,2);
+ for(const [,X,Y,Z] of benches)assert.equal(millSurface(X,Z,Y),.118);
+ assert.equal(elevation(0,.5),.118);
+ assert.equal(elevation(0,4.53),.065);
+ assert.equal(elevation(0,4.72),.022);
+ assert.equal(elevation(5.34,2),.022);
+ assert.equal(elevation(-5.34,2),.022);
+ assert.equal(elevation(0,.03),.022);
+ assert.equal(elevation(0,.5,.166),.166);
+ assert.equal(elevation(0,.5,-.3),-.3);
+ assert.equal(millSurface(-657,54,.023),.023);
+});
+
+test("南岸两辆停放车辆的轮底随铺面抬高，坡脚接回原路且不抬起高层物件",()=>{
+ for(const [key,x,z,yaw,height,end,toe] of [
+  ["car2",-616.74477,135.04558,2.25259,.114,3.237,3.863],
+  ["car6",-643.45957,63.35913,-1.143,.011,3.037,3.33],
+ ] as const){
+  assert.equal(buildingSlot("drive",x,z,0),woodland);
+  assert.equal(buildingSlot("drive",x,z+1,0),0);
+  const [,X,,Z,turn]=plan.items.find(([name,u,y,v])=>name===key&&buildingSlot(name,u,v,y)===woodland)!;
+  for(const u of [-.651,.651])for(const v of [-1.112,1.112]){
+   assert.equal(millSurface(X+Math.cos(turn)*u+Math.sin(turn)*v,Z-Math.sin(turn)*u+Math.cos(turn)*v,0),height);
+  }
+  const c=Math.cos(yaw),s=Math.sin(yaw);
+  const ramp=(u:number,v:number,h=0)=>millSurface(x+c*u+s*v,z-s*u+c*v,h);
+  assert.equal(ramp(1.38,.21),height);
+  assert.equal(ramp(1.4,.21),0);
+  assert.ok(Math.abs(ramp(0,(end+toe)/2)-(height-.005)*.5)<1e-6);
+  if(key==='car6')assert.ok(Math.abs(ramp(0,(end+toe)/2,.011)-.003)<1e-6);
+  assert.equal(ramp(0,toe+.01),0);
+  assert.equal(ramp(0,0,.42),.42);
+ }
+});
+
 test("新门口、车棚和自行车棚均从空地可达，原通学路线保持畅通",()=>{
- const rows=["homes/infill","roads/courts","courtyard/cycle","nature/gardens"].flatMap(key=>
+ const rows=["homes/infill","roads/courts","courtyard/cycle","nature/gardens","roads/outbuildings"].flatMap(key=>
    JSON.parse(readFileSync(new URL("../tools/town-art/commute/"+key+"-walls.json",import.meta.url),"utf8")));
  assert.ok(validSurvey(rows));
  const before=new TownPath(plan),after=new TownPath(plan);
@@ -142,7 +306,7 @@ test("新门口、车棚和自行车棚均从空地可达，原通学路线保�
  }
  for(const line of plan.guide)for(let i=1;i<line.length;i++){
   const [x,z]=line[i-1]!,[endX,endZ]=line[i]!;
-  if(Math.min(x,endX)>-175||Math.max(x,endX)<-245||Math.min(z,endZ)>-130||Math.max(z,endZ)<-186)continue;
+  if(Math.min(x,endX)>-175||Math.max(x,endX)<-329||Math.min(z,endZ)>-130||Math.max(z,endZ)<-189)continue;
   const n=Math.ceil(10*Math.hypot(endX-x,endZ-z));
   for(let j=0;j<n;j++){
    const X=x+(endX-x)*j/n,Z=z+(endZ-z)*j/n;
@@ -157,6 +321,7 @@ test("缺少庭院外壳或通行范围越界时不产生隐形墙",async t=>{
   const scene=new Scene(),nav=new TownPath(plan);
   let reads=0;
   const street=commuteDetail(scene,day,{value:0},axis,undefined,async file=>{
+   if(file===network.file)return model(file);
    reads++;
    if(bad==="missing")throw Error("模拟缺件");
    const layer=model(file);
@@ -186,22 +351,22 @@ test("极致档按距离预载，细节齐备后再在同一帧切换，往返�
  assert.equal(street.update("high",...atHome),0);
  assert.equal(street.update("low",...atHome),0);
  assert.equal(street.update("ultra",-87,-153),0);
- assert.deepEqual(requests,[courtBase]);
+ assert.deepEqual(requests,[courtBase,network.file]);
  street.update("ultra",-100,-153);
  assert.equal(requests.length,all);
  await settle();
- assert.equal(street.update("ultra",...atHome),0);
+ assert.equal(street.update("ultra",...atHome),paving);
  assert.equal(street.windows(),undefined);
- assert.equal(scene.children.filter(o=>o.visible).length,1);
+ assert.equal(scene.children.filter(o=>o.visible).length,2);
  finish();
  await settle();
- assert.equal(scene.children.filter(o=>o.visible).length,1);
+ assert.equal(scene.children.filter(o=>o.visible).length,2);
  assert.equal(street.update("ultra",...atHome),full);
- assert.equal(scene.children.filter(o=>o.visible).length,commuteFiles.length);
+ assert.equal(scene.children.filter(o=>o.visible).length,commuteFiles.length+1);
  assert.equal(street.windows()?.length,2);
  assert.equal(street.update("ultra",-119,-153),full);
- assert.equal(street.update("ultra",-111,-153),0);
- assert.equal(street.update("ultra",-119,-153),0);
+ assert.equal(street.update("ultra",-111,-153),paving);
+ assert.equal(street.update("ultra",-119,-153),paving);
  assert.equal(street.update("ultra",-126,-153),full);
  assert.equal(street.update("low",-126,-153),0);
  assert.equal(street.windows(),undefined);
@@ -224,9 +389,9 @@ test("最后一套材质就绪前整街保留原样，等待中退出不回填",
   await street.placeCourts(basic);
   street.update("ultra",...atHome);
   await settle();
-  assert.equal(street.update("ultra",...atHome),0);
+  assert.equal(street.update("ultra",...atHome),paving);
   assert.equal(street.models.size,all-1);
-  assert.deepEqual(scene.children.filter(o=>o.visible),[street.models.get(courtBase)]);
+  assert.deepEqual(scene.children.filter(o=>o.visible),[street.models.get(courtBase),street.models.get(network.file)]);
   if(abort)street.dispose();
   assert.equal(disposed,Number(abort));
   finish();
@@ -289,17 +454,17 @@ test("缺件保留整条旧街，重新靠近只重试损坏的那一份，退�
  await street.placeCourts(basic);
  street.update("ultra",...atHome);
  await settle();
- for(let i=0;i<8;i++)assert.equal(street.update("ultra",...atHome),0);
+ for(let i=0;i<8;i++)assert.equal(street.update("ultra",...atHome),paving);
  assert.equal(requests.length,all);
  assert.equal(warnings.mock.callCount(),1);
  assert.equal(discarded,1);
- assert.ok(scene.children.every(o=>o.visible===(o===street.models.get(courtBase))));
+ assert.ok(scene.children.every(o=>o.visible===(o===street.models.get(courtBase)||o===street.models.get(network.file))));
  damaged=false;
  street.update("ultra",0,0);
  street.update("ultra",...atHome);
  await settle();
  assert.equal(street.update("ultra",...atHome),full);
- assert.deepEqual(requests.slice(all),["commute-roads.glb"]);
+ assert.deepEqual(requests.slice(all),[...campusFiles.map(f=>f.file),"commute-roads.glb"]);
  street.dispose();
  const late=commuteDetail(scene,day,{value:0},axis,undefined,async(file,signal)=>{
   if(file===courtBase)return model(file);

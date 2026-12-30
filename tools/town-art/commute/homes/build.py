@@ -5,6 +5,7 @@ import math
 from pathlib import Path
 
 from bend import HOUSES as END_HOUSES, bend_home
+from district import registry, append_district
 from envelope import skin, foot, wrap, juliet
 from model import Frame, GLB
 from frontage import picture_frame, amado, timber_oriel
@@ -17,6 +18,7 @@ from van import append_van
 ROOT = Path(__file__).resolve().parents[4]
 ART = ROOT / 'assets' / 'life3d'
 DRAFT = ROOT / 'dist' / 'r46' / 'homes'
+DISTRICT = ROOT / 'src' / 'life3d' / 'walk' / 'district-layout.ts'
 ANCHORS = {
     1: (-234.75862,0,-152.00049,3.19159),
     7: (-201.18017,0,-152.04057,3.02359),
@@ -117,7 +119,7 @@ def elevation(p,style,face,w,h):
             glazing(b,1.143,1.954,2.368,5,.606,pull=.145)
             glazing(a,3.864,1.751,5.277,2,.574,pull=.286)
             glazing(b,3.695,1.915,5.279,0,pull=.174,mullions=True)
-    skin(p,w,h,holes,style,face)
+    skin(p, w, h, holes, dict(style, face=face), face)
     foot(p,w,style,face)
     wrap(p,style,face,w,h)
     for accent,x,y,a,b in details:
@@ -191,9 +193,11 @@ def main():
     cli=argparse.ArgumentParser(description=__doc__)
     action=cli.add_mutually_exclusive_group()
     action.add_argument('--check',action='store_true',help='compare a fresh build with the shipped GLB')
-    action.add_argument('--publish',action='store_true',help='replace only the commute-homes GLB')
+    action.add_argument('--publish',action='store_true',help='write the commute-homes GLB and exact district registry')
     args=cli.parse_args()
-    plans=json.loads((ART/'plan.json').read_text(encoding='utf-8'))['items']
+    plan=json.loads((ART/'plan.json').read_text(encoding='utf-8'))
+    plans=plan['items']
+    district=registry(plan)
     glb=GLB()
     for style in HOMES+STYLES+END_HOUSES:
         label=style.get('name','Home%d'%style['id'])
@@ -207,18 +211,24 @@ def main():
         glb.house(label,[x,y,z],yaw,p)
         del p
     append_van(glb,plans)
+    append_district(glb,HOMES+STYLES)
     data=glb.binary()
     target=ART/'commute-homes.glb'
     if args.check:
         if target.read_bytes()!=data:
             raise SystemExit('commute-homes.glb differs from the authoring source')
-        print('Rebuilt asset matches byte for byte')
+        if DISTRICT.read_text(encoding='utf-8')!=district:
+            raise SystemExit('district-layout.ts differs from the surveyed plan')
+        print('Rebuilt asset and district survey match')
     else:
         DRAFT.mkdir(exist_ok=True,parents=True)
         draft=DRAFT/target.name
         draft.write_bytes(data)
+        record=DRAFT/DISTRICT.name
+        record.write_text(district,encoding='utf-8',newline='\n')
         if args.publish:
             draft.replace(target)
+            record.replace(DISTRICT)
     print('%.2f MiB'% (len(data)/1048576),len(glb.doc['materials']),'materials',len(glb.doc['images']),'maps')
 
 

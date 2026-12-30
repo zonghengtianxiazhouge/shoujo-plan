@@ -1,10 +1,11 @@
 """A small joiner's workshop. Low street eaves and a north-light sawtooth roof."""
 from math import atan, cos, hypot, pi, sin
 
+from infill_eaves import workshop_finish
 from envelope import boards, drain
 from infill_parts import Site, facade, fixed, foot, lamp, panel, pitched
 from model import tone
-from openings import reveal
+from infill_rooms import display, workshop_room
 from rooms import vessel
 
 B = dict(id=7, lime=0xE6DFCE, upper=0xEFDCC1, frame=0x624732, trim=0x4A504B,
@@ -14,7 +15,7 @@ B = dict(id=7, lime=0xE6DFCE, upper=0xEFDCC1, frame=0x624732, trim=0x4A504B,
 def slider(p, w, h, style):
     """An old double slider on an exposed steel track with cast wheel hangers."""
     wood, trim, line = style['wood'], style['trim'], style['frame']
-    reveal(p, w, h, .204, tone(wood, .57), 'wood')
+    workshop_room(p, w, h, style)
     p.rim(0, 0, -.081, w, h, .059, .186, line, 'wood', .009)
     p.rim(0, 0, .025, w+.144, h+.13, .084, .125, tone(line, 1.13), 'wood', .006)
     p.box(0, -h/2+.012, .045, w+.202, .041, .197, trim, bevel=.005)
@@ -39,9 +40,6 @@ def slider(p, w, h, style):
         q.box(0, -.953, .059, a-.187, .027, .012, 0x94745D)
         q.rim(0, .398, .001, a-.129, 1.342, .033, .069, tone(line, 1.35), 'wood', .004)
         q.plane(0, .398, -.029, a-.162, 1.303, style['glass'], 'glass')
-        q.plane(0, .398, -.12, a+.039, 1.358, 0x9F9C82 if i else 0xAEA793, 'light',
-                uv=[(.019, .117), (.526, .255), (.534, .876), (.081, .944)],
-                shade=[.438, .556, .81, .76])
         for j in (-1, 0, 1):
             q.box(j*(a-.201)/4, .401, .008, .025, 1.293, .051, wood, 'wood', bevel=.003)
         for j in (-1, 1):
@@ -124,7 +122,7 @@ def workshop():
     back = p.yaw((0, 0, -b), pi)
     facade(front, B, -a, a, 2.923, [
         panel(-.86, .097, 2.514, 2.413, slider),
-        panel(1.669, 1.209, 1.606, 2.333, fixed, cols=4, rows=2, lit=True, frosted=True)])
+        panel(1.669, 1.209, 1.606, 2.333, display, house='B')])
     foot(front, -a, -2.191, B)
     foot(front, .467, a, B)
     for l, r in ((-a, -2.201), (.493, .791), (2.546, a)):
@@ -193,8 +191,7 @@ def workshop():
                      0 if sign==1 else pi).tilt((0, 0, 0), atan(grade))
         pitched(roof, 6.194 if sign==1 else 6.301, abs(stop-start)*hypot(1, grade),
                 B, 16, overhang=sign==1)
-    front.box(0, 2.795, .814, 6.258, .096, .119, trim, bevel=.005)
-    back.box(0, 2.934, .339, 6.365, .112, .141, trim, bevel=.005)
+    workshop_finish(p, B)
     drain(back.local((2.552, 0, 0)), 2.925, .332, trim)
     drain(front.local((-2.688, 0, 0)), 2.787, .796, trim)
     site.solid(-a, a, -b, b, -.041, 2.897)

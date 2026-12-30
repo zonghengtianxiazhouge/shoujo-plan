@@ -2,6 +2,7 @@
 import numpy as np
 
 from .gltf import Geometry, transform
+from .herbage import cuticle, sickle, strip, trifoliate
 from .soil import east_kerb, height, margin, mix, north_kerb, trail
 
 UP = np.array([0., 0., 1.])
@@ -60,44 +61,33 @@ def tuft(seed, tone, density, leggy=False):
 
 
 def sod_blades(seed, pigment, clover=False):
-    """Five neighbouring tillers share a lay. Root, shoulder and clipped tip
-    get different exposure, with no alpha-tested cards or needle silhouettes.
+    """The same five neighbouring tillers at the cut verge and in the
+    understorey of the meadow. Each tuft has young and mature leaves.
     """
     rng = np.random.default_rng(seed)
     g = Geometry()
     for j in range(5):
-        centre = direction(2.4*j+rng.uniform(-.44,.44))*rng.uniform(.018,.093)
-        main = rng.normal(0,.73)
-        length = rng.uniform(.033,.068)
+        centre = direction(2.4*j+rng.uniform(-.44,.44))*rng.uniform(.018,.081)
+        main = rng.normal(0.,.38)
+        length = rng.uniform(.036,.066)
         for k in range(3+(j%2)):
-            a = main+(k-1.3)*rng.uniform(.54,1.06)+rng.uniform(-.3,.3)
-            axis = direction(a)
-            root = centre + direction(rng.uniform(0.,TAU))*rng.uniform(.002,.026) - UP*.004
-            reach = rng.uniform(.022,.067)
-            height = length*rng.uniform(.64,1.25)
-            span = direction(a+TAU*.25)*rng.uniform(.0034,.0056)
-            mid = root + axis*(reach*.34) + UP*(height*.67)
-            tip = root + axis*reach + UP*height
-            tint = np.array(pigment)*rng.uniform(.85,1.13)
-            if rng.random()<.076:
-                tint = tint*.45 + np.array([.339,.316,.109])*.55
-            tones = np.array([.57,.62,.94,1.07,1.36])[:,None]*tint
-            g.add([root-span*.63,root+span*.63,mid-span,mid+span,tip],
-                  [[0,2,1],[1,2,3],[2,4,3]],tones)
+            a = main+(k-1.3)*rng.uniform(.38,.58)+rng.uniform(-.22,.22)
+            root = centre+direction(rng.uniform(0.,TAU))*rng.uniform(.002,.018)-UP*.004
+            age = rng.uniform(.08,.77) if k else rng.uniform(.67,1.)
+            tint = np.array(pigment)*rng.uniform(.88,1.11)
+            if age>.84:
+                tint = tint*.61 + np.array([.312,.292,.101])*.39
+            sickle(g,root,a,.019+.043*age,length*(1.24-.69*age),
+                   rng.uniform(.0038,.0057), .003+.013*age,
+                   rng.uniform(-.21,.21),rng.uniform(-.54,.61),tint,True)
     if clover:
         for j in range(3):
             p = direction(j*2.4)*.04-UP*.004
-            v = direction(j*2.4+TAU*.25)*.0015
-            bud = p+UP*rng.uniform(.037,.063)+direction(j*2.4)*.02
-            g.add([p-v,p+v,bud], [[0,2,1]], [.13,.21,.046])
-            for k in range(3):
-                a = j*1.3+k*TAU/3
-                d,v = direction(a)*rng.uniform(.021,.032), direction(a+TAU*.25)*.012
-                m = bud+d*.59+UP*.006
-                t = bud+d+UP*.004
-                g.add([bud,m-v,m+v,t-v*.63,t+v*.63],
-                      [[0,1,2],[1,3,2],[2,3,4]],
-                      np.array([.64,.94,1.09,1.14,1.08])[:,None]*[.112,.246,.062])
+            v = direction(j*2.4+TAU*.25)*.00142
+            bud = p+UP*rng.uniform(.038,.064)+direction(j*2.4)*.02
+            g.add([p-v,p+v,bud], [[0,2,1]], [.13,.21,.046],
+                  [(.02,.01),(.98,.01),(.5,.94)])
+            trifoliate(g,bud,j*1.3,rng.uniform(.021,.029),[.128,.287,.105])
     return g
 
 
@@ -130,72 +120,83 @@ def daisy(seed, tone):
     return g
 
 
-def basal_rosette(seed):
+def basal_rosette(seed, trifoliate_patch=False):
+    """Plantain along the track, white clover where the grass stays lower."""
     rng = np.random.default_rng(seed)
     g = Geometry()
     for j in range(16):
-        angle = j * 2.39996 + rng.uniform(-.26, .26)
-        reach = rng.uniform(.043, .102)
-        rise = rng.uniform(.014, .08)
-        length = rng.uniform(.009, .017)
-        tint = np.array([.209, .318, .074]) * rng.uniform(.67, 1.21)
-        blade(g, -UP * .009, angle, reach, rise, length, tint, rng.uniform(-.73, .52), .021)
+        a = j*2.39996+rng.uniform(-.26,.26)
+        d, v = direction(a), direction(a+TAU*.25)
+        age = (j+.5)/16.
+        reach = rng.uniform(.07,.113)*(.46+.64*age)
+        rise = rng.uniform(.063,.096)*(1.-.8*age)
+        width = rng.uniform(.012,.02)
+        color = np.array([.155,.303,.092])*rng.uniform(.86,1.07)
+        if trifoliate_patch and j%2==0:
+            p = -UP*.006
+            tip = d*reach + UP*(rise+.023)
+            g.add([p-v*.00158,p+v*.00158,tip],[[0,2,1]],color,
+                  [(.014,.012),(.986,.012),(.5,.99)])
+            trifoliate(g,tip,a,rng.uniform(.024,.036),color*[.81,.94,1.18])
+            continue
+        # Four ribbed quarters across a long spoon-shaped blade, on a petiole.
+        p,tri,tones,uv = [],[],[],[]
+        for row,(t,w) in enumerate(((0.,.12),(.21,.18),(.36,.59),(.6,.94),
+                                    (.74,1.),(.90,.64),(.984,.075))):
+            mid = d*reach*t+UP*(-.007+rise*t+(.014+.016*age)*4.*t*(1.-t))
+            for u in (-1.,-.43,0.,.43,1.):
+                p.append(mid+v*width*w*u+UP*width*w*(.31*u*u+.084*(u==0.)))
+                tones.append(color*(.54+.62*t+.17*(u==0.)+.052*abs(u)))
+                uv.append((.5+.487*u,max(.006,t)))
+            for j0 in range(4):
+                if row:
+                    b = (row-1)*5+j0
+                    tri.extend([(b,b+5,b+1),(b+1,b+5,b+6)])
+        g.add(p,tri,tones,uv)
     return g
 
 
 def fescue(seed, color, count, short, seeded):
-    """A patch contains several tillers of different ages and inclinations.
-    Sweep the rising leaves together, keeping a few older ones laid out to
-    either side. The darkest contact is on the earth, not on the upright stem.
+    """Neighbouring shoots lean with the prevailing wind. The outer, older
+    blades curl back towards the soil while the young centres stand upright.
     """
     rng = np.random.default_rng(seed)
     g = Geometry()
     for j in range(count):
-        if j % 4 == 0:
-            a = j*.6 + rng.uniform(-.42,.42)
-            center = direction(a)*rng.uniform(.019,.087)
-            heading = rng.normal(0.,1.03)
-            length = rng.uniform(.087,.166) * (.81 if short else 1.)
-            tint = np.array(color)*rng.uniform(.89,1.09)
-        root = center + direction(rng.uniform(0.,TAU))*rng.uniform(.002,.018) - UP*.004
-        angle = heading + (j%4-1.5)*rng.uniform(.46,.82)
-        dry = rng.random()<.052
-        out = rng.random()**.84 if not dry else 1.
-        reach = rng.uniform(.057,.108) + out*.078
-        rise = length*(1.17-.85*out)*rng.uniform(.78,1.16)
-        arch = (.020+.035*out)*rng.uniform(.55,1.05)
-        d = direction(angle)
-        cross = direction(angle+TAU*.25)
-        bend, twist = rng.uniform(-.21,.21),rng.uniform(-.83,.81)
-        width = rng.uniform(.00335,.00565)*(.8+.28*out)
-        points = []
-        for t,w in ((0.,.68),(.38,1.),(.73,.72),(1.,0.)):
-            axis = d*(reach*t*(.37+.63*t)) + cross*(reach*bend*t*t)
-            p = root+axis+UP*(rise*t+4.*t*(1.-t)*arch)
-            v = direction(angle+TAU*.25+twist*t)*width*w
-            points.extend((p-v,p+v) if w else (p,))
-        leaf = tint if not dry else .3*tint+np.array([.256,.185,.064])
-        colors = np.array([.62,.68,.85,.99,1.06,1.19,1.32])[:,None]*leaf
-        colors[4:] *= [1.046,1.,.968]
-        g.add(points, [[0,2,1],[1,2,3],[2,4,3],[3,4,5],[4,6,5]],colors)
+        if j%4==0:
+            a = j*.6+rng.uniform(-.39,.39)
+            center = direction(a)*rng.uniform(.021,.081)
+            heading = rng.normal(0.,.445)+np.sin(a)*.31
+            length = rng.uniform(.127,.179)*(.75 if short else 1.)
+            tint = np.array(color)*rng.uniform(.92,1.08)
+        root = center+direction(rng.uniform(0.,TAU))*rng.uniform(.003,.017)-UP*.004
+        angle = heading+(j%4-1.5)*rng.uniform(.31,.52)+rng.uniform(-.14,.14)
+        # Vary growth within each tiller, keeping the crowns broad and soft.
+        age = (.78,.35,.13,.59)[j%4]+rng.uniform(-.105,.16)
+        reach = (.048+.114*age)*rng.uniform(.92,1.11)*(.81 if short else 1.)
+        rise = length*(1.13-.865*age)*rng.uniform(.86,1.08)
+        arch = (.008+.054*age)*rng.uniform(.75,1.05)
+        colour = tint*[1.+.093*age,1.,1.07-.16*age]
+        if age>.84:
+            colour = colour*.54+np.array([.178,.136,.047])
+        width = rng.uniform(.0045,.0063)*(.914+.147*age)
+        sickle(g,root,angle,reach,rise,width,arch,rng.uniform(-.22,.22),
+               rng.uniform(-.72,.79),colour)
     if seeded:
-        # A continuous bent oat panicle keeps its silhouette without tiny
-        # detached gold flecks at distance.
+        # A continuous arched head with alternate glumes, avoiding detached
+        # yellow dots at a distance. Its entire stalk remains rooted.
         for j in range(2):
-            a = rng.uniform(-1.02,1.02)
-            root = direction(a)*.037 - UP*.004
+            a = rng.uniform(-.41,.62)
+            root = direction(a)*.037-UP*.004
             d,side = direction(a),direction(a+TAU*.25)
-            top = rng.uniform(.214,.309)
-            pts, tones = [], []
-            for t,w in ((0.,.0016),(.46,.00165),(.78,.0015),(.81,.0037),
-                        (.853,.0028),(.89,.0043),(.926,.003),(.956,.0032),(1.,.00048)):
-                p = root + UP*t*top + d*(.037*t+.058*t**3)
-                v = side*w
-                hue = [.26,.31,.091] if t<.8 else [.51,.414,.198]
-                pts.extend([p-v,p+v])
-                tones.extend([np.array(hue)*.87,hue])
-            g.add(pts, [(k,k+2,k+1) if k%2==0 else (k,k+1,k+2)
-                        for k in range(len(pts)-2)], tones)
+            top = rng.uniform(.223,.295)
+            t = np.array([.006,.33,.57,.74,.79,.815,.841,.87,.90,.935,.968,.989])
+            w = np.array([.00186,.00165,.00153,.00145,.0027,.0041,.0047,
+                          .00435,.00487,.00398,.0028,.00117])
+            p = root+np.outer(top*t,UP)+np.outer(.026*t+.078*t**3,d)
+            lr = np.array([0.,0.,0.,0.,0.,-.18,.16,-.17,.15,-.13,.10,0.])
+            hue = np.array([.235,.294,.088])+np.outer(mix((t-.739)/.095),[.24,.093,.076])
+            strip(g,p-np.outer(w*(1.+lr),side),p+np.outer(w*(1.-lr),side),t,hue)
     return g
 
 
@@ -236,10 +237,10 @@ def thatch(asset, meadow):
         s = min(rim[j]/.178, rng.uniform(.85,1.28))
         h = (.41+.59*pressure[j])*rng.uniform(.83,1.35)*(.95+.24*wave[j])
         k = int(rng.choice(3,p=[.43,.44,.13]))
-        groups[k].append(transform(p,lay[j]+rng.normal(0,.59),[s,s,h]))
-    for k,tint in enumerate(([.16,.24,.067],[.212,.29,.085],[.199,.27,.073])):
+        groups[k].append(transform(p,lay[j]+rng.normal(0,.34),[s,s,h]))
+    for k,tint in enumerate(([.142,.248,.086],[.208,.285,.089],[.194,.286,.086])):
         g = sod_blades(69455+k,tint,k==2)
-        g.emit(asset,'MeadowLow'+str(k),meadow,rooted(g,groups[k],k==2),tilt=.68)
+        g.emit(asset,'MeadowLow'+str(k),meadow,rooted(g,groups[k],k==2),tilt=.588)
 
 
 def grasses(asset, verge):
@@ -266,6 +267,9 @@ def grasses(asset, verge):
     scale = strength * (.84 + .17 * wave) * (.15 + .85 * grade)
     shade = np.cos(1.28 * x - .73 * y) + .53 * np.sin(3.7 * y + x * .63) + rng.normal(0, .45, len(x))
     lay = .42+.71*np.sin(1.35*x+.84*y)+.32*np.cos(2.69*y-x*.24)
+    # Compressed verge follows the curving track, open field follows the wind.
+    pressed = 1.-mix((path-.36)/.67)
+    lay = lay*(1.-pressed) + pressed*(TAU*.25-.21*np.cos(.34*y))
     sets = [[] for _ in range(6)]
     flowers = [[], [], []]
     for k in np.flatnonzero((d > .05) & (scale > .13) & (path > .24)):
@@ -279,30 +283,34 @@ def grasses(asset, verge):
         elif tint > .1 and s > .69 and rng.random() < .103:
             choice = 5
         size = min(size, d[k]/.267)
-        sets[choice].append(transform(pos, lay[k] + rng.uniform(-.82, .82),
+        sets[choice].append(transform(pos, lay[k] + rng.uniform(-.402, .402),
                                       [size, size * rng.uniform(.81, 1.11), s * 1.22]))
         if .42 < s < 1.38 and tint > .52 and wave[k] > -.17 and rng.random() < .14:
             variety = 0 if y[k] > 4 or tint > 1.2 else 1 if x[k] > 0 else 2
             flowers[variety].append(transform(pos, rng.uniform(0., TAU), rng.uniform(.63, 1.22)))
     for p, s in verge:
         sets[4].append(transform(p, rng.uniform(0., TAU), [.82, .82, s]))
-    groundcover = []
+    groundcover = [[], []]
     for key in sorted(k for k in asset.src if k.endswith('roots') and not k.startswith('shrub_04')):
         for x0, y0 in asset.src[key][:, :2, 3]:
             position = np.array([x0, y0, height(x0, y0) - .0038])
-            groundcover.append(transform(position, rng.uniform(0., TAU), rng.uniform(.65, 1.18)))
+            stand = int(np.sin(.94*x0-.71*y0)+.4*np.cos(1.13*y0)>.41)
+            groundcover[stand].append(transform(position,rng.uniform(0.,TAU),rng.uniform(.65,1.18)))
             for j in range(3):
                 point = position + direction(j * 2.4) * rng.uniform(.025, .109)
                 sets[4].append(transform(point, rng.uniform(0., TAU), [.58, .58, rng.uniform(.17, .42)]))
     meadow = asset.material('Fine fescue', rough=.87)
-    basal_rosette(46093).emit(asset, 'MeadowRosette', meadow, groundcover, tilt=.56)
-    thatch(asset, meadow)
-    swatches = [([.129, .235, .074], 28), ([.176, .281, .072], 27), ([.213, .299, .089], 26),
-                ([.296, .337, .098], 24), ([.198, .282, .082], 18), ([.253, .32, .097], 19)]
+    wax = cuticle(asset,'Fescue cuticle')
+    for j,name in enumerate(('MeadowRosette','MeadowTrifolium')):
+        if groundcover[j]:
+            basal_rosette(46093+j,j==1).emit(asset,name,wax,groundcover[j],tilt=.41)
+    thatch(asset, wax)
+    swatches = [([.103,.226,.093],28), ([.141,.271,.092],27), ([.207,.319,.103],26),
+                ([.282,.345,.119],24), ([.156,.251,.077],18), ([.245,.321,.096],19)]
     for k, ((color, count), group) in enumerate(zip(swatches, sets)):
         for j,suffix in enumerate(('', 'B')):
             g = fescue(4610 + k + j*100, color, count, k == 4, k == 5)
-            g.emit(asset, 'Meadow' + str(k) + suffix, meadow, rooted(g,group[j::2]), tilt=.67)
+            g.emit(asset, 'Meadow' + str(k) + suffix, wax, rooted(g,group[j::2]), tilt=.579)
     for k, tone in enumerate(([.96, .936, .785], [.985, .67, .128], [.769, .627, .917])):
         if flowers[k]:
             daisy(453 + k, tone).emit(asset, 'Flowers' + str(k), meadow, flowers[k], tilt=.12)
@@ -331,20 +339,47 @@ def litter(asset):
             length = rng.uniform(.035, .086)
             v, w = f * length, s * length * .24
             curl = UP * rng.uniform(.004, .013)
-            p = root - v * .5
-            g.add([p + curl, p + v * .35 - w, p + v * .47, p + v * .4 + w,
-                   p + v * .81 - w * .75 + curl, p + v * .86 + w * .69, p + v + curl],
-                  [[0, 1, 2], [0, 2, 3], [1, 4, 2], [2, 4, 6], [2, 6, 5], [2, 5, 3]],
-                  rng.uniform(.44, 1.36) * np.array([.325, .191, .061]))
+            colour = np.array([.345,.205,.083])*(.41+.665*rng.uniform(.44,1.36))
+            colour *= [1.-.14*np.cos(a),1.,1.+.15*np.sin(a)]
+            pts,faces,hues = [],[],[]
+            for j,(t,width) in enumerate(((0.,.084),(.21,.763),(.42,1.),(.619,.853),(.784,.584),(1.,.056))):
+                centre = root+v*(t-.5)+curl*(t-.5)**2*3.8
+                for u in (-1.,0.,1.):
+                    p = centre+w*(u*width+.145*np.sin(t*3.14))
+                    pts.append(p+curl*(.26*abs(u)-.16*u*np.sin(t*5.)))
+                    hues.append(colour*(.791+.265*t+.139*(u==0.)))
+                if j:
+                    for side in (0,1):
+                        b = 3*(j-1)+side
+                        faces.extend([(b,b+3,b+1),(b+1,b+3,b+4)])
+            g.add(pts,faces,hues)
         elif detail < .68 and k < len(xy):
             v = f * rng.uniform(.062, .173) + UP * .006
             g.add([root, root + s * .006, root + UP * .007, root + v, root + v + s * .003],
                   [[0, 3, 2], [2, 3, 4], [1, 2, 4]], [.176, .107, .052])
         else:
             r = rng.uniform(.007, .036)
-            ring = [root + direction(a + j * TAU / 6) * r * rng.uniform(.6, 1.3)
-                    - UP * .0025 for j in range(6)]
-            c = rng.uniform(.53, 1.76) * np.array([.322, .271, .212])
-            g.add([root + UP * r * .56 + f * r * .24] + ring,
-                  [[0, j + 1, (j + 1) % 6 + 1] for j in range(6)], c)
-    g.emit(asset, 'Litter', asset.material('Windrows', rough=.93))
+            radii = rng.uniform(.6,1.3,6)
+            c = np.array([.342,.277,.205])*(.451+.476*rng.uniform(.53,1.76))
+            c *= [1.+.094*np.cos(a),1.,1.+.136*np.sin(a)]
+            # A buried flange, asymmetric shoulder and a small top plane.
+            theta = np.arange(12)*TAU/12.
+            scale = np.interp(np.arange(12)*.5,np.arange(7),np.r_[radii,radii[0]])
+            shape = r*(.43+.57*scale)
+            outline = np.outer(np.cos(theta)*shape,f)+np.outer(np.sin(theta)*shape,s)*(.65+.14*scale[0])
+            peak = r*(.202+.19*(scale[3]-.6))
+            pts,hues,faces = [],[],[]
+            for j,(width,lift,light) in enumerate(((1.,-.31,.67),(.93,.31,.88),(.77,.797,1.),(.51,1.,1.036))):
+                ring = root+width*outline+f*r*.085*j+UP*peak*lift
+                ring += np.outer(.16*peak*np.sin(theta+.77*j),UP)
+                if j==0:
+                    ring[:,2] -= .0031
+                pts.extend(ring)
+                hues.extend(np.outer((.956+.044*scale)*light,c))
+                for h in range(12):
+                    if j:
+                        u,v = (j-1)*12+h,(j-1)*12+(h+1)%12
+                        faces.extend([(u,v,u+12),(u+12,v,v+12)])
+            faces.extend([(36,h,h+1) for h in range(37,47)])
+            g.add(pts,faces,hues)
+    g.emit(asset,'Litter',asset.material('Windrows',rough=.874))

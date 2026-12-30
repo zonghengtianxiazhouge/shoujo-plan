@@ -6,7 +6,7 @@ import {drawStream} from './draw-stream.ts';
 import {StreetSun} from './street-sun.ts';
 import {windowCamera,windowCover} from './window-cover.ts';
 import {windowProfiles} from './window-profile.ts';
-import {commuteSlot} from './commute-layout.ts';
+import {buildingSlot,commuteSlot} from './commute-layout.ts';
 
 type Piece=Plan['items'][number];
 type Band='avenue'|'blossoms'|'fixtures'|'treeLine';
@@ -157,7 +157,7 @@ function* assembleStreet(scene:T.Scene|StreetSun,plan:Plan,shapes:ReadonlyMap<st
     groups.set(key,patch);
    }
    patch.reach=Math.max(patch.reach,max+side*.5);
-   patch.rows.push({id,x,z,min:min**2,max:max**2,near,fine,mid,level:-1,slot:commuteSlot(k,x,z),bounds:new T.Sphere(),visible:false});
+   patch.rows.push({id,x,z,min:min**2,max:max**2,near,fine,mid,level:-1,slot:commuteSlot(k,x,z)|buildingSlot(k,x,z,y),bounds:new T.Sphere(),visible:false});
   }
   const stream=steadyBatch(mesh,sight,offset,bounded);
   offset+=records.length;

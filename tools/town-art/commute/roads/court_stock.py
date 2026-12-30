@@ -2,10 +2,10 @@
 from math import atan2, hypot
 from random import Random
 
-import finishes
+import court_finish
 import frontage
-from mesh import Frame, Model, add, box, dot, mul, pin, sub
-from planters import Timber, block, cedar, fired_clay
+from mesh import Frame, Model, add, box, mul, pin, turn
+from planters import Timber, block
 
 INK='344349'
 RIM='536468'
@@ -31,34 +31,26 @@ def axes(f,x,y,z,yaw=0.,pitch=0.):
     return Frame(f(x,y,z),axes=tuple(vec(v) for v in (t.x,t.y,t.z)))
 
 
-def stick(batch,p,q,width,depth,color,bevel=0.):
-    """Rectangular steel or timber between two points. Local y is the long axis."""
-    from mesh import cross, unit
-    lane=sub(q,p)
-    y=unit(lane)
-    x=unit(cross((0.,0.,1.) if abs(y[2])<.83 else (1.,0.,0.),y))
-    f=Frame(mul(add(p,q),.5),axes=(x,y,cross(x,y)))
-    box(batch,f,color,(0.,0.,0.),(width,dot(lane,y),depth),bevel)
-
-
 class Court(Model):
     def __init__(self):
         super().__init__()
         self.rng=Random(715176)
         self.walls=[]
-        aggregate=finishes.stone('Yard cement',False)
-        self.cast=self.batch('YardPaving',.94,0,aggregate,.69)
+        self.cast=self.batch('YardPaving',.928,0,court_finish.apron(),.91)
         self.pebble=self.batch('YardAggregate',.93,0,frontage.tile(False,{}),.67)
-        self.masonry=self.batch('YardMasonry',.88,0,{
-            'baseColor':fired_clay(),'normal':aggregate['normal']},.62)
-        self.wood=self.batch('YardCedar',.74,0,cedar(),.68)
-        self.steel=self.batch('YardMetal',.42,.52)
-        self.paint=self.batch('YardEnamel',.55,.12)
+        self.masonry=self.batch('YardMasonry',.95,0,court_finish.wall(),.89)
+        self.wood=self.batch('YardCedar',.82,0,court_finish.cedar(),.84)
+        self.steel=self.batch('YardMetal',.537,.66,court_finish.powder(True),.77)
+        self.paint=self.batch('YardEnamel',.616,.147,court_finish.powder(False),.83)
         self.trim=self.batch('YardTrim',.84)
         self.opal=self.batch('LampOpal',.42,0,glow=[1.,.78,.45])
-        self.cover=self.batch('YardPolycarbonate',.32,.06)
+        self.labels=self.batch('YardLabels',.49,.12,court_finish.plates())
+        self.cover=self.batch('YardPolycarbonate',.391,0.,court_finish.awning(),.53)
         self.cover.material.update(alphaMode='BLEND',doubleSided=True)
-        self.cover.material['pbrMetallicRoughness']['baseColorFactor']=[1.,1.,1.,.62]
+        self.cover.material['pbrMetallicRoughness']['baseColorFactor']=[1.,1.,1.,.44]
+        self.lens=self.batch('YardAcrylic',.14,0.)
+        self.lens.material.update(alphaMode='BLEND')
+        self.lens.material['pbrMetallicRoughness']['baseColorFactor']=[1.,1.,1.,.225]
 
     def wall(self,f,u,v,w,d,lo,hi):
         x,_,z=f(u,0.,v)
@@ -90,6 +82,17 @@ def base(m,f,L,depth,courses,stock=ASH):
         for a,b in zip(cuts,cuts[1:]):
             m.brick(f,a+.0028,b-.0028,-r,r,.095+j*.184,.273+j*.184,
                     m.rng.choice(stock),.0049,top+.072)
+    # Recessed bellcast at the cap keeps rain away from the rendered joints.
+    box(m.trim,f,'565851',(L*.5,top-.008,0.),(L-.009,.013,depth+.01),.0025)
+    if L>1.62:
+        for s in (-1.,1.):
+            normal=mul(f.z,s)
+            for j in range(0,n,4):
+                x=L*(j+.58)/n
+                p=f(x,.178,s*(r+.0003))
+                turn(m.trim,p,normal,[(-.002,.019),(.001,.018)],'54584f',14)
+                turn(m.steel,p,normal,[(.001,.017),(.003,.015),(.003,.012),(.001,.011)],
+                     '92917f',14,False)
     n=max(1,round(L/.734))
     for j in range(n):
         a,b=L*j/n,L*(j+1)/n
@@ -100,6 +103,7 @@ def base(m,f,L,depth,courses,stock=ASH):
 
 def screen(m,a,b,rows,top,style='vertical',wood=SMOKED,stones=ASH,depth=.161):
     """A stepped screen. Every individual run has its own matching collision top."""
+    from hardware import fix
     f,L=segment(a,b)
     lo=base(m,f,L,depth,rows,stones)
     if top<=lo:
@@ -116,13 +120,21 @@ def screen(m,a,b,rows,top,style='vertical',wood=SMOKED,stones=ASH,depth=.161):
             (x,(lo+top-.026)*.5,0),(.071,top-.026-lo,.083),.004)
         box(m.steel,f,'536061',(x,lo+.049,0),(.084,.104,.095),.004)
         box(m.steel,f,'475556',(x,top-.018,0),(.083,.034,.108),.004)
-        pin(m.steel,f(x,lo+.06,-.053),f(x,lo+.06,.053),.008,SILVER,6)
+        box(m.trim,f,GASKET,(x,lo+.103,0),(.082,.014,.091),.0018)
+        box(m.steel,f,'626f71',(x,top-.026,0),(.092,.012,.116),.0023)
+        for s in (-1,1):
+            fix(m,f(x,lo+.061,s*.0475),mul(f.z,s),.008)
+            fix(m,f(x,top-.014,s*.054),mul(f.z,s),.0045)
     for j in range(n):
         x0=.05+j*(L-.1)/n+.036
         x1=.05+(j+1)*(L-.1)/n-.036
         cx=(x0+x1)*.5
         width=x1-x0
         if style=='horizontal':
+            # Two folded channels keep the board ends and fixings sheltered.
+            for x in (x0+.012,x1-.012):
+                box(m.steel,f,'63716e',(x,(lo+top)*.5,.024),(.021,top-lo-.076,.011),.0024)
+                for y in (lo+.061,top-.081):fix(m,f(x,y,.0295),f.z,.0044)
             count=max(2,round((top-lo-.084)/.115))
             spacing=(top-lo-.084)/count
             for k in range(count):
@@ -131,6 +143,10 @@ def screen(m,a,b,rows,top,style='vertical',wood=SMOKED,stones=ASH,depth=.161):
             for x in (x0+.015,x1-.015):
                 box(m.steel,f,INK,(x,(lo+top)*.5,-.025),(.032,top-lo-.05,.028),.002)
         else:
+            for x in (x0+.022,x1-.022):
+                for y in (lo+.137,top-.103):
+                    box(m.steel,f,'555d57',(x,y,-.048),(.044,.051,.01),.0018)
+                    fix(m,f(x,y,-.053),mul(f.z,-1.),.0057)
             for y in (lo+.137,top-.103):
                 box(rail,f,wood[1],(cx,y,-.025),(width,.053,.039),.004)
             # The rear garden's open rhythm contrasts with the tighter front screen.
@@ -167,6 +183,8 @@ def beacon(m,f,y,w=.148):
     for a in (-1,1):
         for b in (-1,1):
             box(m.steel,f,INK,(a*w*.491,y+.092,b*w*.491),(.017,.144,.017),.002)
+    box(m.trim,f,GASKET,(0.,y+.148,0.),(w+.012,.011,w+.012),.0021)
+    box(m.paint,f,'987d51',(0.,y+.032,0.),(w+.009,.008,w+.009),.002)
     box(m.steel,f,RIM,(0.,y+.164,0.),(w+.043,.029,w+.043),.004)
     box(m.steel,f,INK,(0.,y+.186,0.),(w+.016,.023,w+.016),.004)
     m.wall(f,0.,0.,w+.044,w+.044,y,y+.2)

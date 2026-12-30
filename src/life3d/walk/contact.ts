@@ -1,8 +1,9 @@
 import {townQuality,type Quality} from "../quality.ts";
 import {StreetHistory} from './street-history.ts';
+import type {StreetTransport} from './street-transport.ts';
 import {
  BufferGeometry,DepthTexture,Float32BufferAttribute,HalfFloatType,Mesh,OrthographicCamera,RGFormat,
- ShaderMaterial,Vector2,WebGLRenderTarget,type Scene,type PerspectiveCamera,type WebGLRenderer,
+ ShaderMaterial,Vector2,WebGLRenderTarget,type Scene,type PerspectiveCamera,type Texture,type WebGLRenderer,
 } from "three";
 import {FullScreenQuad} from "three/addons/postprocessing/Pass.js";
 
@@ -73,7 +74,8 @@ const occlusion=`
  }
 `;
 const merge=`
- uniform sampler2D color,mask;
+ uniform sampler2D color,mask,streetLight;
+ uniform bool haveBounce;
  uniform float focus;
  uniform vec2 maskDelta;
  // A restrained camera aperture, used for observer close shots only.
@@ -97,6 +99,7 @@ const merge=`
   vec4 surface=texture2D(color,v);
   float distanceZ=metric(v);
   vec3 c=lens(surface.rgb,distanceZ);
+  if(haveBounce)c=max(c*.18,c+texture2D(streetLight,v).rgb);
   float ao=0.,den=0.;
   if(distanceZ<62.){
    for(int i=-2;i<=2;i++)for(int j=-2;j<=2;j++){
@@ -137,6 +140,7 @@ export class Contact {
  private uniforms={
   z:{value:this.scene.depthTexture},delta:{value:new Vector2()},projection:{value:new Vector2()},clip:{value:new Vector2()},
   maskDelta:{value:new Vector2()},
+  streetLight:{value:null as Texture|null},haveBounce:{value:false},
   focus:{value:0},color:{value:this.scene.texture},mask:{value:this.local.texture},
  };
  private pass(code:string){
@@ -145,7 +149,8 @@ export class Contact {
  private ao=this.pass(occlusion);
  private blend=this.pass(merge);
  private history:StreetHistory|undefined;
- resetHistory(){this.history?.reset();}
+ private latestTransport:StreetTransport|undefined;
+ resetHistory(){this.history?.reset();this.latestTransport?.reset();}
  // Link the actual postprocess materials while town geometry is loading.
  // Three keys on the presence of a position attribute and on the target's
  // output transform. Match FullScreenQuad's layout without drawing a frame.
@@ -184,7 +189,7 @@ export class Contact {
   }
   this.density=occlusion;
  }
- draw(render:WebGLRenderer,root:Scene,cam:PerspectiveCamera,focus=0,street=false){
+ draw(render:WebGLRenderer,root:Scene,cam:PerspectiveCamera,focus=0,street=false,transport?:StreetTransport){
   this.uniforms.focus.value=focus;
   const {width,height}=render.domElement,t=Math.tan(cam.fov*Math.PI/360);
   this.scene.setSize(width,height);
@@ -199,11 +204,14 @@ export class Contact {
   this.local.setSize(Math.ceil(width*this.density),Math.ceil(height*this.density));
   this.uniforms.maskDelta.value.set(1/this.local.width,1/this.local.height);
   render.setRenderTarget(this.local);this.ao.render(render);
+  this.latestTransport=transport;
+  this.uniforms.streetLight.value=transport?.draw(render,cam,this.scene).light??null;
+  this.uniforms.haveBounce.value=!!this.uniforms.streetLight.value;
   if(street&&focus<=.01){
    this.history??=new StreetHistory(vertexShader,depth,merge,this.uniforms);
    this.history.draw(render,cam);
   }else{
-   this.resetHistory();
+   this.history?.reset();
    render.setRenderTarget(null);this.blend.render(render);
   }
  }

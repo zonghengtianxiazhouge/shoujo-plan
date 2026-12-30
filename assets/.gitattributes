@@ -1,5 +1,7 @@
 life3d/*.glb filter=lfs diff=lfs merge=lfs -text
 life3d/commute-rays.bin filter=lfs diff=lfs merge=lfs -text
+life3d/campus-rays.bin filter=lfs diff=lfs merge=lfs -text
+life3d/mill-rays.bin filter=lfs diff=lfs merge=lfs -text
 life3d/atlas/*.webp filter=lfs diff=lfs merge=lfs -text
 life3d/places/*.glb filter=lfs diff=lfs merge=lfs -text
 source/*.blend filter=lfs diff=lfs merge=lfs -text

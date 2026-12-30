@@ -1,5 +1,5 @@
-少女计划 · 青庭町通学路
-2026-12-29
+少女计划 · 青庭町通学路、住宅、学校和水车河湾
+2026-12-30
 
 自然景物沿用 R44f 地块原稿中的以下公共采集素材。场景布局、角色、住宅和本项目新作的权利仍按各自的原许可处理。下列 CC0 1.0 仅适用于列出的公共素材。
 
@@ -27,7 +27,7 @@ https://polyhaven.com/license
 https://docs.ambientcg.com/license/
 https://creativecommons.org/publicdomain/zero/1.0/
 
-街道标牌和町内会揭示板文字用 Noto Sans SC 2.04 和 Noto Sans 2.015 绘制。只保留渲染结果。
+街道标牌、揭示板、校园设备等文字使用 Noto Sans SC 2.04 和 Noto Sans 2.015 绘制。只保留渲染结果。
 Noto Sans SC © 2014–2021 Adobe，保留字体名称 Source
 https://github.com/notofonts/noto-cjk
 Noto Sans © 2022 The Noto Project Authors

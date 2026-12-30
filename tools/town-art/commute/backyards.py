@@ -9,6 +9,7 @@ import numpy as np
 from nature.gltf import Asset, Geometry, local, transform
 from nature.lawn import lawn
 from nature.meadow import UP, TAU, direction
+from nature.porch import porch
 from nature.wood import branch, spray, tube
 
 # Keep the hole in the meadow and both walks through the new rows open.
@@ -96,8 +97,8 @@ def leaders(x,z,h,r,style,rng):
 
 
 def plant(asset):
-    bark = asset.plant_material('volunteer-zelkova',768,woody=True)
-    cuticle = asset.plant_material('volunteer-crown-018',768)
+    bark = asset.plant_material('volunteer-zelkova',2048,woody=True)
+    cuticle = asset.plant_material('volunteer-crown-018',2048)
     trunks, earth = Geometry(), Geometry()
     shoots = [[] for _ in range(6)]
     bark_tint = [.478,.456,.421]
@@ -148,6 +149,7 @@ if __name__=='__main__':
     cv2.ocl.setUseOpenCL(False)
     asset = Asset(sys.argv[1])
     plant(asset)
+    porch(asset)
     lawn(asset)
     asset.save(sys.argv[2])
     output = Path(__file__).with_name('nature')/'gardens-walls.json'

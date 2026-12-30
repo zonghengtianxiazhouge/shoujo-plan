@@ -64,10 +64,11 @@ const palette={
 };
 export function season(day:Daylight,axis:T.Vector3,light:T.DirectionalLight,hemi:T.HemisphereLight,fog:T.FogExp2){
  const u=day.uniforms;
- let old=-1,wet=false;
+ let old=-1,wet=false,lastQuality=-1;
  return (hour:number,rain:boolean)=>{
-  if(Math.abs(hour-old)<.002&&wet===rain)return;
-  old=hour;wet=rain;
+  const quality=u.streetQuality.value;
+  if(Math.abs(hour-old)<.002&&wet===rain&&lastQuality===quality)return;
+  old=hour;wet=rain;lastQuality=quality;
   const night=1-smoothstep(hour,4.45,7.06)*(1-smoothstep(hour,16.52,19.32));
   const blueHour=smoothstep(night,.04,.64);
   const dark=smoothstep(night,.536,1.);
@@ -87,5 +88,19 @@ export function season(day:Daylight,axis:T.Vector3,light:T.DirectionalLight,hemi
   hemi.color.copy(palette.sky).lerp(palette.overcast,rain?.873:0).lerp(palette.lunar,night);
   hemi.groundColor.copy(palette.shade).lerp(palette.ground,night);
   hemi.intensity=(.367+1.563*lightness)*(rain?.936:1);
+  if(quality>.5){
+   // Clear sun, skylight and light from the ground have separate colours.
+   // The same sources reach the DXR scene and the moving cast.
+   const clear=lightness*lightness*(rain?.08:1);
+   light.intensity*=1.+.45*clear;
+   light.color.g+=.019*clear;
+   light.color.b+=.041*clear;
+   hemi.color.r*=1.-.151*clear;
+   hemi.color.g*=1.-.061*clear;
+   hemi.groundColor.r*=1.-.047*clear;
+   hemi.groundColor.b*=1.+.139*clear;
+   hemi.intensity*=1.+.109*clear;
+   fog.density+=.000391*clear;
+  }
  };
 }

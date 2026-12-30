@@ -1,8 +1,9 @@
 """Lightweight double bay, tool screen and metering at the blue kei car."""
-from math import atan2, cos, hypot, sin, tau
+from math import atan2, hypot, pi, sin
 
-from court_stock import ASH, GASKET, INK, RIM, SILVER, SLATE, WALNUT, axes, screen, stick
-from mesh import Frame, Y, box, pin, pipe, tint, turn
+import hardware
+from court_stock import ASH, GASKET, INK, RIM, SILVER, SLATE, WALNUT, axes, screen
+from mesh import Frame, Y, add, box, cross, dot, mul, pin, pipe, sub, tint, turn, unit
 
 # Aligned to the garage approach. The blue car itself has 0.020 radians of steering.
 APPROACH=Frame((-189.93318,0.,-160.57004),-.258)
@@ -22,6 +23,12 @@ def glazing(m,f):
     width=RIGHT-LEFT
     spans=8
     stations=[REAR+(FRONT-REAR)*k/12 for k in range(13)]
+    def skin(z):
+        t=(z-REAR)/(FRONT-REAR)
+        angle=(.185+.384*(1.-2.*t))/(FRONT-REAR)
+        n=unit(sub(Y,mul(f.z,angle)))
+        return n,.875+.113*sin(.1+pi*t),2.*t
+
     for j,(a,b) in enumerate(zip(stations,stations[1:])):
         ya,yb=rise(a),rise(b)
         length=hypot(b-a,yb-ya)
@@ -30,9 +37,13 @@ def glazing(m,f):
             x0=LEFT+width*i/spans
             x1=LEFT+width*(i+1)/spans
             tinting=.942 if i in (0,7) else .983 if i%2==0 else 1.014
-            # Shared endpoints prevent layer stacking at the rain seals.
+            # One transparent skin. Continuous analytical normals follow the
+            # vault on both faces and a single UV period fits the extrusion.
+            na,aa,ta=skin(a)
+            nb,ab,tb=skin(b)
             m.cover.face([f(x0,ya,a),f(x0,yb,b),f(x1,yb,b),f(x1,ya,a)],
-                         tint('96bfcb',tinting),Y,shades=(.93,.952,.989,.963))
+                         tint('91b7c0',tinting),Y,[(0.,ta),(0.,tb),(1.,tb),(1.,ta)],
+                         (na,nb,nb,na),shades=(.941,.941,1.,1.),alpha=(aa,ab,ab,aa))
         for i in range(spans+1):
             x=LEFT+width*i/spans
             outer=i in (0,spans)
@@ -40,6 +51,9 @@ def glazing(m,f):
             # Recessed gaskets, raised flange and deeper perimeter extrusion.
             box(m.steel,q,INK,(x,-.041,0.),(section,.091 if outer else .071,length+.001))
             box(m.paint,q,'63787d',(x,.007,0.),(section+.012,.017,length+.0007))
+            box(m.trim,q,GASKET,(x,-.006,0.),(section+.021,.009,length+.0001))
+            if j in (0,3,6,9,11):
+                hardware.fix(m,q(x,.0154,0.),q.y,.0069)
             if outer:
                 out=-1. if i==0 else 1.
                 box(m.steel,q,RIM,(x+out*.033,-.052,0.),(.012,.029,length+.0003))
@@ -61,6 +75,13 @@ def glazing(m,f):
             (width+.07,.018,.018),.003)
         for u in (LEFT+.061,RIGHT-.061):
             pin(m.paint,f(u,y-.037,z-.04),f(u,y-.037,z+.04),.009,SILVER,8)
+        sign=-1 if back else 1
+        for i in range(spans+1):
+            u=LEFT+width*i/spans
+            box(m.paint,f,'64787a',(u,y-.04,z+sign*.039),(.068,.081,.009),.0023)
+            for h in (-.061,-.019):
+                hardware.fix(m,f(u,y+h,z+sign*.043),mul(f.z,sign),.0066)
+        box(m.trim,f,'313e41',(x,y-.091,z+sign*.034),(width+.068,.007,.014),.001)
         m.wall(f,x,z,width+.094,.089,y-.11,y+.024)
     box(m.steel,f,'455b60',(x,2.414,REAR-.076),(width+.042,.021,.112),.003)
     box(m.steel,f,'5c7175',(x,2.456,REAR-.131),(width+.042,.094,.019),.003)
@@ -71,9 +92,12 @@ def glazing(m,f):
     pipe(m.paint,[f(u,h,v) for h,v in ((2.416,REAR-.084),(2.339,REAR-.084),
          (2.30,REAR-.04),(2.203,z-.063),(2.155,z),( .169,z),(.086,z-.113),(.03,z-.113))],
          .029,'728080',12)
+    for h,v in ((2.366,REAR-.084),(2.122,z),(.207,z),(.041,z-.113)):
+        turn(m.paint,f(u,h,v),Y,[(0,.031),(.007,.034),(.024,.034),(.029,.031)],RIM,16)
     for h in (.331,1.39,2.085):
         turn(m.steel,f(u,h,z),Y,[(0,.034),(.034,.034)],INK,10)
         box(m.steel,f,INK,(u+.039,h+.017,z),(.043,.024,.021))
+        hardware.fix(m,f(u+.020,h+.017,z+.022),f.z,.005)
     m.wall(f,u,z,.073,.087,0.,2.227)
 
 
@@ -92,18 +116,35 @@ def structure(m,f):
             s=1. if left else -1.
             p=axes(f,u,0.,z)
             box(m.trim,p,'84847c',(0.,.017,0.),(.263,.073,.256),.009)
-            box(m.steel,p,'53676c',(0.,.066,0.),(.194,.029,.189),.004)
+            box(m.trim,p,GASKET,(0.,.054,0.),(.202,.009,.196),.002)
+            box(m.steel,p,'53676c',(0.,.069,0.),(.194,.025,.189),.004)
+            box(m.steel,p,'718184',(0.,.094,0.),(.151,.028,.151),.004)
             box(m.steel,p,INK,(0.,(y-.142)*.5,0.),(.119,y-.276,.127),.004)
             box(m.paint,p,RIM,(0.,.159,0.),(.139,.173,.143),.005)
             for a in (-1.,1.):
                 box(m.paint,p,'63767a',(a*.043,(y-.067)*.5,.064),
                     (.009,y-.395,.008),.0015)
                 for b in (-1.,1.):
-                    turn(m.steel,p(a*.078,.081,b*.075),Y,[(0,.011),(.012,.011)],SILVER,6,smooth=False)
+                    hardware.fix(m,p(a*.083,.081,b*.081),Y,.012)
+                for y0 in (.139,.209):
+                    hardware.fix(m,p(a*.043,y0,.0715),p.z,.006)
+            box(m.trim,p,GASKET,(0.,.242,0.),(.137,.019,.141),.004)
+            box(m.paint,p,'819192',(0.,.253,0.),(.137,.009,.138),.002)
             box(m.steel,p,'536668',(0.,y-.236,0.),(.14,.068,.144),.004)
-            stick(m.steel,p(s*.043,y-.495,0.),p(s*.39,y-.208,0.),.056,.091,RIM,.004)
-            for x,h in ((s*.024,y-.37),(s*.379,y-.149)):
-                pin(m.paint,p(x,h,-.074),p(x,h,.074),.014,SILVER,6)
+            a,b=p(s*.043,y-.495,0.),p(s*.39,y-.208,0.)
+            axis=unit(sub(b,a))
+            g=Frame(mul(add(a,b),.5),axes=(cross(axis,p.z),axis,p.z))
+            box(m.steel,g,RIM,(0.,0.,0.),(.056,dot(sub(b,a),axis),.087),.004)
+            # Paired bent shoes connect the brace to the post and beam.
+            for k in (-1.,1.):
+                n=mul(f.z,k)
+                box(m.paint,p,'5b6d70',(0.,y-.436,k*.066),(.112,.155,.009),.0026)
+                box(m.paint,p,'526468',(s*.354,y-.145,k*.069),(.149,.104,.011),.0027)
+                for dx,dy in ((.027,-.468),(-.019,-.404),(.311,-.144),(.397,-.144)):
+                    height=.074 if dy>-.20 else .070
+                    hardware.fix(m,p(s*dx,y+dy,k*height),n,.009)
+                for v in (-.168,.168):
+                    hardware.fix(m,g(0.,v,k*.043),n,.0064)
             m.wall(p,0.,0.,.143,.15,0.,y-.21)
             m.wall(p,0.,0.,.26,.255,0.,.076)
             m.wall(p,s*.226,0.,.382,.093,y-.515,y-.20)
@@ -123,10 +164,15 @@ def apron(m,f):
     # Intercept runoff before the public lane. Break up the slot into cleanout lengths.
     for i in range(6):
         x=-4.245+(i+.5)*5.706/6
-        box(m.steel,f,'606663',(x,.013,2.353),(.946,.013,.071),.002)
-        box(m.trim,f,GASKET,(x,.0211,2.353),(.912,.005,.021))
-        for s in (-1,1):
-            pin(m.steel,f(x+s*.411,.022,2.349),f(x+s*.411,.022,2.36),.003,'8e9086',6)
+        box(m.trim,f,'252d2c',(x,.013,2.353),(.946,.010,.071),.002)
+        for side in (-1,1):
+            box(m.steel,f,'8b9186',(x,.021,2.353+side*.029),(.947,.009,.012),.0015)
+            box(m.steel,f,'7f897c',(x+side*.45,.021,2.353),(.041,.01,.047),.0013)
+            hardware.fix(m,f(x+side*.45,.026,2.353),Y,.005)
+        for k in range(24):
+            u=x+(k-11.5)*.0358
+            box(m.steel,f,'91988e',(u,.021,2.353),(.013,.009,.047),.0014)
+        box(m.steel,f,'64706a',(x,.019,2.353),(.856,.004,.006))
     # Flush cleanout below the pipe. No new barrier across either car bay.
     u,z=POSTS[0]-.094,BEAMS[0]-.113
     turn(m.steel,f(u,.022,z),Y,[(0,.096),(.003,.093),(.004,.084)],RIM,18)
@@ -155,6 +201,14 @@ def store(m,f):
         box(m.paint,top,'afbab0',(0.,.019,0.),(.61,.018,.666),.004)
         pipe(m.steel,[top(x,.0,z) for x,z in ((-.09,.34),(-.09,.382),(.09,.382),(.09,.34))],
              .009,INK)
+        for a in (-1.,1.):
+            x=u+a*.209
+            pin(m.steel,p(x-.052,.793,-.366),p(x+.052,.793,-.366),
+                .014,'85928b',12)
+            box(m.steel,p,RIM,(x,.758,-.354),(.076,.075,.025),.003)
+            hardware.fix(m,p(x,.746,-.366),mul(p.z,-1),.0054)
+    for x in (-.613,.613):
+        for y in (.172,.682):hardware.fix(m,p(x,y,.273),p.z,.0051)
     m.wall(p,0.,-.053,1.37,.709,0.,.824)
 
 
@@ -167,13 +221,19 @@ def meter(m,f):
     m.wall(p,0.,0.,.595,.427,0.,h+.051)
     box(m.paint,p,'a8b4ae',(0.,.743,.24),(.359,.424,.146),.015)
     box(m.paint,p,'737f7a',(0.,.878,.325),(.236,.197,.044),.007)
-    turn(m.steel,p(0.,.884,.341),p.z,[(0,.08),(.022,.081),(.032,.066)],INK,20)
-    pin(m.paint,p(0.,.884,.373),p(0.,.884,.377),.065,'e3e0ca',18)
-    for j in range(10):
-        t=tau*(.4+j*.077)
-        pin(m.trim,p(.052*cos(t),.884+.052*sin(t),.378),
-            p(.041*cos(t),.884+.041*sin(t),.378),.002,GASKET,4)
-    pin(m.paint,p(0.,.884,.38),p(.031,.907,.38),.003,'b74a36',6)
+    hardware.dial(m,p)
+    hardware.print_plate(m,p,3,.07,.714,.316,.139,.046)
+    for v in (-1.,1.):
+        box(m.paint,p,'849289',(v*.151,.754,.314),(.014,.351,.009),.0023)
+        for y in (.606,.921):
+            hardware.fix(m,p(v*.151,y,.319),p.z,.007)
+    for y in (.647,.839):
+        pin(m.steel,p(-.177,y-.021,.287),p(-.177,y+.021,.287),.009,'747d75',12)
+    turn(m.steel,p(-.08,.712,.312),p.z,[(0,.018),(.007,.018),(.012,.015)],RIM,16)
+    box(m.trim,p,GASKET,(-.08,.712,.324),(.004,.019,.002))
+    for x,y in ((-.083,.461),(.066,.163)):
+        box(m.steel,p,RIM,(x,y,.223),(.048,.024,.081),.005)
+        turn(m.paint,p(x,y-.014,.256),Y,[(0,.024),(.029,.024)],'87948e',12)
     box(m.paint,p,'74837e',(0.,.995,.263),(.394,.024,.224),.004)
     for j in range(3):
         box(m.steel,p,'738479',(0.,.576+.026*j,.315),(.248,.011,.019),.002)

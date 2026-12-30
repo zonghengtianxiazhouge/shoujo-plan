@@ -28,7 +28,7 @@ STONE = ('9d9b91','999789','9d9a96','a69f8f','908e87')
 
 def tile(turf,sources):
     """Periodic, brushed sod or washed pea gravel. Derive normals from grain."""
-    size = 896 if turf else 768
+    size = 1344 if turf else 768
     rng = np.random.default_rng(237 if turf else 511)
 
     def noise(n):
@@ -40,43 +40,52 @@ def tile(turf,sources):
         return np.clip(np.rint(a),0,255).astype('u1')
 
     if turf:
-        # A laid mat of overlapping, clipped leaves. Keep the lay continuous
-        # across the tile, including the lifted tips and the occlusion beneath.
+        # Wind-laid, clipped turf over a darker granular mat. Neighbouring
+        # leaves share their heading and age. A narrow occluded side, raised
+        # ridge and lighter clipped ends remain visible on the bare patches.
         label = 'Short grass'
-        lay = .87 + .76*noise(7) + .47*noise(17)
-        pad = 48
-        fibre = np.zeros((size+2*pad,)*2,dtype='f')
-        occlusion = np.zeros_like(fibre)
-        rng2 = Random(7193)
-        for _ in range(19750):
-            x,z = rng2.randrange(size),rng2.randrange(size)
-            angle = lay[z,x].item()+rng2.gauss(0,.47)
-            length = rng2.uniform(7.,24.)
-            dx,dz = round(cos(angle)*length),round(sin(angle)*length)
-            bend = rng2.uniform(-.11,.11)
-            mx,mz = round(dx*.49-bend*dz),round(dz*.49+bend*dx)
-            width = rng2.choice((1,1,1,2,2))
-            light = rng2.uniform(-.29,1.06)
-            for i in (0,size,-size):
-                u = x+i+pad
-                if not 0<=u<size+2*pad:continue
-                for j in (0,size,-size):
-                    v = z+j+pad
-                    if not 0<=v<size+2*pad:continue
-                    mid,tip = (u+mx,v+mz),(u+dx,v+dz)
-                    cv2.line(occlusion,(u+1,v+2),(u+dx+1,v+dz+2),1.,width+2)
-                    cv2.line(fibre,(u,v),mid,light*.66-.20,width)
-                    cv2.line(fibre,mid,tip,light,1)
-        def blur(field,r):
-            return cv2.GaussianBlur(field,(0,0),r)[pad:-pad,pad:-pad]
-        shadow = blur(occlusion,1.8)
-        leaf = blur(fibre,.73)
-        lay = blur(fibre,2.96)
-        flock = noise(31)
-        broad = noise(11)*3.2+flock*5.5
-        dry = noise(52)*5.+lay*16.+flock*2.1
-        height = .078*noise(81)+.065*noise(214)+.58*leaf+.38*lay
-        value = 215.+broad+leaf*55.+lay*26.-shadow*12.+noise(size)*2.9
+        lay = .68+.49*noise(5)+.28*noise(11)
+        drybank = noise(4)*.65 + noise(14)*.35
+        pad = 96
+        pigment = np.zeros((size+pad*2,size+pad*2,3),dtype='u1')
+        r = Random(7193)
+        for _ in range(3940):
+            cx,cy=r.randrange(size),r.randrange(size)
+            bearing=lay[cy,cx].item()+r.gauss(0,.27)
+            mature=drybank[cy,cx].item()
+            straw = r.random()<.068+.057*mature
+            n=r.randrange(5,10)
+            for j in range(n):
+                a=bearing+r.gauss(0.,.23)+.19*(j-n*.5)
+                length=r.uniform(14.,44.)*(1.24 if straw else 1.)
+                dx,dy=cos(a)*length,sin(a)*length
+                x,y=cx+round(r.gauss(0.,8.)),cy+round(r.gauss(0.,8.))
+                bend=r.uniform(-.103,.103)
+                u,v=round(dx*.46-bend*dy),round(dy*.46+bend*dx)
+                width=r.choice((2,2,3,3,4))
+                tint=round(r.uniform(71,218))
+                for ox in (0,size,-size):
+                    px=x+ox+pad
+                    if not 0<=px<size+2*pad:continue
+                    for oy in (0,size,-size):
+                        py=y+oy+pad
+                        if not 0<=py<size+2*pad:continue
+                        base,mid,end=(px,py),(px+u,py+v),(px+round(dx),py+round(dy))
+                        h=182 if straw else 0
+                        cv2.line(pigment,(px+1,py+2),(end[0]+1,end[1]+2),(0,180,0),width+2)
+                        cv2.line(pigment,base,mid,(int(tint*.62),70,h),width)
+                        cv2.line(pigment,mid,end,(tint,0,h),width-1)
+                        cv2.line(pigment,mid,end,(int(tint*1.14),0,h),1)
+        def blur(radius):
+            tile = cv2.GaussianBlur(pigment,(0,0),radius)
+            return tile[pad:-pad,pad:-pad].astype('f').transpose(2,0,1)/255.
+        ridges,groove,straw = blur(.84)
+        body,overlap,_ = blur(3.45)
+        flock = noise(27)
+        dry = 1.4*flock+4.9*drybank+22.*straw+6.*body
+        height = .061*noise(54)+.053*noise(132)+.60*ridges-.25*groove+.41*body
+        value = 207.+3.4*flock+2.4*noise(9)+43.*ridges-18.*groove+15.*body-11.*overlap+17.*straw
+        roughness = raw(236.-47.*ridges+18.*groove+23.*straw-6.*flock)
     else:
         label = 'Washed gravel'
         # Repeatable Voronoi aggregate, shadowed mortar between chips.
@@ -105,8 +114,12 @@ def tile(turf,sources):
     k = 127.5/np.sqrt(1.+dx*dx+dz*dz)
     normal = raw(np.dstack([127.5+dx*k,127.5+dz*k,127.5+k]))
     sources[turf]=(color,normal)
-    return {'baseColor':encode(label,Image.fromarray(color)),
-            'normal':encode(label+' relief',Image.fromarray(normal))}
+    maps={'baseColor':encode(label,Image.fromarray(color)),
+          'normal':encode(label+' relief',Image.fromarray(normal))}
+    if turf:
+        sources['cuticle']=roughness
+        maps['metallicRoughness']=encode('Lawn cuticle',Image.fromarray(roughness))
+    return maps
 
 
 def station(f,x,z):
@@ -138,8 +151,8 @@ def grass(m,poly,houses,sources,beds):
     cut = np.exp(-((x+208.25+.071*(z+152))/.74)**2)*np.clip((z+158)*.5,0,1)
     grit = np.maximum(np.exp(-np.abs(distance-.2)/.49),.61*cut)
     # Shaded, moist sward behind the verge, faded spring tips on the shoulders.
-    color = np.stack([.129+.156*warm,.271+.158*warm,.123-.021*warm],axis=-1)
-    color += grit[:,:,None]*[.130,.047,.031]
+    color = np.stack([.126+.126*warm,.281+.103*warm,.144-.049*warm],axis=-1)
+    color += grit[:,:,None]*[.117,.033,.022]
     y = -.011 + x*0.
     keep = (distance<.001)&(sg.distance(sg.points(x,z),poly.boundary)>.57)
     for f,w,d in houses.values():
@@ -149,9 +162,9 @@ def grass(m,poly,houses,sources,beds):
         gap = np.hypot(np.maximum(du,0.),np.maximum(dv,0.))
         y = np.maximum(y,-.002- .009*np.clip((gap-1.92)/.78,0.,1.))
         keep |= (du<-.49)&(dv<-.49)
-        color *= (1.-.33*np.exp(-gap*.92))[:,:,None]
+        color *= (1.-.18*np.exp(-gap*1.26))[:,:,None]
     lay = np.sin(2.51*x+.84*z+.57*np.sin(2.34*z))
-    value = 1.+.052*np.sin(.51*x+z*.63)+.043*lay+.042*np.cos(4.87*z-x*3.03)
+    value = 1.+.036*np.sin(.51*x+z*.63)+.043*lay+.025*np.cos(4.87*z-x*3.03)
     color *= value[:,:,None]
     u = (x+.093*np.sin(1.65*z+x*.31))/2.87
     v = (z+.041*np.cos(1.82*x-z*.55))/2.5
@@ -339,6 +352,9 @@ def cobble(m,p,r,rng):
 
 def walk_side(m,edges,rng):
     """Pervious block paving between the road and the trees at the T."""
+    from channels import Cast
+    from pavement import extrusion
+
     for j,path in enumerate(edges):
         e = Edge(path)
         if j==1:
@@ -357,7 +373,12 @@ def walk_side(m,edges,rng):
         banks = sorted(banks+[q for q in e.mark if a<q<b])
         if j==2:
             banks = sorted([s for s in banks if not 9.16<s<9.68]+[9.16,9.68])
-        for p,q in zip(banks,banks[1:]):
+        if j==1:
+            # Group the underlying 16 fillet chords into four cut flags.
+            # Retain all 16 stations inside the extrusion for a smooth radius.
+            arc=np.flatnonzero(np.diff(e.mark)<.12)
+            assert len(arc)==16 and np.all(np.diff(arc)==1)
+        for i,(p,q) in enumerate(zip(banks,banks[1:])):
             if q-p<.038:
                 continue
             # Dark bedding between the stones stops at the planting edge.
@@ -368,17 +389,21 @@ def walk_side(m,edges,rng):
             points = [f(0,.001,t) for f,t in ((ends[0],.187),(ends[0],width),(ends[1],width),(ends[1],.187))]
             m.trim.face(points,'898474',Y)
             cuts = (.199,.633,width) if j==1 else (.199,width) if pole else (.199,.713,width)
+            corner=j==1 and e.mark[arc[0]]<=p<e.mark[arc[-1]+1]
             for l,r in zip(cuts,cuts[1:]):
-                l+=.004; r-=.004
-                f,g=e.frame(p+.004),e.frame(q-.004)
+                l+=.0034; r-=.0034
                 h = min(.031,.828*e.height((p+q)*.5))
-                color = tint('b6b6a9' if r>width-.045 else 'd3cbbc',rng.uniform(.919,1.049))
-                face = [f(0,h,l),f(0,h,r),g(0,h,r),g(0,h,l)]
-                m.cast.face(face,color,Y,[(x/1.54,z/1.54) for x,_,z in face])
-                for k in range(4):
-                    u,v = face[k-1],face[k]
-                    m.cast.face([v,u,(u[0],-.018,u[2]),(v[0],-.018,v[2])],
-                                color,(u[2]-v[2],0,v[0]-u[0]),shades=[.89,.89,.51,.51])
+                color = tint('b6b6a9' if r>width-.045 else 'd3cbbc',rng.uniform(.91,1.067))
+                u,v=p+.0034,q-.0034
+                if corner:
+                    k=np.searchsorted(e.mark,p)-arc[0]
+                    if k%4:continue
+                    u,v=p+.006,e.mark[arc[0]+k+4]-.006
+                section=[(l,-.018,.39),(l,h-.005,.68),(l+.004,h,.908),
+                         (l+.033,h,.988),(r-.007,h-.001,.996),
+                         (r,h-.006,.786),(r,-.018,.444)]
+                extrusion(m.curb,e,u,v,section,color,.0034,
+                          finish=Cast('slab',i,u,v))
             # A thin gravel seam along the planted side, with intermittent
             # irregular stone chips, not another raised walk surface.
             border = 1.036 if pole else width+.22
@@ -386,7 +411,7 @@ def walk_side(m,edges,rng):
                   ends[1](0,0,border),ends[1](0,0,width))],.003,'b2ad91',1.42)
             if pole:
                 continue
-            for _ in range(3):
+            for _ in range((i%3==0) if corner else 3):
                 f=e.frame(rng.uniform(p,q))
                 cobble(m,f(0,.002,rng.uniform(width+.021,width+.182)),rng.uniform(.012,.039),rng)
 

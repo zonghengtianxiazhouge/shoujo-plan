@@ -8,6 +8,7 @@ import shapely as sg
 from shapely.ops import substring
 
 from aggregate import PRECAST
+from channels import Cast, grating
 from lane_finish import LIDS, asphalt
 from mesh import Frame, Y, add, box, dot, mul, pin, pipe, sub, tint, turn
 
@@ -156,7 +157,7 @@ class BendEdge(Edge):
         return .031+.031*heel*at_gates
 
 
-def extrusion(batch,edge,s0,s1,profile,color,chamfer=0.,tex=PRECAST):
+def extrusion(batch,edge,s0,s1,profile,color,chamfer=0.,tex=PRECAST,finish=None):
     """Cast one short unit along an offset polyline, including the cut ends."""
     stations=[s0,s1]
     if chamfer: stations+=[s0+chamfer,s1-chamfer]
@@ -164,12 +165,16 @@ def extrusion(batch,edge,s0,s1,profile,color,chamfer=0.,tex=PRECAST):
     if edge.north:
         # Hold the lowered section level across the full entrance.
         stations+=[s for s in (3.67,5.55) if all(abs(s-t)>.001 for t in stations) and s0<s<s1]
+    if finish:
+        for s in finish.stops:
+            if s0<s<s1 and all(abs(s-t)>.0015 for t in stations):stations.append(s)
     stations.sort()
     rings=[];frames=[];height=[];shades=[]
     for i,s in enumerate(stations):
         f=edge.frame(s)
         frames.append(f)
         section=profile(edge.height(s)) if callable(profile) else profile
+        if finish:section=finish.cast(section,s)
         if isinstance(edge,BendEdge):
             span=edge.width(s)/.20
             t=edge.length-s if edge.car_side else s
@@ -201,31 +206,12 @@ def extrusion(batch,edge,s0,s1,profile,color,chamfer=0.,tex=PRECAST):
             outward=add(mul(frames[i].z,y0-y1),mul(Y,v1-v0))
             uv1=uv0+hypot(v1-v0,y1-y0)/tex
             t,u=stations[i]/tex,stations[i+1]/tex
+            uv=[(t,uv0),(u,uv0),(u,uv1),(t,uv1)]
+            if finish:uv=finish.uv(uv)
             batch.face([rings[i][j],rings[i+1][j],rings[i+1][k],rings[i][k]],color,
-                       outward,[(t,uv0),(u,uv0),(u,uv1),(t,uv1)],
+                       outward,uv,
                        shades=[shades[i][j],shades[i+1][j],shades[i+1][k],shades[i][k]])
             uv0=uv1
-
-
-def grate(m,f):
-    # Two ledges carry the removable iron grate over an actual recess.
-    iron=m.iron
-    box(m.dark,f,'272e32',(0,.0135,-.110),(.482,.008,.213))
-    for z in (-.209,-.011):
-        box(iron,f,'716e66',(0,.022,z),(.466,.010,.016),.0016)
-    for x in (-.228,.228):
-        box(iron,f,'676761',(x,.022,-.110),(.015,.010,.201),.0015)
-    for i in range(-6,7):
-        # Small changes in worn upper arrises make the highlights less uniform.
-        tone=('969b96','a2a298','949893','aba99d')[(i+6)%4]
-        box(iron,f,tone,(i*.0334,.02265,-.110),(.0153,.009,.188),.0016)
-    for z in (-.148,-.072):
-        box(iron,f,'6b706e',(0,.0209,z),(.439,.0054,.011))
-    for x in (-.164,.164):
-        box(iron,f,'767d77',(x,.024,-.022),(.057,.005,.018),.001)
-    for x in (-.228,.228):
-        for z in (-.173,-.046):
-            pin(iron,f(x,.026,z),f(x,.029,z),.0055,'bab69e',6,smooth=False)
 
 
 def drainage(m,path,car_side=None):
@@ -253,31 +239,43 @@ def drainage(m,path,car_side=None):
     if car_side is not None:
         drains=[end-1.45,end-12.246] if car_side else [5.36,11.071]
     for i in range(units):
-        a=i*length;b=(i+1)*length;s=(a+b)/2
+        # Stagger only internal mortar beds. Hold the approach limits, the
+        # valve pad and both corner stations in their registered positions.
+        def joint(k):
+            nominal=k*length
+            if k in (0,units) or edge.plot and k in (7,19,20,22,23,25,26):
+                return nominal
+            return nominal+.013*sin(13.9*k+units)+.021*sin(1.261*k)
+        a,b=joint(i),joint(i+1)
+        s=(a+b)/2
         f=edge.frame(s)
         c=tint('dad6cb',rng.uniform(.931,1.065))
         near=min(abs(q-s) for q in drains)
         wash=.948+.052*fade(.11,1.27,near)
         g=tint('b8b6ac',rng.uniform(.923,1.042)*wash)
-        extrusion(m.curb,edge,a,b,inner,'787267')
-        extrusion(m.curb,edge,a+.0035,b-.0035,curb,c,.005)
-        has_drain=any(abs(q-s)<length*.5 for q in drains)
+        has_drain=any(a<=q<b for q in drains)
         if any(abs(t-s)<.29 for t in edge.mark): has_drain=False
+        inlet=s if has_drain else None
+        gap=.00362+.00062*sin(.86*i+end)
+        extrusion(m.curb,edge,a,b,inner,'787267')
+        extrusion(m.curb,edge,a+gap,b-gap,curb,c,.005,
+                  finish=Cast('lip',i,a+gap,b-gap,inlet))
         for u,v in ([(a,s-.236),(s+.236,b)] if has_drain else [(a,b)]):
             extrusion(m.curb,edge,u,v,under,'726e68')
-            extrusion(m.curb,edge,u+.0035,v-.0035,gutter,g,.003)
-        if has_drain: grate(m,f)
+            extrusion(m.curb,edge,u+gap,v-gap,gutter,g,.003,
+                      finish=Cast('toe',i,u+gap,v-gap,inlet))
+        if has_drain:grating(m,f,i+units)
         # The strip meets the outside of the drop kerb at the west house.
         # Trim the first piece to the approach instead of paving over it.
         if edge.plot and i>=7:
             for j in range(2):
-                u=a+length*.5*j+.0025;v=u+length*.5-.005
+                u=a+(b-a)*.5*j+.0025;v=u+(b-a)*.5-.005
                 if i==7 and j==0: u+=.139
                 c=tint(('d5cbbb','d2cabb','dbd1c1','d7cebf')[rng.integers(4)],
                        rng.uniform(.937,1.027))
                 slab=lambda h:[(.201,-.024,.47),(.201,h-.009,.86),(.208,h-.004,.98),
                                (.668,h-.010,1),(.675,h-.016,.87),(.675,-.024,.68)]
-                extrusion(m.curb,edge,u,v,slab,c,.004)
+                extrusion(m.curb,edge,u,v,slab,c,.004,finish=Cast('slab',2*i+j,u,v))
                 if i==19 and j==0: valve(m,edge.frame((u+v)/2))
         # Pair of brass survey points marking the corner's two tangents.
         if edge.plot and i in (22,25):
@@ -335,37 +333,6 @@ def valve(m,f):
     pin(m.steel,g(0,.064,-.004),g(0,.067,-.004),.008, 'b7b5a0',4,smooth=False)
 
 
-def cover(m,x,z,a):
-    origin=(x,0,z)
-    # Cast iron cover with alternating rings of cleats, recessed bolt wells
-    # and the town's hill-and-river mark. All heights are under 14 mm above tar.
-    turn(m.dark,origin,Y,[(.013,.396),(.017,.396),(.018,.366)],'4e504c',64)
-    turn(m.iron,origin,Y,[(.017,.371),(.020,.371),(.024,.364),(.024,.333),
-                          (.021,.327),(.018,.327)],'938f87',64,False)
-    turn(m.dark,origin,Y,[(.017,.327),(.0195,.327)],'343b3b',64)
-    turn(m.iron,origin,Y,[(.017,.318),(.021,.318),(.022,.308)],'666e71',64)
-    for r,w in ((.306,.006),(.276,.004),(.124,.006),(.096,.004)):
-        turn(m.iron,origin,Y,[(.022,r+w),(.0255,r+w-.0015),(.0255,r-w+.0015),(.022,r-w)],
-             'a1a29a',52,False)
-    for j,(r,n) in enumerate(((.153,16),(.198,20),(.244,24))):
-        for i in range(n):
-            t=a+tau*(i+(j%2)*.5)/n
-            f=Frame((x+r*sin(t),0,z+r*cos(t)),t+(-1 if j%2 else 1)*.73)
-            box(m.iron,f,'9c9c94',(0,.024,0),(.044,.005,.013),.0015)
-    for i in range(4):
-        t=a+pi/4+pi*i/2
-        p=(x+.348*sin(t),0,z+.348*cos(t))
-        turn(m.dark,p,Y,[(.023,.012),(.025,.012)],'303631',12)
-        turn(m.iron,p,Y,[(.024,.009),(.026,.008)],'acab99',6,True,False)
-    f=Frame(origin,a)
-    for j in range(2):
-        box(m.dark,f,'313437',(0,.0225,(-1)**j*.292),(.067,.0028,.016))
-    pipe(m.iron,[f(-.042,.024,-.014),f(0,.024,-.067),f(.042,.024,-.014)],.006,'b2b3a6')
-    for k in (.001,.024,.047):
-        pipe(m.iron,[f(w,.024,k+o) for w,o in [(-.060,.009),(-.02,-.007),
-             (.024,.007),(.060,-.009)]],.005,'adafa4')
-
-
 def make(m,town):
     poly,edges=read_lane(town)
     surface,runs=extended_lane(town,(poly,edges))
@@ -375,5 +342,7 @@ def make(m,town):
     bank=runs[2][:len(runs[2])-len(edges[2])+1]
     drainage(m,bank,True)
     apron_joint(m,BendEdge(bank,True))
-    for x,z,angle in LIDS:cover(m,x,z,angle)
+    from utilities import lid, hydrant
+    for x,z,angle in LIDS:lid(m,x,z,angle)
+    hydrant(m)
     return poly,edges

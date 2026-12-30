@@ -25,7 +25,7 @@ test("实景材质接入当前 Three 的定向阴影，保留点光、聚光和�
 
 test("青庭町：只保留三档，未选择、旧模式和无效偏好都使用高清",()=>{
   assert.deepEqual(Object.entries(townQuality).map(([id,p])=>[id,p.label,p.shadow,p.reflections]),[
-    ["low","流畅",1024,false],["high","高清",2048,true],["ultra","极致",3072,true],
+    ["low","流畅",1024,false],["high","高清",2048,true],["ultra","极致",8192,true],
   ]);
   for(const id of ["low","high","ultra"])assert.equal(qualityValue(id),id);
   for(const bad of [undefined,null,"","town","enhanced","constructor","__proto__",["low"]])
@@ -34,7 +34,7 @@ test("青庭町：只保留三档，未选择、旧模式和无效偏好都使�
 
 test("青庭町：按实际像素预算缩放，高分屏仍受各档上限约束",()=>{
   for(const [pixelDensity,cssHeight,budget] of [
-    [1,720,[518,720,900]],[1.5,1080,[720,1440,1620]],[2,2160,[720,1440,2160]],
+    [1,720,[518,720,1440]],[1.5,1080,[720,1440,2160]],[2,2160,[720,1440,2160]],
   ] as const){
     const actual=(["low","high","ultra"] as const).map(level=>{
       const ratio=pixelRatio(level,pixelDensity,cssHeight);
@@ -42,6 +42,12 @@ test("青庭町：按实际像素预算缩放，高分屏仍受各档上限约�
       return Math.floor(cssHeight*ratio);
     });
     assert.deepEqual(actual,budget);
+  }
+  for(const [width,height] of [[3440,1440],[5120,1440],[3840,1080],[5120,2160]] as const){
+    const r=pixelRatio("ultra",1,height,width);
+    const pixels=Math.floor(width*r)*Math.floor(height*r);
+    assert.ok(pixels<=9437184&&pixels>9400000);
+    assert.equal(pixelRatio("high",1,height,width),pixelRatio("high",1,height));
   }
 });
 

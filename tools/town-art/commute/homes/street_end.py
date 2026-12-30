@@ -3,6 +3,7 @@ from math import cos, pi, sin
 from model import tone
 from frontage import amado, picture_frame
 from planters import planter
+from rainworks import soffit
 
 STYLES=(
     dict(id=3,width=8.83,depth=7.44,height=5.920,
@@ -239,7 +240,7 @@ def balconies(p,style):
         m.box(0,-.011,.544,w-.033,.022,1.124,tone(style['base'],1.06),'stone')
         m.box(0,-.149,.559,w+.046,.079,1.197,c,bevel=.005)
         m.box(0,-.057,1.144,w+.083,.074,.057,trim,bevel=.006)
-        m.box(0,-.196,.562,w-.114,.022,1.033,wood,'wood')
+        soffit(m, w, style, depth=.208, reach=1.115)
         if f==3 or j==1:
             balcony_pots(m,w,c,wood,kind)
             planter(m.local((0,.854,1.13)),style,1.338,rail=True)

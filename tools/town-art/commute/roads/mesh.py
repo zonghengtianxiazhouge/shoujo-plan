@@ -46,6 +46,9 @@ class Batch:
         self.name=name
         self.v=[]; self.f=[]; self.index={}
         self.maps=maps or {}
+        self.uv1=None
+        self.placements=None
+        self.cell_size=None
         self.normal_scale=normal_scale
         self.material={'name':name, 'pbrMetallicRoughness':dict(
             roughnessFactor=roughness,metallicFactor=metal)}
@@ -119,6 +122,10 @@ class Model:
             att={'POSITION':attr(v[:,:3],'POSITION'),'NORMAL':attr(v[:,3:6],'NORMAL'),
                  'COLOR_0':attr(np.round(255*np.clip(v[:,8:12],0,1)).astype('u1'),'COLOR_0')}
             if b.maps: att['TEXCOORD_0']=attr(v[:,6:8],'TEXCOORD_0')
+            if b.uv1 is not None:
+                uv1=np.asarray(b.uv1,dtype='<f4')
+                assert uv1.shape==(len(v),2) and np.isfinite(uv1).all()
+                att['TEXCOORD_1']=attr(uv1,'TEXCOORD_1')
             mat=b.material
             for usage,(label,mime,encoded) in b.maps.items():
                 if label not in image_pool:
@@ -126,10 +133,38 @@ class Model:
                     image_pool[label]=bind('textures',dict(source=image_idx,sampler=0))
                 info={'index':image_pool[label]}
                 if usage=='normal': mat['normalTexture']=dict(info,scale=b.normal_scale)
+                elif usage=='occlusion':
+                    assert b.uv1 is not None
+                    mat['occlusionTexture']=dict(info,texCoord=1)
                 else: mat['pbrMetallicRoughness'][usage+'Texture']=info
             prim=dict(attributes=att,indices=attr(f,'indices'),material=bind('materials',mat))
             mesh_idx=bind('meshes',dict(name=b.name,primitives=[prim]))
-            g['scenes'][0]['nodes'].append(bind('nodes',dict(name=b.name,mesh=mesh_idx)))
+            nodes=[]
+            if b.placements is None:
+                nodes.append(dict(name=b.name,mesh=mesh_idx))
+            else:
+                # Share one surveyed set of transforms across all materials
+                # on the same part. The ray and raster paths use this TRS.
+                ext='EXT_mesh_gpu_instancing'
+                g['extensionsRequired']=g['extensionsUsed']=[ext]
+                rows=np.asarray(b.placements,dtype='<f4')
+                assert rows.ndim==2 and rows.shape[1] in (4,5) and np.isfinite(rows).all()
+                # Separate frustum bounds while sharing vertex and index buffers.
+                cells=[rows]
+                if b.cell_size:
+                    ids=np.floor(rows[:,[0,2]]/b.cell_size)
+                    cells=[rows[(ids==q).all(axis=1)] for q in np.unique(ids,axis=0)]
+                for j,p in enumerate(cells):
+                    half=.5*p[:,3]
+                    zero=np.zeros_like(half)
+                    q=np.column_stack((zero,np.sin(half),zero,np.cos(half)))
+                    scale=np.ones_like(p[:,:3])
+                    if p.shape[1]==5:scale[:,1]=p[:,4]
+                    attributes={'TRANSLATION':attr(p[:,:3],'t'),'ROTATION':attr(q,'q'),
+                                'SCALE':attr(scale,'s')}
+                    nodes.append(dict(name=b.name+('_'+str(j) if j else ''),mesh=mesh_idx,
+                                      extensions={ext:dict(attributes=attributes)}))
+            for node in nodes:g['scenes'][0]['nodes'].append(bind('nodes',node))
             print(f'{b.name:18s} {len(v):7,d} vertices {len(f)//3:7,d} tris')
         g['buffers']=[dict(byteLength=len(data))]
         if scene_extras is not None:

@@ -29,6 +29,7 @@ export class Daylight {
   frontView:{value:null as Texture|null},frontPlane:{value:new Vector4(0,0,0,0)},frontProject:{value:new Matrix4()},
   pavement:{value:null as Texture|null},probe:{value:new Matrix4()},sheen:{value:0},
   wet:{value:0},dusk:{value:0},
+  streetQuality:{value:0},
   horizon:{value:new Color()},zenith:{value:new Color()},
   sill:{value:this.low.texture},
   below:{value:new Vector3(Infinity,Infinity,Infinity)},
@@ -126,6 +127,17 @@ export const ambient=`
   v=mix(v,shadow.a,smoothstep(.721,1.243,h));
   return v*(1.-smoothstep(1.31,2.01,h));
  }
+ float footVisibility(vec3 p,vec3 N,float d){
+  float shade=1.;
+  if(N.y>.85&&d<8.8){
+   for(int j=0;j<2;j++){
+    vec3 delta=(p-heel[j])*vec3(1.,1.282,1.);
+    float r=dot(delta,delta);
+    shade*=1.-.463*exp(-r*68.)-.096*exp(-r*6.836);
+   }
+  }
+  return shade;
+ }
  float softShadows(vec3 p,vec3 N,float d,float fill){
   vec3 q=p-below;
   float reach=max(abs(q.x),abs(q.z));
@@ -149,14 +161,7 @@ export const ambient=`
    float weight=(1.-smoothstep(4.5,7.75,edge))*smoothstep(.02,.14,uv.z)*(1.-smoothstep(.78,.98,uv.z));
    if(weight>0.)shade*=1.-.34*textureLod(skyField,uv,0.).r*weight;
   }
-  if(N.y>.85&&d<8.8){
-   for(int j=0;j<2;j++){
-    vec3 delta=(p-heel[j])*vec3(1.,1.282,1.);
-    float r=dot(delta,delta);
-    shade*=1.-.463*exp(-r*68.)-.096*exp(-r*6.836);
-   }
-  }
-  return shade;
+  return shade*footVisibility(p,N,d);
  }
  uniform vec2 roofCenter;
  // March reflected rays against the same live town survey. Roof paint is a

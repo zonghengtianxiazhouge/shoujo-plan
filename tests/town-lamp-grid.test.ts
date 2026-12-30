@@ -1,13 +1,45 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {lightTable,PortraitLight,headlamps} from "../src/life3d/walk/lamps.ts";
+import * as T from "three";
+import {lightTable,PortraitLight,headlamps,lighting} from "../src/life3d/walk/lamps.ts";
+import {finishStreet} from "../src/life3d/walk/commute-light.ts";
+import {campus,interiors} from "../src/life3d/walk/commute-layout.ts";
+import type {Daylight} from "../src/life3d/walk/daylight.ts";
 import {interiorLights} from "../src/life3d/walk/interior-light.ts";
 import {homeLighting} from "../src/life3d/walk/house-light.ts";
 import {local,shift} from "../src/life3d/walk/geography.ts";
 import type {Plan} from "../src/life3d/walk/path.ts";
 
 const plan:Plan=JSON.parse(readFileSync(new URL("../assets/life3d/plan.json",import.meta.url),"utf8"));
+
+test("极致住宅与教室墙面使用灯罩角度衰减，保留近场和桌灯的原有光带",()=>{
+  // Build the actual material programs without creating a WebGL context.
+  assert.doesNotMatch(lighting,/#define STREET_LAMP_SPREAD/);
+  for(const [slot,name] of [[interiors,"HomeLime"],[campus,"ClassLime"]] as const){
+    const m=new T.MeshStandardMaterial({name}),mesh=new T.Mesh(new T.BufferGeometry(),m);
+    const day={uniforms:{},street:{uniforms:{}}} as Daylight;
+    finishStreet(new T.Group().add(mesh),slot,day,{value:0},{value:new T.Vector3()});
+    const shader={...T.ShaderLib.standard!,uniforms:{}} as T.WebGLProgramParametersWithUniforms;
+    m.onBeforeCompile(shader,{} as T.WebGLRenderer);
+    assert.match(shader.fragmentShader,/#define STREET_LAMP_SPREAD 1[\s\S]*#ifdef STREET_LAMP_SPREAD/);
+    mesh.geometry.dispose();m.dispose();
+  }
+  // Measure the cone with the constants actually sent to the GPU.
+  const cone=/if\(info\.z>([.\d]+)\)drop\*=min\(1\.,([.\d]+)\*invDistance\)/.exec(lighting.replace(/\s/g,""));
+  assert.ok(cone);
+  const scale=(radius:number,distance:number)=>radius>Number(cone[1])?Math.min(1,Number(cone[2])/distance):1;
+  const sockets=new Set(plan.lamps.map(l=>l[6]));
+  for(const radius of [.081,.092,.172,.188,.251]){
+    assert.ok(sockets.has(radius));
+    assert.equal(scale(radius,.30),1);
+    if(radius<.1)assert.equal(scale(radius,1.45),1);
+    else {
+      assert.ok(.132/scale(radius,2)>.5); // half a metre of transition on a wall
+      assert.ok(1.1*scale(radius,4.59)>.081); // unchanged output below the shade
+    }
+  }
+});
 
 // Read the one-metre headers as illumination() does. The intensity identifies
 // each lamp, so a missing, duplicated or reordered source fails the check.

@@ -8,6 +8,8 @@ from math import cos, sin, pi, sqrt
 import numpy as np
 from PIL import Image
 
+from home_finish import maps
+
 X, Y, Z = (1, 0, 0), (0, 1, 0), (0, 0, 1)
 O = (0, 0, 0)
 
@@ -52,22 +54,25 @@ def tone(c, k):
 FINISH = {
     'wall': ('HomeLime', 'lime', .89, 0, 1.52),
     'stone': ('HomeStone', 'cast', .81, 0, 1.38),
-    'metal': ('HomeMetal', 'zinc', .38, .38, 1.04),
-    'enamel': ('HomeEnamel', 'zinc', .655, .067, 1.04),
-    'wood': ('HomeCedar', 'cedar', .54, .025, 1.72),
-    'clay': ('HomeTile', 'tile', .45, .08, 1.04),
-    'fabric': ('HomeFabric', None, .92, 0, 1),
+    'metal': ('HomeMetal', 'zinc', .355, .505, 1.04),
+    'enamel': ('HomeEnamel', 'coat', .506, .036, .472),
+    'wood': ('HomeCedar', 'cedar', .473, .0, 1.72),
+    'clay': ('HomeTile', 'tile', .357, .024, 1.04),
+    'satin': ('HomeBrass', 'brass', .261, .932, .31),
+    'reed': ('HomeReed', 'reed', .736, 0, .488),
+    'slate': ('HomeSlate', 'slate', .617, .013, 1.163),
+    'fabric': ('HomeFabric', 'cotton', .856, 0, .351),
     'foliage': ('HomeFoliage', None, .82, 0, 1),
     'light': ('HomeLight', None, .88, 0, 1),
     'glass': ('HomeGlass', None, .093, .083, 1),
     # The parked car has its own smooth automotive finishes. No wall grain
     # or directional metal noise on its continuous blue body or window glass.
     'vanpaint': ('VanPaint', None, .273, .31, 1),
-    'vantrim': ('VanTrim', None, .667, .02, 1),
+    'vantrim': ('VanTrim', 'pebble', .635, .02, .349),
     'vanglass': ('VanGlass', None, .074, .017, 1),
     'vansatin': ('VanSatin', None, .314, .52, 1),
     'vanlens': ('VanLens', None, .154, .225, 1),
-    'vancloth': ('VanCloth', None, .886, 0, 1),
+    'vancloth': ('VanCloth', 'cotton', .856, 0, .351),
 }
 
 
@@ -145,6 +150,7 @@ class Frame:
     def patch(self, grid, c, material, uv=None):
         """Indexed fabric/ceramic sheet with continuous normals and ambient tint."""
         batch=self.batches.setdefault(material,Batch())
+        period=FINISH[material][4]
         color=rgb(c)
         rows,cols=len(grid),len(grid[0])
         offset=len(batch.vertices)
@@ -154,7 +160,7 @@ class Frame:
                 dv=sub(grid[min(rows-1,j+1)][i][0],grid[max(j-1,0)][i][0])
                 n=unit(cross(du,dv))
                 xyz,shade=grid[j][i]
-                tex=uv(xyz) if uv else (0,0)
+                tex=uv(xyz) if uv else (xyz[0]/period,-(xyz[1]+.374*xyz[2])/period)
                 batch.vertices.append((*self.point(xyz),*self.vector(n),*tex,*mul(color,shade)))
                 if i and j:
                     k=offset+j*cols+i
@@ -220,50 +226,6 @@ class Frame:
             self.box(x, y+s*(h-t)/2, z, w-t*2, t, d, c, mat, bevel=bevel)
 
 
-def grain_maps(kind, n=512):
-    """Original periodic albedo and tangent-space relief, neutral under any sky."""
-    rng = np.random.default_rng({'lime': 501, 'cast': 502, 'zinc': 503, 'cedar': 504, 'tile': 505}[kind])
-    y, x = np.mgrid[0:n, 0:n]/n
-
-    def noise(w, h=None):
-        h = h or w
-        a = rng.standard_normal((h, w))
-        # Explicitly wrap the four neighbours on both axes.
-        ix, iy = (x*w).astype(int), (y*h).astype(int)
-        dx, dy = x*w-ix, y*h-iy
-        dx, dy = dx**2*(3-2*dx), dy**2*(3-2*dy)
-        u, v = (ix+1) % w, (iy+1) % h
-        return (1-dy)*((1-dx)*a[iy, ix]+dx*a[iy, u])+dy*((1-dx)*a[v, ix]+dx*a[v, u])
-
-    base = .52*noise(4)+.32*noise(11)+.21*noise(25)+.16*noise(56)
-    grit = .67*noise(111)+.38*noise(244)+.23*noise(n)
-    if kind == 'cedar':
-        knot = .24*noise(5, 8)+.08*noise(13, 16)
-        ring = np.sin(2*pi*(y*52+1.15*base+.63*knot))
-        fine = .55*noise(6, 223)+.32*noise(15, 307)
-        pattern = .55*noise(3, 29)+.31*ring+.52*fine
-        color = 228+19*pattern+5*grit
-        height = .118*pattern+.05*grit
-    elif kind == 'cast':
-        pits = np.maximum(.0, noise(249)-1.55)+.4*np.maximum(0, noise(97)-1.98)
-        color = 230+10*base+7*grit-37*pits
-        height = .115*grit-.31*pits
-    elif kind == 'lime':
-        color = 246+4.7*base+4.8*grit
-        height = .075*grit
-    elif kind == 'tile':
-        color = 237+11*base+4*grit
-        height = .039*grit+.10*base
-    else:
-        color = 246+3.1*base+2*grit
-        height = .016*grit
-    normal = np.stack([(np.roll(height, 1, axis=1)-np.roll(height, -1, axis=1))*.5,
-                       (np.roll(height, -1, axis=0)-np.roll(height, 1, axis=0))*.5,
-                       np.ones_like(height)], -1)
-    normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
-    return (np.clip(color, 0, 255).astype('uint8'), np.rint((normal+1)*127.5).astype('uint8'))
-
-
 class GLB:
     def __init__(self):
         self.doc = dict(asset={'version': '2.0', 'generator': 'Aoniwa / route residences'},
@@ -272,6 +234,7 @@ class GLB:
                         materials=[], accessors=[], bufferViews=[])
         self.blob = bytearray()
         self.materials = {}
+        self.finishes = {}
 
     def append(self, name, obj):
         seq = self.doc[name]
@@ -294,10 +257,14 @@ class GLB:
             info.update(normalized=True)
         return self.append('accessors', info)
 
-    def texture(self, pixels, label):
+    def texture(self, pixels, label, *, pigment=False):
         buf = io.BytesIO()
-        Image.fromarray(pixels).save(buf, 'PNG', compress_level=5)
-        img = self.append('images', dict(name=label, mimeType='image/png', bufferView=self.view(buf.getvalue())))
+        if pigment:
+            Image.fromarray(pixels).save(buf, 'JPEG', quality=97, subsampling=0)
+        else:
+            Image.fromarray(pixels).save(buf, 'PNG', compress_level=5)
+        mime='image/jpeg' if pigment else 'image/png'
+        img = self.append('images', dict(name=label, mimeType=mime, bufferView=self.view(buf.getvalue())))
         return dict(index=self.append('textures', dict(source=img, sampler=0)))
 
     def material(self, key):
@@ -306,29 +273,23 @@ class GLB:
         name, tex, rough, metal, _ = FINISH[key]
         mr = dict(metallicFactor=metal, roughnessFactor=rough)
         mat = dict(name=name, pbrMetallicRoughness=mr)
-        if key=='enamel':
-            # Painted aluminium shares only the microstructure with exposed metal.
-            source=self.doc['materials'][self.material('metal')]
-            mr['baseColorTexture']=source['pbrMetallicRoughness']['baseColorTexture']
-            mat['normalTexture']=source['normalTexture']
-        elif tex:
-            a, n = grain_maps(tex, 256 if tex == 'zinc' else 512)
-            mr['baseColorTexture'] = self.texture(a, name+'Color')
-            mat['normalTexture'] = self.texture(n, name+'Relief')
-            if tex in ('zinc','cedar','tile'):
-                # Handled metal and sealed wood retain satin flecks. Keep this
-                # field low-frequency and independent of the client's wetness.
-                k=len(a)//128
-                tone_map=a.reshape(128,k,128,k).mean((1,3))
-                variance=np.clip((tone_map-tone_map.mean())*.004,-.059,.059)
-                packed=np.full((128,128,3),255,dtype='uint8')
-                packed[:,:,1]=np.rint((rough+variance)*255).astype('uint8')
-                mr['roughnessFactor']=1
-                mr['metallicRoughnessTexture']=self.texture(packed,name+'Finish')
+        if tex:
+            signature=(tex, rough, FINISH[key][4])
+            if signature not in self.finishes:
+                a, normal, finish = maps(*signature)
+                self.finishes[signature]=(
+                    self.texture(a, name+'Color', pigment=True),
+                    self.texture(normal, name+'Relief'),
+                    self.texture(finish, name+'Finish'))
+            pigment, relief, finish=self.finishes[signature]
+            mr['baseColorTexture']=pigment
+            mat['normalTexture']=relief
+            mr['roughnessFactor']=1
+            mr['metallicRoughnessTexture']=finish
         if key=='foliage':
             # A single small linear vein field shared by all the herb varieties.
             # Leaves do not use alpha cards or a distance-switched mesh.
-            v,u=np.mgrid[0:128,0:128]/127
+            v,u=np.mgrid[0:512,0:512]/511
             t=np.abs(u-.5)
             spine=np.exp(-((t/.016)**2))*(1-.36*v)
             phase=np.abs((v*5.7-t*2.53+.14*np.sin(t*8)+.5)%1-.5)

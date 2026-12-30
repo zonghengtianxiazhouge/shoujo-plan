@@ -27,7 +27,7 @@ const resolve=`
  }
  vec4 settle(vec3 rgb,float tag,float zNow,sampler2D source){
   bool plant=tag<.36||tag>.947;
-  if(tag>=.999||tag<.06||zNow>72.)return vec4(rgb,0.);
+  if(tag>=.999||tag<.06||zNow>240.)return vec4(rgb,0.);
   vec4 result=vec4(rgb,zNow);
   if(!continuous)return result;
   vec4 p=previousClip*vec4((v*2.-1.)*projection*zNow,-zNow,1.);
@@ -37,7 +37,26 @@ const resolve=`
   vec4 old=textureLod(previousStreet,uv,0.);
   float depthError=abs(old.a-p.w);
   float support=plant?.124+.027*p.w:.021+.01*p.w;
-  if(depthError>=support)return result;
+  // A bilinear mixture of four eye depths is invalid at a silhouette.
+  // Look for the projected object at the actual sample centres. A post
+  // behind foliage may be visible at only one of the four taps.
+  float coverage=1.;
+  if(depthError>support*.42){
+   vec2 xy=uv/delta-.5;
+   vec2 t=fract(xy);
+   ivec2 base=ivec2(floor(xy));
+   float nearest=1.e5;
+   coverage=0.;
+   for(int i=0;i<2;i++)for(int j=0;j<2;j++){
+    float z=texelFetch(previousStreet,base+ivec2(i,j),0).a;
+    float difference=abs(z-p.w);
+    vec2 weight=1.-abs(t-vec2(i,j));
+    coverage+=weight.x*weight.y*(1.-smoothstep(support*.76,support*1.4,difference));
+    nearest=min(nearest,difference);
+   }
+   if(coverage<.015)return result;
+   depthError=nearest;
+  }
 
   // Clip the reprojected colour to this frame's neighbourhood. This
   // rejects newly revealed surfaces and bounds changing shadows.
@@ -48,9 +67,10 @@ const resolve=`
   vec3 lo=min(rgb,min(min(a,b),min(c,d)));
   vec3 hi=max(rgb,max(max(a,b),max(c,d)));
   float motion=length((uv-v)/delta);
-  vec3 clean=plant?old.rgb:mix(old.rgb,recover(uv),.825);
+  vec3 clean=mix(old.rgb,recover(uv),plant?.353:.865);
   vec3 prior=clamp(clean,lo*.72-.006,hi*1.04+.006);
-  float blend=plant?.823:mix(.27,.743,smoothstep(2.5,11.,zNow));
+  float blend=plant?.827:mix(.374,.817,smoothstep(2.,9.,zNow));
+  blend*=smoothstep(.015,.51,coverage);
   blend*=1.-smoothstep(support*.46,support,depthError);
   blend*=1.-smoothstep(14.,62.,motion);
   return vec4(mix(rgb,prior,blend),zNow);

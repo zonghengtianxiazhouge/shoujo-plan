@@ -2,7 +2,7 @@
 export const townQuality = {
   low:   {label:"流畅", shadow:1024, shadowHz:15, samples:2, occlusion:.5,   reflections:false},
   high:  {label:"高清", shadow:2048, shadowHz:30, samples:4, occlusion:.75,  reflections:true},
-  ultra: {label:"极致", shadow:3072, shadowHz:60, samples:4, occlusion:1,    reflections:true},
+  ultra: {label:"极致", shadow:8192, shadowHz:60, samples:4, occlusion:1,    reflections:true},
 } as const;
 export type Quality = keyof typeof townQuality;
 export const defaultQuality:Quality = "high";
@@ -10,11 +10,13 @@ export const defaultQuality:Quality = "high";
 export function qualityValue(value:unknown):Quality {
   return typeof value==="string"&&Object.hasOwn(townQuality,value)?value as Quality:defaultQuality;
 }
-export function pixelRatio(level:Quality,dpr:number,height:number) {
+export function pixelRatio(level:Quality,dpr:number,height:number,width=height*16/9) {
   switch(level){
     case "low":return Math.min(.72,dpr,720/height);
     case "high":return Math.min(1.6,dpr,1440/height);
-    case "ultra":return Math.min(2,Math.max(1.25,dpr),2160/height);
+    // Resolve fine slats, ballast and grass at twice the display size.
+    // On wider screens keep the colour and ray buffers at the same size.
+    case "ultra":return Math.min(2,2160/height,Math.sqrt(9437184/(width*height)));
   }
 }
 
@@ -42,11 +44,13 @@ export const selectedTracing=()=>tracing.get()==="on";
 export function tracingMenu(menu:HTMLSelectElement,canvas:HTMLCanvasElement,signal:AbortSignal){
   const enable=new Option("光追 · 开","on");
   menu.replaceChildren(new Option("光追 · 关","off"),enable);
-  menu.title="环境光遮蔽优先使用 CUDA，支持多核 CPU。极致档通学路额外追踪反射与间接光";
+  menu.title="极致档在住宅、通学路、校园和水车河湾使用 DXR 追踪反射和间接光。全镇环境遮蔽使用 CUDA 或 CPU";
   const sync=()=>{
     const state=canvas.dataset.tracing;
+    const lighting=canvas.dataset.radiance;
     menu.value=tracing.get();
-    enable.textContent=!selectedTracing()?"光追 · 开":state==="unavailable"?"光追不可用":
+    enable.textContent=!selectedTracing()?"光追 · 开":lighting==="DXR"?"光追 · DXR":
+      lighting==="loading"?"光追准备中":state==="unavailable"?"光追不可用":
       state==="CUDA"||state==="CPU"?"光追 · "+state:"光追准备中";
   };
   menu.onchange=()=>{tracing.set(menu.value);sync();};

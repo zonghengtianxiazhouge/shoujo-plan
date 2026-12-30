@@ -8,7 +8,7 @@ import numpy as np
 from .gltf import Geometry, local, unit
 from .meadow import direction, TAU, UP
 from .soil import mix
-from .wood import tube
+from .wood import blade_faces, leaf, tube
 
 
 # Space under the western hedge is shared with the entrance mailbox (fernFence local X).
@@ -44,31 +44,18 @@ def survey():
 
 
 def broadleaf(g, origin, tip, w, fold, shade, island):
-    # Slightly rolled margins and raised central vein. The outer alpha edge follows the scan.
-    points, uv, colors = [origin], [[.5, .038]], [shade * .63]
-    for t, span, lift in ((.258, .82, .53), (.485, 1., 1.), (.74, .767, .77)):
-        centre = origin + tip * t + fold * lift
-        points.extend([centre - w * span - fold * .36, centre, centre + w * span - fold * .5])
-        uv.extend([[.5 - span * .484, t], [.5, t], [.5 + span * .484, t]])
-        colors.extend([shade * (.778 + .23 * t), shade * (1.034 + .16 * t),
-                       shade * (.832 + .2 * t)])
-    points.append(origin + tip)
-    uv.append([.5, .976])
-    colors.append(shade * 1.13)
-    faces = [[0, 2, 1], [0, 3, 2], [7, 8, 10], [8, 9, 10]]
-    for k in (1, 2, 4, 5):
-        faces.extend([[k, k + 1, k + 3], [k + 1, k + 4, k + 3]])
-    tex = np.asarray(uv)
-    left, right = [(.029, .309), (.362, .614), (.653, .978)][island]
-    tex[:, 0] = left + (right - left) * tex[:, 0]
-    g.add(points, faces, colors, tex)
+    # A wider cambered shoulder distinguishes the hedges from the street trees.
+    leaf(g,origin,tip,w*1.017,fold,shade,island)
 
 
 def shoot(branch, leaves, root, middle, tip, angle, color, rng, bearing=False):
-    tube(branch, [root, middle, tip], [.008, .0058, .0032], [.54, .63, .31], 5)
+    def stem(t):
+        return root*(1.-t)+tip*t+4.*t*(1.-t)*(middle-.5*(root+tip))
+    path = stem(np.linspace(0.,1.,6)[:,None])
+    tube(branch,path,np.linspace(.008,.0032,len(path)),[.54,.63,.31],6)
     for j in range(3 if bearing else 6):
         t = .21 + .21 * j if bearing else .32 + .129 * j
-        base = root + (middle - root) * (t * 2) if t < .5 else middle + (tip - middle) * (t * 2 - 1.)
+        base = stem(t)
         for sign in (-1, 1):
             a = angle + j * np.pi / 2. + sign * np.pi / 2. + rng.uniform(-.39, .39)
             d = direction(a)
@@ -140,6 +127,9 @@ def hedge(branch, leaves, origin, angle, cool, rng, original):
     return bases
 
 
+SEPAL_FACES = blade_faces(4)
+
+
 def floret(g, p, normal, radius, hue, rng):
     # Four broad, cupped sepals form a blossom. Their bases are shaded by the central bud.
     ref = UP if abs(normal[2]) < .934 else np.array([1., 0., 0.])
@@ -156,19 +146,21 @@ def floret(g, p, normal, radius, hue, rng):
         d = (np.cos(a) * x + np.sin(a) * y) * radius * rng.uniform(.91, 1.17)
         span = (-np.sin(a) * x + np.cos(a) * y) * radius * rng.uniform(.366, .507)
         curl = normal * radius * rng.uniform(.164, .367)
-        shoulder = p + .533 * d + .234 * curl
-        edge = p + .876 * d + .727 * curl
-        tip = p + d + curl
-        points = [p, shoulder - span, shoulder, shoulder + span, edge - .72 * span,
-                  edge + .72 * span, tip - .282 * span, tip + .282 * span]
-        faces = [[0, 1, 2], [0, 2, 3], [1, 4, 2], [2, 4, 5], [2, 5, 3], [4, 6, 5], [5, 6, 7]]
-        tint = (.872 * hue + .128 * np.ones(3)) * rng.uniform(.879, 1.05)
-        grad = np.array([.462, .896, .743, .862, .976, .956, 1.063, 1.047])
-        g.add(points, faces, tint * grad[:, None])
+        # Broad cupped petals with a dipped vein and a rolled lip. Fade
+        # from the blush under the bud to a slightly paler, lit outer rim.
+        tint = (.895*hue+.105*np.ones(3))*rng.uniform(.879,1.05)
+        points,grad = [p],[.61]
+        for t,w in ((.234,.48),(.518,.96),(.742,1.),(.917,.658)):
+            mid = p+d*t+curl*t*t
+            points.extend((mid-span*w+curl*.21*w,mid-curl*.093*w,mid+span*w+curl*.17*w))
+            grad.extend((.76+.304*t,.681+.367*t,.723+.302*t))
+        points.append(p+d+curl)
+        grad.append(1.087)
+        g.add(points,SEPAL_FACES,tint*np.asarray(grad)[:,None])
     ring = [p + radius * (.135 * (x * np.cos(a) + y * np.sin(a)) + normal * .031)
             for a in TAU * np.arange(5) / 5]
     g.add([p + normal * radius * .171] + ring, [[0, j + 1, (j + 1) % 5 + 1] for j in range(5)],
-          [.917, .851, .477])
+          [.764, .697, .362])
 
 
 def overhang(stems, leaves, root, tip):

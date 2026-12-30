@@ -64,12 +64,14 @@ def measured(asset, bark, foliage):
             if part == 'Leaves':
                 # Preserve the source midrib, folded shoulders, curled tip and UV islands.
                 assert len(p) % 55 == 0
-                sel = [2, 15, 17, 19, 35, 37, 39, 52]
-                p = p.reshape(-1, 55, 3)[:, sel].reshape(-1, 3)
-                uv = uv.reshape(-1, 55, 2)[:, sel].reshape(-1, 2)
-                faces = [[0, 2, 1], [0, 3, 2], [1, 2, 4], [2, 5, 4],
-                         [2, 3, 5], [3, 6, 5], [4, 5, 7], [5, 6, 7]]
-                i = (np.arange(len(p) // 8)[:, None, None] * 8 + faces).reshape(-1, 3)
+                # Keep the nine cross sections from petiole to apex. At
+                # either end the five points of the scan converge to one.
+                rows = (np.arange(1,10)[:,None]*5+[0,2,4]).ravel()
+                sel = np.r_[2,rows,52]
+                p = p.reshape(-1,55,3)[:,sel].reshape(-1,3)
+                uv = uv.reshape(-1,55,2)[:,sel].reshape(-1,2)
+                faces = blade_faces(9)[:,::-1]
+                i = (np.arange(len(p)//len(sel))[:,None,None]*len(sel)+faces).reshape(-1,3)
                 exposed = mix(p[:, 2:3] / p[:, 2].max()) * .76 + np.linalg.norm(p[:, :2], axis=1)[:, None] * .25
                 color = [.182, .349, .552] + exposed * [.419, .389, .421]
             else:
@@ -82,10 +84,15 @@ def measured(asset, bark, foliage):
         p, i, uv, m = asset.measured(key)
         t = m[:3, 3]
         root = [t[0], t[1], height(*t[:2]) - .012]
-        shrubs.add(p @ m[:3, :3].T + root, i, [.54, .51, .47], uv)
+        # The framework proxy packed the entire trunk into a single
+        # texel. Project the original bark grain along each upright axis.
+        p = p @ m[:3,:3].T
+        uv = np.column_stack([p[:,0]+.51*p[:,1],p[:,2]-.17*p[:,1]])/.92
+        bark_tint = np.outer(.81+.19*mix(p[:,2]/.181),[.682,.625,.592])
+        shrubs.add(p+root,i,bark_tint,uv)
     shrubs.emit(asset, 'SummerShrubs', bark)
     for name in ['fern_02', 'nettle_plant', 'shrub_03']:
-        material = asset.plant_material(name, 768)
+        material = asset.plant_material(name, 1536)
         for key in sorted(k[:-5] for k in asset.src if k.startswith(name) and k.endswith('roots')):
             p, i, uv, _ = asset.measured(key)
             matrices = asset.src[key + 'roots']
@@ -99,19 +106,56 @@ def measured(asset, bark, foliage):
         shoots(asset, key, matrices, bark, foliage, k)
 
 
+def blade_faces(rows):
+    """Three samples across the lamina, with a single vertex at each end."""
+    faces = [(0,1,2),(0,2,3)]
+    for j in range(rows-1):
+        for k in (1,2):
+            a = 3*j+k
+            faces.extend([(a,a+3,a+1),(a+1,a+3,a+4)])
+    i = rows*3-2
+    faces.extend([(i,i+3,i+1),(i+1,i+3,i+2)])
+    return np.array(faces)
+
+
+# Centre-line and widths measured at the same cross sections on each of
+# the three native R44f scans. The coloured part of the scan runs nearly
+# to the modelled edge so cutout mips do not constantly erase the tips.
+LEAF_SCANS = (
+    ((.029,.309),(.481,.523,.507,.503,.499,.468,.444),(.093,.203,.34,.492,.659,.794,.923)),
+    ((.362,.614),(.495,.512,.511,.504,.491,.485,.476),(.10,.226,.36,.512,.655,.786,.901)),
+    ((.653,.978),(.543,.475,.474,.471,.486,.486,.455),(.131,.212,.339,.516,.686,.833,.944)),
+)
+LEAF_FACES = blade_faces(5)
+
+
 def leaf(g, origin, limb, w, curl, shade, island):
-    """One folded oval leaf laid over one of the three R44f pigment islands."""
-    mid = origin + limb * .44 + curl
-    base = origin + limb * .25 + curl * .68
-    shoulder = origin + limb * .69 + curl * .79
-    p = [origin, base - w, mid, base + w, shoulder - w * .95, shoulder + w * .95, origin + limb]
-    faces = [[0, 2, 1], [0, 3, 2], [1, 2, 4], [4, 2, 6], [2, 3, 5], [2, 5, 6]]
-    uv = np.array([[.5, .037], [.018, .244], [.5, .433], [.982, .244],
-                   [.018, .738], [.982, .738], [.5, .973]])
-    # Atlas is 2:1. The three scans have slightly different widths and spacing.
-    left, right = [(.029, .309), (.362, .614), (.653, .978)][island]
-    uv[:, 0] = left + uv[:, 0] * (right - left)
-    g.add(p, faces, shade * np.array([.69, .88, .99, .9, 1., .95, 1.12])[:, None], uv)
+    """Cambered leaf with rolled margins and a recurved point."""
+    (left,right), vein, v = LEAF_SCANS[island]
+    width = ((.48,.816,.964,.81,.545),(.52,.822,.979,.791,.445),(.46,.761,.923,.876,.605))[island]
+    # The older planting brushes used opposite conventions for the side
+    # vector. Keep the upper surface facing the sky in every brush.
+    if limb[0]*w[1]-limb[1]*w[0] < 0:
+        w = -w
+    pts,uv,tint = [origin],[(vein[0],v[0])],[.733]
+    for j,t in enumerate((.133,.303,.503,.706,.861),1):
+        arch = 4.*t*(1.-t)
+        centre = origin + limb*t + curl*arch
+        span = width[j-1]
+        # A slight broader base and a folded shoulder preserve the crown
+        # volume without scattering additional isolated points of light.
+        p = w*span*(1.078-.045*t)
+        pts.extend([centre-p-curl*(.33*arch),centre,centre+p-curl*(.245*arch)])
+        u = vein[j]
+        uv.extend([(u-.48*span,v[j]),(u,v[j]),(u+.48*span,v[j])])
+        f = .804+.264*t
+        tint.extend([f*.975,f+.06,f])
+    pts.append(origin+limb)
+    uv.append((vein[-1],v[-1]))
+    tint.append(1.087)
+    uv = np.asarray(uv)
+    uv[:,0] = left+uv[:,0]*(right-left)
+    g.add(pts,LEAF_FACES,np.asarray(shade)*np.asarray(tint)[:,None],uv)
 
 
 def shoots(asset, key, matrices, bark, foliage, seed):
@@ -290,8 +334,8 @@ def street_tree(site, trunk, bunches):
 
 
 def wood(asset):
-    bark = asset.plant_material('volunteer-zelkova', 1024, woody=True)
-    foliage = asset.plant_material('volunteer-crown-018', 1024)
+    bark = asset.plant_material('volunteer-zelkova', 2048, woody=True)
+    foliage = asset.plant_material('volunteer-crown-018', 2048)
     measured(asset, bark, foliage)
     trunk, bunches = Geometry(), [[] for _ in range(4)]
     for site in range(len(STATIONS)):

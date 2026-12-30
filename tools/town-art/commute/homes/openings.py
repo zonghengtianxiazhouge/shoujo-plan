@@ -114,7 +114,7 @@ def window(p, w, h, style, seed, cover=0, *, outside=False, pull=.0, light=False
             p.box(u,b/2-.245,z+.022,a-.057,.029,.027,c,primary,bevel=.002)
         if mullions:
             p.box(u,0,z+.016,.023,b-.07,.021,c,primary,bevel=.003)
-        if s<0:
+        if s<0 and 'face' not in style:
             p.box(u+a/2-.016,-.05,z+.034,.026,.129,.024,tone(c,1.6),bevel=.005)
             p.box(u+a/2-.045,-.012,z+.051,.073,.018,.018,tone(c,1.78),bevel=.003)
     if cover:
@@ -123,7 +123,11 @@ def window(p, w, h, style, seed, cover=0, *, outside=False, pull=.0, light=False
         shade(p.local((0,y,z)),w+(.061 if outside else -.113),
               h+(.053 if outside else -.117),style['blades'][seed%3],trim,cover,
               (.066,.069,.067)[seed%3],(38,38,41,34)[seed%4],outside)
-    room(p,w,h,style['id'],seed,style['cloth'][seed%3],pull,light,paper)
+    if 'face' in style:
+        from sashes import runners
+        runners(p, w, h, style, cover and outside, hood)
+    room(p,w,h,style['id'],seed,style['cloth'][seed%3],pull,light,paper,
+         style=style if 'face' in style else None)
     if hood:
         y = h/2+.162
         awning=p.tilt((0,y,0),.131)
@@ -138,79 +142,15 @@ def window(p, w, h, style, seed, cover=0, *, outside=False, pull=.0, light=False
 
 
 def door(p, w, h, style, back=False):
-    """Threshold is the local origin. Door, jamb, weatherbar and fixed sidelight."""
-    family=style['id']
-    c,wood,metal=style['frame'],style['wood'],style['trim']
-    bronze=0xCCA471 if family not in (1,11) else 0xC2C8BD
-    p=p.local((0,h/2,0))
-    reveal(p,w,h,.182,tone(style['lime'],.73),'wall')
-    p.rim(0,0,-.123,w,h,.038,.113,c,'wood',.005)
-    p.rim(0,0,-.063,w-.049,h-.039,.024,.023,tone(c,1.6),'wood',.004)
-    p.rim(0,0,.016,w+.143,h+.137,.079,.097,metal,'metal' if family in (1,11) else 'wood',.01)
-    p.rim(0,0,-.001,w+.174,h+.17,.018,.021,tone(c,.53))
-    p.box(0,0,-.146,w-.059,h-.037,.059,tone(wood,.65),'wood')
-    p.box(0,-h/2+.009,-.012,w+.073,.031,.203,bronze,bevel=.005)
-    if back:
-        p.box(0,0,-.108,w-.112,h-.138,.021,metal,bevel=.006)
-        for i in range(5):
-            p.box(0,h/2-.275-i*.244,-.089,w-.191,.217,.021,0x739396,bevel=.005)
-        p.box(w*.35,-.086,-.067,.059,.174,.036,c)
-        p.box(w*.35-.066,-.056,-.032,.165,.026,.043,bronze,bevel=.007)
-        return
-    if family in (1,11):
-        # Satin oak pivot door with off-centre frosted sidelight.
-        p.box(-.136,0,-.098,w-.394,h-.116,.052,wood,'wood',bevel=.006)
-        for j in range(14):
-            y = (h-.138)*((j+.5)/14-.5)
-            p.box(-.136,y,-.067,w-.411,(h-.138)/14-.006,.016,
-                  tone(wood,1.08+.095*sin(j*.84)),'wood',bevel=.002)
-        p.box(.338,0,-.072,.056,h-.092,.057,c,bevel=.004)
-        p.box(.473,0,-.083,.191,h-.13,.035,0x869E9D,'fabric')
-        p.plane(.473,0,-.06,.191,h-.13,0x96B6BB,'glass')
-        for j in range(4):
-            p.box(.473,(j-1.5)*.053,-.053,.207,.016,.023,c)
-        p.box(.182,0,-.045,.048,h-.115,.031,metal,bevel=.004)
-    else:
-        # Cedar door with a recessed translucent panel and square-section kumiko.
-        p.box(0,0,-.109,w-.115,h-.122,.031,wood,'wood',bevel=.005)
-        p.box(0,.121,-.083,w-.239,h-.568,.026,0xA2977F,'fabric')
-        p.plane(0,.121,-.063,w-.241,h-.567,0x7298A0,'glass')
-        p.rim(0,.121,-.056,w-.197,h-.524,.033,.059,c,'wood',.004)
-        if family in (5,7):
-            for j in range(13):
-                p.box((j-6)*(w-.247)/14,.122,-.047,.026,h-.573,.038,wood,'wood',bevel=.003)
-            for j in (-1,0,1):
-                p.box(0,.53+j*.105,-.026,w-.258,.022,.03,c,'wood')
-            p.box(0,-.406,-.018,w-.25,.055,.029,c,'wood',bevel=.005)
-        else:
-            for j in range(5):
-                p.box((j-2)*(w-.247)/6,.121,-.047,.049,h-.574,.046,wood,'wood',bevel=.004)
-            for j in range(3):
-                p.box(0,.119+(j-1)*.411,-.023,w-.25,.043,.043,wood,'wood',bevel=.004)
-        for j in range(3):
-            p.box(0,-h/2+.112+j*.087,-.073,w-.222,.082,.029,tone(wood,.94+j*.067),'wood',bevel=.004)
-    # Mortise set with escutcheons, barrel and a standing pull.
-    x = -.422
-    p.box(x,-.066,-.009,.084,.549,.046,c,bevel=.009)
-    for y in (-.256,.095):
-        p.pipe((x,y,.013),(x,y,.073),.014,bronze,n=8)
-    p.pipe((x,-.281,.072),(x,.122,.072),.02,bronze,n=12)
-    p.pipe((x,.163,.01),(x,.163,.03),.025,bronze,n=10)
-    p.box(x,.163,.03,.006,.02,.004,BLACK)
+    # Keep function identity for the original plan and infill facade dispatch.
+    from portals import doorway
+    doorway(p, w, h, style, back)
 
 
-def entrance(p,style):
-    f=style['id']
-    c,wood,trim=style['frame'],style['wood'],style['trim']
-    apron=0xB4B0A7 if f in (1,11) else 0xA7A193
-    # Stone pavers cap two shallow risers. The existing plan's approach strips
-    # start at the wall and keep their own level further from the entrance.
-    for i,(h,w,d) in enumerate(((.094,1.72,1.197),(.178,1.628,.89))):
-        p.box(0,h/2-.015,d/2-.018,w-.034,h+.013,d-.016,tone(apron,.69),'stone',bevel=.008)
-        for j in range(4):
-            p.box(w*((j+.5)/4-.5),h-.013,d/2,w/4-.006,.026,d,
-                  tone(apron,1.06+.03*sin(j+i)),'stone',bevel=.006)
-        p.box(0,h-.035,d-.019,w-.043,.013,.012,0x635A51,'stone')
+def entrance(p, style):
+    from portals import canopy, steps
+    c, trim = style['frame'], style['trim']
+    steps(p, style)
     # Wall lamp backing and hot water cabinet at the original plan anchors.
     p.box(.777,1.922,.072,.164,.344,.147,c,'wood',bevel=.011)
     p.box(.777,1.922,.144,.14,.308,.018,trim,bevel=.005)
@@ -231,24 +171,4 @@ def entrance(p,style):
     p.box(.946,1.151,.047,.38,.114,.097,trim,bevel=.009)
     p.box(.946,1.151,.098,.333,.048,.012,BLACK)
     p.tilt((.946,1.186,.092),.69).box(0,-.027,.0,.34,.068,.016,tone(trim,1.53),bevel=.004)
-    # Front canopy projection respects the approach and existing porch lamp.
-    span=1.926 if f!=10 else 2.224
-    eave=p.tilt((0,2.627,0), .045 if f in (1,11) else .109)
-    eave.box(0,0,.498,span,.104,1.18,c,'wood',bevel=.009)
-    for j in range(8):
-        eave.box(0,-.058,(j+.5)*.134,span-.124,.015,.131,
-                 tone(wood,1.03+.076*cos(j)),'wood')
-    eave.box(0,.061,.519,span+.07,.026,1.22,style['roof'],bevel=.004)
-    eave.box(0,.034,1.122,span+.097,.076,.035,trim,bevel=.006)
-    for s in (-1,1):
-        eave.box(s*(span+.048)/2,.019,.541,.029,.113,1.161,trim)
-    if f not in (1,11):
-        for s in (-1,1):
-            # Knee braces start outside the clear opening.
-            x=s*(span/2-.099)
-            p.box(x,2.295,.056,.079,.464,.081,c,'wood',bevel=.007)
-            p.pipe((x,2.192,.093),(x,2.484,.756),.036,wood,'wood',n=8)
-            p.pipe((x,2.192,.089),(x,2.216,.148),.042,trim,n=8)
-    else:
-        for s in (-1,1):
-            p.pipe((s*.517,2.497,.699),(s*.517,2.538,.699),.046,0xE5D0AA,'light',n=10)
+    canopy(p, 2.224 if style['id'] == 10 else 1.926, style)

@@ -183,10 +183,29 @@ def mirror(m,p):
     # Rear ball socket and two bolted stays occupy the verge above head level.
     socket=f(0,0,-.26)
     for h in (2.423,2.956):
-        turn(m.steel,p,Y,[(h,.149),(h+.062,.149)],STEEL,24,False)
-        box(m.steel,t,ZINC,(0,h+.032,.149),(.142,.056,.075),.007)
-        pin(m.steel,t(0,h+.032,.143),socket,.028,ZINC,10)
-        pin(m.steel,t(-.081,h+.032,.155),t(.081,h+.032,.155),.013,STEEL,6,smooth=False)
+        radius=.143-(h-1.85)*.029/4.45
+        turn(m.dark,p,Y,[(h-.006,radius-.003),(h-.003,.145),(h+.067,.145),(h+.07,radius-.003)],BLACK,40,False)
+        turn(m.steel,p,Y,[(h,.143),(h+.003,.15),(h+.009,.15),(h+.012,.148),
+              (h+.051,.148),(h+.054,.15),(h+.059,.15),(h+.062,.143)],'a1a899',40,False)
+        box(m.steel,t,'738277',(0,h+.032,.159),(.184,.061,.04),.006)
+        for side in (-1.,1.):
+            x=.047*side
+            box(m.steel,t,ZINC,(x,h+.032,.203),(.021,.081,.077),.005)
+            pin(m.steel,t(x-.010,h+.032,.232),t(x+.010,h+.032,.232),.04,'8e9990',24)
+            pin(m.dark,t(side*.057,h+.032,.225),t(side*.061,h+.032,.225),.026,BLACK,20)
+            pin(m.steel,t(side*.06,h+.032,.225),t(side*.079,h+.032,.225),.022,'c4c6b9',6,smooth=False)
+            box(m.steel,t,ZINC,(.025*side,h+.032,-.162),(.018,.061,.062),.004)
+        pin(m.steel,t(-.057,h+.032,-.175),t(.057,h+.032,-.175),.008,'858e84',12)
+        pin(m.steel,t(.034,h+.032,-.175),t(.046,h+.032,-.175),.014,ZINC,6,smooth=False)
+        start=t(0,h+.032,.225)
+        direction=unit(sub(socket,start))
+        pin(m.steel,start,socket,.026,ZINC,16)
+        turn(m.steel,start,direction,[(-.019,.029),(.041,.037),(.077,.037),(.084,.032),
+             (.102,.032),(.105,.026)],'9ba197',20)
+        for pos in (.102,.174):
+            turn(m.paint,start,direction,[(pos-.002,.026),(pos,.028),(pos+.008,.028),
+                 (pos+.01,.026)],'616962',16,False)
+        turn(m.steel,socket,mul(direction,-1.),[(.023,.039),(.082,.039),(.089,.036),(.095,.026)],STEEL,16)
     turn(m.steel,f.origin,f.z,[(-.313,.041),(-.287,.085),(-.220,.119),
                                 (-.201,.139),(-.192,.141)],ZINC,24)
     orange='db6329';peel='f48339'
@@ -195,10 +214,21 @@ def mirror(m,p):
           (-.037,.356),(-.042,.352)],orange,52,False)
     turn(m.dark,f.origin,f.z,[(-.044,.358),(-.036,.352),(-.036,.338),(-.049,.336)],BLACK,52,False)
     turn(m.paint,f.origin,f.z,[(-.043,.394),(-.036,.388),(-.035,.381)],peel,52,False)
+    # Moulded lip at the original 341 mm glass aperture.
+    turn(m.dark,f.origin,f.z,[(-.041,.349),(-.034,.348),(-.032,.345),
+         (-.033,.341),(-.041,.338)],'30383a',104,False)
+    turn(m.paint,f.origin,f.z,[(-.057,.393),(-.049,.397),(-.046,.397),(-.041,.392)],peel,104,False)
+    turn(m.paint,f.origin,f.z,[(-.154,.327),(-.151,.343),(-.147,.346),(-.141,.351)],'ac4c28',80,False)
     for i in range(12):
         a=i*tau/12
         x,y=.368*cos(a),.368*sin(a)
-        pin(m.steel,f(x,y,-.039),f(x,y,-.030),.0075,STEEL,6,smooth=False)
+        turn(m.dark,f(x,y,0),f.z,[(-.040,.012),(-.035,.012)],'4f3c2f',16)
+        turn(m.steel,f(x,y,0),f.z,[(-.035,.011),(-.033,.011),(-.032,.009)],'afaa94',16)
+        pin(m.steel,f(x,y,-.033),f(x,y,-.028),.0068,'d8cec0',6,smooth=False)
+        pin(m.dark,f(x,y,-.0281),f(x,y,-.0276),.0028,'494a44',6,smooth=False)
+        x,y=.266*cos(a),.266*sin(a)
+        pin(m.paint,f(x,y,-.194),f(x,y,-.16),.012,'bb562b',12)
+        pin(m.steel,f(x,y,-.195),f(x,y,-.192),.0064,'a1987d',6,smooth=False)
     def rim(a,r):
         return f(r*cos(a),r*sin(a),.033+.094*sin(a))
     for j in range(32):
@@ -209,6 +239,11 @@ def mirror(m,p):
                           f(r*cos(b),r*sin(b),-.098)),c,mul(n,s))
         m.paint.face((rim(a,.401),rim(a,.391),rim(b,.391),rim(b,.401)),peel,f.z)
     pipe(m.paint,[rim(i*pi/32,.396) for i in range(33)],.006,peel,8)
+    for a in (.118,.284,pi-.118,pi-.284):
+        radial=unit(sub(f(cos(a),sin(a),0),f.origin))
+        c=f(.398*cos(a),.398*sin(a),-.013)
+        turn(m.paint,c,radial,[(-.009,.013),(.005,.013),(.007,.01)],'e88546',16)
+        pin(m.steel,add(c,mul(radial,.006)),add(c,mul(radial,.011)),.0063,'b9aa91',8)
 
 
 def make(m,plan):

@@ -1,10 +1,13 @@
 """Narrow lane house. A stair lit from the west and a tall, screened rear bay."""
 from math import pi
 
+from infill_eaves import narrow_finish
 from envelope import boards, drain
 from infill_parts import Site, cap, entry_tile, facade, fixed, foot, lamp, light, panel, tiles
 from model import tone
-from openings import door, reveal
+from openings import reveal
+from infill_joinery import entry as joined_door
+from infill_rooms import room_window
 from infill_pair import add_twin
 
 C = dict(id=3, lime=0xF1EBE0, upper=0xF8F3EB, frame=0x4C5255, trim=0x556165,
@@ -104,14 +107,14 @@ def narrow():
     front, entry = p.local((0, 0, 2.60)), p.local((0, 0, 2.26))
     facade(front, C, -2.30, -.02, 5.724, [
         light(-1.173, .944, 1.566, 2.321, 6, .491, pull=.184, light=True),
-        light(-1.173, 3.575, 1.745, 5.264, 1, pull=.348, mullions=True)])
+        panel(-1.173, 3.575, 1.745, 5.264, room_window, house='C')])
     foot(front, -2.30, -.02, C, vent=True)
     tiles(front, -2.284, -.042, .367, .745, SLATE, 2, width=.455)
     front.rim(-1.17, 4.412, .084, 2.134, 2.161, .111, .193, C['upper'], 'wall', .008)
     front.box(-1.17, 5.49, .089, 2.193, .041, .226, trim, bevel=.005)
     front.box(-1.17, 2.809, .063, 2.299, .14, .152, SLATE, 'clay', bevel=.007)
     facade(entry, C, -.02, 2.30, 6.212, [
-        panel(.97, .184, 1.263, 2.39, door),
+        panel(.97, .184, 1.263, 2.39, joined_door, house='C'),
         panel(1.1, 3.839, 1.421, 5.449, fixed, cols=3, frosted=True, lit=True)])
     foot(entry, -.02, .281, C)
     foot(entry, 1.681, 2.30, C)
@@ -149,6 +152,7 @@ def narrow():
     drain(west.local((-2.409, 0, 0)), 5.674, .083, trim)
     cap(p, -2.30, -.041, -2.60, 2.60, 5.724, C)
     add_twin(site, C)
+    narrow_finish(p, C)
     site.solid(-2.30, -.02, -2.60, 2.60, -.042, 5.712)
     site.solid(-.02, 2.30, -2.60, 2.26, -.042, 6.199)
     site.solid(-2.413, .081, -2.712, 2.711, 5.598, 6.032)

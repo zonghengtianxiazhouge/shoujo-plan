@@ -3,6 +3,7 @@ from math import sin, cos, pi
 from model import tone
 from openings import window, entrance, door
 from planters import shelf
+from rainworks import downspout, soffit
 
 STOREY=2.881
 
@@ -145,7 +146,7 @@ def balcony(p,style):
     frame.box(0,-.016,.568,w-.046,.032,1.137,0xACA694,'stone')
     frame.box(0,-.184,.575,w+.022,.064,1.159,c,bevel=.006)
     frame.box(0,-.052,1.149,w+.064,.113,.055,trim,bevel=.006)
-    frame.box(0,-.202,.636,w-.21,.024,.984,tone(wood,.94),'wood')
+    soffit(frame, w, style, depth=.221, reach=1.114)
     if f==1:
         shelf(p.local((1.413,3.545,0)),style,'compact')
         # A deep ivory end return frames a lighter, open balcony.
@@ -174,7 +175,7 @@ def balcony(p,style):
             frame.box(x,-.241,.497,.082,.089,1.056,trim,bevel=.007)
             frame.box(x,-.273,.052,.089,.212,.137,c,'wood')
         # A woven reed insert occupying only the end nearest the condenser.
-        frame.box(w*.298,.376,1.028,w*.36,.631,.016,0x987451,'wood')
+        frame.box(w*.298,.376,1.028,w*.36,.631,.016,0x987451,'reed',grain='y')
         for j in range(4):
             frame.box(w*.298,.138+j*.151,1.035,w*.36,.022,.021,wood,'wood')
 
@@ -255,7 +256,7 @@ def wrap(p,style,face,w,h):
                 p.box(0,2.655,.03,w-.067,.069,.067,c,'wood',bevel=.004)
     if face in (1,3):
         for side in (-1,1):
-            drain(p.local((side*(w/2-.289),0,0)),h-.062,.501 if f not in (1,11) else .201,trim)
+            downspout(p.local((side*(w/2-.289),0,0)), style, .501 if f not in (1,11) else .201)
     if face==0:
         entrance(p,style)
         if f in (1,10):

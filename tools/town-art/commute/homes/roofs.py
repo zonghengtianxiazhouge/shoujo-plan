@@ -1,6 +1,7 @@
 """Three built-up roof types. No facade, tile, seam or edge is borrowed from an old mesh."""
 from math import cos, sin, tan, pi
 from model import tone
+from rainworks import gable_trim, trough
 
 
 def flat(p,style):
@@ -11,12 +12,19 @@ def flat(p,style):
     p.box(0,h+.003,-d/2,w,.023,d,0x8B9089,'stone')
     for x,z,a,length in ((0,0,0,w), (w/2,-d/2,pi/2,d), (0,-d,pi,w),(-w/2,-d/2,-pi/2,d)):
         edge=p.yaw((x,h,z),a)
-        edge.box(0,.224,.014,length+.23,.448,.216,c,'wall',bevel=.006)
-        edge.box(0,.391,.022,length+.247,.063,.221,0xAAAFA9,'stone')
-        edge.box(0,.458,.022,length+.275,.049,.279,trim,bevel=.005)
-        edge.box(0,.437,.151,length+.304,.045,.031,tone(trim,1.29),bevel=.003)
-        # Outer pressure strip and projecting shadow line over all upper windows.
-        edge.box(0,-.039,.174,length+.431,.081,.092,trim,bevel=.009)
+        # The side caps stop at the inner face of each full-width end cap;
+        # no overlapping horizontal metal faces at the four return corners.
+        end = x == 0
+        edge.box(0,.224,.014,length+(.244 if end else -.188),.448,.216,c,'wall',bevel=.006)
+        edge.box(0,.391,.022,length+(.265 if end else -.177),.063,.221,0xAAAFA9,'slate')
+        edge.box(0,.458,.022,length+(.323 if end else -.235),.049,.279,trim,bevel=.005)
+        edge.box(0,.437,.151,length+(.333 if end else .271),.045,.031,tone(trim,1.29),bevel=.003)
+        edge.box(0,-.039,.174,length+(.44 if end else .256),.081,.092,trim,bevel=.009)
+        edge.box(0,-.079,.207,length+(.455 if end else .375),.016,.044,tone(trim,.736),bevel=.003)
+        for s in (-1, 1):
+            u = s*(length/2-.121)
+            edge.box(u, .448, .161, .076, .078, .041, tone(trim, 1.238), bevel=.004)
+            edge.pipe((u, .449, .179), (u, .449, .189), .009, 0xADAFA5, 'satin', n=7)
         for j in range(1,6):
             edge.box((.5-j/6)*length,.479,.022,.032,.019,.293,tone(trim,1.22))
     # Retain the original roof service volume beside the flue.
@@ -124,20 +132,15 @@ def gable(p,style):
             tile_field(q,s,run,length,roof)
         else:
             seam_field(q,s,run,length,roof)
-        # Half-oval pressed eaves gutter with top bead, liner, brackets and falls.
-        m=p.yaw((s*(w/2+.501),h-.081,-d/2),s*pi/2)
-        m.section(0,0,0,length+.027,[(-.072,-.022),(-.044,-.062),(.036,-.072),
-                                        (.043,.067),(-.021,.069),(-.054,.05),(-.072,.022)],trim)
-        m.box(0,.047,.064,length+.059,.029,.026,tone(trim,1.45),bevel=.005)
-        m.box(0,.047,0,length,.014,.103,tone(trim,.48))
-        for j in range(11):
-            m.box((.5-j/10)*(length-.053),-.011,0,.038,.139,.159,tone(trim,1.08),bevel=.005)
+        m = p.yaw((s*(w/2+.409), h-.022, -d/2), s*pi/2)
+        trough(m, length+.029, style)
     # Gable-end returns and horizontal slatted attic ventilator.
     for s in (-1,1):
         u=p.yaw((0,h,0 if s==1 else -d),0 if s==1 else pi)
         u.face([(-w/2,-.077,0),(w/2,-.077,0),(w/2,rise-tan(pitch)*w/2,0),
                 (0,rise,0),(-w/2,rise-tan(pitch)*w/2,0)],style['upper'],'wall',shade=[.74,.74,.61,.48,.61])
         u.box(0,-.043,.081,w+.191,.127,.162,c,'wood',bevel=.005)
+        gable_trim(u, pitch, run, rise, style)
         for a in (-1,1):
             v=u.roll((0,rise,0),-a*pitch)
             v.box(a*(run/2-.005),-.089,.487,run+.069,.212,.107,c,'wood',bevel=.01)
@@ -221,7 +224,10 @@ def hip(p,style):
                 roofplane.box(x,.054,-reach/2,.039,.012,reach+.017,tone(roof,1.26))
             q.box(0,-.057,-.018,half*2+.056,.131,.088,c,'wood')
             q.box(0,-.019,.022,half*2+.073,.074,.057,roof,bevel=.006)
-            q.box(0,-.123,-.017,half*2+.031,.097,.12,trim,bevel=.014)
+            if side:
+                trough(q.local((0, -.109, -.089)), half*2+.029, style)
+            else:
+                q.box(0,-.123,-.017,half*2+.031,.097,.12,trim,bevel=.014)
             q.box(0,-.093,.052,half*2+.06,.026,.031,tone(trim,1.59),bevel=.005)
             for j in range(19):
                 x=(half-.242)*(j/9-1)

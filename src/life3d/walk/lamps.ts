@@ -222,9 +222,17 @@ export const lighting=`
    }
    float s=ds/(source.w*source.w);
    float luminance=k*(1.-s)*(1.-s)/(1.+s*falloff);
-   float facing=.37+.65*clamp(dot(N,l)*inversesqrt(max(.0001,ds)),0.,1.);
+   float invDistance=inversesqrt(max(.0001,ds));
+   float facing=.37+.65*clamp(dot(N,l)*invDistance,0.,1.);
    if(info.z>.0){
-    luminance*=.369+.631*smoothstep(-.051,.081,l.y);
+    float drop=l.y;
+    #ifdef STREET_LAMP_SPREAD
+     // Preserve the near-field profile at the diffuser and the task lights
+     // (81 and 92 mm radii). Farther away the shade cuts off at an angle,
+     // so a row of pendants cannot draw a 132 mm stripe across every wall.
+     if(info.z>.1)drop*=min(1.,.38*invDistance);
+    #endif
+    luminance*=.369+.631*smoothstep(-.051,.081,drop);
     if(workSource.w>.0&&distance(workSource.xyz,source.xyz)<.002){
      float occlusion=shadowAtLamp(l,N,info.z);
      luminance*=1.-.889*occlusion;

@@ -10,8 +10,9 @@ from pathlib import Path
 import shapely as sg
 
 import carport
+import hardware
 from court_stock import (ASH, GASKET, INK, RIM, SILVER, SLATE, SMOKED,
-                         WALNUT, Court, axes, base, beacon, pier, screen, segment, stick)
+                         WALNUT, Court, axes, base, beacon, pier, screen, segment)
 from mesh import Frame, Y, box, pin, pipe, turn
 from planters import Timber
 
@@ -33,7 +34,6 @@ def shed(m,f):
     box(m.trim,p,'485451',(0.,1.007,-.034),(2.271,1.648,.973),.009)
     for y in (.216,1.798):
         box(m.steel,p,'475654',(0.,y,0.),(2.317,.086,1.047),.008)
-        box(m.paint,p,'6b7670',(0.,y+.027,.531),(2.268,.016,.027),.003)
     for side in (-1.,1.):
         u=side*(half-.034)
         for v in (-.493,.493):
@@ -44,26 +44,8 @@ def shed(m,f):
         for j in range(6):
             box(m.paint,p,'98a094',(side*half,1.011,(j-2.5)*.157),
                 (.018,1.519,.029),.004)
-        # The overlapping leaves run on distinct rails and have offset catches.
-        u=side*.543
-        v=.497 if side==1. else .456
-        color='c7cbbd' if side==1. else 'c0c5b8'
-        box(m.paint,p,color,(u,1.009,v),(1.111,1.488,.029),.005)
-        for k in range(7):
-            x=u+(k-3)*.149
-            box(m.paint,p,'adb4aa',(x,.918,v+.022),(.018,1.219,.017),.003)
-        for k in (-1.,1.):
-            x=u+k*.547
-            box(m.paint,p,'818b83',(x,1.011,v+.018),(.027,1.503,.034),.004)
-        box(m.trim,p,'505f5d',(u,1.648,v+.019),(.749,.125,.013),.004)
-        for i in range(4):
-            box(m.paint,p,'b4bdaf',(u,1.612+i*.027,v+.034),(.761,.018,.032),.003)
-        x=side*.109
-        box(m.steel,p,'596767',(x,.982,v+.04),(.074,.232,.037),.008)
-        pipe(m.steel,[p(x,y,z+v) for y,z in ((.901,.054),(.921,.091),
-             (1.054,.091),(1.072,.054))],.011,'b4bcb5')
-    turn(m.steel,p(.108,.924,.558),p.z,[(0.,.021),(.009,.022),(.013,.016)],'b9b595',12)
-    box(m.trim,p,GASKET,(.108,.924,.572),(.004,.019,.003))
+        hardware.sliding(m,p,side)
+    hardware.header(m,p)
     for i in range(11):
         box(m.paint,p,'909d94',((i-5)*.203,1.012,-.525),(.029,1.54,.019),.004)
     box(m.paint,p,'9ca79c',(0.,1.009,-.513),(2.211,1.536,.023),.003)
@@ -77,6 +59,7 @@ def shed(m,f):
     for side in (-1.,1.):
         box(m.steel,r,INK,(0.,-.011,.693*side),(2.526,.116,.035),.005)
         box(m.steel,r,RIM,(side*1.248,-.008,0.),(.041,.109,1.386),.005)
+    hardware.coping(m,p)
     m.wall(p,0.,.033,2.541,1.43,1.773,2.05)
 
 
@@ -87,7 +70,7 @@ def open_leaf(m,f):
     upright=Timber(m.wood,p,True)
     for y in (.246,.955):
         box(m.steel,p,INK,(w*.5,y,0.),(w,.06,.052),.004)
-        turn(m.steel,p(.022,y-.066,.022),Y,[(0,.02),(.119,.02),(.139,.013)],RIM,9)
+        hardware.hinge(m,p,y)
     for i in range(11):
         u=(i+.5)*w/11
         box(upright,p,m.rng.choice(SMOKED),(u,.598,-.038),(.083,.936,.028),.004)
@@ -95,6 +78,7 @@ def open_leaf(m,f):
         box(m.steel,p,RIM,(u,.603,.0),(.036,.961,.061),.004)
     pipe(m.steel,[p(w-.077,y,z) for y,z in ((.665,-.049),(.671,-.124),
          (.818,-.124),(.822,-.049))],.011,SILVER)
+    hardware.stop(m,p,w)
     m.wall(p,w*.5,-.013,w+.031,.092,.11,1.092)
 
 
@@ -114,12 +98,7 @@ def seven(m):
         p=pier(m,x,z,-.1,h,.286,.263,'dbccb2')
         if u<1.:
             beacon(m,p,h,.14)
-            # A small, inlaid three-petal mark, without inventing a street number.
-            box(m.steel,p,'595a50',(0.,.929,-.135),(.139,.199,.022),.005)
-            for k in range(3):
-                t=tau*k/3
-                pin(m.steel,p(sin(t)*.022,.934+cos(t)*.022,-.146),
-                    p(sin(t)*.022,.934+cos(t)*.022,-.151),.018,'c1aa73',12)
+            hardware.call_panel(m,p)
     open_leaf(m,f)
     # Leave the public lawn visible at either side of the threshold.
     m.pad(f,1.105,-.337,2.584,2.39,.0087,'9f9782')
@@ -149,13 +128,7 @@ def limewall(m,a,b,height,vents=True):
         for i in range(holes):
             x=.143+i*pitch
             c='dbccb5' if i%2 else 'e4d6bc'
-            # Alternating diagonal inserts create true openwork from both sides.
-            for y in (sill+.018,high-.018):
-                box(m.masonry,f,c,(x+.5*pitch,y,0.),(pitch-.004,.036,.118),.003)
-            box(m.masonry,f,c,(x+.013,sill+.104,0.),(.026,.154,.112),.003)
-            v1,v2=sill+.032,high-.032
-            if i%2:v1,v2=v2,v1
-            stick(m.masonry,f(x+.028,v1,0.),f(x+pitch-.009,v2,0.),.033,.102,c,.003)
+            hardware.airbrick(m,f,x+.5*pitch,(high+sill)*.5,pitch-.004,high-sill,c)
     box(m.trim,f,'535e59',(L*.5,high+.008,0.),(L+.01,.023,.143),.003)
     n=max(1,round(L/.422))
     for i in range(n):
@@ -274,7 +247,9 @@ def build():
     check(m,json.loads((ASSETS/'plan.json').read_bytes()))
     m.save(ASSETS/'commute-courts.glb')
     text='[\n'+',\n'.join('  '+json.dumps(w,separators=(',',':')) for w in m.walls)+'\n]\n'
-    (HERE/'courts-walls.json').write_text(text,encoding='utf-8',newline='\n')
+    target=HERE/'courts-walls.json'
+    if not target.exists() or json.loads(target.read_bytes())!=m.walls:
+        target.write_text(text,encoding='utf-8',newline='\n')
     print(len(m.walls),'wall boxes')
 
 

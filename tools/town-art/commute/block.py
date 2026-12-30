@@ -17,10 +17,12 @@ HERE=Path(__file__).resolve().parent
 ASSETS=HERE.parents[2]/'assets/life3d'
 sys.path.insert(0,str(HERE/'roads'))
 from mesh import Model, pin, tint
+from outbuildings import basic
 from backyards import TREES, BORDERS, leaders, survey
 from nature.gltf import R, ORIGIN
 
-SOURCES=[('infill','homes'),('courts','roads'),('cycle','courtyard'),('gardens','nature')]
+SOURCES=[('infill','homes'),('courts','roads'),('cycle','courtyard'),('gardens','nature'),
+         ('outbuildings','roads')]
 
 
 class Assembly:
@@ -168,11 +170,14 @@ def build(target,sources=SOURCES):
     for name,folder in sources:
         rows=json.loads((HERE/folder/(name+'-walls.json')).read_bytes())
         for x,z,w,d,low,high,yaw in rows:
-            assert -245<x<-175 and -186<z<-131 and 0<w<18 and 0<d<18
+            assert (-245<x<-175 and -186<z<-131) or (-329<x<-260 and -189<z<-147)
+            assert 0<w<18 and 0<d<18
             assert -2<low<high<18 and abs(yaw)<7
         walls.extend(rows)
         if name=='gardens':
             garden(out,rows)
+        elif name=='outbuildings':
+            basic(out,rows)
         else:
             shell(out,Assembly(ASSETS/('commute-'+name+'.glb')),name)
     assert 3<=len(walls)<1024

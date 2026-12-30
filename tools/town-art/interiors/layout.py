@@ -1,0 +1,157 @@
+"""Read only the four existing flats from the playable town. +Z faces their street."""
+from math import cos, sin, pi
+from pathlib import Path
+from collections import defaultdict
+import json
+import sys
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+ART = ROOT/'assets'/'life3d'
+SOURCE = ROOT/'src'/'life3d'/'walk'/'home-layout.ts'
+TARGET = ART/'ultra-home.glb'
+sys.path.insert(0, str(HERE.parent/'commute'/'homes'))
+from model import Frame
+
+
+# hue, cabinet, pale wood, deep wood, seat upholstery, secondary cloth, rug
+STYLES = (
+    ('room', 'UltraRoom', 0x3C685F, 0x799E93, 0xC39165, 0x794D37, 0x608B84, 0x89A9A4, 0x648D92),
+    ('chinatsu-home', 'UltraChinatsu', 0xB5673E, 0xA56A41, 0xC48D56, 0x6D412D, 0xB87355, 0xD3B896, 0x658582),
+    ('rina-home', 'UltraRina', 0x915664, 0xD49890, 0xCB966F, 0x865A42, 0xBD7C81, 0xDDADA4, 0xB4838C),
+    ('shiori-home', 'UltraShiori', 0x3E6A67, 0x38635A, 0xAE744A, 0x653F31, 0x50687B, 0x889FA5, 0x365064),
+)
+COMMON = frozenset(('entryShoes', 'readingLight', 'smallLamp', 'studyTable', 'teaSeat',
+                    'washitsu', 'fridge', 'sheer'))
+FRONTAGES = frozenset(('streetGate','gardenLight','watering','wallAc','terraceHerbs','airCabinet'))
+
+EXTRA = (
+    {'eastKitchen', 'softChair'},
+    {'akari'},
+    set(),
+    {'bookBay0', 'bookBay1', 'bookBay2', 'homeShelf0', 'homeShelf1', 'listeningShelf', 'softChair'},
+)
+
+
+class Flat:
+    def __init__(self, plan, index):
+        self.index = index
+        (self.key, self.name, self.hue, self.paint, self.oak,
+         self.walnut, self.seat, self.linen, self.rug) = STYLES[index]
+        self.width, self.depth, self.yaw = next(r[3:] for r in plan['blocks'] if r[0] == self.key)
+        self.xyz = plan['homes'][self.key]
+        self.root = Frame()
+        self.removed = []
+        self.items = defaultdict(list)
+        self.outer = defaultdict(list)
+        self.facade = self.root.local((0,-.113,self.depth/2))
+        self.walls = []
+        self.expected = COMMON | EXTRA[index] | {'interior'+str(index)}
+        if index:
+            self.expected = self.expected | {'worktop'+str(index),'potBlue','backpack'}
+        x, y, z = self.xyz
+        assert abs(y-.113)<1e-6
+        c, s = cos(self.yaw), sin(self.yaw)
+        def local(X, Z):
+            return round((X-x)*c-(Z-z)*s, 3), round((X-x)*s+(Z-z)*c, 3)
+        face_keys = FRONTAGES | {self.key,'elevation'+str(index),'gate'+str(index)}
+        indoor = []
+        for name, X, Y, Z, a, *_ in plan['items']:
+            if abs(X-x)>9 or abs(Z-z)>9:
+                continue
+            u, v = local(X, Z)
+            angle = a-self.yaw
+            if abs(angle-round(angle/(pi/2))*pi/2)<.00005:
+                angle = round(angle/(pi/2))*pi/2
+            street = round(v-self.depth/2,3)
+            if (abs(u)<=self.width/2+.48 and -self.depth-1.93<=street<=3.37
+                and (name in face_keys or name=='potBlue' and street<-self.depth
+                     or name=='smallLamp' and index==3 and street>0)):
+                self.outer[name].append((u,round(Y,4),street,angle))
+                self.removed.append((name, X, Z, Y))
+            if abs(u)>=self.width/2 or abs(v)>=self.depth/2 or not -.01<=Y<=2.861:
+                continue
+            self.items[name].append((u, round(Y-y, 4), v, angle))
+            if name in self.expected:
+                indoor.append((name, X, Z, Y))
+        assert {k for k, *_ in indoor} == self.expected
+        self.removed.extend(indoor)
+        assert self.outer[self.key]==[(0,0,0,0)]
+        assert self.outer['gate'+str(index) if index else 'streetGate']==[(0,0,3.368,0)]
+        if index:
+            assert self.outer['elevation'+str(index)]==[(0,0,0,0)]
+        assert self.items['interior'+str(index)] == [(0, 0, 0, 0)]
+        for X, Z, w, d, bot, top, a in plan['walls']:
+            if abs(X-x)>7 or abs(Z-z)>7:
+                continue
+            u, v = local(X, Z)
+            if abs(u)<=self.width/2+.03 and abs(v)<=self.depth/2+.04:
+                self.walls.append((u, v, w, d, round(bot-y, 4), round(top-y, 4), a-self.yaw))
+
+    def item(self, key):
+        single, = self.items[key]
+        return single
+
+    def mount(self, key):
+        x, y, z, yaw = self.item(key)
+        return self.root.yaw((x,y,z), yaw)
+
+    def assert_footprint(self, key, w, d, top, z_shift=0):
+        x, y, z, yaw = self.item(key)
+        u, v = x+z_shift*sin(yaw), z+z_shift*cos(yaw)
+        assert any(abs(a-u)<.002 and abs(b-v)<.002 and abs(span-w)<.002 and
+                   abs(length-d)<.002 and abs(t-y-top)<.002 and abs(angle-yaw)<.0002
+                   for a,b,span,length,_,t,angle in self.walls), (self.name, key, u, v)
+
+
+def read_flats():
+    data = json.loads((ART/'plan.json').read_bytes())
+    return [Flat(data, i) for i in range(4)]
+
+
+def registration(flats):
+    """No radius lookup. Refuse to mask a new shop counter, lamp or chair by accident."""
+    result = [
+        '// Generated by tools/town-art/interiors/build.py from surveyed homes and fixtures.',
+        '// Doors, live duvet meshes, clock hands, glass, labels and navigation stay in town.',
+        'const fittings = new Map<string, Set<string>>();',
+        'function register(name:string, positions:readonly [number,number,number][]) {',
+        ' const group = fittings.get(name) ?? new Set<string>();',
+        ' for (const [x,z,y] of positions) group.add(`${x}:${z}:${y}`);',
+        ' fittings.set(name,group);',
+        '}',
+    ]
+    all_keys = set()
+    for flat in flats:
+        group = defaultdict(list)
+        result.append('// '+flat.key)
+        for name, x, z, y in flat.removed:
+            key = (name, x, z, y)
+            assert key not in all_keys
+            group[name].append([x, z, y])
+            all_keys.add(key)
+        for name, locations in sorted(group.items()):
+            result.append(f"register('{name}',[")
+            for j in range(0, len(locations), 3):
+                result.append(' '+','.join(json.dumps(pos, separators=(',', ':'))
+                                           for pos in locations[j:j+3])+',')
+            result.append(']);')
+    result.extend([
+        '',
+        'export function replacesHome(name:string, x:number, z:number, y:number):boolean {',
+        ' return fittings.get(name)?.has(`${x}:${z}:${y}`) ?? false;',
+        '}',
+        '',
+    ])
+    return '\n'.join(result)
+
+
+if __name__ == '__main__':
+    flats = read_flats()
+    text = registration(flats)
+    for house in flats:
+        print(house.name, 'replaces', len(house.removed), 'static fittings')
+    if '--publish' in sys.argv:
+        SOURCE.write_text(text, encoding='utf8', newline='\n')
+    else:
+        assert SOURCE.read_text(encoding='utf8') == text

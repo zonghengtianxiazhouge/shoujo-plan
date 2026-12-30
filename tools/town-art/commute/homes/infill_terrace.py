@@ -1,10 +1,12 @@
 """T-junction residence with a planted loggia and an offset standing seam roof."""
 from math import atan, cos, pi, sin
 
+from infill_eaves import terrace_finish
 from envelope import boards, drain, guard, meter
 from infill_parts import Site, cap, entry_tile, facade, fixed, foot, lamp, light, panel, pitched, tiles
 from model import tone
-from openings import door
+from infill_joinery import entry as joined_door
+from infill_rooms import room_window
 from planters import planter
 from infill_row import add_row
 
@@ -88,7 +90,7 @@ def bay_face(p):
     trim, wood = A['trim'], A['wood']
     facade(p, A, -3.27, .496, 6.116, [
         light(-1.506, .892, 2.526, 2.421, 3, .284, pull=.44, light=True, transom=True),
-        light(-1.563, 3.531, 2.195, 5.498, 4, pull=.434, mullions=True)])
+        panel(-1.563, 3.531, 2.195, 5.498, room_window, house='A')])
     foot(p, -3.27, .496, A, vent=True)
     tiles(p, -3.251, .031, .389, .722, JADE, 3, width=.424)
     # Run the full-height pier up to the underside of the rake.
@@ -125,7 +127,7 @@ def residence():
     porch = p.local((0, 0, 3.03))
     bay_face(face)
     facade(porch, A, .496, 3.27, 5.804, [
-        panel(1.71, .184, 1.28, 2.409, door),
+        panel(1.71, .184, 1.28, 2.409, joined_door, house='A'),
         light(1.894, 3.129, 2.112, 5.469, 7, pull=.397, light=True, transom=True)])
     foot(porch, .496, 1.009, A)
     foot(porch, 2.411, 3.27, A)
@@ -189,4 +191,5 @@ def residence():
     site.solid(-3.157, .321, 3.608, 4.249, 2.814, 3.014)
     site.solid(-3.047, -.075, 3.613, 4.083, 3.211, 5.807)
     add_row(site, A)
+    terrace_finish(p, A)
     return site

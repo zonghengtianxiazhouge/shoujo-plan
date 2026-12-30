@@ -9,6 +9,7 @@ import numpy as np
 import shapely as sg
 
 from aggregate import PITCH
+from roadwear import FIRE, JOIN, map_uv, envelope
 from mesh import rgb
 
 LIDS=((-222.25,-159.11,-.16),(-215.41,-145.54,-.87))
@@ -30,7 +31,17 @@ def repairs():
     r=.543+.023*np.cos(4*t+.1)+.017*np.cos(7*t-.36)+.011*np.sin(13*t)
     x,z,_=LIDS[1]
     collar=sg.Polygon(np.stack((x+r*np.cos(t),z+r*np.sin(t)),axis=-1))
-    return [lid,shoulder,collar]
+    # Ragged stone release on the outside of an otherwise saw-cut profile.
+    # Use measured units here so the weld stays centimetres wide at the T.
+    def chip(cut):
+        xz=np.asarray(cut.exterior.segmentize(.049).coords)[:-1]
+        x,z=xz.T
+        dev=np.stack((.0037*np.cos(37.*x+17.7*z)+.00178*np.sin(68.*z),
+                      .0032*np.sin(23.*x-39.33*z)+.0021*np.cos(47.*x)),axis=1)
+        shell=sg.Polygon(xz+dev)
+        assert shell.is_valid
+        return shell
+    return [chip(lid),chip(shoulder),chip(collar)]
 
 
 def vertices(poly,boundary,cuts):
@@ -44,9 +55,22 @@ def vertices(poly,boundary,cuts):
     for cut in cuts:
         assert poly.contains(cut) and cut.distance(boundary)>.31
         mask&=sg.distance(cut.exterior,sg.points(inside))>.112
-        for margin in (-.101,-.037,-.010,.010,.035,.104):
-            rim=cut.buffer(margin,quad_segs=1).exterior.simplify(.005)
-            extra+=list(rim.segmentize(.081).coords)[:-1]
+        for margin in (-.094,-.033,-.009,.008,.026,.096):
+            # The two inner rims carry the actual physical repair. Extra
+            # variation traces the stone line left behind by a hand pour.
+            rim=cut.buffer(margin,quad_segs=1).exterior.simplify(.0027)
+            coords=np.asarray(rim.segmentize(.049).coords)[:-1]
+            if abs(margin)<.011:
+                x,z=coords.T
+                coords=coords+np.column_stack((.0024*np.sin(23.*x-40.*z),.0021*np.cos(17.*z+47.*x)))
+            extra+=coords.tolist()
+    for cx,cz,r in [(*p[:2],.396) for p in LIDS]+[(*FIRE[:2],.305)]:
+        d=np.linalg.norm(inside-[cx,cz],axis=1)
+        mask&=(d<r-.075)|(d>r+.103)
+        t=np.arange(91)*tau/91.
+        for j in (-.039,-.004,.012,.041,.082):
+            rim=r+j+.004*np.sin(8*t+cx)+.003*np.cos(13*t+cz)
+            extra+=np.column_stack((cx+rim*np.cos(t),cz+rim*np.sin(t))).tolist()
     for line in boundary.geoms:
         for offset in (.196,.219,.230,.249,.285,.337,.424):
             rim=sg.offset_curve(line,-offset,quad_segs=3)
@@ -117,46 +141,58 @@ def asphalt(m,poly,edges,road_y):
     along,across=axes(points,edges)
     sin,cos=np.sin,np.cos
     course=traffic(x,z,along,across)
+    m.asphalt.maps['occlusion']=envelope()
     patchiness=sin(.861*x-.216*z)*cos(1.693*z+.42*x)
     chips=sin(4.57*x+3.17*z)*sin(.99*x-5.39*z)
     weather=sin(.333*x-1.416*z)*cos(.298*z-.937*x)
     # The north side ends at the pre-existing gate. Do not invent a continuing
     # seal where there is no longer a concrete channel beside the pavement.
     drain=1.-smooth(-227.94,-228.33,x)*smooth(-.1,-.84,across)
-    toe=offset+.0047*chips+.0087*patchiness
+    toe=offset+.0047*chips+.0087*patchiness+.0047*sin(14.32*x-15.92*z)
     seam=drain*smooth(.247,.222,toe)
-    polish=course*(.944+.143*patchiness+.079*chips)+.051
-    value=(.995+.063*weather+.042*patchiness+.029*chips+
-           .025*cos(.776*x-3.011*z)+.014*sin(5.249*x+1.943*z))
-    value-=.196*course+.036*course*sin(5.2*across+.527*x)
-    value*=1.-.167*smooth(.718,.251,toe)-.11*drain*smooth(.389,.249,toe)
-    value*=1.-.327*seam
+    polish=course*(.992+.158*patchiness+.085*chips)+.046
+    value=(.983+.068*weather+.050*patchiness+.018*chips+
+           .022*cos(.776*x-3.011*z)+.009*sin(5.249*x+1.943*z))
+    value-=.232*course+.036*course*sin(5.2*across+.527*x)
+    value*=1.-.133*smooth(.718,.251,toe)-.142*drain*smooth(.389,.249,toe)
+    value*=1.-.338*seam
     # Barely raised centre and shallow tracks, with smooth falloff at cover
     # frames and old pavement. The underlying surveyed road stands at 12 mm.
     crown=smooth(.215,1.953,offset)
     lift=(.0058*crown-.0021*course+.00066*weather+.00048*chips)*smooth(.233,.532,offset)
     lift-=.00082*seam
-    for cx,cz,_ in LIDS:
-        lift*=smooth(.417,.819,np.hypot(x-cx,z-cz))
-    warmth=1.12*weather+.88*patchiness+1.07*chips+2.7*smooth(.73,.237,toe)
+    warmth=1.21*weather+1.19*patchiness+.86*chips+2.96*smooth(.73,.237,toe)
+    for cx,cz,r in [(*c[:2],.396) for c in LIDS]+[(*FIRE[:2],.305)]:
+        d=np.hypot(x-cx,z-cz)
+        lift*=smooth(r+.024,r+.254,d)
+        a=np.arctan2(z-cz,x-cx)
+        disturbed=d-r-.004*sin(8.*a+cx)-.003*cos(13.*a+cz)
+        lip=smooth(.061,.002,disturbed)
+        rim=smooth(.029,.007,disturbed)
+        polish=polish*(1.-lip)+.578*lip
+        warmth+=lip*2.8
+        value*=1.-lip*.237-.271*rim
+        lift+=.0011*rim
+    seal=np.zeros(len(faces),dtype=bool)
     cut_ids=np.zeros(len(points),dtype='i')
     for i,cut in enumerate(cuts):
         weld=sg.distance(cut.exterior,p)
         weld[sg.contains_xy(cut,x,z)]*=-1
-        chip=.0048*sin(23.*x-19.3*z)+.0036*sin(41.*x+11.4*z)
-        fill=smooth(.018,-.019,weld+chip)
-        joint=smooth(.042,.004,np.abs(weld+chip))
-        surround=smooth(.157,.018,np.abs(weld))
-        value*=1.-(.201,.142,.218)[i]*fill
-        value*=1.-(.392,.286,.326)[i]*joint-.048*surround
-        polish=polish*(1.-.471*fill)+joint*.542
-        warmth+=fill*(1.2,-1.71,.95)[i]
-        lift+=.0007*joint-.00057*surround
+        fill=smooth(.007,-.008,weld)
+        joint=smooth(.024,.005,np.abs(weld))
+        surround=smooth(.103,.016,np.abs(weld))
+        sides=weld[faces]<0.
+        seal|=sides.any(1)&~sides.all(1)
+        value*=1.-(.191,.157,.224)[i]*fill
+        value*=1.-.127*joint-.049*surround
+        polish=polish*(1.-.545*fill)+joint*.331
+        warmth+=fill*(1.45,-1.19,.87)[i]
+        lift+=.00122*joint-.00051*surround
         cut_ids[weld<0]=i+1
     # The existing end strips are slightly warmer than the new, dark binder.
     value+=.153*(1.-interior)
     warmth+=2.52*(1.-interior)
-    tone=np.array(rgb('a9abae'))
+    tone=np.array(rgb('a6a6a4'))
     color=value[:,None]*tone+warmth[:,None]*np.array([.0041,.001,-.0033])
     y=road_y+lift*smooth(.24,1.965,end)
     pos=np.stack((x,y,z),axis=1)
@@ -180,14 +216,29 @@ def asphalt(m,poly,edges,road_y):
                  -.247*u+.969*v+.039*cos(.965*u-.846*v)),axis=1)/PITCH
     data=np.column_stack((pos,normal,uv,color,np.clip(polish,0.,1.)*interior))
     body=opacity[faces].min(1)>=1.
-    for batch,ids in ((m.asphalt,faces[body]),(m.edge,faces[~body])):
+    assert not (seal&~body).any()
+    for batch,ids in ((m.asphalt,faces[body&~seal]),(m.edge,faces[~body]),(m.mastic,faces[seal])):
         # Split only the UVs at welded cuts. The two sides retain identical
         # positions and normals; there are no decals or stacked offset planes.
         mark=np.where((cut_ids[ids]>0).sum(1)>=2,cut_ids[ids].max(1),0)
+        branch=across[ids].mean(1)>JOIN
+        mark+=4*branch
         key,index=np.unique((ids+mark[:,None]*len(data)).ravel(),return_inverse=True)
-        verts=data[key%len(data)].copy()
+        row=key%len(data)
+        verts=data[row].copy()
+        if batch is m.mastic:
+            # Replace the cut free edges with real sealant faces. All three
+            # materials share vertices along the joint, with no overlay plane.
+            stain=.83+.131*chips[row]+.067*weather[row]+.067*sin(37.*x[row]-23.9*z[row])
+            verts[:,8:11]=np.array(rgb('5b5956'))*stain[:,None]
+            verts[:,11]=1.
+            verts[:,6:8]=uv[row]*4.37
+            batch.v=verts
+            batch.f=index.tolist()
+            continue
+        batch.uv1=map_uv(x[row],z[row],along[row],across[row],(key//len(data))>=4)
         for j,(angle,scale) in enumerate(((.727,1.173),(-.53,1.251),(.42,1.096)),1):
-            r=key//len(data)==j
+            r=(key//len(data))%4==j
             transform=np.array([[cos(angle),-sin(angle)],[sin(angle),cos(angle)]])
             verts[r,6:8]=verts[r,6:8]@transform*scale
         # Only the opaque batch carries compaction in A. The end strip uses A

@@ -2,7 +2,8 @@
 from math import atan, cos, pi, sin
 from random import Random
 
-from envelope import boards, drain, foot, guard, juliet, meter
+from envelope import boards, foot, guard, juliet, meter
+from rainworks import downspout, soffit
 from fittings import cistern, condenser
 from infill_parts import cap, facade, fixed, lamp, light, panel, pitched, tiles
 from model import Frame, tone
@@ -52,7 +53,7 @@ def loggia(p, style, east):
     deck.box(0, -.021, .553, 2*half-.06, .042, 1.119, 0xA8A191, 'stone')
     deck.box(0, -.192, .578, 2*half+.062, .077, 1.147, c, bevel=.007)
     deck.box(0, -.06, 1.129, 2*half+.021, .139, .061, trim, bevel=.008)
-    deck.box(0, -.219, .542, 2*half-.182, .036, 1.081, tone(wood, .87), 'wood')
+    soffit(deck, 2*half, style, depth=.235, reach=1.114)
     for side in (-1, 1):
         x = side*(half-.066)
         q = deck.yaw((x, 0, .537), side*pi/2)
@@ -374,7 +375,7 @@ def side(p, style, east, s):
             meter(p.local((.015, 0, .054)), style)
     facade(p, style, -d/2, d/2, h, cuts)
     for sign in (-1, 1):
-        drain(p.local((sign*(d/2-.289), 0, 0)), h-.046, .087 if east or s < 0 else .433, trim)
+        downspout(p.local((sign*(d/2-.289), 0, 0)), style, .087 if east or s < 0 else .433)
 
 
 def bend_home(style):
@@ -383,12 +384,13 @@ def bend_home(style):
     p = Frame()
     for i, (x, z, span) in enumerate(((0, 0, w), (w/2, -d/2, d), (0, -d, w), (-w/2, -d/2, d))):
         q = p.yaw((x, 0, z), i*pi/2)
+        facade_style = dict(style, face=i)
         if i == 0:
-            front(q, style, east)
+            front(q, facade_style, east)
         elif i == 2:
-            rear(q, style, east)
+            rear(q, facade_style, east)
         else:
-            side(q, style, east, 1 if i == 1 else -1)
+            side(q, facade_style, east, 1 if i == 1 else -1)
         foot(q, span, style, i)
         # Each return meets the fascia on the other face without duplicated caps.
         over = .166 if i in (0, 2) else 0

@@ -9,7 +9,7 @@ function createTraceHost(directory){
     clearTimeout(idle);
     const old=child;
     child=undefined;
-    old?.kill();
+    if(old?.pid&&old.exitCode===null)old.kill();
     if(job){clearTimeout(job.timer);job.resolve(null);job=undefined;}
   }
   function start(){

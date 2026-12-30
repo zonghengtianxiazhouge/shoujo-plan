@@ -29,6 +29,9 @@ async function put(file,value){
   await writeFile(file,value);
 }
 const models=["town.glb","commute.glb","commute-homes.glb","commute-roads.glb","commute-block.glb","commute-rays.bin",
+  "ultra-home.glb","ultra-yards.glb","ultra-dooryard.glb","ultra-campus.glb","ultra-classroom.glb","ultra-windowsill.glb","ultra-paving.glb","campus-rays.bin",
+  "ultra-woodland.glb","ultra-grain.glb","ultra-lawns.glb","ultra-bank.glb","ultra-bankside.glb","ultra-signal.glb","ultra-railbed.glb","mill-rays.bin",
+  "ultra-mint.glb","ultra-shiori-garden.glb","ultra-library-garden.glb","ultra-tennis.glb","ultra-delivery.glb","ultra-kiosk.glb",
   "commute-courts.glb","commute-infill.glb","commute-cycle.glb","commute-gardens.glb","training.glb","mio.glb",
   ...["chinatsu","rina","new_friend"].map(id=>"characters/"+id+"/rigged.glb")];
 const desk={position:[1,2,3]};

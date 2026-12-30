@@ -11,7 +11,8 @@ import cv2
 import numpy as np
 
 from .gltf import ORIGIN, local, transform
-from .meadow import UP, TAU, direction, sod_blades
+from .herbage import cuticle, sickle
+from .meadow import UP, direction, sod_blades
 from .soil import margin, mix
 
 
@@ -181,30 +182,26 @@ def samples(data, asset=None):
     cut = np.exp(-((x+208.25+.071*(z+152))/.74)**2)*np.clip((z+158)*.5,0,1)
     density = (.78+.22*wave)*(.81+.19*bank)*sod*(1.-.28*cut)
     keep = (gap > .074) & (sod > .26) & (rng.random(len(x)) < density)
-    lay = -.76 + .63*np.sin(1.4*x-.94*z)+.37*np.cos(3.4*z+.71*x)+rng.normal(0,.46,len(x))
+    lay = -.76 + .63*np.sin(1.4*x-.94*z)+.37*np.cos(3.4*z+.71*x)+rng.normal(0,.31,len(x))
     vigor = np.clip(.87+.29*wave-.24*cut+.13*rng.standard_normal(len(x)),.57,1.28)
     rise = vigor*(.80+.51*bank)*(.55+.45*sod)
     # Leave one pixel of stencil uncertainty plus half a blade at the kerb.
     spread = np.minimum((gap-.034)/.17, rng.uniform(.94,1.31,len(x)))
-    tone = np.clip(moisture + rng.normal(0,.26,len(x)),0.,1.)
+    tone = np.clip(moisture + rng.normal(0,.18,len(x)),0.,1.)
     k = np.minimum(4, np.floor(tone*5.)).astype('i')
     k[(rng.random(len(x))<.078)&(bank>.46)] = 5
     return np.column_stack([x, h, z, k, lay, spread, rise])[keep]
 
 
 def runners(g, pigment, seed):
-    """Round over the lowest layer with creeping, flattened leaves."""
+    """Six broader, pressed stolon leaves under the upright sheaths."""
     rng = np.random.default_rng(seed)
     for j in range(6):
-        a = j*2.4
-        start = direction(a)*rng.uniform(.022,.084)-UP*.002
-        axis = direction(a*.42+rng.normal(0,.68))
-        side = np.cross(UP,axis)*rng.uniform(.005,.008)
-        reach = axis*rng.uniform(.049,.081)
-        mid = start+reach*.43+UP*rng.uniform(.022,.033)
-        tip = start+reach+UP*rng.uniform(.011,.031)
-        g.add([start,mid-side,mid+side,tip],[[0,1,2],[1,3,2]],
-              np.array([.53,.92,.81,1.16])[:,None]*pigment)
+        p = direction(2.4*j)*rng.uniform(.022,.084)-UP*.004
+        a = rng.normal(0.,.68)+(.68 if j%2 else -.68)
+        sickle(g,p,a,rng.uniform(.056,.078),rng.uniform(.012,.03),rng.uniform(.0051,.0073),
+               rng.uniform(.012,.019),rng.uniform(-.23,.23),rng.uniform(-.58,.56),
+               np.array(pigment)*[.874,.929,.96], True)
 
 
 def lawn(asset, data=DATA):
@@ -214,12 +211,12 @@ def lawn(asset, data=DATA):
         p = local(x,z)
         p[2] = h-.001
         groups[int(k)].append(transform(p, angle, [s,s,rise]))
-    material = asset.material('Lawn blades', rough=.93)
-    colors = ((.228,.291,.083), (.189,.278,.072), (.166,.264,.072),
-              (.142,.247,.069), (.129,.225,.064), (.173,.263,.067))
+    material = cuticle(asset,'Lawn blades')
+    colors = ((.249,.319,.107), (.212,.312,.097), (.168,.284,.089),
+              (.142,.269,.097), (.106,.229,.092), (.154,.264,.084))
     for k,group in enumerate(groups):
         if group:
             g = sod_blades(69345+k,colors[k],k==5)
             runners(g,colors[k],781+k)
-            g.emit(asset,'LawnBlades'+str(k),material,group,tilt=.72)
+            g.emit(asset,'LawnBlades'+str(k),material,group,tilt=.603)
     return material

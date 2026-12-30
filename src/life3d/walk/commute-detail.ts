@@ -3,7 +3,7 @@ import {loadPlace,release,retained} from '../assets.ts';
 import type {Quality} from '../quality.ts';
 import type {Daylight} from './daylight.ts';
 import {finishStreet,homeWindows} from './commute-light.ts';
-import {commuteFiles,courtBase,homes,roadside,validSurvey} from './commute-layout.ts';
+import {campus,campusFiles,commuteFiles,courtBase,detailFiles,homes,interiors,millFiles,network,roadside,validSurvey} from './commute-layout.ts';
 import type {TownPath} from './path.ts';
 
 // The observer and walk share the renderer. Reuse their large immutable
@@ -54,8 +54,8 @@ export function commuteDetail(scene:Scene,day:Daylight,clock:{value:number},axis
    if(!controller.signal.aborted&&!signal?.aborted)console.warn('庭院未载入，保留原街和原路线',error);
   }
  }
- let active=0;
- const layers=commuteFiles.map(({file,slot,required})=>{
+ function createLayer({file,slot,required}:typeof detailFiles[number]){
+  let sashes:ReturnType<typeof homeWindows>=[];
   let layer:Group|undefined,original:Group|undefined,pending:Group|undefined,loading=false,failed=false;
   async function load(){
    loading=true;
@@ -71,7 +71,7 @@ export function commuteDetail(scene:Scene,day:Daylight,clock:{value:number},axis
      // cancelled visit must never resume a pending swap on the next visit.
      if(link)await link(root,maps,controller.signal);
      if(controller.signal.aborted)return;
-     if(slot===homes)windows.push(...homeWindows(root));
+     if(slot===homes||slot===campus||slot===interiors)sashes=homeWindows(root);
      root.visible=false;
      scene.add(root);
      models.set(file,root);
@@ -91,7 +91,11 @@ export function commuteDetail(scene:Scene,day:Daylight,clock:{value:number},axis
     if(!layer&&warm&&!loading&&!failed)void load();
     return !!layer;
    },
-   show(value:boolean){if(layer)layer.visible=value;return value?slot:0;},
+   show(value:boolean){
+    if(layer)layer.visible=value;
+    if(value&&sashes.length)windows.push(...sashes);
+    return value?slot:0;
+   },
    dispose(){
     // Stop waiting on the graphics context before the owner tears it down.
     // A borrowed section still belongs to the observer during compilation.
@@ -100,30 +104,53 @@ export function commuteDetail(scene:Scene,day:Daylight,clock:{value:number},axis
     pending=layer=original=undefined;
    }
   };
- });
- let visible=false;
+ }
+ const shared=createLayer(commuteFiles[0]),ground=createLayer(network);
+ const suburb=commuteFiles.slice(1).map(createLayer),school=campusFiles.map(createLayer);
+ const mill=millFiles.slice(1).map(createLayer);
+ let visible=false,atSchool=false,atMill=false;
+ function present(layers:typeof school,warm:boolean,requested:boolean){
+  let complete=true,slots=0;
+  for(const layer of layers)if(!layer.prepare(warm))complete=false;
+  for(const layer of layers)slots|=layer.show(requested&&complete);
+  return slots;
+ }
  return {
   models,placeCourts,
-  windows(){return active&homes?windows:undefined;},
+  windows(){return windows.length?windows:undefined;},
   update(level:Quality,x:number,z:number){
-   if(!block||controller.signal.aborted)return 0;
-   const d=(x+220)**2+(z+153)**2;
-   const warm=level==='ultra'&&d<132**2;
+   if(controller.signal.aborted)return 0;
+   windows.length=0;
+   // The network has its own geography: leaving a featured street must
+   // never switch an entire riverbank back to the earlier surface.
+   const ready=ground.prepare(level==='ultra');
+   const networkSlot=ground.show(level==='ultra'&&ready);
+   const d=Math.min((x+220)**2+(z+153)**2,(x+292)**2+(z+173)**2);
+   const warm=!!block&&level==='ultra'&&d<132**2;
    visible=warm&&d<(visible?108:96)**2;
    // The plants sit inside the new planters and the new thresholds meet
    // the kerb. Swap once, so a slow or missing file never splits the street.
-   let complete=true,slots=0;
-   for(const layer of layers)if(!layer.prepare(warm))complete=false;
-   for(const layer of layers)slots|=layer.show(visible&&complete);
-   block.visible=!slots;
-   return active=slots;
+   const river=(x+694)**2+(z-124)**2;
+   const riverside=level==='ultra'&&river<220**2;
+   atMill=riverside&&river<(atMill?205:190)**2;
+   const buildings=shared.prepare(warm||riverside);
+   const slots=present(suburb,warm,visible&&buildings);
+   const bank=present(mill,riverside,atMill&&buildings);
+   const houses=shared.show(!!(slots||bank));
+   if(block)block.visible=!slots;
+   const distance=Math.min((x-56)**2+(z+81)**2,(x-177)**2+(z+128)**2);
+   const near=level==='ultra'&&distance<146**2;
+   atSchool=near&&distance<(atSchool?131:119)**2;
+   // Both sides of every wall belong to the same building. Gate the
+   // classrooms and exterior independently of the western housing area.
+   return networkSlot|slots|houses|bank|present(school,near,atSchool);
   },
   dispose(){
    controller.abort();
-   active=0;windows.length=0;models.clear();
+   windows.length=0;models.clear();
    if(block)drop(block,source?.get(courtBase));
    block=undefined;
-   for(const layer of layers)layer.dispose();
+   for(const layer of [shared,...suburb,...school,...mill,ground])layer.dispose();
   }
  };
 }

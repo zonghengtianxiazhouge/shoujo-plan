@@ -119,7 +119,7 @@ def bouquet(p,seed):
                 p.pipe(a0,add(a0,(0,0,.011)),.012,0xEAC7A2,'fabric',n=5)
 
 
-def room(p,w,h,family,seed,cloth,pull,light,paper):
+def room(p,w,h,family,seed,cloth,pull,light,paper, *, style=None):
     d=.831
     # Deep reveal and continuous back wall prevent leaks at grazing incidence.
     mat='light' if light else 'fabric'
@@ -129,6 +129,10 @@ def room(p,w,h,family,seed,cloth,pull,light,paper):
     for s in (-1,1):
         p.yaw((s*w/2,0,-(d+.083)/2),-s*pi/2).plane(0,0,0,d-.083,h,0x635748,'wood')
         p.tilt((0,s*h/2,-(d+.083)/2),s*pi/2).plane(0,0,0,w,d-.083,0x66584B,'wood')
+    if style and (paper or (pull >= .245 and (light or p.at[1] < 2.62))):
+        from habitable import interior
+        interior(p, w, h, style, seed, cloth, pull, light, paper)
+        return
     if paper:
         p.plane(0,0,-.36,w,h,0xDDCBA5,mat,shade=[.53,.49,.39,.41],
                 uv=[(.213,.229),(.883,.229),(.883,.821),(.213,.821)])

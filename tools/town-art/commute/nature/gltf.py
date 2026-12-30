@@ -41,6 +41,25 @@ def transform(xyz, rotation=0., scale=1.):
     return m
 
 
+def bleed(image):
+    """Extend the nearest leaf colour into the transparent space in the atlas.
+    Preserve the measured coverage at every texel. Dark fringes would otherwise
+    appear when RGB and alpha are mip-filtered separately in the client.
+    """
+    w,h = image.size
+    if min(w,h) <= 4:
+        return image
+    # Pillow downsamples RGBA with associated alpha. The reduced colour is a
+    # weighted average of the visible samples, including at the outer margin.
+    small = bleed(image.resize((w//2,h//2), Image.Resampling.BOX))
+    bg = small.convert('RGB').resize((w,h), Image.Resampling.BILINEAR)
+    alpha = image.getchannel('A')
+    mask = alpha.point([0]+[255]*255)
+    bg.paste(image.convert('RGB'), mask=mask)
+    bg.putalpha(alpha)
+    return bg
+
+
 class Asset:
     def __init__(self, root):
         self.root = Path(root)
@@ -92,6 +111,8 @@ class Asset:
             with Image.open(self.root / (key + '.webp.raw')) as source:
                 target = (width, round(width / source.width * source.height))
                 bitmap = source.convert('RGBA' if alpha else 'RGB').resize(target, Image.Resampling.LANCZOS)
+                if alpha:
+                    bitmap = bleed(bitmap)
         out = io.BytesIO()
         if alpha:
             bitmap.save(out, 'PNG', compress_level=3)

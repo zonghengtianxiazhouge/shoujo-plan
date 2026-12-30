@@ -205,59 +205,81 @@ def garden_patch(grid,selected,frame,style,maps,outlines):
         mask=np.ones((h,w),dtype='u1')
         for rim in outlines:cv2.fillPoly(mask,[image_coords(rim)],0)
         around=cv2.distanceTransform(mask,cv2.DIST_L2,5)/px
-        shade*=1.-.53*np.exp(-around*24.)
+        shade*=1.-.21*np.exp(-around*39.)
         moss=np.maximum(moss,smooth(.163,.023,around+.039*fine+.014*grit)*.57)
     else:
         # A narrow rain shadow under the west-facing eaves. The open ground
         # beyond the tenanted frontage stays free of a second footpath.
         stone*=.74
         mass*=.82
-    # Source samples have the same tiling and light response as GardenLawn.
-    # The linear tint is folded into the colour texture for these cells only.
-    # Reuse the exact diagonal and barycentric weights of the original sod.
-    # At 40 texels per cell, a 1/32-pixel remap table would repeat two samples.
-    def interpolate():
-        data=grid[:,:,6:11].astype('f')
-        out=np.empty((h,w,5),dtype='f')
-        for start in range(0,h,96):
-            rows=slice(start,start+96)
-            a,b=gx[rows].astype('i'),gz[rows].astype('i')
-            s=gx[rows]-a.astype('f')
-            t=gz[rows]-b.astype('f')
-            lower=s+t>1.
-            out[rows]=(data[b+lower,a+lower]*np.abs(1.-s-t)[...,None]+
-                       data[b,a+1]*np.minimum(s,1.-t)[...,None]+
-                       data[b+1,a]*np.minimum(t,1.-s)[...,None])
-        return out
-    def filtered(tile):
-        wrapped=cv2.copyMakeBorder(tile,2,2,2,2,cv2.BORDER_WRAP)
-        # The sod already has feathered blade silhouettes. Integrate over
-        # each court texel once, keeping the lay visible up to the worn edge.
-        return cv2.GaussianBlur(wrapped,(5,5),.66)[2:-2,2:-2]
-    samples=interpolate()
-    uv,paint=samples[:,:,:2],samples[:,:,2:]
+    # Keep the surveyed paths and masks at their authored scale. Sample the
+    # actual blade and aggregate textures at 220 texels per metre in strips.
+    # The separate roughness map distinguishes waxy blades, dried litter,
+    # bare compacted earth and porous, washed aggregate.
+    out_step,out_pad=66,17
+    width=2*out_pad+out_step*(x1-x0)
+    height=2*out_pad+out_step*(z1-z0)
+    out=np.empty((height,width,3),dtype='u1')
+    normals=np.empty_like(out)
+    optical=np.empty((height,width),dtype='u1')
+    soil=np.maximum(scuff*.91,mass*.79)
+    # Occlusion here is the few centimetres beneath each stone. The
+    # lighting pass supplies the shadow of the house and nearby plants.
+    shade*=1.-.064*mass-.035*stone
+    masks=np.dstack([blend,soil,moss,stone,shade,broad,fine])
+    del ix,iy,gx,gz,x,z,blend,soil,stone,mass,moss,shade,broad,fine,grit,flecks
+    data=grid[:,:,6:11].astype('f')
     source,relief=maps[True]
-    turf=sample(filtered(source),uv[:,:,0],uv[:,:,1])
-    lawn=(turf+14.025)*np.maximum(.001,paint)**(1/2.4)-14.025
-    old=sample(filtered(relief),uv[:,:,0],uv[:,:,1])
     chips,rough=maps[False]
-    gravel=sample(chips,x/2.36,z/2.36)
-    stones_normal=sample(rough,x/2.36,z/2.36)
-    # Vary the sod before the soil, then put loose chips along the darker lip.
-    speckle=.939+.054*broad+.045*fine+.032*flecks+.018*grit
-    field=lawn*speckle[...,None]
-    field+=np.array([6.,3.,-1.],dtype='f')*broad[...,None]
-    earth=np.array([145.,124.,91.],dtype='f')+(6*broad+7*fine+6*flecks+7*grit)[...,None]
-    field=mix(field,earth,np.maximum(scuff*.906,mass*.752))
-    dark=np.array([91.,101.,61.],dtype='f')+(6*broad+9*fine+9*flecks+6*grit)[...,None]
-    field=mix(field,dark,moss*.811)
-    pebble=gravel*np.array([.874,.809,.698],dtype='f')
-    field=mix(field,pebble,stone*.95)
-    shade*=1.-.19*mass-.057*stone
-    final=mix(lawn,field*shade[...,None],blend)
-    n=mix(old,stones_normal,np.minimum(1.,(.86*stone+.21*mass)*blend))
-    to_bytes=lambda a:np.uint8(np.clip(np.rint(a),0.,255.))
-    return to_bytes(final),to_bytes(n),pad,step
+
+    def prefilter(tile):
+        border=cv2.copyMakeBorder(tile,3,3,3,3,cv2.BORDER_WRAP)
+        return cv2.GaussianBlur(border,(7,7),.91)[3:-3,3:-3]
+    source,relief,sheen=map(prefilter,(source,relief,maps['cuticle']))
+    def raw(a):
+        return np.clip(np.rint(a),0,255).astype('u1')
+    for start in range(0,height,112):
+        rows=slice(start,min(start+112,height))
+        iy,ix=np.mgrid[rows,:width].astype('f')
+        gx=(ix+.5-out_pad)/out_step
+        gz=(iy+.5-out_pad)/out_step
+        fields=cv2.remap(masks,gx*step+pad-.5,gz*step+pad-.5,cv2.INTER_LINEAR,
+                         borderMode=cv2.BORDER_REPLICATE)
+        blend,soil,moss,stone,shade,broad,fine=np.moveaxis(fields,2,0)
+        x,z=gx*sx.item()+ox.item(),gz*sz.item()+oz.item()
+        gx+=x0
+        gz+=z0
+        # Barycentric interpolation across the exact diagonal of each face.
+        a,b=gx.astype('i'),gz.astype('i')
+        s,t=gx-a.astype('f'),gz-b.astype('f')
+        lower=s+t>1.
+        sampled=(data[b+lower,a+lower]*np.abs(1.-s-t)[...,None]+
+                 data[b,a+1]*np.minimum(s,1.-t)[...,None]+
+                 data[b+1,a]*np.minimum(t,1.-s)[...,None])
+        u,v=sampled[:,:,0],sampled[:,:,1]
+        tint=np.maximum(.001,sampled[:,:,2:])**(1/2.4)
+        lawn=(sample(source,u,v)+14.025)*tint-14.025
+        leaf_n=sample(relief,u,v)
+        wax=sample(sheen,u,v)
+        gravel=sample(chips,x/2.36,z/2.36)
+        stones_n=sample(rough,x/2.36,z/2.36)
+        field=lawn*(.985+.025*broad+.017*fine)[...,None]
+        # A fine soil bed survives below the shortcut and scattered stones.
+        # Distinguish the ochre compacted centre from the dry grass margin.
+        grain=sample(chips,(x+.11*z)/1.13,(z-.11*x)/1.13)[:,:,1]-198.
+        earth=np.array([153.,131.,99.],dtype='f')+(4*broad+4*fine+.24*grain)[...,None]
+        field=mix(field,earth,soil)
+        margin=moss*(1.-soil)*.42
+        felt=field*np.array([1.07,.972,.905],dtype='f')
+        field=mix(field,felt,margin)
+        pebble=gravel*np.array([.869,.803,.693],dtype='f')
+        field=mix(field,pebble,stone*.91)
+        out[rows]=raw(mix(lawn,field*shade[...,None],blend))
+        mineral=blend*np.minimum(1.,.91*stone+.46*soil)
+        normals[rows]=raw(mix(leaf_n,stones_n,mineral))
+        earth_r=205.+6.*fine+26.*stone+.16*grain
+        optical[rows]=raw(wax+(earth_r-wax)*np.maximum(soil,stone)*blend)
+    return out,normals,optical,out_pad,out_step
 
 
 def mulch_reserve(beds):
@@ -338,28 +360,29 @@ def courts(m,grid,faces,nx,houses,sources,road,beds):
         mask=(center[:,0]>xs[i0])&(center[:,0]<xs[i1])&(center[:,1]>zs[j0])&(center[:,1]<zs[j1])
         remaining&=~mask
         frame=houses['house'+str(style)][0]
-        color,normals,pad,step=garden_patch(source,(i0,i1,j0,j1),frame,style,sources,rims)
+        color,normals,wear,pad,step=garden_patch(source,(i0,i1,j0,j1),frame,style,sources,rims)
         gravel(m,source,frame,style,blocked)
         ids,idx=np.unique(faces[mask].ravel(),return_inverse=True)
         vertices=grid[ids].copy()
         vertices[:,6]=pad+step*(ids%nx-i0)
         vertices[:,7]=pad+step*(ids//nx-j0)
         vertices[:,8:11]=1.
-        cells.append((color,normals,vertices,idx))
+        cells.append((color,normals,wear,vertices,idx))
     # Give each island a gutter in addition to its baked feather. Continue
     # the shorter court all the way down: its lowest UVs otherwise fetch black
     # from the unused rectangle at oblique angles and in coarse mip levels.
-    gutter=9
+    gutter=14
     width=sum(c.shape[1]+2*gutter for c,*_ in cells)
     height=max(c.shape[0] for c,*_ in cells)+2*gutter
     color=np.empty((height,width,3),dtype='u1')
     normals=np.empty_like(color)
+    wear=np.empty((height,width),dtype='u1')
     base=offset=0
     pts=[];idx=[]
-    for c,n,v,i in cells:
+    for c,n,r,v,i in cells:
         h=c.shape[0]
         w=c.shape[1]+2*gutter
-        for atlas,tile in ((color,c),(normals,n)):
+        for atlas,tile in ((color,c),(normals,n),(wear,r)):
             atlas[:,offset:offset+w]=cv2.copyMakeBorder(
                 tile,gutter,height-gutter-h,gutter,gutter,cv2.BORDER_REPLICATE)
         v[:,6]=(v[:,6]+offset+gutter)/width
@@ -370,7 +393,8 @@ def courts(m,grid,faces,nx,houses,sources,road,beds):
         offset+=w
     ground=m.batch('GardenLawnCourt',.94,0,{
         'baseColor':encode('Two courts',Image.fromarray(color)),
-        'normal':encode('Worn gravel',Image.fromarray(normals))},.61)
+        'normal':encode('Worn gravel',Image.fromarray(normals)),
+        'metallicRoughness':encode('Turf and track wear',Image.fromarray(wear))},.69)
     ground.v=np.vstack(pts)
     ground.f=np.concatenate(idx).tolist()
     assert 3*np.count_nonzero(~remaining)==len(ground.f)

@@ -57,7 +57,12 @@ export function frontWindows(plan:Plan,shapes:Map<string,T.BufferGeometry>,day:D
   for(const group of [panes,fronts])for(const item of group){
    if(!item.large)continue;
    const {center,normal,box}=item;
-   offset.subVectors(cam.position,center);
+   // The west wing repeats coplanar panes for almost 100 m. Its centre
+   // may be a block away even while the observer is right at the glass.
+   if(group===fronts){
+    box.clampPoint(cam.position,offset);
+    offset.subVectors(cam.position,offset);
+   }else offset.subVectors(cam.position,center);
    if(offset.lengthSq()>17**2||!frustum.intersectsBox(box))continue;
    const distance=box.distanceToPoint(cam.position);
    const side=offset.dot(normal);
@@ -68,6 +73,14 @@ export function frontWindows(plan:Plan,shapes:Map<string,T.BufferGeometry>,day:D
    score=vote;gain=fade;pane=item;
   }
   if(!pane){last=undefined;return;}
+  const high=u.streetQuality?.value===1;
+  const target=plane.getRenderTarget();
+  const width=high?Math.max(1920,renderer.domElement.width):1024,height=high?Math.max(1080,renderer.domElement.height):576;
+  if(target.width!==width||target.height!==height){
+   last=undefined;
+   target.samples=high?4:0;
+   target.setSize(width,height);
+  }
   const {center,normal}=pane;
   u.frontPlane.value.set(normal.x,normal.z,-center.dot(normal),0);
   surface.setFromNormalAndCoplanarPoint(normal,center);

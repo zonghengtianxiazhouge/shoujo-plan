@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
+import {gzipSync} from "node:zlib";
 import {mkdir,writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {temporary} from "../storage.mjs";
@@ -53,6 +54,14 @@ test("the packaged worker and native host agree on geometry, wire format and cac
   await mkdir(dir,{recursive:true});
   const survey={walls:[[64,0,12,.18,0,3,Math.PI/4]],shelter:[[0,0,32,32,0,2,0]]};
   await writeFile(join(dir,"plan.json"),JSON.stringify(survey));
+  const courts=[-220,-215,-210].map(x=>[x,-150,1,1,0,2,0]);
+  const block=Buffer.from(JSON.stringify({scenes:[{extras:{courts}}]}));
+  const head=Buffer.alloc(20);
+  [0x46546c67,2,20+block.length,block.length,0x4e4f534a].forEach((n,i)=>head.writeUInt32LE(n,i*4));
+  await writeFile(join(dir,"commute-block.glb"),Buffer.concat([head,block]));
+  const atlas=Buffer.concat([Buffer.alloc(32),gzipSync(Buffer.alloc(65536)),Buffer.from('[]')]);
+  atlas.write('QTZ2');atlas.writeUInt32LE(269,4);atlas.writeUInt32LE(2,28);
+  for(const name of ['commute','campus','mill'])await writeFile(join(dir,name+'-rays.bin'),atlas);
   await buildTrace(job.path);
   const queries=[[2048,64,-2048],[64,0,0],[0,0,0],[68,0,0],[0,0,0]];
   const tiles=cpuTiles(job.path,queries);

@@ -1,10 +1,12 @@
 """Narrow middle dwelling and the tapered service wing joining the existing workshop."""
 from math import atan, cos, pi, sin, tan
 
+from infill_eaves import gallery_finish
 from envelope import boards, drain, guard
 from infill_parts import DARK, entry_tile, facade, fixed, foot, lamp, light, panel, pitched, tiles
 from model import Frame, dot, sub, tone
-from openings import door
+from infill_joinery import entry as joined_door
+from infill_rooms import display
 
 
 D = dict(id=5, lime=0xEEE3CB, upper=0xF4EBD9, frame=0x56463B, trim=0x454F50,
@@ -135,8 +137,8 @@ def gallery(site):
     p, trim, wood = site.root, D['trim'], D['wood']
     front = p.local((0, 0, FRONT))
     facade(front, D, L, R, 2.958, [
-        panel(-4.865, .184, 1.248, 2.389, door),
-        panel(-6.452, 1.036, 1.312, 2.387, fixed, cols=3, rows=2, frosted=True, lit=True)])
+        panel(-4.865, .184, 1.248, 2.389, joined_door, house='D'),
+        panel(-6.452, 1.036, 1.312, 2.387, display, house='D')])
     foot(front, L, -5.559, D, vent=True)
     foot(front, -4.172, R, D)
     boards(front, -4.14, R-.012, .367, 2.844, .002, .052, .104, wood, 2)
@@ -184,6 +186,7 @@ def add_row(site, adjacent):
     """Fill the opening west of the terrace without a second wall on the shared edge."""
     p, trim, wood = site.root, D['trim'], D['wood']
     gallery(site)
+    gallery_finish(p, D)
     awning(site, adjacent)
     service_wing(site)
     west = p.yaw((L, 0, 0), -pi/2)

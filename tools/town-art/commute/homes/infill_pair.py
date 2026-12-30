@@ -1,10 +1,11 @@
 """Two independent front doors under one dog-legged roof, on the northern lane."""
 from math import atan2, hypot, pi, sin
 
+from infill_eaves import twin_finish
 from envelope import boards, drain, meter
 from infill_parts import cap, entry_tile, facade, fixed, foot, lamp, light, panel, tiles
 from model import tone
-from openings import door
+from infill_joinery import entry as joined_door
 
 E = dict(id=11, lime=0xE3E4DE, upper=0xF6F4EA, frame=0x3D505A, trim=0x4C5E65,
          wood=0xAA7252, base=0xABAAA4, roof=0x506574, glass=0x89A9B2, crest=0x536F77,
@@ -86,7 +87,7 @@ def frontage(site, q, original):
         light(3.57, 3.608, 1.724, 5.445, 0, pull=.377, mullions=True)],
         colour=E['upper'])
     facade(q, E, M, R, 5.724, [
-        panel(5.957, .184, 1.284, 2.405, door),
+        panel(5.957, .184, 1.284, 2.405, joined_door, house='E'),
         light(6.051, 3.608, 1.746, 5.219, 5, .417, pull=.412, light=True, transom=True)])
     foot(q, L, 5.242, E, vent=True)
     foot(q, 6.673, R, E)
@@ -155,6 +156,7 @@ def add_twin(site, original):
     frontage(site, p.local((0, 0, FRONT)), original)
     back_and_return(site)
     shared_roof(p, original)
+    twin_finish(p, E)
     cap(p, M+.011, R, BACK, FRONT, 5.724, E)
     site.solid(L, M, BACK, FRONT, -.042, 6.199)
     site.solid(M, R, BACK, FRONT, -.042, 5.712)
