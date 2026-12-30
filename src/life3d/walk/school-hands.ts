@@ -134,5 +134,7 @@ export class SchoolHands{
    bone.quaternion.copy(sample.quaternion);
   }
   if(!id.startsWith("breathe"))for(const bones of this.arms)arm(...bones);
+  // Only a successfully sampled gesture replaces the body clip's clock.
+  return this.playing.time;
  }
 }

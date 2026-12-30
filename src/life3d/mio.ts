@@ -8,6 +8,7 @@ import { familyOf, type Clips } from "./catalog.ts";
 import { marks } from "./ink.ts";
 import { closeStride } from "./pivot-feet.ts";
 import { Drape } from "./drape.ts";
+import { MioWardrobe } from "./wardrobe.ts";
 import { Attention } from "./attention.ts";
 import { prepareCastViews } from "./cast-views.ts";
 import { VoiceMotion } from "./voice-motion.ts";
@@ -36,6 +37,7 @@ export class Mio {
   readonly head:Object3D;
   readonly hands:Object3D[];
   readonly drape:Drape;
+  readonly wardrobe:MioWardrobe;
   private readonly releaseViews:()=>void;
   private mixer:AnimationMixer;
   private animations:Map<string,AnimationClip>;
@@ -74,6 +76,7 @@ export class Mio {
       if(o instanceof Mesh && o.morphTargetDictionary?.BlinkL!==undefined)this.faces.push(o);
     });
     this.releaseViews=prepareCastViews(this.root);
+    this.wardrobe=new MioWardrobe(this.root);
   }
   clearReaction(){this.replyAt=-10;this.sign=undefined;}
   react(time:number,response:VisualReply=true){
@@ -86,7 +89,12 @@ export class Mio {
   }
   motionClip(id:string){return this.animations.get(id);}
   visibleProps(){return this.props.filter(o=>o.visible).map(o=>o.name);}
+  restore(){
+    this.wardrobe.restore();
+    this.drape.restore();
+  }
   reset(){
+    this.wardrobe.reset();
     this.drape.clear();
     this.clearReaction();this.lastExpression=-1;
     this.name="";this.blend=1;this.action=this.previous=undefined;
@@ -95,7 +103,7 @@ export class Mio {
 
   visibleInk(){return [...this.marks].filter(([,mesh])=>mesh.visible).map(([id])=>id);}
   pose(clip:string, at:number, dt:number, cut:boolean, ink?:readonly string[], softenedWalkEntry=false,hotMeal=false,gather=0) {
-    this.drape.restore();
+    this.restore();
     const meta=this.clips[clip]!,paper=meta.props.includes("prop_notes")||meta.props.includes("prop_sketch");
     for(const [name,mesh] of this.marks)
       mesh.visible=!!ink&&paper&&(ink.includes(name)||name===clip&&at>=meta.seconds*.94);
@@ -208,5 +216,5 @@ export class Mio {
       set("BlinkL",close);set("BlinkR",close);
     }
   }
-  dispose(){this.releaseViews();this.mixer.stopAllAction();this.mixer.uncacheRoot(this.root);}
+  dispose(){this.wardrobe.reset();this.releaseViews();this.mixer.stopAllAction();this.mixer.uncacheRoot(this.root);}
 }

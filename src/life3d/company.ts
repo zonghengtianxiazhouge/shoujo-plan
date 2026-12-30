@@ -95,9 +95,15 @@ export class Company {
   get sideBySide(){return !!this.beside;}
   private kit:Object3D|undefined;
   private uniforms=new Map<CastId,ReturnType<typeof trackUniform>>();
+  private equip(actor:CastActor,kit:Object3D){
+    const wardrobe=actor.wardrobe;
+    if(!wardrobe)return trackUniform(actor.root,kit,this.paint,actor.id);
+    wardrobe.install({pe:kit},this.paint);
+    return (training:boolean)=>wardrobe.wear(training?"pe":"uniform");
+  }
   setKit(kit:Object3D){
     this.kit=kit;
-    for(const [id,actor] of this.loaded)this.uniforms.set(id,trackUniform(actor.root,kit,this.paint,id));
+    for(const [id,actor] of this.loaded)this.uniforms.set(id,this.equip(actor,kit));
   }
   private byId=new Map<string,Group>();
   follow(proxy:Object3D,clip:string,posture?:string,street?:ReturnType<AlongStreet["step"]>,district?:Parameters<AlongStreet["step"]>[0],active?:ReadonlyMap<string,Movement>){
@@ -157,7 +163,7 @@ export class Company {
   private models=new Map<CastId,Promise<CastActor>>();
   private loaded=new Map<CastId,CastActor>();
   private visibleCast:{actor:CastActor;clip:string;still:string;turn:number;activity:string;pace:CastPace;
-    handOffset:number;hotMeal:boolean;movement:Movement|undefined}[]=[];
+    handOffset:number;hotMeal:boolean;movement:Movement|undefined;fittedClip?:string}[]=[];
   private hands=new Map<CastId,SchoolHands>();
   private disposed=false;
   gaze=0;
@@ -185,7 +191,7 @@ export class Company {
         try{
           if(!this.disposed)await this.prepare?.(actor.root);
           if(!this.disposed){
-            if(this.kit)this.uniforms.set(id,trackUniform(actor.root,this.kit,this.paint,id));
+            if(this.kit)this.uniforms.set(id,this.equip(actor,this.kit));
             this.loaded.set(id,actor);
           }
           return actor;
@@ -199,7 +205,7 @@ export class Company {
     return pending;
   }
   private clear(){
-    for(const {pace} of this.visibleCast)pace.restore();
+    for(const {actor,pace} of this.visibleCast){actor.wardrobe?.reset();pace.restore();}
     for(const hands of this.hands.values())hands.reset();
     for(const {actor} of this.visibleCast){actor.root.removeFromParent();actor.dynamics.clear();}
     this.byId.clear();this.visibleCast=[];this.subject=undefined;this.beside=undefined;
@@ -296,7 +302,9 @@ export class Company {
       }
     }
   }
-  tick(seconds:number,delta:number,physics:boolean,frame?:{mio:Mio,clips:Clips,id:string,time:number,step:boolean,now:number}){
+  tick(seconds:number,delta:number,physics:boolean,frame?:{
+    mio:Pick<Mio,"root"|"motionClip">,clips:Clips,id:string,time:number,step:boolean,now:number
+  }){
     if(frame)for(const order of this.queue){
       const {root}=order;
       const p=inLine(frame.now,order);
@@ -304,23 +312,33 @@ export class Company {
       const cast=this.visibleCast.find(v=>v.actor.root.parent===root);
       if(cast)cast.clip=p.walk?"walk":"idle";
     }
-    this.visibleCast.forEach(({actor,clip,turn,activity,pace,handOffset,hotMeal,movement})=>{
+    this.visibleCast.forEach(cast=>{
+      const {actor,clip,turn,activity,pace,handOffset,hotMeal,movement}=cast;
       const parent=actor.root.parent!,main=parent===this.subject;
+      actor.wardrobe?.restore();
       pace.restore();
       const phase=pace.cycle;
       const pose=phase!==undefined?phase*actor.clips.get(clip)!.duration:
         main&&frame?.step?frame.time:seconds+(parent===this.beside?.root ? .27 : 0);
       let hands=this.hands.get(actor.id);
       hands?.restore();
-      actor.pose(actor.clips.has(clip)?clip:"idle",pose,delta,physics,.008,false,turn,movement?.gather);
+      const base=actor.clips.has(clip)?clip:"idle",changed=actor.clip!==base;
+      const bodyTime=actor.pose(base,pose,delta,physics,.008,false,turn,movement?.gather,"body");
       const action=main?frame?.id:movement?.clip??activity;
+      let handTime:number|undefined;
       if(frame&&action&&(main||movement||clip==="sit"||clip==="idle"&&action==="breathe")){
         if(!hands){hands=new SchoolHands(actor,frame.mio);this.hands.set(actor.id,hands);}
         const carry=movement&&frame.clips[action];
         const at=main?frame.time:carry&&phase!==undefined?phase*carry.seconds:seconds+handOffset;
-        hands.apply(parent,frame.clips,action,at,hotMeal,movement?.gather);
+        handTime=hands.apply(parent,frame.clips,action,at,hotMeal,movement?.gather);
       }
       pace.place(delta,movement?.feet,movement?.clip);
+      if(actor.wardrobe){
+        const take=handTime!==undefined&&action?action:base;
+        const posture=frame?.clips[take]?.posture??(base==="sit"?"sit":"stand");
+        actor.wardrobe.apply(take,handTime??bodyTime,delta,posture,changed||cast.fittedClip!==take,physics);
+        cast.fittedClip=take;
+      }
     });
     this.actors.forEach(({head,turn,partner},i)=>{
       head.rotation.y=turn+.065*Math.sin(.67*seconds+i*7.5);

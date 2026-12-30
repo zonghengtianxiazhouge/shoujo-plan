@@ -4,7 +4,7 @@ import { closeStride } from "./pivot-feet.ts";
 import { Drape, sampleJoints } from "./drape.ts";
 import { Attention } from "./attention.ts";
 import { prepareCastViews } from "./cast-views.ts";
-import { mioOutfits } from "./wardrobe.ts";
+import { MioWardrobe } from "./wardrobe.ts";
 import wardrobeSlots from "./cast-wardrobe.json" with { type:"json" };
 
 export const cast = {
@@ -127,6 +127,7 @@ export class CastActor {
   readonly bones=new Map<string,Bone>();
   readonly clips=new Map<string,GLTF["animations"][number]>();
   readonly dynamics:ContactDrape;
+  readonly wardrobe?:MioWardrobe;
   readonly skinCount:number;
   readonly original:Object3D[]=[];
   readonly alternate:Object3D[]=[];
@@ -136,7 +137,7 @@ export class CastActor {
   private active?:ReturnType<AnimationMixer["clipAction"]>;
   clip=""; alternateOn=false;
   readonly id:CastId;
-  constructor(id:CastId,data:GLTF) {
+  constructor(id:CastId,data:GLTF,home?:Object3D) {
     this.id=id;
     this.root=data.scene;
     this.root.userData.castAsset=id;
@@ -155,10 +156,6 @@ export class CastActor {
     });
     this.skinCount=count;
     if(!count)throw Error("没有蒙皮网格 "+id);
-    if(id==="mio"){
-      const {uniform,pajamas}=mioOutfits(this.root);
-      this.original.push(...uniform);this.alternate.push(...pajamas);
-    }
     this.mixer=new AnimationMixer(this.root);
     this.attention=new Attention(this.root);
     for(const c of data.animations)this.clips.set(c.name,c);
@@ -166,18 +163,33 @@ export class CastActor {
     for(const name of ["idle","walk","sit"])if(!this.clips.has(name))throw Error(id+" 缺少共享动作 "+name);
     this.dynamics=new ContactDrape(this.root,cast[id].height/100);
     this.releaseViews=prepareCastViews(this.root);
+    if(id==="mio"){
+      this.wardrobe=new MioWardrobe(this.root);
+      this.original.push(...this.wardrobe.uniform);
+      if(home){
+        // The cast inspector paints the whole actor after construction.
+        this.wardrobe.install({home},()=>{});
+        this.alternate.push(this.wardrobe.pajamas!);
+      }
+    }
   }
   get canChange(){return this.original.length>0 && this.alternate.length>0;}
   wear(alternate:boolean) {
     if(!this.canChange)return false;
     this.alternateOn=alternate;
+    if(this.wardrobe){this.wardrobe.wear(alternate?"home":"uniform");return true;}
     for(const o of this.original)o.visible=!alternate;
     for(const o of this.alternate)o.visible=alternate;
     return true;
   }
-  pose(name:string,time:number,dt:number,dynamic:boolean,air=.023,hardCut=false,turn=0,gather=0) {
+  // The inspector presents this pose directly. In company the hands and
+  // foot placement still need to settle before the wardrobe can be fitted.
+  pose(name:string,time:number,dt:number,dynamic:boolean,air=.023,hardCut=false,turn=0,gather=0,
+    layers:"all"|"body"="all") {
     const clip=this.clips.get(name);
     if(!clip)throw Error(this.id+" 缺少动作 "+name);
+    const wardrobe=layers==="all"?this.wardrobe:undefined;
+    wardrobe?.restore();
     this.dynamics.restore();
     this.attention.restore();
     const change=this.clip!==name;
@@ -193,6 +205,8 @@ export class CastActor {
     this.attention.look(turn);
     if(dynamic && name!=="sit_down" && name!=="rise")this.dynamics.step(Math.min(Math.max(dt,0),.1),time,name==="sit",air,name,change||hardCut);
     else this.dynamics.clear();
+    wardrobe?.apply(name,this.active!.time,dt,name==="sit"?"sit":"stand",change||hardCut,dynamic);
+    return this.active!.time;
   }
-  free(){this.releaseViews();this.dynamics.clear();this.mixer.stopAllAction();this.mixer.uncacheRoot(this.root);}
+  free(){this.wardrobe?.reset();this.releaseViews();this.dynamics.clear();this.mixer.stopAllAction();this.mixer.uncacheRoot(this.root);}
 }

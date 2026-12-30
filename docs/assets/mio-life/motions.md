@@ -61,15 +61,16 @@ GLB 朝 +Z，左侧为 +X，高度用 Y，单位米。
 
 ## 重建与检查
 
-若替换 `mio.glb`，请同步[演出资源清单](../../../src/presentation/samples/after-school.catalog.json)中的长度和 SHA-256，以及清单与[演出草稿](../../../src/presentation/samples/after-school.draft.json)的 `assetsRevision`。此版两处都使用 `g1-public-stage-mio-08-aoniwa-323`。
+若替换 `mio.glb`，请同步[演出资源清单](../../../src/presentation/samples/after-school.catalog.json)中的长度和 SHA-256，以及清单与[演出草稿](../../../src/presentation/samples/after-school.draft.json)的 `assetsRevision`。此版两处都使用 `g1-public-stage-mio-12-aoniwa-323`。
 
-当前母本是 `assets/source/mio.blend`（08，323 段）。编辑时先另存工作副本，保留母本、运行版 `assets/life3d/mio.glb` 和 `motions.json`。以下命令只做映射检查和本机检片，不代替 Windows 客户端验收。浏览器可用 `BROWSER_EXECUTABLE` 指定：
+当前母本是 `assets/source/mio.blend`（澪 12，323 段）。编辑时先另存工作副本，保留[三份运行模型](rig.md#澪-12-的换装和导出)和 `motions.json`。以下命令检查映射和本机检片，Windows 客户端另行验收。可用 `BROWSER_EXECUTABLE` 指定浏览器。
 
 ```powershell
 node --test tests/life3d.test.ts
 npm run inspect:scenes
 node tools/life3d/mio-browser.mjs
 node tools/life3d/drape.mjs
+node tools/life3d/mio-wardrobe.mjs
 node tools/mio-motion/review.mjs write__gesture stand__heart
 $env:METRICS=1
 node tools/mio-motion/review.mjs

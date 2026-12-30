@@ -1,148 +1,156 @@
-import { BufferAttribute, BufferGeometry, Group, Color, MeshStandardMaterial, SkinnedMesh, type Object3D } from "three";
-import design from "./wardrobe-data.json" with { type: "json" };
+import {Group, SkinnedMesh, type Object3D, type Skeleton} from "three";
+import {fitArms, type Outfit} from "./mio-fit/arms.ts";
+import {fitCloth} from "./mio-fit/cloth.ts";
+import {fitHair} from "./mio-fit/hair.mjs";
 
-// Sleepwear still uses the original vertex pattern. The pleated uniform and
-// its sewn leg layer share that skeleton but must come off together.
-function mioLayers(root:Object3D) {
-  const body=root.getObjectByName("Mio_Mesh");
-  const drape=root.getObjectByName("Mio_Drape");
-  const original=body?.children.find((o):o is SkinnedMesh=>o instanceof SkinnedMesh
-    && o.geometry.getAttribute("position").count===35771);
-  if(!body || !original || !drape)throw Error("澪的校服网格与换装数据不匹配");
-  return {body,original,drape};
+type Paint=(group:Object3D)=>void;
+type Patterns={home?:Object3D;pe?:Object3D};
+const homePieces=["Mio10_Top","Mio10_CollarBase","Mio10_Notions","Mio10_Pants","Mio10_Inset",
+  "Mio10_CottonSocks","Mio10_SlipperSole","Mio10_SlipperTerry","Mio10_SlipperVamp","Mio10_SlipperMoon"];
+const pePieces=["Training_Top","Training_Details","Training_Pants","Training_Socks","Runners"];
+
+function mesh(root:Object3D,name:string){
+  const m=root.getObjectByName(name);
+  if(!(m instanceof SkinnedMesh))throw Error("澪的衣装缺少蒙皮部件 "+name);
+  return m;
 }
 
-// A pattern addresses vertices of the complete uniform. Keep each indexed
-// triangle and seam, but only copy the rows this particular piece uses.
-export function cutPattern(base:BufferGeometry,indices:number[]){
-  if(Object.keys(base.morphAttributes).length||Object.values(base.attributes).some(a=>!(a instanceof BufferAttribute)))
-    return base.clone().setIndex(indices);
-  const pattern=new BufferGeometry(),rows:number[]=[];
-  const slots=new Int32Array(base.getAttribute("position").count).fill(-1);
-  pattern.setIndex(indices.map(i=>{
-    if(slots[i]===-1)slots[i]=rows.push(i)-1;
-    return slots[i]!;
-  }));
-  for(const [name,attr] of Object.entries(base.attributes)){
-    const copy=new BufferAttribute(attr.array.slice(0,rows.length*attr.itemSize),attr.itemSize,attr.normalized);
-    for(let i=0;i<rows.length;i++)copy.copyAt(i,attr as BufferAttribute,rows[i]!);
-    pattern.setAttribute(name,copy);
-  }
-  return pattern;
-}
-
-export function mioOutfits(root:Object3D) {
-  const {body,original,drape}=mioLayers(root);
-  const rib=original.skeleton.bones.map(b=>/^coat(hem|button)\d+$/.test(b.name));
-  const pajamas:SkinnedMesh[]=[];
-  const make=(piece:keyof typeof design,name:string,tint:string)=>{
-    const mesh=original.clone(),g=cutPattern(original.geometry,design[piece]);
-    mesh.name=name;mesh.geometry=g;
-    mesh.frustumCulled=false;mesh.visible=false;
-    if(tint) {
-      const pos=g.getAttribute("position"),color=new Float32Array(pos.count*3);
-      const cloth=new Color(tint),light=new Color("#dedee4"),deep=new Color("#8194a7"),c=new Color();
-      const ease=(v:number)=>Math.max(0,Math.min(1,v));
-      const skin=g.getAttribute("skinIndex"),weights=g.getAttribute("skinWeight");
-      const hipIndex=original.skeleton.bones.findIndex(b=>b.name==="hips");
-      const coatIndex=original.skeleton.bones.findIndex(b=>b.name==="coathem");
-      for(let i=0;i<pos.count;i++){
-        const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
-        const side=x>.00335?1:-1;
-        // The uniform's knit stretches over the skirt. Do not apply its
-        // clearance a second time to the pajama top or its buttons.
-        if(piece==="top"||piece==="buttons")for(let j=0;j<4;j++){
-          if(rib[skin.getComponent(i,j)])skin.setComponent(i,j,hipIndex);
-        }
-        if(piece==="top" && Math.abs(x-.00335)<.20 && y<.84){
-          // The cardigan flares over a pleated skirt. A pajama hem follows the hips.
-          const f=ease((.84-y)/.122), fit=f*f*(3-2*f);
-          pos.setXYZ(i,.00335+(x-.00335)*(1-.20*fit),y-.013*fit,.012+(z-.012)*(1-.16*fit));
-          // The original skirt clearance lifts the cardigan's front. Keep the pajama hem level.
-          let coat=-1,hip=-1,free=-1;
-          for(let j=0;j<4;j++){
-            if(skin.getComponent(i,j)===coatIndex)coat=j;
-            if(skin.getComponent(i,j)===hipIndex)hip=j;
-            if(weights.getComponent(i,j)===0)free=j;
-          }
-          if(coat>=0 && hipIndex>=0 && (hip>=0||free>=0)){
-            if(hip<0){hip=free;skin.setComponent(i,hip,hipIndex);}
-            const cw=weights.getComponent(i,coat),amount=cw*ease((.838-y)/.075);
-            weights.setComponent(i,coat,cw-amount);
-            weights.setComponent(i,hip,weights.getComponent(i,hip)+amount);
-          }
-        }else if(piece==="legs"){
-          const leg=(.058+.008*ease((y-.36)/.26))*side+.00335;
-          const easeWidth=1.08+.17*ease((.59-y)/.35);
-          pos.setXYZ(i,leg+(x-leg)*easeWidth,y,z*1.12);
-        }else if(piece==="slippers"){
-          pos.setY(i,.002+y*.64);
-        }
-        c.copy(cloth);
-        if(piece==="top"){
-          const seam=Math.abs(x-.004)<.013 && z>.09 && y<1.046;
-          const cuff=Math.abs(x)>.317&&y<.85;
-          if(seam || cuff)c.lerp(light,.82);
-          else if(y<.728)c.lerp(light,.34);
-          else c.lerp(deep,.04+.095*Math.cos((x+.003)*292+z*44)**2);
-        }else if(piece==="legs"){
-          if(y<.12)c.lerp(light,.56);
-          else c.lerp(deep,.04+.11*Math.cos((x+.003)*275+z*43)**2);
-        }
-        color.set([c.r,c.g,c.b],i*3);
-      }
-      g.setAttribute("color",new BufferAttribute(color,3));
-      g.computeVertexNormals();
-      mesh.material=new MeshStandardMaterial({vertexColors:true,roughness:.94,metalness:0});
+// The game assets export one joint order. Check it before borrowing immutable
+// geometry. Each actor keeps a separate set of morph weights and a single rig.
+export function bindPieces(pattern:Object3D,names:readonly string[],anchor:SkinnedMesh){
+  const group=new Group(),tested=new Set<Skeleton>();
+  for(const name of names){
+    const src=mesh(pattern,name),rig=src.skeleton,target=anchor.skeleton;
+    if(!tested.has(rig)){
+      if(rig.bones.length!==target.bones.length||rig.bones.some((b,i)=>
+        b.name!==target.bones[i]!.name||rig.boneInverses[i]!.elements.some((v,k)=>
+          !(Math.abs(v-target.boneInverses[i]!.elements[k]!)<1e-5))))
+        throw Error("澪的衣装绑定与当前骨架不匹配 "+name);
+      tested.add(rig);
     }
-    body.add(mesh);pajamas.push(mesh);
-  };
-  make("hair","pajama_preserved_head_hair","");
-  make("top","pajama_top","#a4b8cf");make("legs","pajama_trousers","#9eb2ca");
-  make("slippers","pajama_slippers","#ded6d0");make("buttons","pajama_buttons","#657a96");
-  return {uniform:[original,drape],pajamas};
+    const m=src.clone(false);
+    m.bind(target,anchor.bindMatrix);
+    m.frustumCulled=false;
+    group.add(m);
+  }
+  group.visible=false;
+  return group;
 }
 
-// The PE kit is a separate Blender export. Bind its pieces by bone name,
-// not by either file's joint order. Keep Mio's actual head, hands, hair,
-// expressions and gait; the companion and lead use the same pattern.
-export function trackUniform(root:Object3D,pattern:Object3D,paint:(group:Object3D)=>void,id="mio"){
-  const lead=id==="mio";
-  const uniform=lead?mioLayers(root):undefined;
-  const original=uniform?.original??root.getObjectByName("Shoes");
-  if(!(original instanceof SkinnedMesh))throw Error(id+" 缺少运动服挂点");
+export class MioWardrobe {
+  readonly uniform:Object3D[];
+  private readonly root:Object3D;
+  private readonly cardigan:SkinnedMesh;
+  private readonly hair:ReturnType<typeof fitHair>;
+  private readonly arms:ReturnType<typeof fitArms>;
+  private cloth:ReturnType<typeof fitCloth>;
+  private readonly tops:Partial<Record<Outfit,SkinnedMesh>>;
+  private home:Group|undefined;
+  private pe:Group|undefined;
+  private current:Outfit="uniform";
+  private last:Outfit|undefined;
+  private moving=false;
+
+  constructor(root:Object3D){
+    this.root=root;
+    const body=root.getObjectByName("Mio_Mesh");
+    const main=body?.children.find((o):o is SkinnedMesh=>o instanceof SkinnedMesh&&
+      o.geometry.getAttribute("position").count===35771);
+    const drape=root.getObjectByName("Mio_Drape");
+    if(!main||!drape||main.skeleton.bones.length!==565)throw Error("澪的校服网格与换装数据不匹配");
+    this.cardigan=main;
+    this.uniform=[main,drape,mesh(root,"Mio05_Shirt"),mesh(root,"Mio09_Form")];
+    this.tops={uniform:main};
+    // Walking and observing start from the same GLB template. Only these
+    // three surfaces receive reversible vertex deltas; never mutate the donor.
+    for(const part of [main,mesh(root,"Mio05_Head"),mesh(root,"M02_Hair")]){
+      if(part.skeleton!==main.skeleton)throw Error("澪的头发没有共用角色骨架");
+      part.geometry=part.geometry.clone();
+    }
+    this.arms=fitArms(main.skeleton);
+    this.cloth=fitCloth(main);
+    this.hair=fitHair(root,main);
+  }
+
+  get mode(){return this.current;}
+  get pajamas(){return this.home;}
+  // Publish both outfits together. A failed or cancelled load must leave a
+  // usable uniform and must not insert half a kit on the next attempt.
+  install(patterns:Patterns,paint:Paint){
+    if(this.home||this.pe)throw Error("澪已装入衣装");
+    const main=this.cardigan;
+    const home=patterns.home&&bindPieces(patterns.home,homePieces,main);
+    const pe=patterns.pe&&bindPieces(patterns.pe,pePieces,main);
+    const lounge=home&&mesh(home,"Mio10_Top"),sport=pe&&mesh(pe,"Training_Top");
+    this.reset();
+    const cloth=fitCloth(main,lounge,sport);
+    if(home){home.name="Mio10_Home";paint(home);}
+    if(pe){pe.name="Aoniwa_PE";paint(pe);}
+    // Prepare the sparse shoulder contacts before the first visible swap.
+    if(lounge)this.hair.prepare(lounge);
+    if(sport)this.hair.prepare(sport);
+    this.cloth=cloth;
+    this.home=home;this.pe=pe;
+    for(const group of [home,pe])if(group)main.parent!.add(group);
+    if(lounge)this.tops.home=lounge;
+    if(sport)this.tops.pe=sport;
+  }
+  wear(mode:Outfit){
+    if(this.current===mode)return;
+    if(!this.tops[mode])throw Error("澪的衣装还未载入 "+mode);
+    this.current=mode;
+    for(const piece of this.uniform)piece.visible=mode==="uniform";
+    if(this.home)this.home.visible=mode==="home";
+    if(this.pe)this.pe.visible=mode==="pe";
+  }
+  restore(){
+    this.hair.restore();
+    this.arms.restore();
+  }
+  reset(){
+    this.hair.clear();
+    this.arms.restore();
+    this.cloth.restore();
+    this.last=undefined;
+  }
+  // Run after the mixer, expression, hand props and original bone dynamics.
+  // The lap curves follow clip time, never the town clock.
+  apply(clip:string,time:number,dt:number,posture:string,cut:boolean,dynamic:boolean){
+    const mode=this.current,snap=cut||this.last!==mode||this.moving!==dynamic;
+    if(snap)this.reset();
+    this.root.updateMatrixWorld(true);
+    this.arms.apply(mode,clip,time);
+    if(mode==="uniform")this.cardigan.skeleton.update();
+    this.cloth.apply(mode);
+    if(dynamic)this.hair.apply(this.tops[mode]!,dt,posture,clip,snap);
+    this.last=mode;
+    this.moving=dynamic;
+  }
+}
+
+// The other three students have their own clothing, rigs and joint orders.
+// Only their shoes come from the shared PE file.
+export function trackUniform(root:Object3D,pattern:Object3D,paint:Paint,id:string){
+  const original=mesh(root,"Shoes");
   const indices=new Map(original.skeleton.bones.map((b,i)=>[b.name,i]));
+  const piece=mesh(pattern,"Runners_"+id);
+  const shoe=piece.clone(false),geometry=shoe.geometry=piece.geometry.clone();
+  const slot=geometry.getAttribute("skinIndex");
+  const map=piece.skeleton.bones.map(b=>indices.get(b.name));
+  for(let i=0;i<slot.count;i++)for(let k=0;k<slot.itemSize;k++){
+    const bone=map[slot.getComponent(i,k)];
+    if(bone===undefined&&geometry.getAttribute("skinWeight").getComponent(i,k)!==0)
+      throw Error("青庭运动服骨架与角色不匹配 "+piece.name);
+    slot.setComponent(i,k,bone??0);
+  }
+  shoe.bind(original.skeleton,original.bindMatrix);
   const clothes=new Group();
   clothes.name="Aoniwa_PE";
-  pattern.traverse(piece=>{
-    if(!(piece instanceof SkinnedMesh))return;
-    if(lead?piece.name.startsWith("Runners_"):piece.name!=="Runners_"+id)return;
-    const mesh=piece.clone(),geometry=mesh.geometry=piece.geometry.clone();
-    const slot=geometry.getAttribute("skinIndex");
-    const map=piece.skeleton.bones.map(b=>indices.get(b.name));
-    for(let i=0;i<slot.count;i++)for(let k=0;k<slot.itemSize;k++){
-      const bone=map[slot.getComponent(i,k)];
-      if(bone===undefined&&geometry.getAttribute("skinWeight").getComponent(i,k)!==0)
-        throw Error("青庭运动服骨架与角色不匹配："+piece.name);
-      slot.setComponent(i,k,bone??0);
-    }
-    mesh.bind(original.skeleton,original.bindMatrix);
-    clothes.add(mesh);
-  });
-  if(clothes.children.length!==(lead?5:1))throw Error("青庭运动服缺少衣片");
-  if(lead){
-    const head=original.clone();
-    const hair=root.getObjectByName("pajama_preserved_head_hair");
-    head.geometry=hair instanceof SkinnedMesh?hair.geometry:cutPattern(original.geometry,design.hair);
-    // A kit can finish loading while the original is hidden by sleepwear.
-    head.name="training_preserved_head_hair";head.visible=true;head.frustumCulled=false;
-    clothes.add(head);
-  }
+  clothes.add(shoe);
   paint(clothes);
   original.parent!.add(clothes);clothes.visible=false;
   return (enabled:boolean)=>{
     original.visible=!enabled;
-    if(uniform)uniform.drape.visible=!enabled;
     clothes.visible=enabled;
   };
 }

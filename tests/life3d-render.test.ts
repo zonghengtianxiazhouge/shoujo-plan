@@ -1,14 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  AnimationClip,BatchedMesh,BoxGeometry,PerspectiveCamera,BufferAttribute,DoubleSide,Float32BufferAttribute,Group,
+  AnimationClip,BatchedMesh,Bone,Skeleton,BoxGeometry,PerspectiveCamera,BufferAttribute,DoubleSide,Float32BufferAttribute,Group,
   InstancedMesh,Matrix4,Mesh,MeshLambertMaterial,NumberKeyframeTrack,Scene,SkinnedMesh,Vector3,
   type WebGLRenderer,
 } from "three";
 import {stageStreet,streetscape} from "../src/life3d/walk/grove.ts";
 import type {Plan} from "../src/life3d/walk/path.ts";
 import {nearCover} from "../src/life3d/walk/occlusion.ts";
-import {cutPattern} from "../src/life3d/wardrobe.ts";
+import {bindPieces} from "../src/life3d/wardrobe.ts";
 import {omitIdleFitKeys} from "../src/life3d/cast-actor.ts";
 import {crowdFinishes,prepareDistrict} from "../src/life3d/walk/district.ts";
 import {lightTable} from "../src/life3d/walk/lamps.ts";
@@ -161,20 +161,34 @@ test("借用街景只在绘制时换场，归还原材质并保留切换距离�
   }
 });
 
-for(const order of [[7,5,4,7,4,6],[7,2,11,7,11,2],[0,1,2,21,22,23]])
-test("裁衣按原索引保留接缝、归一化权重和独立顶点："+order,()=>{
+test("衣片沿用原接缝和归一化权重，每位角色独立驱动肩袖，绑定错误时不留下半件衣服",()=>{
+  const rig=()=>{
+    const bones=["chest","handL"].map(name=>Object.assign(new Bone(),{name}));
+    return new Skeleton(bones);
+  };
   const g=new BoxGeometry(),index=g.index!.array.slice();
   const weights=new Uint16Array(g.getAttribute("position").count*4).map((_,i)=>i*97);
-  g.setAttribute("skinWeight",new BufferAttribute(weights,4,true));
-  const piece=cutPattern(g,order);
-  assert.equal(piece.getAttribute("position").count,new Set(order).size);assert.deepEqual(g.index!.array,index);
-  for(const [name,attr] of Object.entries(g.attributes)){
-    const next=piece.getAttribute(name);
-    assert.equal(next.normalized,attr.normalized);assert.equal(next.array.constructor,attr.array.constructor);
-    for(const [i,row] of order.entries())for(let k=0;k<attr.itemSize;k++)
-      assert.equal(next.getComponent(piece.index!.getX(i),k),attr.getComponent(row,k));
-  }
-  piece.getAttribute("position").setX(0,42);assert.notEqual(g.getAttribute("position").getX(order[0]!),42);
+  g.setAttribute("skinWeight",new BufferAttribute(weights.slice(),4,true));
+  g.morphAttributes.position=[g.getAttribute("position") as BufferAttribute];
+  const top=new SkinnedMesh(g),anchor=new SkinnedMesh(),pattern=new Group().add(top);
+  top.name="Top";top.bind(rig());anchor.bind(rig());
+  const copy=bindPieces(pattern,["Top"],anchor),piece=copy.children[0] as SkinnedMesh;
+  assert.equal(copy.visible,false);
+  assert.equal(piece.skeleton,anchor.skeleton);
+  assert.equal(piece.geometry,g);
+  assert.deepEqual(g.index!.array,index);
+  assert.equal(g.getAttribute("skinWeight").normalized,true);
+  assert.deepEqual(g.getAttribute("skinWeight").array,weights);
+  piece.morphTargetInfluences![0]=.6;
+  assert.equal(top.morphTargetInfluences![0],0);
+  assert.throws(()=>bindPieces(pattern,["Top","Pants"],anchor),/Pants/);
+  top.skeleton.bones.reverse();
+  assert.throws(()=>bindPieces(pattern,["Top"],anchor),/绑定/);
+  top.skeleton.bones.reverse();
+  top.skeleton.boneInverses[1]!.makeTranslation(0,.002,0);
+  assert.throws(()=>bindPieces(pattern,["Top"],anchor),/绑定/);
+  assert.equal(top.parent,pattern);
+  assert.deepEqual(anchor.children,[]);
 });
 
 test("同学只略过未使用的试衣形态，保留表情、非零权重、共享变形和动画",()=>{

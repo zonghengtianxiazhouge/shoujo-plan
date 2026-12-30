@@ -5,7 +5,7 @@ import {detailFiles,courtBase,commuteRays,millRays,schoolRays} from "../../src/l
 
 // The registered detail layer is loaded separately on the school route.
 // The historical workshop scenes remain source material, never a quality tier.
-export const townModels=["town.glb",courtBase,commuteRays,schoolRays,millRays,...detailFiles.map(item=>item.file),"training.glb","mio.glb",
+export const townModels=["town.glb",courtBase,commuteRays,schoolRays,millRays,...detailFiles.map(item=>item.file),"training.glb","mio.glb","mio-home.glb",
   ...["chinatsu","new_friend","rina"].map(id=>"characters/"+id+"/rigged.glb")];
 export const townData=["motions.json","places.json","plan.json"];
 

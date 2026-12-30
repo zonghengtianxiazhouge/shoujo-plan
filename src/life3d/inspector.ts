@@ -172,8 +172,8 @@ async function init(){
   const catalogTask=loadCatalog().then(v=>{locations=v.locations;});
   const roomTask=classroom();
   const actorTask=Promise.all(castIds.map(async(id,i)=>{
-    const data=await loadCast(id);
-    const actor=new CastActor(id,data);
+    const [data,home]=await Promise.all([loadCast(id),id==="mio"?loadPlace("mio-home.glb"):undefined]);
+    const actor=new CastActor(id,data,home?.scene);
     if(!actor.canChange)throw Error(cast[id].name+" 缺少可替换服装几何");
     actor.root.position.set(classroomX,rowY,offsets[i]!);actor.root.rotation.y=-Math.PI/2;
     lights.paint(actor.root,true,false);scene.add(actor.root);actorMap.set(id,actor);

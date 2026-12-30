@@ -10,7 +10,6 @@ import {survey} from "./src/life3d/walk/survey.ts";
 import {Mio} from "./src/life3d/mio.ts";
 import {PivotFeet} from "./src/life3d/pivot-feet.ts";
 import {seatTrack} from "./src/life3d/walk/seat-track.ts";
-import {mioOutfits,trackUniform} from "./src/life3d/wardrobe.ts";
 window.measure=async()=>{
   const [{clips,locations},g]=await Promise.all([loadCatalog(),loadMio()]);
   const actor=new Mio(g,clips),points=[],weighted=new Set(),panels=new Set();
@@ -174,25 +173,51 @@ window.measure=async()=>{
     planted.push({clip,driftMm:drift*1000,up});
   }
   actor.root.position.setScalar(0);actor.root.rotation.y=0;
-  // The PE kit may arrive after sleepwear has hidden the main mesh.
-  // Its own bind matrices must agree before swapping to the actor skeleton.
+  // The game uses one skeleton for all three sets, including the sleeves.
+  // Loading an incomplete set must leave the uniform ready to retry.
   actor.reset();
-  const wear=mioOutfits(actor.root);
-  for(const o of wear.uniform)o.visible=false;
-  const kit=(await loadPlace("training.glb")).scene;
+  const wear=actor.wardrobe;
+  const [kit,home]=await Promise.all(["training.glb","mio-home.glb"].map(async file=>(await loadPlace(file)).scene));
   const source=kit.getObjectByName("Training_Top").skeleton,target=wear.uniform[0].skeleton;
   for(const key of ["hips","chest","forearmL","handR","footL"]){
     const matrix=s=>s.boneInverses[s.bones.findIndex(b=>b.name===key)].elements;
     const a=matrix(source),b=matrix(target);
     if(a.some((v,i)=>Math.abs(v-b[i])>1e-5))throw Error("PE bind mismatch: "+key);
   }
-  const pe=trackUniform(actor.root,kit,()=>{});
-  for(const on of [true,false]){
-    pe(on);
-    const group=actor.root.getObjectByName("Aoniwa_PE");
-    if(group.visible!==on||wear.uniform.some(o=>o.visible===on)||
-      !group.getObjectByName("training_preserved_head_hair").visible)throw Error("PE layer switch");
+  let caught=false;
+  try{wear.install({home,pe:home},()=>{});}catch(e){caught=e.message.includes("Training_Top");}
+  if(!caught||actor.root.getObjectByName("Mio10_Home"))throw Error("partial outfit committed");
+  wear.install({home,pe:kit},()=>{});
+  const pe=actor.root.getObjectByName("Aoniwa_PE"),night=actor.root.getObjectByName("Mio10_Home");
+  const head=actor.root.getObjectByName("Mio05_Head"),locks=actor.root.getObjectByName("M02_Hair");
+  const surfaces=[head,locks,wear.uniform[0]].map(m=>m.geometry.attributes.position.array);
+  const original=surfaces.map(p=>p.slice());
+  const top=pe.getObjectByName("Training_Top"),shirt=night.getObjectByName("Mio10_Top");
+  let flex=false;
+  for(const mode of ["home","pe","uniform","pe","home","uniform"]){
+    wear.wear(mode);
+    if(pe.visible!==(mode==="pe")||night.visible!==(mode==="home")||
+       wear.uniform.some(m=>m.visible!==(mode==="uniform"))||!head.visible||!locks.visible||
+       pe.children.length!==5||night.children.length!==10||
+       [...pe.children,...night.children].some(m=>m.skeleton!==target))throw Error("outfit switch "+mode);
+    const name=mode==="pe"?"walk__gather":mode==="home"?"lesson__prop":"sit__curl";
+    for(const step of [0,1,2]){
+      const t=clips[name].seconds*.52+step/24,cut=step===0;
+      actor.pose(name,t,1/24,cut);
+      actor.express(t,"Calm",0,0,t);
+      actor.drape.apply(1/24,t,clips[name].posture,.02,name,cut);
+      wear.apply(name,t,1/24,clips[name].posture,cut,true);
+      for(const [i,p] of surfaces.entries()){
+        if(p.some(n=>!Number.isFinite(n)))throw Error("invalid vertex "+mode);
+        if(i<2&&p.some((n,j)=>n!==original[i][j]))flex=true;
+      }
+      if(mode!=="pe"&&top.morphTargetInfluences.some(Boolean)||
+         mode!=="home"&&shirt.morphTargetInfluences.some(Boolean))throw Error("stale sleeve morphs");
+    }
+    actor.reset();
+    if(surfaces.some((p,i)=>p.some((n,j)=>n!==original[i][j])))throw Error("stale wardrobe deformation");
   }
+  if(!flex)throw Error("missing hair contact");
   const face=actor.root.getObjectByName("Mio_Face");
   for(const [clip,meta] of Object.entries(clips)){
     if(!clip.startsWith("toast"))continue;

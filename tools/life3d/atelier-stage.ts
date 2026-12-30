@@ -205,7 +205,7 @@ class Workshop {
     }
     actor.visible=!shot.private;this.contact.visible=actor.visible&&meta?.posture!=="lie";
     this.contact.position.copy(actor.position);this.contact.position.y+=.006;
-    this.mio.drape.restore();
+    this.mio.restore();
     if(actor.visible)this.mio.pose(clip,seconds,delta,this.cut,ink);
     const t=meta?seconds/meta.seconds:0;
     const lift=family==="make_bed"?.094*(smooth((t-.26)/.14)-smooth((t-.40)/.16)):0;
@@ -215,6 +215,7 @@ class Workshop {
     if(actor.visible&&meta){
       this.mio.express(this.seconds,v.town.expression,0,0,seconds,glance);
       this.mio.drape.apply(delta,this.seconds,meta.posture,.003,clip,this.cut);
+      this.mio.wardrobe.apply(clip,seconds,delta,meta.posture,this.cut,true);
       const paper=meta.props.find(p=>p==="prop_notes"||p==="prop_sketch");
       this.lights.tailoring.pose(this.mio,meta.posture==="sit"&&["desk","table"].includes(shot.anchor),paper,shot.place==="room"&&shot.anchor==="desk");
     }
