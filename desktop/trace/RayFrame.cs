@@ -2,8 +2,8 @@ using System;
 using System.IO;
 
 // Fixed-size camera packets, no paths or executable data from the renderer.
-// Only send a frame back after the DXR command list has completed and the
-// colour and depth planes have all been copied out of the same exposure.
+// The player receives a completion token for a shared texture. The diagnostic
+// command instead inspects the pre-filter colour and depth planes.
 static class RayFrame {
     const int Width=44;
     static bool Same(float[] previous,float[] now) {
@@ -28,7 +28,9 @@ static class RayFrame {
             metres+=delta*delta;
             turn+=previous[i+16]*now[i+16];
         }
-        if(metres>2.25f||turn<.95f)return false;
+        // The projection kernel checks identity, normals and depth per hit.
+        // A pan can retain a substantial overlap beyond the old 18° cutoff.
+        if(metres>16f||turn<.20f)return false;
         for(int i=8;i<16;i+=4) {
             float a=0,b=0;
             for(int j=i;j<i+3;j++) {
@@ -49,54 +51,108 @@ static class RayFrame {
         }
         return true;
     }
-    public static void Run(string key) {
+    // A world capture must not reset the full-resolution camera history.
+    // Geometry, textures and scratch space are shared by the two integrations.
+    sealed class History {
+        public float[] previous;
+        public int phase,samples;
+        public RayDevice.Store[] targets=new RayDevice.Store[3];
+        public void Prepare(RayDevice dx,int count,RayDevice.Store signal) {
+            targets[0]=signal;
+            int bytes=64+32*count;
+            if(targets[1]!=null&&targets[1].size==bytes)return;
+            for(int i=1;i<=2;i++){
+                if(targets[i]!=null)targets[i].Dispose();
+                targets[i]=dx.Output(bytes);
+            }
+            previous=null;
+        }
+        public void Accumulate(float[] v,bool surround,bool shared) {
+            bool moved=!Same(previous,v);
+            if(moved)samples=0;
+            v[Width]=v[2];v[Width+1]=v[3];
+            v[Width+2]=surround?1:0;
+            v[Width+3]=shared?1:0;
+            v[2]=phase;
+            v[3]=moved&&!surround&&Overlap(previous,v)?-1:samples;
+            if(samples==0)previous=v;
+            samples=Math.Min(samples+1,255);phase=(phase+1)%16384;
+        }
+        public void Swap(){
+            var swap=targets[1];targets[1]=targets[2];targets[2]=swap;
+        }
+    }
+
+    public static void Run(string key,bool shared=false) {
         using(var input=new BinaryReader(Console.OpenStandardInput()))
-        using(var output=Console.OpenStandardOutput(1024*1024))
+        using(var output=new BinaryWriter(Console.OpenStandardOutput()))
         using(var dx=new RayDevice()) {
-            dx.Start(TownLight.Resource("view"));
+            dx.Start(TownLight.Resource("view"),shared?TownLight.Resource("filter"):null);
             string folder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"game-assets","life3d");
             var sources=RayScene.Load(dx,folder,TownLight.Resource(key));
-            // The decoded trees, triangle upload and image pyramids exist on
-            // the GPU now. Release the temporary managed copies once, before
-            // allocating the history. Never collect on the normal draw path.
             GC.Collect();
-            var targets=new RayDevice.Store[3];
-            RayDevice.Store read=null;
-            byte[] buffer=null;
-            float[] previous=null;
-            int phase=0,samples=0;
-            while(true) {
-                var bytes=input.ReadBytes(Width*4);
-                if(bytes.Length==0)return;
-                if(bytes.Length!=Width*4)throw new EndOfStreamException();
-                var v=new float[Width+2];Buffer.BlockCopy(bytes,0,v,0,Width*4);
-                if(!Valid(v))throw new InvalidDataException();
-                int w=(int)v[0],h=(int)v[1],count=w*h;
-                bool moved=!Same(previous,v);
-                if(moved)samples=0;
-                if(buffer==null||buffer.Length!=12*count) {
-                    if(read!=null){
-                        read.Dispose();
-                        foreach(var b in targets)b.Dispose();
+            var camera=new History();
+            var world=new History();
+            var diagonal=new History();
+            var slots=new RayDevice.Presentation[4];
+            RayDevice.Presentation published=null;
+            RayDevice.Store read=null,signal=null,scratch=null;
+            byte[] verification=null;
+            try{
+                int length=(Width+(shared?1:0))*4;
+                while(true) {
+                    var bytes=input.ReadBytes(length);
+                    // A new request is also the acknowledgement of import. The
+                    // host serializes requests and holds its own native reference.
+                    // Retire our temporary exports before starting GPU work.
+                    if(published!=null){published.Unpublish();published=null;}
+                    if(bytes.Length==0)return;
+                    if(bytes.Length!=length)throw new EndOfStreamException();
+                    int slot=shared?BitConverter.ToInt32(bytes,0):0;
+                    bool surround=slot>=2;
+                    var v=new float[Width+5];
+                    Buffer.BlockCopy(bytes,shared?4:0,v,0,Width*4);
+                    if(!Valid(v)||slot<0||slot>=slots.Length)throw new InvalidDataException();
+                    int w=(int)v[0],h=(int)v[1],count=w*h;
+                    if(surround&&(w!=3072||h!=2048))throw new InvalidDataException("Cube layout");
+                    int capacity=shared?Math.Max(20*count,RayDevice.Presentation.Capacity(3*count)):12*count;
+                    if(signal==null||signal.size<capacity){
+                        if(signal!=null)signal.Dispose();
+                        if(scratch!=null)scratch.Dispose();
+                        signal=dx.Output(capacity);
+                        if(shared)scratch=dx.Output(capacity);
                     }
-                    buffer=new byte[12*count];
-                    read=dx.Read(buffer.Length);
-                    targets[0]=dx.Output(buffer.Length);
-                    // Four camera vectors and two uint4 records per pixel.
-                    int history=64+32*count;
-                    targets[1]=dx.Output(history);targets[2]=dx.Output(history);
+                    if(shared) {
+                        if(slots[slot]==null||!slots[slot].Fits(3*count)) {
+                            if(slots[slot]!=null)slots[slot].Dispose();
+                            slots[slot]=new RayDevice.Presentation(dx,3*count);
+                        }
+                    }else if(verification==null||verification.Length!=12*count) {
+                        if(read!=null)read.Dispose();
+                        verification=new byte[12*count];
+                        read=dx.Read(verification.Length);
+                    }
+                    // up.y selects the companion ring in a surround packet.
+                    // Its own history is allocated only if this view is needed.
+                    var history=!surround?camera:v[13]<0?diagonal:world;
+                    history.Prepare(dx,count,signal);
+                    history.Accumulate(v,surround,shared);
+                    dx.Draw(w,h,v,sources,history.targets,read,slots[slot],scratch,history.samples);
+                    history.Swap();
+                    output.Write((byte)history.samples);
+                    if(shared) {
+                        published=slots[slot];
+                        published.Publish(output);
+                    }else{
+                        // The offline conformance tool only. No GPU readback
+                        // allocation or Map call occurs in the player.
+                        read.Transfer(new ArraySegment<byte>(verification),false);
+                        output.Write(verification);
+                    }
+                    output.Flush();
                 }
-                // Keep wind separate from the native sampling phase. Air
-                // movement must not invalidate every opaque pixel's history.
-                v[Width]=v[2];v[Width+1]=v[3];
-                v[2]=phase;v[3]=moved&&Overlap(previous,v)?-1:samples;
-                dx.Draw(w,h,v,sources,targets,read,buffer.Length);
-                var swap=targets[1];targets[1]=targets[2];targets[2]=swap;
-                if(samples==0)previous=v;
-                samples=Math.Min(samples+1,255);phase=(phase+1)%16384;
-                read.Transfer(new ArraySegment<byte>(buffer),false);
-                output.WriteByte((byte)samples);
-                output.Write(buffer,0,buffer.Length);output.Flush();
+            }finally{
+                foreach(var surface in slots)if(surface!=null)surface.Dispose();
             }
         }
     }

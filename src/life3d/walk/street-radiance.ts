@@ -5,7 +5,7 @@ import {
 import {fetchGameAsset} from '../../adapters/game-assets.ts';
 import {selectedTracing} from '../quality.ts';
 import {commuteRays,millRays,schoolRays} from './commute-layout.ts';
-import {HardwareLight,type RaySky} from './hardware-light.ts';
+import {HardwareLight,type Obstructed,type RaySky} from './hardware-light.ts';
 import {readStreetRays,streetPigments,unpackStreetRays} from './street-index.ts';
 import {StreetTransport} from './street-transport.ts';
 
@@ -13,7 +13,7 @@ export {readStreetRays} from './street-index.ts';
 
 type Sky={dusk:{value:number};wet:{value:number}};
 type Lighting={models:ReadonlyMap<string,Group>;light:DirectionalLight;hemi:HemisphereLight;
- cam:PerspectiveCamera;sky:RaySky;tick:number};
+ cam:PerspectiveCamera;sky:RaySky;tick:number;blocked?:Obstructed};
 
 // A null texture is filled in by Three with a floating-point sampler. The
 // reflection shader needs a valid integer binding even with tracing off.
@@ -80,7 +80,7 @@ export class StreetRadiance{
    t.skyLower.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity/Math.PI);
    if(this.hardware){
     const area=active&&selectedTracing()?(file===schoolRays?'campus':file===millRays?'mill':'housing'):undefined;
-    if(this.dxr.update(r,lighting.cam,area,lighting.sky,axis,t,lighting.tick))t.raySize.value=t.streetGI.value=1;
+    if(this.dxr.update(r,lighting.cam,area,lighting.sky,axis,t,lighting.tick,lighting.blocked))t.raySize.value=t.streetGI.value=1;
     return;
    }
   }

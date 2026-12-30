@@ -20,6 +20,8 @@ export function puddles(day:Daylight,plan:Plan){
  const lens=new T.Frustum(),vp=new T.Matrix4();
  const g=new T.PlaneGeometry(1,1);
  const plane=new Reflector(g,{textureWidth:832,textureHeight:468,multisample:0,clipBias:.00024});
+ // Depth still tests the reflected scene. Only its colour is sampled later.
+ plane.getRenderTarget().resolveDepthBuffer=false;
  const reflected=plane.getRenderTarget().texture;
  // Use the surveyed streets, including the turns at the school and river.
  // Group nearby segments to avoid thousands of frustum probes per frame.

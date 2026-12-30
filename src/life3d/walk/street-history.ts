@@ -34,6 +34,10 @@ const resolve=`
   if(p.w<=.05)return result;
   vec2 uv=p.xy*(.5/p.w)+.5;
   if(any(lessThan(uv,delta))||any(greaterThan(uv,1.-delta)))return result;
+  // The remaining lookups use explicit LOD. Reject zero-weight history
+  // before fetching it, still writing this frame's depth for the next turn.
+  float motionWeight=1.-smoothstep(14.,62.,length((uv-v)/delta));
+  if(motionWeight==0.)return result;
   vec4 old=textureLod(previousStreet,uv,0.);
   float depthError=abs(old.a-p.w);
   float support=plant?.124+.027*p.w:.021+.01*p.w;
@@ -54,9 +58,13 @@ const resolve=`
     coverage+=weight.x*weight.y*(1.-smoothstep(support*.76,support*1.4,difference));
     nearest=min(nearest,difference);
    }
-   if(coverage<.015)return result;
    depthError=nearest;
   }
+  float blend=plant?.827:mix(.374,.817,smoothstep(2.,9.,zNow));
+  blend*=smoothstep(.015,.51,coverage);
+  blend*=1.-smoothstep(support*.46,support,depthError);
+  blend*=motionWeight;
+  if(blend==0.)return result;
 
   // Clip the reprojected colour to this frame's neighbourhood. This
   // rejects newly revealed surfaces and bounds changing shadows.
@@ -66,13 +74,8 @@ const resolve=`
   vec3 d=textureLod(source,v-vec2(0.,delta.y),0.).rgb;
   vec3 lo=min(rgb,min(min(a,b),min(c,d)));
   vec3 hi=max(rgb,max(max(a,b),max(c,d)));
-  float motion=length((uv-v)/delta);
   vec3 clean=mix(old.rgb,recover(uv),plant?.353:.865);
   vec3 prior=clamp(clean,lo*.72-.006,hi*1.04+.006);
-  float blend=plant?.827:mix(.374,.817,smoothstep(2.,9.,zNow));
-  blend*=smoothstep(.015,.51,coverage);
-  blend*=1.-smoothstep(support*.46,support,depthError);
-  blend*=1.-smoothstep(14.,62.,motion);
   return vec4(mix(rgb,prior,blend),zNow);
  }
 `;

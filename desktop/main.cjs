@@ -54,9 +54,15 @@ function installSessions() {
   const {createTraceHost}=require('./host-trace.cjs');
   traceHost=createTraceHost(app.isPackaged?process.resourcesPath:path.resolve(__dirname,'..'));
   handle('shoujo:town-light',(x,y,z)=>traceHost.trace(x,y,z));
-  const {createRayHost}=require('./host-rays.cjs');
-  rayHost=createRayHost(app.isPackaged?process.resourcesPath:path.resolve(__dirname,'..'));
-  handle('shoujo:town-rays',(area,camera)=>rayHost.trace(area,camera));
+  const {createGpuRayHost}=require('./host-rays.cjs');
+  rayHost=createGpuRayHost(app.isPackaged?process.resourcesPath:path.resolve(__dirname,'..'),
+    require('electron').sharedTexture,()=>{
+      // Recheck the requesting main document immediately before transfer.
+      if(!lifecycle?.allows(false)||!win||win.isDestroyed())return;
+      const frame=win.webContents.mainFrame;
+      if(frame&&gameDocument(frame.url))return frame;
+    });
+  handle('shoujo:town-rays',rayHost.trace);
   handle('shoujo:select-models',(action,services)=>models.select(action,services));
   handle('shoujo:model',p=>models.run(p));
   handle('shoujo:model-profiles',()=>profiles.list());
@@ -228,7 +234,7 @@ function launch() {
   for (const ev of ['will-navigate','will-frame-navigate','will-redirect','will-attach-webview'])
     wc.on(ev,e=>e.preventDefault());
   wc.on('did-start-navigation',d=>{
-    if (d?.isMainFrame && !d.isSameDocument) {models.reset();files.cancelSelection();}
+    if (d?.isMainFrame && !d.isSameDocument) {models.reset();files.cancelSelection();rayHost.stop();}
   });
   wc.on('preload-error',()=>{
     log.write('preload-error','preload');failStartup('preload');

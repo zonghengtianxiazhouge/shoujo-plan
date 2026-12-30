@@ -1,5 +1,6 @@
 import {rotateWheel,lenses} from './motoring.ts';
 import {ambient,type Daylight} from "./daylight.ts";
+import {hardwareLight} from './hardware-light.ts';
 import {skyGrain,streetRanges,streetSky} from './street-sky.ts';
 import * as T from 'three';
 
@@ -51,6 +52,27 @@ export const townLights=T.ShaderChunk.lights_fragment_begin.replace(
  "directionalLightShadow.shadowIntensity",
  "directionalLightShadow.shadowIntensity * sunCoverage( vDirectionalShadowCoord[ i ] )"
 );
+// Keep the live sun shadow (including feet, traffic and moving doors). A
+// static DXR hit may occlude more of the sun, never restore a blocked ray.
+const surveyLights='float liveSun=1.;\n'+townLights.replace(
+ /(directLight\.color \*= )([^;]*getShadow\( directionalShadowMap\[[^;]+);/,
+ 'liveSun = $2; directLight.color *= liveSun;'
+);
+const survey=`
+ #define TOWN_DXR
+ flat in float fixedLot;
+ uniform float streetGI;
+ ${hardwareLight}
+ float surveyWeight(float distanceToEye){
+  if(streetQuality<.5||streetGI<.5||raySize==0)return 0.;
+  return fixedLot*(1.-smoothstep(48.,72.,distanceToEye));
+ }
+ vec3 surveyedPane(vec3 point,vec3 fallback,float weight){
+  if(weight<=0.)return fallback;
+  vec4 pane=projectedLight(rayReflection,point);
+  return mix(fallback,pane.rgb,pane.a*weight);
+ }
+`;
 export const sunCoverage=`
  float sunCoverage(vec4 coord){
   vec2 edge=abs(coord.xy/coord.w-.5);
@@ -105,10 +127,33 @@ const coats=`
  float bounce=.021;
  float aperture=skyReach(site,N,dist);
  vec3 cover=mix(vec3(.808,.94,1.093),vec3(1.),smoothstep(.28,.934,aperture));
- outgoingLight*=cover*(aperture+.062);
+ vec3 skyGrade=cover*(aperture+.062);
+ outgoingLight*=skyGrade;
  float fill=0.;
  if(dist<72.)outgoingLight+=D*illumination(site,N,dusk,wet,fill).rgb*(1.-smoothstep(45.,72.,dist));
  int kind=int(finish+.5);
+ vec3 contact=mix(vec3(.064,.082,.166),vec3(1.),softShadows(site,N,dist,fill));
+ #ifdef TOWN_DXR
+  float traced=surveyWeight(dist);
+  // The undeformed wall, timber, roof, paving and yard finishes in the
+  // original town survey. Exclude foliage, moving water and emissive signs.
+  bool masonry=(kind>=0&&kind<=3)||(kind>=6&&kind<=11)||kind==13;
+  if(traced>0.&&(masonry||kind==31||kind==33||kind==48||kind==52)){
+   float visibility;
+   vec4 incident=projectedLight(rayDiffuse,site,true,visibility);
+   float weight=traced*incident.a;
+   if(visibility>=0.){
+    float lost=max(0.,liveSun-visibility)/max(.0001,liveSun);
+    outgoingLight-=weight*lost*reflectedLight.directDiffuse*skyGrade;
+   }
+   // Replace only Lambert's hemisphere. The integral already includes
+   // static occlusion; cancel the final contact multiplier for it alone.
+   // The original coat, moving feet, task lamps and wet pass stay live.
+   vec3 bounceLight=incident.rgb*D*(1.12*footVisibility(site,N,dist))/contact;
+   outgoingLight+=.83*weight*(bounceLight-reflectedLight.indirectDiffuse*skyGrade);
+   bounce*=1.-.83*weight;
+  }
+ #endif
  // Verified once per shared geometry on installation. The generic shader
  // keeps every branch for mixed or newly introduced materials.
  #if defined(COAT_TOWN)
@@ -145,6 +190,9 @@ const coats=`
   vec3 glazing=mix(vec3(.039,.068,.089),vec3(.278,.522,.722),sky);
   float sheen=.071+.129*smoothstep(.24,.737,abs(r.x-r.z));
   if(dist<32.)glazing=reflected(site,r,glazing,1.486);
+  #ifdef TOWN_DXR
+   glazing=surveyedPane(site,glazing,traced);
+  #endif
   outgoingLight=mix(outgoingLight*.56,glazing,(.483+.297*fresnel+sheen));
   outgoingLight+=.026*(.5+grain(p*vec2(.899,31.))*.25)*sky;
   // Opaque pane behind a modelled sash. Let whole rooms light up,
@@ -380,7 +428,7 @@ const coats=`
   float knit=sin(w.x+.713*sin(w.y))*sin(w.y);
   outgoingLight*=1.+knit*.056*clamp(1.-length(fwidth(p))*213.,0.,1.);
  }
- outgoingLight*=mix(vec3(.064,.082,.166),vec3(1.),softShadows(site,N,dist,fill));
+ outgoingLight*=contact;
  if(kind!=7&&kind!=8&&kind!=10&&A.y<.85){
   float floorY=site.y;
   if(site.x>15.9&&site.x<96.1&&site.z< -83.95&&site.z> -98.05)
@@ -396,7 +444,11 @@ const glass=`
  float edge=smoothstep(-.28,.57,ray.y);
  float lead=.5+.5*sin((ray.x+ray.z+ray.y*.6)*24.);
  vec3 cool=mix(vec3(.113,.162,.18)*(1.-.7*dusk),mix(horizon,zenith,.364),edge);
- outgoingLight=reflected(site,ray,cool,1.26)*(.833+lead*.167)+.32*pow(max(0.,dot(ray,normalize(aim))),136.);
+ vec3 pane=reflected(site,ray,cool,1.26);
+ #ifdef TOWN_DXR
+  pane=surveyedPane(site,pane,surveyWeight(length(cameraPosition-site)));
+ #endif
+ outgoingLight=pane*(.833+lead*.167)+.32*pow(max(0.,dot(ray,normalize(aim))),136.);
  diffuseColor.a=.134+.381*f+.102*edge;
  if(frontPlane.w>0.&&abs(dot(frontPlane.xy,site.xz)+frontPlane.z)<.033&&abs(dot(frontPlane.xy,n.xz))>.995){
    vec4 q=frontProject*vec4(site,1.);
@@ -465,6 +517,12 @@ export function ink(kind:string,clock:{value:number},axis:{value:T.Vector3},day:
  m.onBeforeCompile=s=>{
   Object.assign(s.uniforms,day.uniforms);s.uniforms.tick=clock;s.uniforms.aim=axis;
   if(controls)s.uniforms.motor=controls;
+  // Only fixed plans can use the native triangle survey. The moving doors
+  // and train glass are ordinary meshes. Stationary panes are instanced.
+  const traced=day.street?.hardware&&!controls&&(
+   kind==='architecture'&&(s.batching||s.instancing||s.defines?.COAT_LAND)||
+   kind==='Glass'&&s.instancing);
+  if(traced)Object.assign(s.uniforms,day.street.uniforms);
   // The canopy batches in grove.ts are placed with translation and yaw
   // only. Read the first and fourth columns of Three's matrix texture;
   // the other two are exact copies/sign flips, including after wind and LOD.
@@ -480,6 +538,7 @@ export function ink(kind:string,clock:{value:number},axis:{value:T.Vector3},day:
     #endif
    `);
   s.vertexShader=`
+    ${traced?'flat out float fixedLot;':''}
     ${controls?'uniform vec4 motor; varying float cabinZ;':''}
     ${people?'uniform vec3 lead;varying float coverage;':''}
     uniform float tick;
@@ -497,6 +556,17 @@ export function ink(kind:string,clock:{value:number},axis:{value:T.Vector3},day:
    #else
      site=(modelMatrix*vec4(transformed,1.)).xyz;
    #endif
+   ${traced?`
+    // All ground-level fixtures and road batches have zero-height anchors.
+    // Crossing booms are raised, and saloon doors ride a moving parent.
+    #ifdef USE_BATCHING
+     fixedLot=all(equal(modelMatrix[3].xyz,vec3(0.)))&&batchingMatrix[3].y==0.?1.:0.;
+    #elif defined(USE_INSTANCING)
+     fixedLot=${kind==='Glass'?'1.':'instanceMatrix[3].y==0.?1.:0.'};
+    #else
+     fixedLot=modelMatrix[3].y==0.?1.:0.;
+    #endif
+   `:''}
    #ifndef CROWD_BAND
    if(finish>=51.&&finish<52.){
     float phase=fract(finish);
@@ -549,7 +619,8 @@ export function ink(kind:string,clock:{value:number},axis:{value:T.Vector3},day:
    ${ambient}
    ${sky||distant?scatter:''}
    ${distant?streetRanges:'uniform float streetQuality;'}
-  `+s.fragmentShader.replace('#include <lights_fragment_begin>',townLights).replace('#include <opaque_fragment>',`
+   ${traced?survey:''}
+  `+s.fragmentShader.replace('#include <lights_fragment_begin>',traced?surveyLights:townLights).replace('#include <opaque_fragment>',`
    ${sky?`
    if(streetQuality>.5)discard;
    float churn=.165*vapour(site*.29)+.124*vapour(site*.852)+.097*vapour(site*2.27);

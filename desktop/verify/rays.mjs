@@ -1,5 +1,6 @@
-// Windows x64 after desktop:stage. Probe the same host used by the isolated
-// client. A fallback, short read or empty light plane must fail this check.
+// Offline inspection before native denoising. The player shares textures
+// instead of reading pixels back. Use gpu-rays.mjs for that path.
+// A fallback, short read or empty light plane must fail this check.
 import assert from 'node:assert/strict';
 import {resolve} from 'node:path';
 import {parseArgs} from 'node:util';

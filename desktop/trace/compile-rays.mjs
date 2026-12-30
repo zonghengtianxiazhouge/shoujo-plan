@@ -19,12 +19,13 @@ const shared=(skyGrain+atmosphere)
  .replace(/const vec4 banks\[bankCount\]=vec4\[bankCount\]\(([\s\S]*?)\);/,'static const vec4 banks[bankCount]={$1};')
  .replace(/\b(vec[234]|fract|mix|inversesqrt)\b/g,key=>types[key]);
 await using temp=await temporary('ray-sky-');
-const result=join(temp.path,'RayView.dxil');
-const output=join(dir,'RayView.dxil');
 await writeFile(join(temp.path,'RayAtmosphere.hlsli'),shared);
-execFileSync(values.dxc,['-T','cs_6_5','-E','main','-O3','-Qstrip_debug','-Qstrip_reflect',
- '-I',temp.path,'-Fo',result,join(dir,'RayView.hlsl')],{windowsHide:true,stdio:'inherit'});
-const bytes=await readFile(result);
-if(values.check){
- if(!bytes.equals(await readFile(output)))throw Error('RayView.dxil is out of date');
-}else await writeFile(output,bytes);
+for(const shader of ['RayView','RayFilter']){
+ const result=join(temp.path,shader+'.dxil'),output=join(dir,shader+'.dxil');
+ execFileSync(values.dxc,['-T','cs_6_5','-E','main','-O3','-Qstrip_debug','-Qstrip_reflect',
+  '-I',temp.path,'-Fo',result,join(dir,shader+'.hlsl')],{windowsHide:true,stdio:'inherit'});
+ const bytes=await readFile(result);
+ if(values.check){
+  if(!bytes.equals(await readFile(output)))throw Error(shader+'.dxil is out of date');
+ }else await writeFile(output,bytes);
+}

@@ -38,6 +38,7 @@ export async function buildTrace(stage){
     "/resource:survey.bin,survey","/resource:lamps.bin,lamps","/resource:"+join(dir,"sky.ptx")+",sky",
     "/resource:housing.txt,housing","/resource:campus.txt,campus","/resource:mill.txt,mill",
     "/resource:"+join(dir,"RayView.dxil")+",view",
+    "/resource:"+join(dir,"RayFilter.dxil")+",filter",join(dir,"RaySurface.cs"),
     "/reference:System.Drawing.dll",join(dir,"RayDevice.cs"),join(dir,"RayScene.cs"),join(dir,"RayFrame.cs"),
-    join(dir,"RayTextures.cs"),join(dir,"TownLight.cs"),join(dir,"Cuda.cs")],{cwd:stage,windowsHide:true,stdio:"inherit"});
+    join(dir,"RayTextures.cs"),join(dir,"RayMaps.cs"),join(dir,"TownLight.cs"),join(dir,"Cuda.cs")],{cwd:stage,windowsHide:true,stdio:"inherit"});
 }

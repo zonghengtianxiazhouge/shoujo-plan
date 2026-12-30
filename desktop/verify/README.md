@@ -51,6 +51,13 @@ node desktop/verify/trace.mjs --exe "desktop/release/win-unpacked/resources/Town
 
 从当前包取地图地点，在独立进程中分别跑强制 CPU 和自动后端。首包单列，随后每处重复三轮，比较完整体积的每个字节。此项包含进程管道、体素化、光线首交与回读；不含 Electron 绘制或显示。无 NVIDIA 显卡时去掉 `--require-cuda` 可以验证回退，但不能作为 CUDA 成绩。
 
+用支持 DXR 的 Windows 实机核对极致档。第一条只检查三个区域的原生光照与距离，允许读取像素。第二条通过已有客户端和隔离资料目录进入自由探索，行走并转动镜头超过 100° 再转回，检查共享页上传、显卡完成信号、间接光、开关和正常退出。显示器实际呈现的帧数仍需另测。
+
+```powershell
+node desktop/verify/rays.mjs --directory "desktop/release/win-unpacked/resources"
+node desktop/verify/gpu-rays.mjs --exe "desktop/release/win-unpacked/少女计划.exe"
+```
+
 ## 翻页停顿
 
 样本由当前客户端共用的造档工具现场生成，不依赖历史档案。用 `node desktop/verify/folio-performance.mjs --hd --out dist/folio-hd` 单独测 Windows 试玩包，`--exe` 可指定另一个完整目录中的 EXE；默认 1280 × 720，`--hd` 为 1920 × 1080。比较两版时同机、同尺寸、分开运行，使用不同输出目录，关闭录屏。

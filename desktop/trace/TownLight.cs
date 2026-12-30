@@ -101,6 +101,11 @@ static class TownLight {
     }
 
     static void Main(string[] args) {
+        if(args.Length==1 && (args[0]=="--gpu-campus" || args[0]=="--gpu-housing" || args[0]=="--gpu-mill")) {
+            try { RayFrame.Run(args[0].Substring(6),true); }
+            catch (Exception e) { Console.Error.WriteLine(e.GetType().Name);Environment.ExitCode=1; }
+            return;
+        }
         if (args.Length==1 && (args[0]=="--campus" || args[0]=="--housing" || args[0]=="--mill")) {
             try { RayFrame.Run(args[0].Substring(2)); }
             catch (Exception e) { Console.Error.WriteLine(e.GetType().Name);Environment.ExitCode=1; }

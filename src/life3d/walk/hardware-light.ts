@@ -1,176 +1,15 @@
-import {
- DataTexture,GLSL3,HalfFloatType,Matrix4,NearestFilter,NoBlending,RedFormat,ShaderMaterial,Vector3,
- WebGLRenderTarget,type Color,type PerspectiveCamera,type Texture,type WebGLRenderer,
-} from 'three';
-import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
-import {desktopBridge} from '../../adapters/desktop-client.ts';
+import {Matrix4,Vector3,Vector4,type Color,type PerspectiveCamera,type Texture,type WebGLRenderer} from 'three';
+import {desktopBridge,type RayExposure} from '../../adapters/desktop-client.ts';
 import type {houseSwitch} from './house-light.ts';
+import {RayAtlas,atlasLayout,releaseExposure,validExposure,worldWidth,worldHeight} from './ray-atlas.ts';
+
+export {hardwareLight} from './ray-projection.ts';
 
 type Habitat='housing'|'campus'|'mill';
-export type RaySky=ReturnType<typeof houseSwitch>&{dusk:{value:number};wet:{value:number};horizon:{value:Color};zenith:{value:Color}};
+export type RaySky=ReturnType<typeof houseSwitch>&{
+ dusk:{value:number};wet:{value:number};horizon:{value:Color};zenith:{value:Color};lead?:{value:Vector3};
+};
 type Lamps={beam:{value:Color};skyUpper:{value:Color};skyLower:{value:Color}};
-
-const denoise=`
- uniform sampler2D image,light,reflection,sunlight;
- uniform int scale;
- uniform float samples;
- layout(location=0)out vec4 indirect;
- layout(location=1)out vec4 reflectedScene;
- layout(location=2)out float transmission;
- vec3 octNormal(vec2 xy){
-  xy=xy*2.-1.;
-  vec3 n=vec3(xy,1.-abs(xy.x)-abs(xy.y));
-  n.xy+=mix(vec2(-1.),vec2(1.),lessThan(n.xy,vec2(0.)))*max(0.,-n.z);
-  return normalize(n);
- }
- vec3 surface(ivec2 p,int h){
-  return octNormal(vec2(texelFetch(image,p,0).a,texelFetch(image,p+ivec2(0,h),0).a));
- }
- void main(){
-  ivec2 xy=ivec2(gl_FragCoord.xy),size=textureSize(image,0);
-  size.y/=3;
-  if(scale==0){
-   vec3 irradiance=texelFetch(image,xy,0).rgb,mirror=texelFetch(image,xy+ivec2(0,size.y),0).rgb;
-   uvec4 bits=uvec4(round(texelFetch(image,xy+ivec2(0,2*size.y),0)*255.));
-   vec2 z=unpackHalf2x16(bits.x|(bits.y<<8)|(bits.z<<16)|(bits.w<<24));
-   indirect=vec4(irradiance*irradiance*4.,z.x);
-   // Positive values are independent glass depths. The two negative
-   // intervals encode glossy and matte sunlight on an opaque surface.
-   transmission=z.y>=0.?-1.:clamp(-z.y-(z.y< -2.5?3.:1.),0.,1.);
-   reflectedScene=vec4(mirror*mirror*4.,z.y>=0.?z.y:z.y< -2.5?0.:z.x);
-   return;
-  }
-  indirect=texelFetch(light,xy,0);
-  reflectedScene=texelFetch(reflection,xy,0);
-  transmission=texelFetch(sunlight,xy,0).r;
-  vec2 z=vec2(indirect.a,reflectedScene.a);
-  if(max(z.x,z.y)<.01)return;
-  vec3 normal=surface(xy,size.y);
-  vec3 illumination=vec3(0.),lobe=vec3(0.);
-  vec2 count=vec2(0.);
-  vec2 penumbra=vec2(0.);
-  for(int i=-2;i<=2;i++)for(int j=-2;j<=2;j++){
-   ivec2 q=clamp(xy+ivec2(i,j)*scale,ivec2(0),size-1);
-   vec4 a=texelFetch(light,q,0),b=texelFetch(reflection,q,0);
-   vec2 depth=vec2(a.a,b.a);
-   vec2 edge=abs(depth-z)/(.0031+z*.0023*float(scale));
-   float likeness=max(0.,dot(normal,surface(q,size.y)));
-   vec2 support=vec2(pow(likeness,9.),pow(likeness,24.));
-   // Behind a glass sash the diffuse normal belongs to the room.
-   if(abs(z.x-z.y)>.08)support.y=1.;
-   vec2 w=exp(-.54*float(i*i+j*j)-edge)*support*step(vec2(.01),depth);
-   illumination+=a.rgb*w.x;
-   lobe+=b.rgb*w.y;
-   if(scale<=2){
-    float lit=texelFetch(sunlight,q,0).r;
-    if(lit>=0.)penumbra+=vec2(lit,1.)*w.x;
-   }
-   count+=w;
-  }
-  float smoothness=1.-smoothstep(4.,134.,samples);
-  if(transmission>=0.&&penumbra.y>.01)
-   transmission=mix(transmission,penumbra.x/penumbra.y,(.78*smoothness+.06)/float(scale));
-  if(count.x>.01)indirect.rgb=mix(indirect.rgb,illumination/count.x,.43+.54*smoothness);
-  if(count.y>.01){
-   float amount=(.28+.65*smoothness)/(1.+.146*float(scale*scale));
-   reflectedScene.rgb=mix(reflectedScene.rgb,lobe/count.y,amount);
-  }
- }
-`;
-
-// One pixel per native camera ray. Keep the metre depth for both surfaces:
-// the pane and the desk seen through it usually have different depths.
-export const hardwareLight=`
- uniform highp sampler2D rayDiffuse,rayReflection,raySun;
- uniform mat4 rayProject;
- uniform vec3 rayEye;
- uniform float rayConfidence,rayMargin;
- uniform int raySize;
- vec4 projectedLight(sampler2D imageMap,vec3 site,bool direct,out float sun){
-  sun=-1.;
-  if(rayConfidence<=0.)return vec4(0.);
-  vec4 p=rayProject*vec4(site,1.);
-  vec2 uv=(p.xy/max(.01,p.w))*.5+.5;
-  ivec2 size=textureSize(imageMap,0);
-  vec2 padding=vec2(rayMargin,0.);
-  vec2 pixel=uv*(vec2(size)-2.*padding)+padding;
-  vec2 centre=pixel-.5;
-  // The projected depth of the floor can vary by many centimetres within
-  // a pixel. Interpolate reciprocal depth in the ray camera's pixel space,
-  // including while the display camera is turning away from the last trace.
-  vec2 dx=dFdx(centre),dy=dFdy(centre);
-  float det=dx.x*dy.y-dx.y*dy.x;
-  float inv=1./max(.01,p.w);
-  vec2 slope=vec2(dy.y,-dy.x)*dFdx(inv)+vec2(-dx.y,dx.x)*dFdy(inv);
-  slope=abs(det)>.0001?slope/det:vec2(0.);
-  if(p.w<.01||any(lessThanEqual(pixel,vec2(0.)))||any(greaterThanEqual(pixel,vec2(size))))return vec4(0.);
-  vec4 sum=vec4(0.);
-  vec2 visibility=vec2(0.);
-  ivec2 base=ivec2(floor(centre));
-  for(int j=0;j<2;j++)for(int i=0;i<2;i++){
-   ivec2 q=base+ivec2(i,j);
-   if(any(lessThan(q,ivec2(0)))||any(greaterThanEqual(q,size)))continue;
-   vec2 delta=vec2(q)-centre;
-   vec2 w=max(vec2(0.),1.-abs(delta));
-   float depth=1./max(.0001,inv+dot(slope,delta));
-   vec4 sample0=texelFetch(imageMap,q,0);
-   // Half-depth error and the raster centroid of a partly covered pixel.
-   float tol=.0031+.00123*depth+.31*min(.025*depth,abs(depth-p.w));
-   float error=abs(sample0.a-depth);
-   float support=w.x*w.y*(1.-smoothstep(tol,tol*2.73,error))*step(.001,sample0.a);
-   sum+=vec4(sample0.rgb,1.)*support;
-   if(direct){
-    float lit=texelFetch(raySun,q,0).r;
-    if(lit>=0.)visibility+=vec2(lit,1.)*support;
-   }
-  }
-  // The raster pass also captures moving people, trains and cars.
-  if(visibility.y>.073)sun=visibility.x/visibility.y;
-  vec2 travel=abs(pixel-padding-gl_FragCoord.xy);
-  // Recently revealed points may have been hidden behind a post or eave.
-  // Gather only diffuse light on the projected plane. Never borrow a
-  // reflection or direct shadow from another point.
-  if(direct&&sum.a<.6&&abs(det)>.0001&&p.w>.1&&length(travel)>1.){
-   sun=-1.;
-   vec4 gathered=vec4(0.);
-   vec2 dir=vec2(1.,0.);
-   float radius=clamp(.88*float(size.y)*inv,10.,240.);
-   // A spiral avoids repeating a sharp occluder outline at each search radius.
-   for(int k=1;k<=20;k++){
-    dir=mat2(-.737369,.67549,-.67549,-.737369)*dir;
-    float stepSize=1.+radius*float(k*k)*.0025;
-    ivec2 q=ivec2(floor(pixel+dir*stepSize));
-    if(any(lessThan(q,ivec2(0)))||any(greaterThanEqual(q,size)))continue;
-    float predicted=1./max(.0001,inv+dot(slope,vec2(q)-centre));
-    vec4 nearLight=texelFetch(imageMap,q,0);
-    float error=abs(nearLight.a-predicted);
-    float tol=.001+.00065*predicted;
-    if(nearLight.a<.01||error>tol*2.||abs(predicted-p.w)>.91)continue;
-    float w=(1.-smoothstep(tol,tol*2.,error))/(1.+stepSize*.012);
-    gathered+=vec4(nearLight.rgb,1.)*w;
-    if(gathered.a>2.)break;
-   }
-   if(gathered.a>.01){
-    float blend=(1.-sum.a)*.92*(1.-exp(-1.55*gathered.a));
-    sum+=vec4(gathered.rgb/gathered.a,1.)*blend;
-   }
-  }
-  // An edge of the old camera can bisect a wall in the new view. Fade
-  // only the light contribution, over less than a pixel at rest.
-  vec2 feather=clamp(.6*travel,vec2(.25),max(vec2(.25),.055*vec2(size)));
-  vec2 border=smoothstep(vec2(0.),feather,min(pixel,vec2(size)-pixel));
-  float support=smoothstep(.065,.818,sum.a)*min(border.x,border.y);
-  // The orbit camera translates as it turns. An old reflection belongs
-  // to a particular viewing direction; indirect light tolerates more shift.
-  float alignment=dot(normalize(site-rayEye),normalize(site-cameraPosition));
-  support*=direct?smoothstep(.69,.97,alignment):smoothstep(.95,.999,alignment);
-  return vec4(sum.rgb/max(.001,sum.a),support*rayConfidence);
- }
- vec4 projectedLight(sampler2D imageMap,vec3 site){
-  float unused;
-  return projectedLight(imageMap,site,false,unused);
- }
-`;
 
 export function cameraPacket(width:number,height:number,cam:PerspectiveCamera,sky:RaySky,axis:Vector3,t:Lamps,tick=0,margin=0){
  const m=cam.matrixWorld.elements,proj=cam.projectionMatrix.elements;
@@ -187,13 +26,52 @@ export function cameraPacket(width:number,height:number,cam:PerspectiveCamera,sk
   ...sky.horizon.value.toArray(),bounds.z,...sky.zenith.value.toArray(),bounds.w,
  ];
 }
-type View={clip:Matrix4;position:Vector3;aim:Vector3;sun:Vector3;wet:number;dusk:number;width:number;height:number;margin:number;packet:number[]};
+
+type View={
+ position:Vector3;aim:Vector3;clip:Matrix4;packet:number[];
+ width:number;height:number;margin:number;world:boolean;
+};
+type Chart=View&{row:number;samples:number};
 const switches=[7,11,15,19,31,35,39,43];
-function buffer(){
- const target=new WebGLRenderTarget(1,1,{count:3,type:HalfFloatType,minFilter:NearestFilter,magFilter:NearestFilter,depthBuffer:false});
- target.textures[2]!.format=RedFormat;
- return target;
+
+function sameSky(view:View,packet:number[]){
+ const a=view.packet;
+ return switches.every(i=>a[i]===packet[i])&&Math.abs(a[23]!-packet[23]!)<.12&&
+  Math.abs(a[27]!-packet[27]!)<.1&&Math.hypot(a[20]!-packet[20]!,a[21]!-packet[21]!,a[22]!-packet[22]!)<.12;
 }
+export type Obstructed=(x:number,y:number,z:number,margin:number)=>boolean;
+function worldPacket(view:number[],p:Vector3,blocked?:Obstructed,adjacent?:number[]){
+ // The four horizontal faces sit on the same camera arm as the player.
+ // Keep the basis frozen until the anchor moves. A wall can shorten any
+ // arm independently. The upward and downward faces share the pivot.
+ const data=view.slice();
+ data[0]=worldWidth;data[1]=worldHeight;p.toArray(data,4);
+ const length=Math.hypot(view[8]!,view[10]!)||1;
+ const x=adjacent?(adjacent[8]!-adjacent[10]!)*Math.SQRT1_2:view[8]!/length;
+ const z=adjacent?(adjacent[8]!+adjacent[10]!)*Math.SQRT1_2:view[10]!/length;
+ const radius=Math.min(6,Math.hypot(p.x-view[4]!,p.z-view[6]!));
+ function arm(dx:number,dz:number){
+  if(blocked)for(let d=.172;d<radius+.068;d+=.072){
+   if(blocked(p.x-d*dx,p.y,p.z-d*dz,.118))return d-.135;
+  }
+  return radius;
+ }
+ // Projection axes aren't used in a surround query. Send horizontal
+ // right and back, and the four reach distances in the unused entries.
+ data[8]=x;data[9]=arm(x,z);data[10]=z;
+ data[12]=arm(-x,-z);data[13]=adjacent?-adjacent[13]!:1;data[14]=arm(-z,x);
+ data[16]=-z;data[17]=arm(z,-x);data[18]=x;
+ return data;
+}
+
+function refreshWorld(layout:number[],packet:number[]){
+ // Reuse the same eyes, even after a turn. Only the environment changes.
+ const next=packet.slice();
+ next[0]=layout[0]!;next[1]=layout[1]!;
+ for(let i=4;i<20;i++)if(i%4!==3)next[i]=layout[i]!;
+ return next;
+}
+
 function status(canvas:HTMLCanvasElement,label:''|'loading'|'DXR'|'updating'|'unavailable'){
  if(!canvas.dataset||(canvas.dataset.radiance??'')===label)return;
  if(label)canvas.dataset.radiance=label;else delete canvas.dataset.radiance;
@@ -201,124 +79,182 @@ function status(canvas:HTMLCanvasElement,label:''|'loading'|'DXR'|'updating'|'un
 }
 
 export class HardwareLight{
- // Preloading the title's map doesn't need the desktop light service.
  get query(){return desktopBridge()?.townRays;}
  readonly uniforms={
   rayDiffuse:{value:null as Texture|null},rayReflection:{value:null as Texture|null},raySun:{value:null as Texture|null},
   rayProject:{value:new Matrix4()},rayEye:{value:new Vector3()},rayConfidence:{value:0},rayMargin:{value:0},
+  rayBasis:{value:[new Vector4(),new Vector4()]},rayArms:{value:[new Vector4(),new Vector4()]},
+  rayChart:{value:new Vector3()},rayWorld:{value:[new Vector4(0,0,0,-1),new Vector4(0,0,0,-1)]},
  };
+ private atlas=new RayAtlas();
+ private cameras:Chart[]=[];
+ private worlds:Chart[]=[];
  private pending=false;
  private area:Habitat|undefined;
  private generation=0;
  private failed=false;
- private response:{view:View;bytes:Uint8Array}|undefined;
- private view:View|undefined;
- private frame=new DataTexture();
- private u={image:{value:this.frame},scale:{value:0},light:{value:null as Texture|null},
-  reflection:{value:null as Texture|null},sunlight:{value:null as Texture|null},samples:{value:0}};
- private pass=new FullScreenQuad(new ShaderMaterial({
-  uniforms:this.u,glslVersion:GLSL3,blending:NoBlending,depthTest:false,depthWrite:false,
-  vertexShader:'void main(){gl_Position=vec4(position,1.);}',fragmentShader:denoise,
- }));
- private a=buffer();
- private b=buffer();
- private filter(r:WebGLRenderer,view:View,bytes:Uint8Array){
-  const width=view.width+2*view.margin,height=view.height;
-  this.a.setSize(width,height);this.b.setSize(width,height);
-  if(this.frame.image.width!==width||this.frame.image.height!==3*height)this.frame.dispose();
-  this.frame.image={width,height:height*3,data:bytes.subarray(1)};
-  this.frame.needsUpdate=true;
-  this.u.samples.value=bytes[0]!;
-  const last=r.getRenderTarget();
-  try{
-   let input=this.a;
-   for(const scale of [0,1,2,4,8]){
-    const target=input===this.a?this.b:this.a;
-    this.u.scale.value=scale;
-    this.u.light.value=scale?input.texture:null;
-    this.u.reflection.value=scale?input.textures[1]!:null;
-    this.u.sunlight.value=scale?input.textures[2]!:null;
-    r.setRenderTarget(target);this.pass.render(r);
-    input=target;
-   }
-   this.uniforms.rayDiffuse.value=input.texture;
-   this.uniforms.rayReflection.value=input.textures[1]!;
-   this.uniforms.raySun.value=input.textures[2]!;
-   this.uniforms.rayProject.value.copy(view.clip);
-   this.uniforms.rayEye.value.copy(view.position);
-   this.uniforms.rayMargin.value=view.margin;
-   this.view=view;
-  }finally{r.setRenderTarget(last);}
- }
+ private response:{view:View;exposure:RayExposure}|undefined;
  private look=new Vector3();
- update(r:WebGLRenderer,cam:PerspectiveCamera,area:Habitat|undefined,sky:RaySky,axis:Vector3,t:Lamps,tick=0){
+ private anchor=new Vector3();
+ private focusCount=0;
+ private lastSize='';
+ private discard(){
+  const reply=this.response;
+  this.response=undefined;
+  if(reply)releaseExposure(reply.exposure);
+ }
+ private resetCharts(){
+  this.cameras=[];this.worlds=[];this.focusCount=0;
+  this.uniforms.rayConfidence.value=0;
+  for(const origin of this.uniforms.rayWorld.value)origin.w=-1;
+ }
+ private store(r:WebGLRenderer,layout:ReturnType<typeof atlasLayout>,view:View,exposure:RayExposure){
+  const world=view.world,bank=world?this.worlds:this.cameras;
+  const count=world?layout.cubes:layout.views;
+  const w=world?worldWidth:view.width+view.margin*2,h=world?worldHeight:view.height;
+  // Keep an earlier, genuinely different view for a turn back. Successive
+  // refinements of the same chart should only replace their own rectangle.
+  const similar=bank.find(a=>world?a.packet[13]===view.packet[13]&&a.position.distanceToSquared(view.position)<.04:
+   a.position.distanceToSquared(view.position)<1.45&&a.aim.dot(view.aim)>.88);
+  const prior=similar??(bank.length>=count?bank.at(-1):undefined);
+  const row=prior?.row??((world?layout.views*view.height:0)+bank.length*h);
+  const out=this.atlas.output;
+  out.setSize(layout.width,layout.height);
+  this.atlas.place(r,exposure,row,w,h);
+  if(prior)bank.splice(bank.indexOf(prior),1);
+  bank.unshift({...view,row,samples:exposure.samples});
+  this.focusCount=world?0:this.focusCount+1;
+  this.uniforms.rayDiffuse.value=out.texture;
+  this.uniforms.rayReflection.value=out.textures[1]!;
+  this.uniforms.raySun.value=out.textures[2]!;
+ }
+ private select(cam:PerspectiveCamera,packet:number[]){
+  let best:Chart|undefined,score=-Infinity;
+  for(const view of this.cameras){
+   if(!sameSky(view,packet))continue;
+   const distance=view.position.distanceToSquared(cam.position),cos=view.aim.dot(this.look);
+   const fit=cos-.048*distance;
+   if(distance<9&&cos>.10&&fit>score){best=view;score=fit;}
+  }
+  const u=this.uniforms;
+  u.rayConfidence.value=best?1:0;
+  if(best){
+   u.rayProject.value.copy(best.clip);u.rayEye.value.copy(best.position);
+   u.rayMargin.value=best.margin;
+   u.rayChart.value.set(best.width+2*best.margin,best.height,best.row);
+  }
+  const worlds=this.worlds.filter(a=>sameSky(a,packet)&&a.position.distanceToSquared(this.anchor)<100);
+  // Prefer the anchor closest to the player for relocation. Within a pair,
+  // sample the side whose eye most closely matches the display camera.
+  const distance=(chart:Chart)=>chart.position.distanceToSquared(this.anchor);
+  const gap=(chart:Chart)=>{
+   const p=chart.packet,x=p[8]!,z=p[10]!;
+   const dx=chart.position.x-cam.position.x,dz=chart.position.z-cam.position.z;
+   const ax=dx*x+dz*z,az=-dx*z+dz*x;
+   return Math.min((ax-p[9]!)**2+az*az,(ax+p[12]!)**2+az*az,
+    ax*ax+(az-p[14]!)**2,ax*ax+(az+p[17]!)**2);
+  };
+  worlds.sort((a,b)=>distance(a)-distance(b)||gap(a)-gap(b));
+  u.rayWorld.value.forEach((o,i)=>{
+   const chart=worlds[i];
+   if(!chart){o.w=-1;return;}
+   o.set(chart.position.x,chart.position.y,chart.position.z,chart.row);
+   const p=chart.packet,x=p[8]!,z=p[10]!;
+   const dx=chart.position.x-cam.position.x,dz=chart.position.z-cam.position.z;
+   const across=x*dx+z*dz,back=-z*dx+x*dz;
+   const first=across>0?0:1,second=back>0?4:5;
+   const aligned=Math.abs(across)>Math.abs(back);
+   u.rayBasis.value[i]!.set(x,z,aligned?first:second,aligned?second:first);
+   u.rayArms.value[i]!.set(p[9]!,p[12]!,p[14]!,p[17]!);
+  });
+  return {best,world:worlds[0],other:worlds[1]};
+ }
+ private capture(area:Habitat,view:View,query:NonNullable<HardwareLight['query']>){
+  const id=this.generation;
+  this.pending=true;
+  void query(area,view.packet,view.world).then(exposure=>{
+   if(exposure==='busy')return;
+   if(id!==this.generation){if(exposure)releaseExposure(exposure);return;}
+   if(!exposure||!validExposure(exposure,view.packet[0]!*view.packet[1]!)){
+    this.failed=true;
+    if(exposure)releaseExposure(exposure);
+    return;
+   }
+   this.response={view,exposure};
+  }).catch(()=>{if(id===this.generation)this.failed=true;})
+   .finally(()=>{if(id===this.generation)this.pending=false;});
+ }
+ update(r:WebGLRenderer,cam:PerspectiveCamera,area:Habitat|undefined,sky:RaySky,axis:Vector3,t:Lamps,tick=0,blocked?:Obstructed){
   const canvas=r.domElement,{width,height}=canvas,query=this.query;
   if(!query)return false;
-  if(area!==this.area){
-   this.clear();this.area=area;
-  }
+  if(area!==this.area){this.clear();this.area=area;}
   if(!area){status(canvas,'');return false;}
-  if(!width||!height){this.uniforms.rayConfidence.value=0;return false;}
-  const limit=Math.min(8192,r.capabilities.maxTextureSize,Math.floor(9437184/height));
-  if(this.failed||width>limit||height>8192||height*3>r.capabilities.maxTextureSize){
+  if(!width||!height){this.discard();this.uniforms.rayConfidence.value=0;return false;}
+  const max=r.capabilities.maxTextureSize;
+  const limit=Math.min(8192,max,Math.floor(9437184/height));
+  if(this.failed||width>limit||height>8192||height*3>max){
+   this.discard();
    this.uniforms.rayConfidence.value=0;
    status(canvas,'unavailable');
    return false;
   }
-  // Reserve peripheral hits for a pan within the native reply budget.
-  // On large displays give the visible pixels priority over the margin.
   const margin=Math.floor(Math.min(width/8,(limit-width)/2));
+  const layout=atlasLayout(width+2*margin,height,max);
+  const size=width+'x'+height;
+  if(size!==this.lastSize){this.resetCharts();this.lastSize=size;}
+  cam.getWorldDirection(this.look);
+  this.anchor.copy(cam.position);
+  if(sky.lead&&sky.lead.value.distanceToSquared(cam.position)<100){
+   this.anchor.copy(sky.lead.value);this.anchor.y=cam.position.y;
+  }
+  const packet=cameraPacket(width,height,cam,sky,axis,t,tick,margin);
   const reply=this.response;
   if(reply){
    this.response=undefined;
-   if(reply.view.width===width&&reply.view.height===height)this.filter(r,reply.view,reply.bytes);
+   const {view,exposure}=reply;
+   try{
+    if(view.width===width&&view.height===height&&sameSky(view,packet)&&(!view.world||layout.cubes))
+     this.store(r,layout,view,exposure);
+   }catch{
+    // An interrupted import may leave only part of a chart written.
+    this.failed=true;this.resetCharts();status(canvas,'unavailable');
+    return false;
+   }finally{releaseExposure(exposure);}
   }
-  const view=this.view;
-  // Synchronise the final eye pose before reading either matrix. lookAt()
-  // may have moved the camera since the last displayed frame.
-  cam.getWorldDirection(this.look);
-  const packet=cameraPacket(width,height,cam,sky,axis,t,tick,margin);
-  // An accepted frame establishes the backend for this area and size.
-  // A new camera pose can invalidate its lighting without restarting DXR.
-  const ready=!!view&&view.width===width&&view.height===height;
-  // At street FOV even a 45° pan still shares walls and ground. Keep the
-  // 3 m parallax limit and reject off-screen or occluded hits in projectedLight.
-  const overlap=ready&&
-   switches.every(i=>view.packet[i]===packet[i])&&
-   Math.abs(view.dusk-sky.dusk.value)<.12&&Math.abs(view.wet-sky.wet.value)<.1&&
-   view.sun.distanceToSquared(axis)<3.6&&view.position.distanceToSquared(cam.position)<9&&view.aim.dot(this.look)>.5;
-  this.uniforms.rayConfidence.value=overlap?1:0;
-  status(canvas,overlap?'DXR':ready?'updating':'loading');
-  // Stop transferring identical full-size buffers once the native history
-  // has converged. A camera, light or switch change resumes it immediately.
-  const settled=overlap&&this.u.samples.value===255&&
-   packet.every((v,i)=>Math.abs(v-view.packet[i]!)<=(i===2||i===3?.001:i<20?.00002:.0005));
-  if(!settled&&!this.pending){
-   const exposure={clip:new Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse),
-    position:cam.position.clone(),aim:this.look.clone(),sun:axis.clone(),wet:sky.wet.value,dusk:sky.dusk.value,width,height,margin,packet};
-   const id=this.generation;
-   this.pending=true;
-   void query(area,packet).then(bytes=>{
-    if(id!==this.generation||bytes==='busy')return;
-    if(!bytes||bytes.length!==12*(width+2*margin)*height+1||!bytes[0]){this.failed=true;return;}
-    this.response={view:exposure,bytes};
-   }).catch(()=>{
-    if(id===this.generation)this.failed=true;
-   }).finally(()=>{if(id===this.generation)this.pending=false;});
+  const {best,world,other}=this.select(cam,packet);
+  const ready=!!(this.cameras.length||this.worlds.length);
+  const covered=!!(world||best);
+  status(canvas,covered?'DXR':ready?'updating':'loading');
+  // The full-density camera and the surrounding world have independent
+  // history. Alternate on long runs so neither can starve the other.
+  const settled=best?.samples===255&&packet.every((v,i)=>
+   Math.abs(v-best.packet[i]!)<=(i===2||i===3?.001:i<20?.00002:.0005));
+  const relocate=!world||world.position.distanceToSquared(this.anchor)>3.24;
+  // At rest fill the other bank with the four diagonal views. On the move
+  // both banks are instead devoted to successive positions along the route.
+  const paired=world&&other&&world.position.distanceToSquared(other.position)<.04;
+  const diagonal=world&&!paired&&layout.cubes>1&&world.position.distanceToSquared(this.anchor)<.09&&
+   Math.hypot(cam.position.x-this.anchor.x,cam.position.z-this.anchor.z)>.4&&(this.focusCount>=2||settled);
+  const update=paired&&other.samples<world.samples?other:world;
+  const changed=update&&update.packet.some((v,i)=>i>=20&&Math.abs(v-packet[i]!)>.004);
+  const refine=update&&(update.samples<16||changed)&&(this.focusCount>=5||settled);
+  const surround=layout.cubes>0&&(!ready||this.focusCount>0||settled)&&!!(relocate||refine||diagonal);
+  if(!this.pending&&(surround||!settled)){
+   const position=(surround?(relocate?this.anchor:update!.position):cam.position).clone();
+   const film=!surround?packet:relocate?worldPacket(packet,position,blocked):
+    diagonal?worldPacket(packet,position,blocked,world!.packet):refreshWorld(update!.packet,packet);
+   this.capture(area,{position,width,height,margin,world:surround,aim:this.look.clone(),
+    clip:new Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse),packet:film},query);
   }
-  return overlap;
+  return covered;
  }
  clear(){
   this.generation++;
   this.failed=this.pending=false;
-  this.view=this.response=undefined;this.area=undefined;
-  this.uniforms.rayConfidence.value=0;
+  this.discard();this.area=undefined;this.lastSize='';
+  this.resetCharts();
   this.uniforms.rayDiffuse.value=this.uniforms.rayReflection.value=this.uniforms.raySun.value=null;
-  this.frame.dispose();this.frame.image={width:1,height:1,data:null};
-  this.a.dispose();this.b.dispose();
+  this.atlas.clear();
  }
- dispose(){
-  this.clear();
-  this.pass.material.dispose();this.pass.dispose();
- }
+ dispose(){this.clear();this.atlas.disposePass();}
 }
