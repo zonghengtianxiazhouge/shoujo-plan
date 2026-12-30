@@ -4,6 +4,8 @@ RaytracingAccelerationStructure scene : register(t0);
 StructuredBuffer<uint4> triangles : register(t1);
 ByteAddressBuffer records : register(t2);
 ByteAddressBuffer palette : register(t3);
+Texture2D<float4> images[] : register(t4);
+SamplerState tileFilter : register(s0);
 RWByteAddressBuffer frame : register(u0);
 RWByteAddressBuffer previous : register(u1);
 RWByteAddressBuffer history : register(u2);
@@ -11,8 +13,13 @@ RWByteAddressBuffer history : register(u2);
 cbuffer Camera : register(b0) {
     float4 film, eye, across, up, forward, solar, direct, sky, earth, horizon, zenith;
     float2 windKm;
+    float surround,sharedSurface;
+    float firstRow;
 }
-#define ROOT "RootConstants(num32BitConstants=46,b0),SRV(t0),SRV(t1),SRV(t2),SRV(t3),UAV(u0),UAV(u1),UAV(u2)"
+#define ROOT "RootConstants(num32BitConstants=49,b0),SRV(t0),SRV(t1),SRV(t2),SRV(t3),UAV(u0),UAV(u1),UAV(u2)," \
+             "DescriptorTable(SRV(t4,numDescriptors=unbounded,flags=DATA_STATIC))," \
+             "StaticSampler(s0,filter=FILTER_MIN_MAG_MIP_LINEAR,addressU=TEXTURE_ADDRESS_WRAP," \
+             "addressV=TEXTURE_ADDRESS_WRAP,addressW=TEXTURE_ADDRESS_WRAP)"
 
 #include "RayAtmosphere.hlsli"
 
@@ -46,46 +53,44 @@ float2 projectNormal(float3 n) {
     float2 xy=n.z>=0?n.xy:(1.-abs(n.yx))*float2(n.x<0?-1:1,n.y<0?-1:1);
     return .5+.5*xy;
 }
-// Kinds 1 and 2 use two tightly packed linear channels. Kind 0 is BGRA
-// from GDI+, converted to linear light before interpolation.
-float4 texel(uint at,uint kind) {
-    uint bits=palette.Load(at&~3u);
-    if(kind==0) {
-        float4 s=rgba(bits).bgra;
-        s.rgb=s.rgb*(s.rgb*(s.rgb*.305306011+.682171111)+.012522878);
-        return s;
-    }
-    bits>>=(at&2u)*8;
-    return float4(float2(uint2(bits,bits>>8)&255)/255.,0.,1.);
+// Texture2D decodes BGRA sRGB before filtering. The two packed data
+// channels of normal and surface response maps stay linear.
+float maskAlpha(uint3 table,float2 uv) {
+    float2 p=frac(uv)*table.yz-.5,f=frac(p);
+    int2 lo=int2(floor(p)),size=int2(table.yz);
+    lo+=int2(lo.x<0?size.x:0,lo.y<0?size.y:0);
+    int2 hi=lo+1;
+    hi=int2(hi.x==size.x?0:hi.x,hi.y==size.y?0:hi.y);
+    uint idx=NonUniformResourceIndex(table.x);
+    return lerp(lerp(images[idx].Load(int3(lo,0)).a,images[idx].Load(int3(hi.x,lo.y,0)).a,f.x),
+                lerp(images[idx].Load(int3(lo.x,hi.y,0)).a,images[idx].Load(int3(hi,0)).a,f.x),f.y);
 }
-float4 bilinear(uint3 slot,float2 uv,uint kind) {
-    float2 p=frac(uv)*slot.yz-.5,st=frac(p);
-    int2 xy=int2(floor(p));
-    uint u=xy.x<0?slot.y-1:uint(xy.x),v=xy.y<0?slot.z-1:uint(xy.y);
-    uint right=(u+1>=slot.y)?0:u+1,above=(v+1>=slot.z)?0:v+1;
-    uint stride=kind==0?4:2;
-    uint r=slot.x+stride*v*slot.y,b=slot.x+stride*above*slot.y;
-    return lerp(lerp(texel(r+stride*u,kind),texel(r+stride*right,kind),st.x),
-                lerp(texel(b+stride*u,kind),texel(b+stride*right,kind),st.x),st.y);
-}
-// A grazing ray covers more ground along its direction than sideways.
-// Integrate the long axis separately to preserve the short-axis detail.
-float4 mapped(uint4 table,float2 uv,float4 footprint,uint kind) {
+// Keep the original 16:1 footprint. SampleLevel handles the short axis
+// and both mips in hardware. At an odd-size transition the two levels
+// belong to different chains, so interpolate their bilinear samples here.
+float4 mapped(uint4 table,float2 uv,float4 footprint) {
     float major=length(footprint.xy*table.yz),minor=length(footprint.zw*table.yz);
     float width=max(1.,max(minor,major*.0625));
     uint taps=min(16u,max(1u,(uint)ceil(major/width)));
-    float lod=min(log2(width),float(table.w-1));
-    uint3 lo=palette.Load3(table.x+(uint)lod*16);
-    uint3 hi=palette.Load3(table.x+min(table.w-1,(uint)lod+1)*16);
+    float lod=min(log2(width),float(table.w&15u));
+    uint cuts=table.w>>4,bit=1u<<(uint)lod;
+    uint prior=cuts&(bit-1u);
+    uint index=table.x+countbits(prior);
+    float local=lod-float(int(firstbithigh(prior))+1);
+    bool separate=(cuts&bit)!=0&&frac(lod)>.0001;
     float4 sum=0;
     [loop] for(uint i=0;i<taps;i++) {
-        float2 q=uv+footprint.xy*((i+.5)/taps-.5);
-        float4 s=bilinear(lo,q,kind);
-        if(frac(lod)>.0001)s=lerp(s,bilinear(hi,q,kind),frac(lod));
+        float2 q=frac(uv+footprint.xy*((i+.5)/taps-.5));
+        float4 s=images[NonUniformResourceIndex(index)].SampleLevel(tileFilter,q,local);
+        if(separate) {
+            float4 t=images[NonUniformResourceIndex(index+1)].SampleLevel(tileFilter,q,0.);
+            s=lerp(s,t,frac(lod));
+        }
         sum+=s;
     }
     return sum/taps;
 }
+
 Sample surfaceAt(uint first,uint primitive,float2 uv) {
     Sample s;
     uint offset=3*(first+primitive);
@@ -107,15 +112,23 @@ bool covers(uint instance,uint primitive,float2 uv,bool shadow) {
     uint tile=s.finish&255;
     if(tile!=0) {
         float2 st=s.coords[0]*s.bary.x+s.coords[1]*s.bary.y+s.coords[2]*s.bary.z;
-        opacity*=bilinear(palette.Load3(palette.Load(64*tile)),st,0).a;
+        uint3 map=palette.Load3(64*tile);
+        float a=images[NonUniformResourceIndex(map.x)].SampleLevel(tileFilter,frac(st),0.).a;
+        // At a cut edge, sampler-coordinate quantisation must not change
+        // a binary shadow or let a primary ray jump to the next surface.
+        if(abs(opacity*a-((attr&2)!=0?.32:.5))<.01)a=maskAlpha(map,st);
+        opacity*=a;
     }
     return opacity>=((attr&2)!=0?.32:.5);
 }
-bool hit(float3 p,float3 d,float cone,inout float distance,out Surface material) {
+// Transmitting through a pane advances the query origin along the same
+// ray. Keep the full distance since the eye or the last change of direction.
+static const float paneStep=.0014;
+bool hit(float3 p,float3 d,float cone,float through,inout float distance,out Surface material) {
     material=(Surface)0;
     RayDesc ray={p,.00072,d,distance};
-    RayQuery<RAY_FLAG_NONE> q;
-    q.TraceRayInline(scene,0,255,ray);
+    RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
+    q.TraceRayInline(scene,0,1,ray);
     while(q.Proceed()) {
         if(covers(q.CandidateInstanceID(),q.CandidatePrimitiveIndex(),q.CandidateTriangleBarycentrics(),false))
             q.CommitNonOpaqueTriangleHit();
@@ -143,7 +156,7 @@ bool hit(float3 p,float3 d,float cone,inout float distance,out Surface material)
     material.rough=((s.finish>>8)&255)/255.;
     material.metal=((s.finish>>16)&255)/255.;
     material.flags=s.finish>>24;
-    material.identity=q.CommittedInstanceIndex()*0x9e3779b9u+s.finish;
+    material.identity=records.Load(q.CommittedInstanceIndex()*4)*0x9e3779b9u+s.finish;
     uint addr=(s.finish&255)*64;
     if(addr!=0) {
         float2 ax=s.coords[1]-s.coords[0],ay=s.coords[2]-s.coords[0];
@@ -153,15 +166,15 @@ bool hit(float3 p,float3 d,float cone,inout float distance,out Surface material)
         float3 acrossRay=cross(d,material.geo);
         float3 side=dot(acrossRay,acrossRay)>.00001?normalize(acrossRay):normalize(e0);
         float3 along=cross(material.geo,side);
-        float width=distance*cone;
+        float width=(through+distance)*cone;
         float4 footprint=width*float4(float2(dot(gradU,along),dot(gradV,along))/max(.035,abs(dot(material.geo,d))),
                                       float2(dot(gradU,side),dot(gradV,side)));
         if(dot(footprint.xy,footprint.xy)<dot(footprint.zw,footprint.zw))footprint=footprint.zwxy;
-        material.pigment*=mapped(palette.Load4(addr),st,footprint,0).rgb;
+        material.pigment*=mapped(palette.Load4(addr),st,footprint).rgb;
         uint4 normalMap=palette.Load4(addr+16),response=palette.Load4(addr+32);
         float3 info=asfloat(palette.Load3(addr+48));
         if(response.x!=0) {
-            float2 orm=mapped(response,st,footprint,2).xy;
+            float2 orm=mapped(response,st,footprint).xy;
             material.rough=min(material.rough,orm.x*info.y);
             material.metal*=orm.y;
         }
@@ -174,7 +187,7 @@ bool hit(float3 p,float3 d,float cone,inout float distance,out Surface material)
             tangent=normalize(tangent)*direction;
             float3 acrossT=cross(normal,tangent);
             float3 bitangent=dot(acrossT,tv)*direction<0?-acrossT:acrossT;
-            float2 xy=mapped(normalMap,st,footprint,1).xy*2.-1.;
+            float2 xy=mapped(normalMap,st,footprint).xy*2.-1.;
             float3 mappedN=normalize(normal*sqrt(max(1.e-6,1.-dot(xy,xy)))+
                             (tangent*xy.x+bitangent*xy.y)*info.x*(1.-.82*wet));
             if(dot(mappedN,d)<0.)normal=mappedN;
@@ -185,8 +198,8 @@ bool hit(float3 p,float3 d,float cone,inout float distance,out Surface material)
 }
 bool obscured(float3 site,float3 dir,float limit) {
     RayDesc ray={site,.00081,dir,limit};
-    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> q;
-    q.TraceRayInline(scene,0,255,ray);
+    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH|RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
+    q.TraceRayInline(scene,0,2,ray);
     while(q.Proceed()) {
         if(covers(q.CandidateInstanceID(),q.CandidatePrimitiveIndex(),q.CandidateTriangleBarycentrics(),true))
             q.CommitNonOpaqueTriangleHit();
@@ -281,11 +294,12 @@ struct Escape { float3 p,dir,gain;float cone; };
 float3 transport(float3 p,float3 dir,uint seed,bool glossy,float cone,out Escape skyRay) {
     skyRay=(Escape)0;
     float3 gain=1,energy=0;
+    float through=0.;
     int depth=0;
     [loop] for(int step=0;step<10;step++) {
         Surface h;
         float length=740.;
-        if(!hit(p,dir,cone,length,h)){
+        if(!hit(p,dir,cone,through,length,h)){
             if(glossy&&depth==0) {
                 skyRay.p=p; skyRay.dir=dir; skyRay.gain=gain; skyRay.cone=cone;
             }else energy+=gain*lerp(earth.rgb,sky.rgb,.5+.5*dir.y);
@@ -293,19 +307,21 @@ float3 transport(float3 p,float3 dir,uint seed,bool glossy,float cone,out Escape
         }
         p+=dir*length;
         if((h.flags&4)!=0) {
+            through+=length+paneStep;
             if((h.flags&16)!=0){
                 energy+=gain*h.pigment*.46*lerp(earth.rgb,sky.rgb,.5+.5*h.n.y);
                 gain*=.47;
-                p+=dir*.0014;
+                p+=dir*paneStep;
                 continue;
             }
             float rim=pow(1.-saturate(-dot(h.n,dir)),5);
             float f=.046+.916*rim;
             if(glossy)energy+=gain*f*skyAbove(reflect(dir,h.n));
             gain*=float3(.865,.937,.976)*(1.-f);
-            p+=dir*.0014;
+            p+=dir*paneStep;
             continue;
         }
+        through=0.;
         float2 u=sequence(seed,2+step*2);
         float3 sun=scatter(solar.xyz,float2(.0000217*u.x,u.y));
         energy+=gain*receive(p,-dir,h,sun);
@@ -336,29 +352,52 @@ uint colour(float3 c,float a) {
 
 #include "RayTemporal.hlsli"
 
+// Six radial-depth views anchored to the player rather than the moving
+// display camera. The four side faces use individually tested camera arms.
+float3 surroundingRay(uint2 coord,uint side,inout float3 origin) {
+    uint face=coord.x/side+3*(coord.y/side);
+    float2 p=((coord%side)+.5)*(2./side)-1.;
+    float3 right=float3(across.x,0.,across.z);
+    float3 back=float3(-across.z,0.,across.x);
+    float3 top=float3(0.,1.,0.);
+    if(face==0){origin-=right*across.y;return right+top*p.y-back*p.x;}
+    if(face==1){origin+=right*up.x;return -right+top*p.y+back*p.x;}
+    if(face==2)return top+right*p.x-back*p.y;
+    if(face==3)return -top+right*p.x+back*p.y;
+    if(face==4){origin-=back*up.z;return back+right*p.x+top*p.y;}
+    origin+=back*forward.y;
+    return -back-right*p.x+top*p.y;
+}
+
 [RootSignature(ROOT)]
 [numthreads(8,8,1)]
 void main(uint3 id:SV_DispatchThreadID) {
     uint2 size=uint2(film.xy);
+    id.y+=uint(firstRow);
     if(any(id.xy>=size))return;
     uint k=id.y*size.x+id.x,total=size.x*size.y;
     float2 uv=(id.xy+.5)/film.xy;
     float2 filmPoint=uv*2.-1.;
-    float3 ray=normalize(forward.xyz+filmPoint.x*across.xyz+filmPoint.y*up.xyz);
-    float3 p=eye.xyz,normal=0,irradiance=0,glint=0;
+    float3 origin=eye.xyz;
+    float3 axis=forward.xyz+filmPoint.x*across.xyz+filmPoint.y*up.xyz;
+    if(surround>0.)axis=surroundingRay(id.xy,size.x/3,origin);
+    float3 ray=normalize(axis);
+    float3 depthAxis=surround>0.?ray:forward.xyz;
+    float3 p=origin,normal=0,glossNormal=0,irradiance=0,glint=0;
     float diffuseZ=0,glossyZ=0,sunlight=1;
     uint2 tags=0;
     float3 matteGeo=0,mirrorGeo=0;
     float roughness=0;
     Escape skyRay=(Escape)0;
     uint seed=mixbits(k);
-    float pixel=2.*length(up.xyz)/film.y;
+    float pixel=surround>0.?6./(film.x*length(axis)):2.*length(up.xyz)/film.y;
     [loop] for(int layer=0;layer<5;layer++) {
         Surface m;
-        float length=740.-dot(p-eye.xyz,ray);
-        if(length<=.00072||!hit(p,ray,pixel,length,m))break;
+        float through=dot(p-origin,ray);
+        float length=740.-through;
+        if(length<=.00072||!hit(p,ray,pixel,through,length,m))break;
         p+=ray*length;
-        float depth=dot(p-eye.xyz,forward.xyz);
+        float depth=dot(p-origin,depthAxis);
         bool pane=(m.flags&4)!=0;
         if(glossyZ==0&&(m.flags&20)!=20&&(pane||m.rough<.68||m.metal>.12)) {
             glossyZ=depth;
@@ -370,9 +409,9 @@ void main(uint3 id:SV_DispatchThreadID) {
             if(dot(wave,m.n)<=0)wave=reflected;
             if(dot(wave,m.geo)<0)wave=reflect(wave,m.geo);
             glint=transport(p+.0023*m.geo,wave,seed^0x73bc8199,true,max(pixel,spread*.26),skyRay);
-            normal=m.n;
+            normal=glossNormal=m.n;
         }
-        if(pane){p+=ray*.0014;continue;}
+        if(pane){p+=ray*paneStep;continue;}
         normal=m.n;
         diffuseZ=depth;
         tags.x=identifier(m);matteGeo=m.geo;
@@ -402,11 +441,27 @@ void main(uint3 id:SV_DispatchThreadID) {
     }
     integrate(k,ray,float2(diffuseZ,glossyZ),tags,matteGeo,mirrorGeo,roughness,irradiance,glint,sunlight);
     float2 mask=projectNormal(normal);
-    frame.Store(k*4,colour(irradiance,mask.x));
-    frame.Store((total+k)*4,colour(glint,mask.y));
     // A window needs both independent depths. On opaque pixels the second
     // half is free to hold visibility and a bit for specular coverage.
     float aux=diffuseZ>0&&glossyZ==diffuseZ?-1.-sunlight:
               diffuseZ>0&&glossyZ==0?-3.-sunlight:glossyZ;
-    frame.Store((2*total+k)*4,halfPair(diffuseZ,aux));
+    if(sharedSurface>0.) {
+        // Keep linear half precision throughout the native denoiser.
+        uint2 oct=uint2(round(saturate(mask)*255.));
+        // A pane never stores direct sun for the surface behind it. Keep
+        // its own reflection normal in that space for all four filter passes.
+        uint meta=f32tof16(sunlight);
+        if(aux>=0.&&glossyZ>0.){
+            uint2 g=uint2(round(saturate(projectNormal(glossNormal))*255.));
+            meta=g.x|(g.y<<8);
+        }
+        frame.Store4(k*16,uint4(halfPair(irradiance.r,irradiance.g),halfPair(irradiance.b,glint.r),
+                                 halfPair(glint.g,glint.b),oct.x|(oct.y<<8)|(meta<<16)));
+        frame.Store(total*16+k*4,halfPair(diffuseZ,aux));
+    }else{
+        // Byte inspection for the offline native verifier, never the player.
+        frame.Store(k*4,colour(irradiance,mask.x));
+        frame.Store((total+k)*4,colour(glint,mask.y));
+        frame.Store((2*total+k)*4,halfPair(diffuseZ,aux));
+    }
 }

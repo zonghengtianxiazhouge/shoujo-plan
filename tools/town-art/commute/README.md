@@ -57,7 +57,7 @@ python -B tools/town-art/commute/rays.py mill
 
 以上为通学路与光追索引的制作步骤。按各分项说明先生成其余模型。道路、庭院和小径的铺装先于草坪生成。改变联排或院落后重新导出基础外景，五份 `*-walls.json` 供通行检查使用。最后生成受影响的光追索引。改共用道路须重建三个区，改共用住宅须重建住宅区与河湾。
 
-桌面程序内嵌编译好的 `RayView.dxil`。只在改动 [HLSL](../../../desktop/trace/RayView.hlsl)、时域处理或共用天空公式时，用 Microsoft.Direct3D.DXC 1.10.2611.19 运行 `node desktop/trace/compile-rays.mjs --dxc <dxc.exe路径>`。附加 `--check` 可比对现有字节码。运行 `npm run desktop:stage` 后，支持 DXR 的 Windows 机器可用 `node desktop/verify/rays.mjs` 逐区验证。
+桌面程序内嵌编译好的 `RayView.dxil` 和 `RayFilter.dxil`。只在改动 [HLSL](../../../desktop/trace/RayView.hlsl)、[原生降噪](../../../desktop/trace/RayFilter.hlsl)、时域处理或共用天空公式时，用 Microsoft.Direct3D.DXC 1.10.2611.19 运行 `node desktop/trace/compile-rays.mjs --dxc <dxc.exe路径>`。附加 `--check` 可比对现有字节码。运行 `npm run desktop:stage` 后，支持 DXR 的 Windows 机器可用 `node desktop/verify/rays.mjs` 逐区核对原生光照。共享纹理和移动转镜另见[客户端专项](../../../desktop/verify/README.md#多核cuda-与光追windows)。
 
 ## 游戏内替换
 

@@ -3,6 +3,7 @@ import {loadPlace,release,retained} from '../assets.ts';
 import type {Quality} from '../quality.ts';
 import type {Daylight} from './daylight.ts';
 import {finishStreet,homeWindows} from './commute-light.ts';
+import {streetInstances} from './street-instances.ts';
 import {campus,campusFiles,commuteFiles,courtBase,detailFiles,homes,interiors,millFiles,network,roadside,validSurvey} from './commute-layout.ts';
 import type {TownPath} from './path.ts';
 
@@ -33,6 +34,7 @@ export function commuteDetail(scene:Scene,day:Daylight,clock:{value:number},axis
  source?:ReadonlyMap<string,Group>,read=loadPlace,link?:(root:Group,maps:ReturnType<typeof finishStreet>,signal:AbortSignal)=>Promise<unknown>){
  const controller=new AbortController();
  const models=new Map<string,Group>();
+ const instances=streetInstances(scene);
  const windows:ReturnType<typeof homeWindows>=[];
  let block:Group|undefined;
  async function placeCourts(nav:Pick<TownPath,'placeCourts'>,signal?:AbortSignal){
@@ -71,6 +73,7 @@ export function commuteDetail(scene:Scene,day:Daylight,clock:{value:number},axis
      // cancelled visit must never resume a pending swap on the next visit.
      if(link)await link(root,maps,controller.signal);
      if(controller.signal.aborted)return;
+     instances.include(file,root);
      if(slot===homes||slot===campus||slot===interiors)sashes=homeWindows(root);
      root.visible=false;
      scene.add(root);
@@ -147,6 +150,7 @@ export function commuteDetail(scene:Scene,day:Daylight,clock:{value:number},axis
   },
   dispose(){
    controller.abort();
+   instances.dispose();
    windows.length=0;models.clear();
    if(block)drop(block,source?.get(courtBase));
    block=undefined;

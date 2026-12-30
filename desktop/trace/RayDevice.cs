@@ -7,8 +7,10 @@ using System.Threading;
 // The x64 interfaces below are the small part of the D3D12 ABI used by the
 // isolated lighting worker. No SDK, HLSL compiler or DLL from the game folder
 // is loaded at run time. All COM pointers belong to this process.
-sealed class RayDevice : IDisposable {
-    const int Direct = 0, WriteGPU = 4, Common = 0, Upload = 2, Readback = 3;
+sealed partial class RayDevice : IDisposable {
+    // All native work is compute, including the inline ray queries and
+    // denoiser. Keep it off the direct queue used by the main 3D scene.
+    const int ComputeQueue = 2, WriteGPU = 4, Common = 0, Upload = 2, Readback = 3;
     const int CopySource = 2048, CopyDest = 1024, GenericRead = 0xAC3, Acceleration = 0x400000;
     const int FastTrace = 4, NonPixelShader = 64;
     static readonly Guid Device5 = new Guid("8b4f173b-2fea-4b80-8f58-4307191ab95d");
@@ -130,26 +132,30 @@ sealed class RayDevice : IDisposable {
         } finally { Marshal.Release(factory); }
         throw new NotSupportedException("DXR 1.1");
     }
-    public void Start(byte[] code) {
+    public void Start(byte[] code,byte[] filter=null) {
         if (IntPtr.Size!=8 || Marshal.SizeOf(typeof(BuildDesc))!=48 || Marshal.SizeOf(typeof(Description))!=56)
             throw new PlatformNotSupportedException();
         dev=SelectDevice();objects.Add(dev);
         var id=Queue;
-        Keep(Method<MakeQueue>(dev,8)(dev,new[]{Direct,0,0,0},ref id,out queue),queue);
+        Keep(Method<MakeQueue>(dev,8)(dev,new[]{ComputeQueue,0,0,0},ref id,out queue),queue);
         id=Allocator;
-        Keep(Method<MakeAllocator>(dev,9)(dev,Direct,ref id,out mem),mem);
+        Keep(Method<MakeAllocator>(dev,9)(dev,ComputeQueue,ref id,out mem),mem);
         id=List4;
-        Keep(Method<MakeList>(dev,12)(dev,0,Direct,mem,IntPtr.Zero,ref id,out list),list);
+        Keep(Method<MakeList>(dev,12)(dev,0,ComputeQueue,mem,IntPtr.Zero,ref id,out list),list);
         id=Fence;
         Keep(Method<MakeFence>(dev,36)(dev,0,0,ref id,out fence),fence);
+        CreateProgram(code,out root,out pso);
+        if(filter!=null)CreateProgram(filter,out filterRoot,out filterPso);
+    }
+    void CreateProgram(byte[] code,out IntPtr signature,out IntPtr program) {
         var shader=GCHandle.Alloc(code,GCHandleType.Pinned);
         try {
             var state=new Compute {code=shader.AddrOfPinnedObject(),length=code.Length};
-            id=Root;
-            Keep(Method<MakeRoot>(dev,16)(dev,0,state.code,state.length,ref id,out root),root);
+            var id=Root;
+            Keep(Method<MakeRoot>(dev,16)(dev,0,state.code,state.length,ref id,out signature),signature);
             id=Pipeline;
-            state.root=root;
-            Keep(Method<MakePipeline>(dev,11)(dev,ref state,ref id,out pso),pso);
+            state.root=signature;
+            Keep(Method<MakePipeline>(dev,11)(dev,ref state,ref id,out program),program);
         } finally { shader.Free(); }
     }
     void Submit() {
@@ -235,7 +241,7 @@ sealed class RayDevice : IDisposable {
     public Store Output(long bytes) { return Buffer(bytes,1,WriteGPU,8); }
     public Store Read(long bytes) { return Buffer(bytes,Readback,0,CopyDest); }
     public struct Range {
-        public int first, count;
+        public int first, count, mask;
         public bool opaque;
     }
     static long Pad(long bytes) { return checked((bytes+255)&-256L); }
@@ -243,7 +249,8 @@ sealed class RayDevice : IDisposable {
     // uint pointing at the material record. InstanceID is the first face of
     // its prototype. One bottom-level build per unique mesh, then one TLAS.
     public Store Scene(Store geometry,Range[] meshes,byte[] instances) {
-        if (meshes.Length==0||instances.Length==0||instances.Length%64!=0) throw new InvalidDataException();
+        if (meshes.Length==0||instances.Length==0||instances.Length%64!=0||instances.Length/64>=1<<24)
+            throw new InvalidDataException();
         var descs=new Triangles[meshes.Length];
         var pinned=GCHandle.Alloc(descs,GCHandleType.Pinned);
         try {
@@ -253,7 +260,8 @@ sealed class RayDevice : IDisposable {
             long results=0, scratchSize=0;
             for (int i=0;i<meshes.Length;i++) {
                 Range item=meshes[i];
-                if(item.count<=0 || item.first<0 || (item.first+(long)item.count)*48>geometry.size)
+                if(item.count<=0 || item.first<0 || item.first>=1<<24 ||
+                    (item.mask!=3 && !(item.mask==1 && item.opaque)) || (item.first+(long)item.count)*48>geometry.size)
                     throw new InvalidDataException();
                 descs[i]=new Triangles {flags=item.opaque?1:0,vertexFormat=6,count=item.count*3,
                     vertices=geometry.address+item.first*48L,stride=16};
@@ -274,8 +282,9 @@ sealed class RayDevice : IDisposable {
             using (Store scratch=Output(Math.Max(scratchSize,high.scratch))) {
                 for(int i=0;i<instances.Length;i+=64) {
                     int n=BitConverter.ToInt32(instances,i+56);
-                    if(n<0||n>=table.Length||meshes[n].first>=16777216) throw new InvalidDataException();
-                    Array.Copy(BitConverter.GetBytes(meshes[n].first|unchecked((int)0xff000000)),0,instances,i+48,4);
+                    if(n<0||n>=table.Length) throw new InvalidDataException();
+                    int header=meshes[n].first|(meshes[n].mask<<24);
+                    Array.Copy(BitConverter.GetBytes(header),0,instances,i+48,4);
                     Array.Copy(BitConverter.GetBytes(trees.address+table[n].destination),0,instances,i+56,8);
                 }
                 using(Store copies=Static(instances)) {
@@ -295,19 +304,35 @@ sealed class RayDevice : IDisposable {
             return rootTree;
         } finally { pinned.Free(); }
     }
-    public void Draw(int width,int height,float[] values,Store[] sources,Store[] targets,Store read,int count) {
-        if(width<1 || height<1 || width>8192 || height>8192 || values.Length!=46 ||
-           sources.Length!=4 || targets.Length!=3 || count<4 || count>read.size || count>targets[0].size)
+    public void Draw(int width,int height,float[] values,Store[] sources,Store[] targets,Store read,
+                     Presentation display,Store scratch,int samples) {
+        int count=checked(width*height*12);
+        if(width<1 || height<1 || width>8192 || height>8192 || values.Length!=49 ||
+           sources.Length!=4 || targets.Length!=3 || count>targets[0].size ||
+           (display==null ? count>read.size : (long)width*height*20>targets[0].size))
             throw new InvalidDataException();
-        Method<Bind>(list,25)(list,pso);
-        Method<Bind>(list,29)(list,root);
-        Method<Constants>(list,35)(list,0,values.Length,values,0);
-        var srv=Method<Descriptor>(list,39);
-        var uav=Method<Descriptor>(list,41);
-        for (int i=0;i<sources.Length;i++)srv(list,1+i,sources[i].address);
-        for (int i=0;i<targets.Length;i++)uav(list,1+sources.Length+i,targets[i].address);
-        Method<Dispatch>(list,14)(list,(width+7)/8,(height+7)/8,1);
-        Order();
+        // Bound the GPU work between scheduling points. Every ray still
+        // uses a global pixel coordinate, the same phase and the same scene.
+        // Only the final fence exposes the completed image to the client.
+        int rows=display==null?height:Math.Max(8,(163840/width)&~7);
+        for(int y=0;y<height;y+=rows) {
+            values[48]=y;
+            Method<Bind>(list,25)(list,pso);
+            Method<Bind>(list,29)(list,root);
+            BindMaps();
+            Method<Constants>(list,35)(list,0,values.Length,values,0);
+            var srv=Method<Descriptor>(list,39);
+            var uav=Method<Descriptor>(list,41);
+            for (int i=0;i<sources.Length;i++)srv(list,1+i,sources[i].address);
+            for (int i=0;i<targets.Length;i++)uav(list,1+sources.Length+i,targets[i].address);
+            Method<Dispatch>(list,14)(list,(width+7)/8,(Math.Min(rows,height-y)+7)/8,1);
+            Order();
+            if(y+rows<height)Submit();
+        }
+        if(display!=null) {
+            Present(width,height,targets[0],scratch,display,samples,values[46]);
+            return;
+        }
         Change(targets[0],8,CopySource);
         Method<Copy>(list,15)(list,read.buffer,0,targets[0].buffer,0,count);
         Change(targets[0],CopySource,8);

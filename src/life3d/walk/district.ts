@@ -640,7 +640,7 @@ export async function buildDistrict(render:T.WebGLRenderer,plan:Plan,nav:TownPat
    const gi=streetGI.value,rays=raySize.value;
    const chart=slots&campus?schoolRays:slots&woodland?millRays:commuteRays;
    day.street.update(render,day.uniforms,axis.value,!!(slots&~paving)&&!!(slots&paving),
-    {models:commute.models,light,hemi,cam,sky:day.uniforms,tick:clock.value},chart);
+    {models:commute.models,light,hemi,cam,sky:day.uniforms,tick:clock.value,blocked:obstructed},chart);
    if(gi!==streetGI.value||rays!==raySize.value)contact?.resetHistory();
    day.uniforms.sheen.value=0;
    day.uniforms.frontView.value=null;day.uniforms.frontPlane.value.w=0;

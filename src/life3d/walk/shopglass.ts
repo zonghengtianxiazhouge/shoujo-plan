@@ -14,6 +14,8 @@ export type WindowPane={center:T.Vector3;normal:T.Vector3;box:T.Box3;large:boole
 export function frontWindows(plan:Plan,shapes:Map<string,T.BufferGeometry>,day:Daylight){
  const g=new T.PlaneGeometry(1,1);
  const plane=new Reflector(g,{textureWidth:1024,textureHeight:576,multisample:0,clipBias:.00021});
+ // Keep per-sample depth testing without resolving unused reflection depth.
+ plane.getRenderTarget().resolveDepthBuffer=false;
  const mat=plane.material as T.ShaderMaterial;
  const bucket=new T.Group(),u=day.uniforms;
  const clip=new T.Matrix4(),frustum=new T.Frustum(),offset=new T.Vector3(),axis=new T.Vector3();

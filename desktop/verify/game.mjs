@@ -101,7 +101,7 @@ async function enterEvening(p,service,onScreen){
   await p.locator("#page-heading").waitFor();
   assert.equal(await p.locator("#player[data-first-meeting]").count(),1);
 }
-async function offlineOpening(p){
+async function offlineOpening(p,beforeFold){
   assert.equal(await p.locator(".opening-model").innerText(),"连接模型");
   const input=p.locator("#words");
   for(const [index,line] of scripts.H1.entries()){
@@ -111,11 +111,15 @@ async function offlineOpening(p){
     assert.equal(await input.getAttribute("placeholder"),"和澪说点什么…");
   }
   await p.locator("#wind-time").waitFor();
+  await beforeFold?.();
   await p.locator("#fold-chat").click();
+  // Closing sets hidden synchronously. The exit transition can still be painting.
+  assert.equal(await p.locator("#scene-composer[hidden]").count(),1,"Chat did not fold");
+  assert.equal(await p.locator("#scene-talk-toggle").getAttribute("aria-expanded"),"false");
   await expectNavigation(p);
 }
 
-export async function openGame(app,{meter=true,onScreen,meeting=false,service,connected=false}={}){
+export async function openGame(app,{meter=true,onScreen,meeting=false,service,connected=false,beforeFold}={}){
   const p=app.page;
   await p.locator("#town-start:enabled").waitFor({state:"visible",timeout:90_000});
   const firstInteractiveMs=performance.now()-app.startMono;
@@ -125,7 +129,7 @@ export async function openGame(app,{meter=true,onScreen,meeting=false,service,co
   }
   await enterEvening(p,service,onScreen);
   if(!connected)await disconnectFixture(p);
-  if(!meeting)await offlineOpening(p);
+  if(!meeting)await offlineOpening(p,beforeFold);
   const gameReadyMs=performance.now()-app.startMono;
   if(!meter)return {firstInteractiveMs,gameReadyMs};
   try{
@@ -168,6 +172,9 @@ export async function assertSceneOnly(p){
 export async function requireScene(p){
   await go(p,"observe");
   await p.locator("#life-canvas[data-life-ready],#scene-recovery[open] #scene-retry:enabled").first().waitFor({timeout:65_000});
+  await assertRenderedScene(p);
+}
+export async function assertRenderedScene(p){
   await assertSceneOnly(p);
   assert.ok(await p.locator("#life-canvas[data-life-ready]").isVisible(),"No rendered scene: "+await p.locator("#scene-help").textContent());
   assert.equal(await p.locator("#scene-recovery[open]").count(),0);

@@ -78,54 +78,83 @@ static partial class RayScene {
         [FieldOffset(0)] public int index;
         [FieldOffset(0)] public float bits;
     }
+    // Same predicates as RayView.covers. A pane always passes a camera
+    // or bounce query, and is absent from shadow queries. MASK / BLEND
+    // and any inconsistent face still need the original candidate test.
+    const int Solid=0, Pane=1, Cutout=2;
+    static int Kind(int code) {
+        return (code&0x22000000)!=0?Cutout:(code&0x04000000)!=0?Pane:Solid;
+    }
     static void Geometry(RayDevice dx,byte[] data,int tiles,RayDevice.Store[] result) {
         int n=BitConverter.ToInt32(data,4),top=BitConverter.ToInt32(data,8);
         int faces=BitConverter.ToInt32(data,12),placed=BitConverter.ToInt32(data,16);
         int copies=BitConverter.ToInt32(data,20),count=BitConverter.ToInt32(data,24);
         Require(n>top && top>256 && 32+16L*n<=data.Length && faces>0 && faces<16777216 &&
                 copies>=count && count>0 && copies<1048576);
-        var instances=new byte[copies*64];
-        var roots=new SortedDictionary<int,int>();
+        var placements=new int[copies];
+        var roots=new SortedDictionary<int,List<int>>();
         int index=0;
         for(int p=top;p<n;) {
             int end=Word(data,p,3),root=Word(data,p+1,3);
             Require(end>p+2 && end<=n);
             if(root==0) {p+=2;continue;}
             Require(root>256 && root<top && end==p+5 && index<copies);
-            if(!roots.ContainsKey(root))roots.Add(root,roots.Count);
-            Place(data,p+2,roots[root],instances,64*index++);
+            if(!roots.ContainsKey(root))roots.Add(root,new List<int>(3));
+            placements[index++]=p;
             p=end;
         }
         Require(roots.Count==count && index==copies);
         var triangles=new float[faces*12];
-        var models=new RayDevice.Range[count];
+        var models=new List<RayDevice.Range>(count);
+        var parts=new[]{new List<int>(),new List<int>(),new List<int>()};
+        // Reserve one uint per possible TLAS instance in the records prefix.
+        // Vertices start on a 16-byte boundary, independent of the split.
+        int prefix=(3*copies+3)/4;
         int first=256,cursor=0,attributes=0;
         foreach(var pair in roots) {
-            int root=pair.Key,limit=Word(data,root,3),start=cursor;
+            int root=pair.Key,limit=Word(data,root,3),pending=0;
             Require(first<root && limit<=top && limit>root+2);
-            bool opaque=true;
             for(int p=root;p<limit;) {
                 int end=Word(data,p,3),qty=Word(data,p+1,3);
                 Require(end>p+2 && end<=limit);
                 p+=2;
                 if(qty==0) continue;
-                Require(qty>0 && qty<=6 && end==p+qty*3 && cursor+qty<=faces);
+                Require(qty>0 && qty<=6 && end==p+qty*3 && cursor+pending+qty<=faces);
+                pending+=qty;
                 for(;p<end;p+=3) {
-                    int target=cursor++*12;
+                    int kind=Solid;
                     for(int v=0;v<3;v++) {
                         int address=Word(data,p+v,3);
                         Require(address>=first && address<root);
                         int code=Word(data,address,3);
                         Require((code&255)<=tiles);
-                        if((code&0x26000000)!=0)opaque=false;
+                        int corner=Kind(code);
+                        kind=v==0||kind==corner?corner:Cutout;
+                    }
+                    parts[kind].Add(p);
+                }
+            }
+            Require(pending>0);
+            // Stable partition by whole triangles. Keep corner order even
+            // for reflected instances. The BLAS and shader see the same rows.
+            for(int kind=0;kind<parts.Length;kind++) {
+                var rows=parts[kind];
+                if(rows.Count==0)continue;
+                pair.Value.Add(models.Count);
+                models.Add(new RayDevice.Range{first=cursor,count=rows.Count,
+                    opaque=kind!=Cutout,mask=kind==Pane?1:3});
+                foreach(int p in rows) {
+                    int target=cursor++*12;
+                    for(int v=0;v<3;v++) {
+                        int address=Word(data,p+v,3);
                         for(int j=0;j<3;j++)
                             triangles[target+4*v+j]=Real(data,p+v,j)+(v==0?0:triangles[target+j]);
                         // Fourth component is integer metadata, not a coordinate.
-                        triangles[target+4*v+3]=new WordBits {index=attributes+address-first}.bits;
+                        triangles[target+4*v+3]=new WordBits {index=prefix+attributes+address-first}.bits;
                     }
                 }
+                rows.Clear();
             }
-            models[pair.Value]=new RayDevice.Range{first=start,count=cursor-start,opaque=opaque};
             // DXR has built-in traversal. Only vertex attributes are
             // needed by the shader. Compact forward over finished trees
             // after all addresses in this mesh have been range-checked.
@@ -133,14 +162,32 @@ static partial class RayScene {
             attributes+=root-first;
             first=limit;
         }
-        Require(cursor==faces && first==top);
+        Require(cursor==faces && first==top && 16L*(prefix+attributes)<=data.Length);
+        int expanded=0;
+        foreach(int p in placements)expanded+=roots[Word(data,p+1,3)].Count;
+        Require(expanded>=copies && expanded<1<<24 && expanded<=prefix*4);
+        var instances=new byte[expanded*64];
+        var originals=new int[expanded];
         long total=0;
-        for(int i=0;i<copies;i++)total+=models[BitConverter.ToInt32(instances,i*64+56)].count;
-        Require(total==placed);
+        index=0;
+        for(int i=0;i<copies;i++) {
+            int p=placements[i];
+            foreach(int mesh in roots[Word(data,p+1,3)]) {
+                Place(data,p+2,mesh,instances,64*index);
+                originals[index++]=i;
+                total+=models[mesh].count;
+            }
+        }
+        Require(total==placed && index==expanded);
+        // Keep the original temporal identity across a split. Move compacted
+        // attributes only after all transforms have been consumed.
+        Buffer.BlockCopy(data,0,data,16*prefix,16*attributes);
+        Buffer.BlockCopy(originals,0,data,0,4*expanded);
+        Array.Clear(data,4*expanded,16*prefix-4*expanded);
         // The BLAS and the hit shader both read this exact position buffer.
         result[1]=dx.Static(triangles);
-        result[0]=dx.Scene(result[1],models,instances);
-        result[2]=dx.Static(data,16*attributes);
+        result[0]=dx.Scene(result[1],models.ToArray(),instances);
+        result[2]=dx.Static(data,16*(prefix+attributes));
     }
     public static RayDevice.Store[] Load(RayDevice dx,string folder,byte[] catalog) {
         var rows=Encoding.ASCII.GetString(catalog).Trim().Split('\n');
