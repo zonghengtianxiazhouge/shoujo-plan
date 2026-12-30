@@ -44,14 +44,18 @@ export const selectedTracing=()=>tracing.get()==="on";
 export function tracingMenu(menu:HTMLSelectElement,canvas:HTMLCanvasElement,signal:AbortSignal){
   const enable=new Option("光追 · 开","on");
   menu.replaceChildren(new Option("光追 · 关","off"),enable);
-  menu.title="极致档在住宅、通学路、校园和水车河湾使用 DXR 追踪反射和间接光。全镇环境遮蔽使用 CUDA 或 CPU";
+  const description="极致档在住宅、通学路、校园和水车河湾使用 DXR 追踪反射和间接光。全镇环境遮蔽使用 CUDA 或 CPU";
   const sync=()=>{
     const state=canvas.dataset.tracing;
     const lighting=canvas.dataset.radiance;
-    menu.value=tracing.get();
-    enable.textContent=!selectedTracing()?"光追 · 开":lighting==="DXR"?"光追 · DXR":
+    const choice=tracing.get();
+    const updating=choice==="on"&&lighting==="updating";
+    menu.title=updating?"DXR 正在更新当前视角，暂时使用场景自身光照":description;
+    if(menu.value!==choice)menu.value=choice;
+    const label=choice==="off"?"光追 · 开":lighting==="DXR"||updating?"光追 · DXR":
       lighting==="loading"?"光追准备中":state==="unavailable"?"光追不可用":
       state==="CUDA"||state==="CPU"?"光追 · "+state:"光追准备中";
+    if(enable.textContent!==label)enable.textContent=label;
   };
   menu.onchange=()=>{tracing.set(menu.value);sync();};
   canvas.addEventListener("town-light",sync,{signal});

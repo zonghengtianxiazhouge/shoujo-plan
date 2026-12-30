@@ -133,7 +133,9 @@ export const streetIndirect=`
  vec3 streetMirror(vec3 site,vec3 n,vec3 ray,vec3 fallback){
   if(raySize==0)return fallback;
   vec4 bounce=projectedLight(rayReflection,site);
-  return mix(fallback,bounce.rgb,bounce.a);
+  // Newly visible glass can still see the live town while DXR catches up.
+  if(bounce.a>=1.)return bounce.rgb;
+  return mix(reflected(site,ray,fallback,1.12),bounce.rgb,bounce.a);
  }
  #elif defined(STREET_MIRROR)
  ${streetRays}
