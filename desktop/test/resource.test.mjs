@@ -7,12 +7,33 @@ import {notices,stageResources} from "../resource-build.mjs";
 import {checkArchiveEntries,checkClientAssets} from "../verify/assets.mjs";
 import {illustratedLayers} from "../../src/player/atlas-files.ts";
 import {contentAsset,gameAssetURL} from "../../src/adapters/game-assets.ts";
+import {courtSurvey} from "../trace/build.mjs";
+
+test("原生天光与住宅导航读取同一份边界，拒绝错误坐标与残缺模型",()=>{
+  const walls=[[-220,-160,4,6,0,5,.1],[-211,-149,2,3,0,6,.5],[-200,-157,.14,.19,0,2,0]];
+  function model(){
+    const data=Buffer.from(JSON.stringify({scenes:[{extras:{courts:walls}}]}));
+    const block=Buffer.alloc(20+data.length);
+    [0x46546c67,2,block.length,data.length,0x4e4f534a].forEach((n,i)=>block.writeUInt32LE(n,4*i));
+    data.copy(block,20);
+    return block;
+  }
+  assert.deepEqual(courtSurvey(model()),walls);
+  assert.throws(()=>courtSurvey(model().subarray(0,-1)),/Invalid court/);
+  walls[1][1]=-590;
+  assert.throws(()=>courtSurvey(model()),/Invalid court survey/);
+});
 
 async function put(file,value){
   await mkdir(dirname(file),{recursive:true});
   await writeFile(file,value);
 }
-const models=["town.glb","training.glb","mio.glb","mio-home.glb",...["chinatsu","rina","new_friend"].map(id=>"characters/"+id+"/rigged.glb")];
+const models=["town.glb","commute.glb","commute-homes.glb","commute-roads.glb","commute-block.glb","commute-rays.bin",
+  "ultra-home.glb","ultra-yards.glb","ultra-dooryard.glb","ultra-campus.glb","ultra-classroom.glb","ultra-windowsill.glb","ultra-paving.glb","campus-rays.bin",
+  "ultra-woodland.glb","ultra-grain.glb","ultra-lawns.glb","ultra-bank.glb","ultra-bankside.glb","ultra-signal.glb","ultra-railbed.glb","mill-rays.bin",
+  "ultra-mint.glb","ultra-shiori-garden.glb","ultra-library-garden.glb","ultra-tennis.glb","ultra-delivery.glb","ultra-kiosk.glb",
+  "commute-courts.glb","commute-infill.glb","commute-cycle.glb","commute-gardens.glb","training.glb","mio.glb","mio-home.glb",
+  ...["chinatsu","rina","new_friend"].map(id=>"characters/"+id+"/rigged.glb")];
 const desk={position:[1,2,3]};
 async function sample(root){
   const source=join(root,"assets/life3d"),dest=join(root,"game-assets");

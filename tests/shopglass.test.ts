@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {frontWindows} from '../src/life3d/walk/shopglass.ts';
+import {homeWindows} from '../src/life3d/walk/commute-light.ts';
 import type {Daylight} from '../src/life3d/walk/daylight.ts';
 import type {Plan} from '../src/life3d/walk/path.ts';
 
@@ -60,4 +61,32 @@ test('窗面裁剪仅作用于镜像；副镜头、列车和失去遮挡证书�
   assert.ok(matrix.equals(uniforms.frontProject.value));
  }
  front.dispose();g.dispose();small.dispose();carriage.geometry.dispose();carriage.material.dispose();
+});
+
+test('教学楼长立面按最近窗扇取景，实例局部朝向和楼体位置都计入倒影',()=>{
+ const root=new T.Group(),geometry=new T.PlaneGeometry(1.36,1.62),glass=new T.MeshStandardMaterial();
+ glass.name='CampusGlass';
+ const strip=new T.InstancedMesh(geometry,glass,24);
+ root.position.set(-5.371,1.54,-77);
+ for(let i=0;i<strip.count;i++)strip.setMatrixAt(i,new T.Matrix4().makeRotationY(Math.PI/2).setPosition(0,0,-4*i));
+ root.add(strip);root.updateMatrixWorld(true);
+ const list=homeWindows(root);
+ assert.equal(list.length,1);
+ const pane=list[0]!;
+ assert.ok(pane.large&&pane.normal.x>.999&&Math.abs(pane.center.x+5.371)<.001);
+ const cam=new T.PerspectiveCamera(50,16/9,.018,740);
+ cam.position.set(-1.05,1.6,-165);
+ cam.lookAt(-5.371,1.6,-165);
+ assert.ok(pane.center.distanceTo(cam.position)>17);
+ const uniforms={frontPlane:{value:new T.Vector4()},frontView:{value:null},frontProject:{value:new T.Matrix4()}};
+ const mirrors=frontWindows({items:[],doors:[]} as unknown as Plan,new Map(),{uniforms} as unknown as Daylight);
+ const scene=new T.Scene();
+ const renderer={
+  xr:{},shadowMap:{},autoClear:true,state:{buffers:{depth:{setMask(){}}}},
+  getRenderTarget:()=>null,setRenderTarget(){},render(){}
+ } as unknown as T.WebGLRenderer;
+ mirrors.view(renderer,scene,cam,true,undefined,undefined,list);
+ assert.ok(uniforms.frontPlane.value.w>.9&&uniforms.frontPlane.value.x>.999);
+ assert.ok(uniforms.frontView.value);
+ mirrors.dispose();strip.dispose();geometry.dispose();glass.dispose();
 });

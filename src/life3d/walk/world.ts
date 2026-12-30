@@ -180,7 +180,7 @@ async function assemble(render:T.WebGLRenderer,plan:Plan,actor:WalkAssets["actor
   walker.frame(dt,fwd,side,run,!!pose);
   const {person,walking,yaw}=walker;
   const x=pose?.x??person[0],z=pose?.z??person[2],y=person[1];
-  const h=pose?T.MathUtils.lerp(surface(person[0],person[2],y),pose.y,pose.lower):surface(x,z,y);
+  const h=pose?T.MathUtils.lerp(surface(person[0],person[2],y),surface(x,z,pose.y,true),pose.lower):surface(x,z,y);
   const face=pose?.face??walker.face,lower=pose?.lower??0;
   seat=rest||walking||walker.route.length?undefined:seatAt(person);
   signs.update(person);
@@ -300,7 +300,7 @@ async function assemble(render:T.WebGLRenderer,plan:Plan,actor:WalkAssets["actor
  }
  let grade=selectedQuality();
  function resize(){
-  render.setDrawingBufferSize(innerWidth,innerHeight,pixelRatio(grade,devicePixelRatio,innerHeight));
+  render.setDrawingBufferSize(innerWidth,innerHeight,pixelRatio(grade,devicePixelRatio,innerHeight,innerWidth));
   cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();
  }
  district.quality(grade);resize();
@@ -331,7 +331,7 @@ async function assemble(render:T.WebGLRenderer,plan:Plan,actor:WalkAssets["actor
    const {person,yaw,held,walking,travelled,remaining}=walker;
    const marked=!!signs.route.length,route=marked?signs.route:walker.route;
    const bearing=route.length?heading(person[0],person[2],route)-yaw:0;
-   return {quality:grade,person,yaw,first,hour,rain,route,held,walking,travelled,remaining,bearing,marked,clip:last,
+   return {quality:grade,street:district.street,person,yaw,first,hour,rain,route,held,walking,travelled,remaining,bearing,marked,clip:last,
     bench:rest?rest.rising?'':'起身':seat?'坐下':'',faces:render.info.render.triangles,calls:render.info.render.calls};
   }
  };

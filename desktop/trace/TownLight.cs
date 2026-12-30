@@ -101,6 +101,11 @@ static class TownLight {
     }
 
     static void Main(string[] args) {
+        if (args.Length==1 && (args[0]=="--campus" || args[0]=="--housing" || args[0]=="--mill")) {
+            try { RayFrame.Run(args[0].Substring(2)); }
+            catch (Exception e) { Console.Error.WriteLine(e.GetType().Name);Environment.ExitCode=1; }
+            return;
+        }
         byte[] survey = Resource("survey");
         var boxes = new float[survey.Length / 4];
         Buffer.BlockCopy(survey, 0, boxes, 0, survey.Length);

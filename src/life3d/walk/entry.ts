@@ -240,7 +240,7 @@ export function openWalk(standalone=false,origin?:string|{point:Point;yaw:number
     progress.hidden=!message;stop.hidden=!dest;compass.hidden=!dest;
     if(dest)compass.style.transform='rotate('+bearing+'rad)';
     if(meter)canvas.dataset.frame=JSON.stringify({x,y,z,yaw,hour,rain,held,travelled,dest,first:game.state.first,
-     marked,bearing,clip,bench,run,quality:game.state.quality,frameRate:selectedFrameRate(),train:game.traffic.train});
+     marked,bearing,clip,bench,run,quality:game.state.quality,street:game.state.street,frameRate:selectedFrameRate(),train:game.traffic.train});
     load.hidden=true;
    }
    task=requestAnimationFrame(tick);

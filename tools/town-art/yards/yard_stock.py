@@ -1,0 +1,219 @@
+"""Front garden registrations, stock materials and Y-up frames."""
+from collections import Counter, defaultdict
+from math import cos, sin, pi, tau
+from pathlib import Path
+from random import Random
+import json
+import sys
+
+import numpy as np
+
+HERE=Path(__file__).resolve().parent
+sys.path.insert(0,str(HERE.parent/'campus'))
+from campus_stock import DATA, Frame, Stock, Timber, Y, add, box, pin, mul, rail, rgb, sub, tint, turn
+from campus_planting import SchoolAsset
+from court_finish import Surface, cedar, powder
+from campus_finish import cast
+from nature.gltf import local
+
+HOMES=('room','chinatsu-home','rina-home','shiori-home')
+NAMES={'tree0','tree2','leafCrown0','leafCrown2','dogwoodSprays','pot1','pot2','pot3',
+       'herbBed','hedge0','hedge1','hydrangea0','hydrangea1','hydrangea2','hydrangea3',
+       'meadow0','meadow1','meadow2','planterWall','cedarFence','climber'}
+
+
+# Additional near views through the bedroom window and up/down the block.
+# Explicit roots also identify their paired leafCrown and dogwood fragments.
+VIEWS=(
+    ((-271.40662,-174.3723),(-278.37637,-175.2506),(-277.2691,-173.6003),
+     (-267.37559,-176.12495),(-261.49702,-160.69498),(-275.31092,-150.13591)),
+    ((-310.44038,-150.28005),(-324.23879,-160.50202),(-333.5607,-151.123)),
+    ((-315.80655,-190.38984),(-302.96124,-184.34738)),
+    (),
+)
+
+
+class Site:
+    def __init__(self,i,items):
+        self.index=i
+        self.name=HOMES[i]
+        _,x,_,z,a=next(v for v in items if v[0]==self.name)
+        self.yaw=a
+        self.f=Frame((x,0.,z),a)
+        self.rows=[]
+        self.registered=[]
+        for row in items:
+            name,X,y,Z,alpha=row
+            if name not in NAMES:continue
+            u=(X-x)*cos(a)-(Z-z)*sin(a)
+            v=(X-x)*sin(a)+(Z-z)*cos(a)
+            if not (abs(u)<=5.75 and 0<v<3.57):continue
+            # Kobayashi's large tree and border plants are in the commute set.
+            if i==3 and (name.startswith(('hedge','tree','leafCrown','dogwood')) or
+                        name.startswith('hydrangea') and v>2.3):continue
+            self.rows.append((name,u,y,v,alpha-a))
+            self.registered.append(row)
+        assert len(self.rows)==(66,70,71,33)[i],(self.name,len(self.rows),Counter(v[0] for v in self.rows))
+
+    def sightline(self,items):
+        x,_,z=self.f.origin
+        for row in items:
+            name,X,y,Z,alpha=row
+            if not ((X,Z) in VIEWS[self.index] and name.startswith(('tree','leafCrown','dogwood'))
+                    or self.index==0 and -279.<X<-269. and -173.<Z<-170.8 and
+                    name.startswith(('hedge','pot','hydrangea','meadow'))):continue
+            u=(X-x)*cos(self.yaw)-(Z-z)*sin(self.yaw)
+            v=(X-x)*sin(self.yaw)+(Z-z)*cos(self.yaw)
+            self.rows.append((name,u,y,v,alpha-self.yaw))
+            self.registered.append(row)
+        assert len([v for v in self.registered if v[0].startswith('tree')])==(
+               int(self.index<3)+len(VIEWS[self.index]))
+        if self.index==0:
+            count=Counter(n.rstrip('0123') for n,_,_,z,_ in self.rows if -10.<z<-8.)
+            assert count==dict(pot=3,hydrangea=41,meadow=4,hedge=5),count
+
+    def at(self,u,y,v):
+        x,y,z=self.f(u,y,v)
+        p=local(x,z)
+        p[2]=y
+        return p
+
+    def pottery(self):
+        for j,(name,x,y,z,_) in enumerate(self.rows):
+            if not name.startswith('pot'):continue
+            blooms=self.rows[j+1:j+5]
+            assert all(b[0]=='hydrangea'+name[-1] for b in blooms)
+            radius,height={1:(.161,.29),2:(.169,.27),3:(.179,.305)}[int(name[-1])]
+            u,v=x,z
+            if abs(x-.901)<.02:u=.969;radius=.139
+            if abs(x+1.099)<.02:v=.648
+            if self.index==3:
+                if abs(x+1.099)<.02:height=.23
+                if name=='pot3':v=.997
+            yield int(name[-1]),u,y,v,radius,height,[(a-x,b,c-z) for _,a,b,c,_ in blooms]
+
+
+def verge_beds(items):
+    """Two unaltered wall footprints seen end-on from the west approach."""
+    result=[]
+    for j,(n,x,y,z,a) in enumerate(items):
+        if n!='hedge2' or x not in (-247.94418,-240.89699):continue
+        blooms=items[j+1:j+11]
+        assert len(blooms)==10 and all(r[0]=='hydrangea2' for r in blooms)
+        result.append((Frame((x,y,z),a),blooms,[items[j],*blooms]))
+    assert len(result)==2
+    return result
+
+
+def families():
+    items=json.loads((DATA/'plan.json').read_bytes())['items']
+    sites=[Site(i,items) for i in range(4)]
+    for s in sites:
+        s.sightline(items)
+        s.poles=[]
+    sites[3].verge=verge_beds(items)
+    for _,_,rows in sites[3].verge:sites[3].registered.extend(rows)
+    from yard_poles import poles
+    for row in poles(items):
+        near=min(sites,key=lambda s:(s.f.origin[0]-row[1])**2+(s.f.origin[2]-row[3])**2)
+        near.poles.append(row)
+        near.registered.append(row)
+    return sites
+
+
+def write_layout(sites):
+    lines=[
+      '// Generated by tools/town-art/yards/build.py --layout from plan.items.',
+      '// Exact roots only. The commute set owns the west tree and hedge at Shiori’s.',
+      'const rows=new Map<string, Set<string>>();',
+      'function register(name:string, poses:readonly [number,number,number][]){',
+      ' const keys=rows.get(name)??new Set<string>();',
+      ' for(const [x,z,y] of poses)keys.add(`${x}:${z}:${y}`);',
+      ' rows.set(name,keys);',
+      '}']
+    for site in sites:
+        lines.append('// '+site.name+(' and the two verge beds' if site.index==3 else ''))
+        groups=defaultdict(list)
+        for name,x,y,z,_ in site.registered:
+            groups[name].append(json.dumps([x,z,y],separators=(',',':')))
+        for name,points in sorted(groups.items()):
+            lines.append("register('"+name+"',[")
+            lines.extend(' '+','.join(points[a:a+3])+',' for a in range(0,len(points),3))
+            lines.append(']);')
+    lines+=['export function replacesYard(name:string,x:number,z:number,y:number):boolean{',
+            " if(name.startsWith('distantTree'))name='tree'+name.slice(11);",
+            ' return rows.get(name)?.has(`${x}:${z}:${y}`)??false;',
+            '}','']
+    target=DATA.parents[1]/'src/life3d/walk/yard-layout.ts'
+    assert target.parent.is_dir()
+    target.write_text('\n'.join(lines),encoding='utf-8',newline='\n')
+
+
+
+def stoneware():
+    """Tiny iron freckles in the mat glaze. The pot's thrown lines follow its rings."""
+    a=Surface(1024,512,17342)
+    cloud=a.grain(13,7)
+    fines=a.grain(433,207)
+    ripple=a.grain(5,147,dy=.0019*cloud)
+    ore=np.clip(.68*a.grain(342,171)+.23*fines-1.28,0,1)
+    light=241.+5.73*cloud+3.35*ripple+2.2*fines-74.*ore
+    return a.maps('Tenmoku wash',(light,light-1.5*ore,light-6.*ore),
+                  .027*fines+.061*ripple+.046*cloud-.31*ore,167.+13.*cloud+24.*ore+9.5*ripple)
+
+
+def fired():
+    """Pale iron clay with a few grog inclusions, small damp front along the plinth."""
+    a=Surface(1024,384,6329)
+    p=a.grain(5,4)
+    fines=a.grain(512,192)
+    chips=a.grain(92,32)
+    flux=np.clip(.7*fines+.455*chips-.954,0,1)
+    damp=np.clip((a.y+.035*a.grain(19,3)+.025*chips+.016*fines-.631)*4.45,0,1)
+    damp*=np.clip((1.-a.y)*13.,0,1)
+    broad=a.grain(21,8)
+    light=233.+6.*p+5.6*broad+5.1*chips+7.*fines-33.*flux
+    return a.maps('Pressed border',(light-47.*damp,light-43.*damp,light-42.*damp),
+                  .115*fines+.14*chips-.295*flux+.083*broad,
+                  216.+8.*fines+14.1*chips-31.*damp+15.*flux)
+
+
+def grit():
+    """Fine screenings and angular stone dust, no tiled shadows in the cavity map."""
+    a=Surface(1024,1024,29287)
+    n=a.grain(432)
+    large=a.grain(52)
+    coarse=a.grain(152)
+    aggregate=.734*coarse+.66*large+.43*n
+    cavities=np.clip(-aggregate-.27,0,1)
+    f=a.grain(13)
+    light=207.+9.36*f+12.52*aggregate-51.*cavities+8.42*a.grain(971)
+    return a.maps('Sieved stone',(light+3.,light,light-3.8*large),
+                  .16*n+.268*coarse+.403*large-.37*cavities,
+                  219.+11.*coarse-13.*large+16.*cavities)
+
+
+class Yard:
+    def __init__(self,houses,draft=False):
+        self.houses=houses
+        self.sites=[row for h in houses for row in h.registered]
+        self.batches=[]
+        self.rng=Random(91544)
+        def stock(title,rough,metal,fn,strength,scale=(.72,.72)):
+            maps={} if draft else fn()
+            b=Stock('YardBed'+title,rough,metal,maps,strength,scale=scale)
+            self.batches.append(b)
+            return b
+        self.wood=stock('Cedar',.826,0.,cedar,.798)
+        self.clay=stock('Clay',.947,0.,fired,.905)
+        self.stone=stock('Stone',.939,0.,cast,.867,(1.12,1.12))
+        self.metal=stock('Alloy',.457,.73,lambda:powder(True),.79)
+        self.glaze=stock('Glaze',.497,0.,stoneware,.849)
+        self.soil=stock('Grit',.982,0.,grit,.895,(.779,.779))
+
+    def asset(self):
+        asset=SchoolAsset(self)
+        asset.doc['asset']['generator']='Aoniwa / household gardens'
+        asset.doc['scenes'][0]['extras']=dict(source='Aoniwa household gardens',
+                                              gardenReplacements=len(self.sites))
+        return asset

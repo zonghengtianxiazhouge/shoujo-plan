@@ -350,7 +350,7 @@ export class LifeStage {
     const resized=size!==this.shape;
     if(resized){
       this.shape=size;
-      this.renderer.setDrawingBufferSize(w,h,pixelRatio(this.level,devicePixelRatio,h));
+      this.renderer.setDrawingBufferSize(w,h,pixelRatio(this.level,devicePixelRatio,h,w));
       this.lens.camera.aspect=w/h;
     }
     const delta=v.paused||v.presentationHeld?0:dt;

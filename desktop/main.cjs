@@ -7,7 +7,7 @@ const {startupJournal,startupNotice} = require('./host-startup.cjs');
 const log = startupJournal(()=>app.getPath('userData'));
 log.write('main-enter',app.isPackaged?'packaged':'dev');
 let HOME, gameDocument, createAssetHandler, createModelHost, createModelProfiles, createFileHost;
-let win, gameSession, models, files, traceHost, lifecycle, startupFailed=false;
+let win, gameSession, models, files, traceHost, rayHost, lifecycle, startupFailed=false;
 function isOurFrame(e) {
   try { return !!win && !win.isDestroyed() && e.sender===win.webContents &&
     !!e.senderFrame && e.senderFrame===win.webContents.mainFrame && gameDocument(e.senderFrame.url); }
@@ -23,6 +23,7 @@ function cleanupHost() {
   models?.reset();
   files?.cancelSelection();
   traceHost?.stop();
+  rayHost?.stop();
 }
 
 function installSessions() {
@@ -53,6 +54,9 @@ function installSessions() {
   const {createTraceHost}=require('./host-trace.cjs');
   traceHost=createTraceHost(app.isPackaged?process.resourcesPath:path.resolve(__dirname,'..'));
   handle('shoujo:town-light',(x,y,z)=>traceHost.trace(x,y,z));
+  const {createRayHost}=require('./host-rays.cjs');
+  rayHost=createRayHost(app.isPackaged?process.resourcesPath:path.resolve(__dirname,'..'));
+  handle('shoujo:town-rays',(area,camera)=>rayHost.trace(area,camera));
   handle('shoujo:select-models',(action,services)=>models.select(action,services));
   handle('shoujo:model',p=>models.run(p));
   handle('shoujo:model-profiles',()=>profiles.list());

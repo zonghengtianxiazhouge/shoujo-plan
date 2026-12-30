@@ -9,6 +9,7 @@ export type DesktopModelRequest = {
 export interface DesktopBridge {
   readonly version:1;
   townLight?(x:number,y:number,z:number):Promise<{backend:"CPU"|"CUDA";values:Uint8Array}|{backend:"busy"}|null>;
+  townRays?(area:"housing"|"campus"|"mill",camera:number[]):Promise<Uint8Array|"busy"|null>;
   modelProfiles():Promise<ModelProfiles>;
   rememberModel(lane:ModelLane,profile:ModelProfileInput):Promise<ModelProfile>;
   forgetModel(lane:ModelLane):Promise<void>;
