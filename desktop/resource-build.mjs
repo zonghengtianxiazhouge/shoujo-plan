@@ -9,6 +9,7 @@ import { dirname, extname, join } from "node:path";
 export const notices={
   "JasonHandwriting1-OFL.txt":"src/player/JasonHandwriting1-OFL.txt",
   "Three-LICENSE.txt":"node_modules/three/LICENSE",
+  "Commute-Sources.txt":"docs/assets/life3d/commute-sources.txt",
 };
 
 // New resources are opt-in and non-executable. No source blend, raw ZIP, debug,

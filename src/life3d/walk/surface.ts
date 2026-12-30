@@ -1,19 +1,12 @@
 import {rotateWheel,lenses} from './motoring.ts';
 import {ambient,type Daylight} from "./daylight.ts";
+import {skyGrain,streetRanges,streetSky} from './street-sky.ts';
 import * as T from 'three';
 
 // Shared with tools/town-art/aoniwa/build.py. Values are flat on individual faces;
 // colour is free to interpolate for wind shadows, timber and ceramic glazing.
 export const noise=`
- float valueAt(vec2 p){
-  vec3 a=fract(p.xyx*vec3(.1031,.11369,.13787));
-  a+=dot(a,a.yzx+19.19);return fract((a.x+a.y)*a.z);
- }
- float grain(vec2 p){
-  vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-  return mix(mix(valueAt(i),valueAt(i+vec2(1.,0.)),f.x),
-    mix(valueAt(i+vec2(0.,1.)),valueAt(i+1.),f.x),f.y);
- }
+ ${skyGrain}
  float fibres(vec2 p){
   float warp=sin(p.x*3.87+p.y*1.04)*.94+sin(p.x*2.29+p.y*17.85)*.79+grain(p*3.66)*1.87;
   float broad=grain(p*vec2(1.74,38.)+vec2(0.,warp));
@@ -23,7 +16,7 @@ export const noise=`
 `;
 // The texels here are procedural. Compute the principal axes of a pixel in
 // surface metres once, before material branches, then reuse them at each scale.
-const surfaceFilter=`
+export const surfaceFilter=`
  vec4 grainFootprint(vec2 dx,vec2 dy){
   vec2 variance=dx*dx+dy*dy;
   float crossTerm=dx.x*dx.y+dy.x*dy.y;
@@ -54,15 +47,44 @@ const surfaceFilter=`
 // The directional shadow camera follows the player. Its rectangular boundary
 // can cross the middle of one facade. Fade only direct sun shadows over the
 // outer 10% of the map, using the actual (possibly reused) projection.
-const townLights=T.ShaderChunk.lights_fragment_begin.replace(
+export const townLights=T.ShaderChunk.lights_fragment_begin.replace(
  "directionalLightShadow.shadowIntensity",
  "directionalLightShadow.shadowIntensity * sunCoverage( vDirectionalShadowCoord[ i ] )"
 );
-const sunCoverage=`
+export const sunCoverage=`
  float sunCoverage(vec4 coord){
   vec2 edge=abs(coord.xy/coord.w-.5);
   return 1.-smoothstep(.4,.5,max(edge.x,edge.y));
  }
+`;
+// The new road surface and the rest of the town share a single wet pass.
+export const wetPavement=`
+  if(wet>.5&&sheen>.01&&dist<34.&&N.y>.81&&aperture>.621){
+   // Water collects in hollows; the high, jointed tiles of the
+   // pedestrian way should never turn into a second sheet of glass.
+   vec2 wetPos=p*vec2(1.,1.742);
+   float skin=kind==7?1.:kind==8?.542:.397;
+   float pool=smoothstep(.594,.82,grain(wetPos*.731)+.26*grain(p*3.26)+.077*grit);
+   float puddle=skin*(.128+.468*pool)*(.376+.651*sqrt(fresnel))*(1.-smoothstep(19.,34.,dist));
+   vec4 proj=probe*vec4(site.x,-site.z,0.,1.);
+   vec2 uv=proj.xy/max(.01,proj.w);
+   float edge=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
+   float drift=grain(p*vec2(7.,13.))-.5;
+   vec2 cell=p*1.731,origin=floor(cell);
+   float seed=valueAt(origin);
+   vec2 q=fract(cell)-vec2(.228+.532*seed,.214+.547*valueAt(origin+37.));
+   float t=fract(tick*1.513+valueAt(origin+9.65));
+   float front=length(q)-.243*t;
+   float wave=(1.-smoothstep(.0,.027,abs(front)))*(1.-t);
+   float ring=(1.-smoothstep(.0,.014,abs(front+.047)))*.49*(1.-t);
+   float rings=(wave+ring)*pool*(1.-smoothstep(5.,13.,dist));
+   uv+=vec2(.0034*grit,.024*drift+.005*grit)*(1.-pool*.617)+q*.129*rings;
+   vec3 wetSky=texture2D(pavement,uv).rgb;
+   wetSky+=texture2D(pavement,uv+vec2(.001,-.006)).rgb;
+   wetSky+=texture2D(pavement,uv+vec2(-.001,.006)).rgb;
+   outgoingLight=mix(.764*outgoingLight,wetSky/3.,puddle*smoothstep(.0,.066,edge));
+   outgoingLight+=.093*vec3(.49,.61,.716)*rings*(1.-.721*dusk);
+  }
 `;
 const coats=`
  vec3 N=inverseTransformDirection(normal,viewMatrix),A=abs(N);
@@ -178,6 +200,15 @@ const coats=`
    outgoingLight+=env*(.047+.137*fresnel+.071*t);
    outgoingLight+=vec3(.438,.456,.472)*(shine+.12*pow(spec,11.));
   }
+ }else if(landscape&&kind==31&&streetQuality>.5&&site.y<-.007){
+  // The compacted layer of the yard sits below the pavers. The town's
+  // raised dirt paths use the same finish ID but have grass in the cracks.
+  float coarse=surfaceGrain(p,17.35,footprint)-.5;
+  float chips=surfaceGrain(p,48.7,footprint)-.5;
+  float wash=grain(p*2.1)-.5;
+  vec3 sand=mix(vec3(.902,.922,.948),vec3(1.021,.986,.93),.5+wash);
+  outgoingLight*=sand*(.946+.263*coarse+.42*chips+.383*speckle+.155*wash+mottling);
+  outgoingLight*=1.-wet*(.156+.151*wash);
  }else if(landscape&&kind==31){
   // Modelled unpaved paths: the earth follows their actual bends.
   float n1=grain(p*.571),n2=grain(p*2.92),n3=surfaceGrain(p,22.417,footprint);
@@ -241,32 +272,7 @@ const coats=`
    outgoingLight+=vec3(.019,.021,.021)*near*smoothstep(.783,.91,surfaceGrain(p,118.21,footprint));
   }
   outgoingLight+=pow(spec,18.)*vec3(.026,.033,.043);
-  if(wet>.5&&sheen>.01&&dist<34.&&N.y>.81&&aperture>.621){
-   // Water collects in hollows; the high, jointed tiles of the
-   // pedestrian way should never turn into a second sheet of glass.
-   vec2 wetPos=p*vec2(1.,1.742);
-   float skin=kind==7?1.:kind==8?.542:.397;
-   float pool=smoothstep(.594,.82,grain(wetPos*.731)+.26*grain(p*3.26)+.077*grit);
-   float puddle=skin*(.128+.468*pool)*(.376+.651*sqrt(fresnel))*(1.-smoothstep(19.,34.,dist));
-   vec4 proj=probe*vec4(site.x,-site.z,0.,1.);
-   vec2 uv=proj.xy/max(.01,proj.w);
-   float edge=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
-   float drift=grain(p*vec2(7.,13.))-.5;
-   vec2 cell=p*1.731,origin=floor(cell);
-   float seed=valueAt(origin);
-   vec2 q=fract(cell)-vec2(.228+.532*seed,.214+.547*valueAt(origin+37.));
-   float t=fract(tick*1.513+valueAt(origin+9.65));
-   float front=length(q)-.243*t;
-   float wave=(1.-smoothstep(.0,.027,abs(front)))*(1.-t);
-   float ring=(1.-smoothstep(.0,.014,abs(front+.047)))*.49*(1.-t);
-   float rings=(wave+ring)*pool*(1.-smoothstep(5.,13.,dist));
-   uv+=vec2(.0034*grit,.024*drift+.005*grit)*(1.-pool*.617)+q*.129*rings;
-   vec3 wetSky=texture2D(pavement,uv).rgb;
-   wetSky+=texture2D(pavement,uv+vec2(.001,-.006)).rgb;
-   wetSky+=texture2D(pavement,uv+vec2(-.001,.006)).rgb;
-   outgoingLight=mix(.764*outgoingLight,wetSky/3.,puddle*smoothstep(.0,.066,edge));
-   outgoingLight+=.093*vec3(.49,.61,.716)*rings*(1.-.721*dusk);
-  }
+  ${wetPavement}
  }else if(landscape&&kind==52){
   // Coarse and fine recycled rubber, worn smoother along the centre
   // of each lane, outside the hand-painted lane dividers.
@@ -542,8 +548,10 @@ export function ink(kind:string,clock:{value:number},axis:{value:T.Vector3},day:
    ${sunCoverage}
    ${ambient}
    ${sky||distant?scatter:''}
+   ${distant?streetRanges:'uniform float streetQuality;'}
   `+s.fragmentShader.replace('#include <lights_fragment_begin>',townLights).replace('#include <opaque_fragment>',`
    ${sky?`
+   if(streetQuality>.5)discard;
    float churn=.165*vapour(site*.29)+.124*vapour(site*.852)+.097*vapour(site*2.27);
    float lofty=smoothstep(.396,.981,diffuseColor.r+churn);
    vec3 N=inverseTransformDirection(normal,viewMatrix);
@@ -579,6 +587,7 @@ export function ink(kind:string,clock:{value:number},axis:{value:T.Vector3},day:
     vec3 rainLight=vec3(.017,.038,.065)*(.526+.518*elevation);
     vec3 land=mix(patches,wetStone,elevation*.312);
     outgoingLight=(land+rainLight)*mix(1.,.081,dusk)*mix(1.,.849,wet);
+    if(streetQuality>.5)outgoingLight=streetRidge(site,N,diffuseColor.rgb,broad,leaves,tip,fogDensity);
    `:sea?water:kind==='Glass'?glass:coats}
    ${controls?lenses:''}
    #include <opaque_fragment>`);
@@ -600,22 +609,23 @@ export function ink(kind:string,clock:{value:number},axis:{value:T.Vector3},day:
     float valley=1.-smoothstep(-3.,43.,site.y);
     float base=1.-exp(-viewDistance*(.00052+valley*.00092));
     haze=mix(haze,base,.124)+.12*valley*(1.-haze);`:''}
-    gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,haze);
+    ${distant?'if(streetQuality<.5)':''}gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,haze);
    `);
   }
  };
  return m;
 }
 
-export function skies(day:Daylight){
+export function skies(day:Daylight,aim:{value:T.Vector3},tick:{value:number}){
  return new T.Mesh(new T.SphereGeometry(620,44,21),new T.ShaderMaterial({
-  uniforms:day.uniforms,
+  uniforms:{...day.uniforms,aim,tick},
   side:T.BackSide,depthWrite:false,vertexShader:`
   varying vec3 direction;void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w;}`,
   fragmentShader:noise+`
   uniform vec3 horizon,zenith;
   uniform float dusk,wet;
   varying vec3 direction;
+  ${streetSky}
   void main(){
    vec3 v=normalize(direction);
    vec3 c=mix(horizon,zenith,smoothstep(-.106,.551,v.y));
@@ -626,6 +636,7 @@ export function skies(day:Daylight){
     float star=(1.-smoothstep(.028,.417,length(fract(p)-.5)))*step(.9984,s);
     c+=star*.308*d*smoothstep(.576,.997,dusk);
    }
+   if(streetQuality>.5)c=streetDome(v,c);
    gl_FragColor=vec4(c,1.);
    #include <colorspace_fragment>
   }`

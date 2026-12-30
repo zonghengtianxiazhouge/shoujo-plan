@@ -58,6 +58,7 @@ if (process.isMainFrame) {
     },
     version:1,bindModelControls,
     townLight:(x,y,z)=>ipcRenderer.invoke('shoujo:town-light',x,y,z),
+    townRays:(area,camera)=>ipcRenderer.invoke('shoujo:town-rays',area,camera),
     modelProfiles: () => ipcRenderer.invoke('shoujo:model-profiles'),
     rememberModel: (lane,profile) => ipcRenderer.invoke('shoujo:remember-model',lane,profile),
     forgetModel: lane => ipcRenderer.invoke('shoujo:forget-model',lane),

@@ -25,13 +25,15 @@ class DistanceGate{
 // Within a metre of the last full sweep, only circles crossing that
 // disc can change state. The narrow list uses the same strict distance
 // test on EVERY step; this is not an extra LOD or a delayed update.
-export function distanceGates(chunks:readonly {mesh:Gate;x:number;z:number;max:number}[]){
+export function distanceGates(chunks:readonly {mesh:Gate;x:number;z:number;max:number;slot?:number}[]){
  const crossing:typeof chunks[number][]=[];
  let anchorX=Infinity,anchorZ=Infinity,lastX=Infinity,lastZ=Infinity;
- return (x:number,z:number)=>{
-  if(x===lastX&&z===lastZ)return false;
+ let prior=0;
+ return (x:number,z:number,slots=0)=>{
+  if(x===lastX&&z===lastZ&&prior===slots)return false;
   lastX=x;lastZ=z;
-  const sweep=(x-anchorX)**2+(z-anchorZ)**2>=1;
+  const sweep=prior!==slots||(x-anchorX)**2+(z-anchorZ)**2>=1;
+  prior=slots;
   if(sweep){
    anchorX=x;anchorZ=z;
    crossing.length=0;
@@ -40,7 +42,7 @@ export function distanceGates(chunks:readonly {mesh:Gate;x:number;z:number;max:n
   for(const b of sweep?chunks:crossing){
    const d=(b.x-x)**2+(b.z-z)**2;
    if(sweep&&Math.abs(Math.sqrt(d)-b.max)<=1.001)crossing.push(b);
-   const visible=d<b.max*b.max;
+   const visible=!((b.slot??0)&slots)&&d<b.max*b.max;
    if(b.mesh.visible!==visible){
     b.mesh.visible=visible;
     changed=true;

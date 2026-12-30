@@ -2,19 +2,42 @@ import {execFileSync} from "node:child_process";
 import {readFile,writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
+import {campusFiles,courtBase,millFiles,millRays,schoolRays,validSurvey} from "../../src/life3d/walk/commute-layout.ts";
+import {lightGrid,rayCatalog} from "./ray-assets.mjs";
 
-// Keep the native worker self-contained. It accepts only tile coordinates,
-// never an executable path, a CUDA program, a model or a player file.
+// Navigation and both hemispherical occlusion backends use the same survey.
+export function courtSurvey(block){
+  if(block.length<20||block.readUInt32LE(0)!==0x46546c67||block.readUInt32LE(4)!==2||
+     block.readUInt32LE(8)!==block.length||block.readUInt32LE(16)!==0x4e4f534a)throw Error("Invalid court model");
+  const stop=20+block.readUInt32LE(12);
+  if(stop>block.length)throw Error("Invalid court metadata");
+  const model=JSON.parse(block.toString("utf8",20,stop));
+  const rows=model.scenes?.[model.scene??0]?.extras?.courts;
+  if(!validSurvey(rows))throw Error("Invalid court survey");
+  return rows;
+}
+
+// Only camera and tile coordinates cross from the renderer. Bind the
+// area data, image byte ranges and compiled shaders to this exact stage.
 export async function buildTrace(stage){
   if(process.platform!=="win32")return;
   const dir=fileURLToPath(new URL(".",import.meta.url));
-  const {walls,shelter}=JSON.parse(await readFile(join(stage,"game-assets/life3d/plan.json"),"utf8"));
+  const {walls,shelter,lamps=[]}=JSON.parse(await readFile(join(stage,"game-assets/life3d/plan.json"),"utf8"));
   // Shelter denotes empty indoor space, not a solid building.
-  const boxes=[...walls,...shelter.map(([x,z,w,d,,top,yaw])=>[x,z,w,d,top-.12,top,yaw])];
+  const courts=courtSurvey(await readFile(join(stage,"game-assets/life3d",courtBase)));
+  const boxes=[...walls,...courts,...shelter.map(([x,z,w,d,,top,yaw])=>[x,z,w,d,top-.12,top,yaw])];
   if(!boxes.length||boxes.some(b=>b.length!==7||!b.every(Number.isFinite)))throw Error("Invalid town survey");
   await writeFile(join(stage,"survey.bin"),new Float32Array(boxes.flat()));
+  await writeFile(join(stage,"lamps.bin"),lightGrid(lamps));
+  const assets=join(stage,"game-assets/life3d");
+  await writeFile(join(stage,"housing.txt"),await rayCatalog(assets));
+  await writeFile(join(stage,"campus.txt"),await rayCatalog(assets,schoolRays,campusFiles));
+  await writeFile(join(stage,"mill.txt"),await rayCatalog(assets,millRays,millFiles));
   const csc=join(process.env.SystemRoot,"Microsoft.NET/Framework64/v4.0.30319/csc.exe");
   execFileSync(csc,["/nologo","/platform:x64","/optimize+","/target:exe","/out:TownLight.exe",
-    "/resource:survey.bin,survey","/resource:"+join(dir,"sky.ptx")+",sky",
-    join(dir,"TownLight.cs"),join(dir,"Cuda.cs")],{cwd:stage,windowsHide:true,stdio:"inherit"});
+    "/resource:survey.bin,survey","/resource:lamps.bin,lamps","/resource:"+join(dir,"sky.ptx")+",sky",
+    "/resource:housing.txt,housing","/resource:campus.txt,campus","/resource:mill.txt,mill",
+    "/resource:"+join(dir,"RayView.dxil")+",view",
+    "/reference:System.Drawing.dll",join(dir,"RayDevice.cs"),join(dir,"RayScene.cs"),join(dir,"RayFrame.cs"),
+    join(dir,"RayTextures.cs"),join(dir,"TownLight.cs"),join(dir,"Cuda.cs")],{cwd:stage,windowsHide:true,stdio:"inherit"});
 }
