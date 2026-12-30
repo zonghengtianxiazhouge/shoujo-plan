@@ -61,9 +61,9 @@ GLB 朝 +Z，左侧为 +X，高度用 Y，单位米。
 
 ## 重建与检查
 
-若替换 `mio.glb`，请同步[演出资源清单](../../../src/presentation/samples/after-school.catalog.json)中的长度和 SHA-256，以及清单与[演出草稿](../../../src/presentation/samples/after-school.draft.json)的 `assetsRevision`。此版两处都使用 `g1-public-stage-mio-12-aoniwa-323`。
+若替换 `mio.glb`，请同步[演出资源清单](../../../src/presentation/samples/after-school.catalog.json)中的长度和 SHA-256，以及清单与[演出草稿](../../../src/presentation/samples/after-school.draft.json)的 `assetsRevision`。此版两处都使用 `g1-public-stage-mio-13-aoniwa-323`。
 
-当前母本是 `assets/source/mio.blend`（澪 12，323 段）。编辑时先另存工作副本，保留[三份运行模型](rig.md#澪-12-的换装和导出)和 `motions.json`。以下命令检查映射和本机检片，Windows 客户端另行验收。可用 `BROWSER_EXECUTABLE` 指定浏览器。
+当前母本是 `assets/source/mio.blend`（澪 13，323 段）。编辑时先另存工作副本，保留[三份运行模型](rig.md#换装和导出)和 `motions.json`。以下命令检查映射和本机检片，Windows 客户端另行验收。可用 `BROWSER_EXECUTABLE` 指定浏览器。
 
 ```powershell
 node --test tests/life3d.test.ts
