@@ -8,8 +8,9 @@ import {parseArgs} from "node:util";
 import {resolve,join} from "node:path";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
 import {openGame,closeGame,exported,restore,expectNavigation} from "./game.mjs";
+import {verifyDisabledRoutes} from "./model-persistence.mjs";
 import {walkTitle} from "./title-walk.mjs";
-import {checkpoint,settings} from "../../tools/frontend-browser.mjs";
+import {checkpoint,settings,openComposer} from "../../tools/frontend-browser.mjs";
 import {officialTown} from "../../src/app/town-session.ts";
 import {eveningPages} from "../../src/player/narrator-copy.ts";
 import {meetingPrompt} from "../../src/content/town/first-contact.ts";
@@ -92,7 +93,7 @@ async function scenario(name,exercise){
     p.setDefaultTimeout(8000);
     p.on("pageerror",e=>errors.push(e.message));
     await loc("#town-start:enabled").waitFor();
-    await exercise({app,p,loc,click,esc,shot,turns,service,counts});
+    await exercise({app,p,loc,click,esc,shot,turns,service,counts,profile});
     if(name==="retry"||name==="edit")assert.deepEqual(requests,[[original],[name==="retry"?original:"你好"]]);
     assert.equal(requests.length,counts.voice);
     assert.deepEqual(errors,[]);
@@ -180,6 +181,8 @@ run("edit",async ctx=>{
   await expectNavigation(ctx.p);
 });
 
+run("inactive",({p,profile,loc})=>verifyDisabledRoutes(p,profile,()=>evening(loc)));
+
 run("rules",async({p,loc,click,shot,counts,service,esc})=>{
   const connect=()=>click("#ordinary-connect");
   const switchTask=async(kind,enabled)=>{
@@ -210,7 +213,7 @@ run("rules",async({p,loc,click,shot,counts,service,esc})=>{
   await shot("express");
   await switchTask("express",true);await click("#mc-save");
   await pending();await click("#mc-drop");assert.equal(counts.probe,0);
-  await loc("#ordinary-remember").check();await connect();
+  await connect();
   await loc(".evening-page").waitFor();assert.equal(counts.probe,1);
   // Reload before the first screen writes a progress record. A remembered route cannot bypass a draft.
   await p.reload({waitUntil:"domcontentloaded"});
@@ -295,7 +298,7 @@ for(const compact of [false,true])run(compact?"compact":"day",async({app,p,loc,c
     await loc("#player[data-page=diary]").waitFor();
     const supplement=loc("#diary-retry"),confirm=loc("#diary-confirm"),notice=loc(".diary-lines .inline-notice");
     const originalPage=await loc("#diary").innerText();
-    assert.equal(counts.diary,1);assert.equal(counts.supplement,0);
+    assert.equal(counts.diary,4);assert.equal(counts.supplement,0);
     await supplement.click();await confirm.waitFor();
     await sleep(1250); // More than two normal 500 ms shell refreshes.
     assert.ok(await confirm.isVisible());
@@ -313,7 +316,7 @@ for(const compact of [false,true])run(compact?"compact":"day",async({app,p,loc,c
     assert.equal(counts.supplement,0);
     await confirm.click();
     await loc("#diary").filter({hasText:"今晚先写到这儿。"}).waitFor();
-    assert.equal(counts.supplement,1);assert.equal(counts.diary,1);
+    assert.equal(counts.supplement,1);assert.equal(counts.diary,4);
     assert.ok(!await confirm.isVisible()&&!await supplement.isVisible());
     await click("[data-leaf=archive]");await p.keyboard.press("e");
     await loc("#panel[open]").waitFor();
@@ -348,24 +351,57 @@ run("load",async({app,p,loc,click,esc,service})=>{
   await click("[data-leaf=archive]");await loc("#player[data-page=archive]").waitFor();
 });
 
+run("console",async({app,p,loc,click,shot,service})=>{
+  await openGame(app,{meeting:true,connected:true,service,meter:false});
+  await firstLine(loc,"你好");
+  await loc("#wind-time").waitFor();
+  await settings(p,"general");
+  await loc("#transparent-mode").check();
+  const panel=loc("#live-console");
+  await panel.waitFor();
+  await openComposer(p);
+  await loc("#words").fill("今天过得怎么样？");await loc("#words").press("Enter");
+  const row=kind=>panel.locator('details[data-kind="'+kind+'"]').first();
+  await panel.locator('details[data-kind="发出"]').filter({hasText:"今天过得怎么样"}).first().waitFor();
+  await row("收到").waitFor();
+  await panel.locator('details[data-kind="变化"]').filter({hasText:"说「"}).first().waitFor();
+  await shot("stream");
+  const reply=panel.locator('details[data-kind="收到"]').filter({hasText:"先别说话"}).first();
+  await reply.locator("summary").click();
+  await reply.locator("pre").waitFor();
+  await shot("detail");
+  await panel.locator("select").selectOption("变化");
+  assert.ok(!await row("发出").isVisible());
+  await panel.getByText("清空",{exact:true}).click();
+  assert.equal(await panel.locator("details").count(),0);
+  await panel.getByText("收起",{exact:true}).click();
+  await settings(p,"general");await loc("#transparent-mode").uncheck();
+  assert.ok(!await panel.isVisible());
+});
+
 run("school",async({app,p,loc,click,shot,service,counts})=>{
   const box=loc("#pair-online"),state=loc("#school-state");
   const enabled=async yes=>{
-    await state.filter({hasText:yes?"本次已开":"本次未开"}).waitFor();
-    assert.equal(await box.isChecked(),yes);
+    await state.filter({hasText:yes?"已连接":"未连接"}).waitFor();
+    assert.equal(await box.count(),0);
   };
   await click("#town-start");
-  await loc("#ordinary-provider").selectOption("custom");
+  await loc("#ordinary-effort").selectOption("max");
+  for(const preset of ["openai","deepseek","kimi","custom"]){
+    await loc("#ordinary-provider").selectOption(preset);
+    assert.equal(await loc("#ordinary-effort").inputValue(),"max");
+    for(const id of ["ordinary","task-express"])
+      assert.deepEqual(await loc("#"+id+"-effort option:enabled").evaluateAll(items=>items.map(o=>o.value)),
+        ["default","low","medium","high","xhigh","max"]);
+  }
   await loc("#ordinary-base").fill(service.url);await loc("#ordinary-model").fill(service.model);
-  assert.ok(!await box.isChecked());
-  await loc("#ordinary-remember").check();await box.check();await loc("#entry-school-cost").waitFor();
+  assert.equal(await box.count(),0);
+  await loc("#ordinary-effort").selectOption("medium");
   assert.equal(counts.probe,0);await shot("entry");await click("#ordinary-connect");
   await evening(loc);
   await firstLine(loc,"你好");
   await loc("#wind-time").waitFor();await settings(p,"models");
-  await enabled(true);await shot("active");await click("#pair-online");await enabled(false);
-  assert.match(await state.innerText(),/本局曾开启/);
-  await click("#pair-online");await enabled(true);
+  await enabled(true);await shot("active");
   assert.equal(counts.probe,1,"one shared binding");
   await settings(p,"general");await click("#advance-morning");
   await loc("#settings-note").filter({hasText:"已到 07:00"}).waitFor();
@@ -389,7 +425,9 @@ run("school",async({app,p,loc,click,shot,service,counts})=>{
   await loc("#school-usage").evaluate(el=>el.scrollIntoView({block:"center"}));await shot("counts");
   assert.equal(await loc("#school-ledger,#school-budget").count(),0);
   await click("#ordinary-off");await enabled(false);
-  await click("#ordinary-connect");await loc("#ordinary-off:enabled").waitFor();await enabled(false);
+  assert.equal(await loc("#ordinary-effort").inputValue(),"medium");
+  await loc("#ordinary-effort").selectOption("xhigh");
+  await click("#ordinary-connect");await loc("#ordinary-off:enabled").waitFor();await enabled(true);
   assert.equal(counts.probe,2);
   await using manual=await temporary();
   const dir=manual.path;
@@ -399,9 +437,9 @@ run("school",async({app,p,loc,click,shot,service,counts})=>{
   assert.deepEqual(counts,before);
   await p.reload({waitUntil:"domcontentloaded"});
   await loc("#town-start[data-ready]:enabled").waitFor();
-  assert.match(await loc("#entry-change").innerText(),/同学生活未开/);
-  await click("#entry-change");assert.ok(!await box.isChecked());
-  await loc("#entry-enrolled").waitFor();await click("#entry-back");
+  await click("#entry-change");assert.equal(await box.count(),0);
+  assert.equal(await loc("#ordinary-effort").inputValue(),"xhigh");
+  await click("#entry-back");
   assert.deepEqual(counts,before);
 });
 

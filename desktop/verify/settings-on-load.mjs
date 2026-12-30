@@ -29,7 +29,7 @@ try{
   });
   await p.reload({waitUntil:"domcontentloaded"});
   assert.equal(await titleCheckpoint(p),seed.text,"Title changed the checkpoint before connecting");
-  await enterTestTown(p);
+  await enterTestTown(p,{programOnly:true});
   await settings(p,"models");
   await p.locator("#ordinary-off").click();
   await p.locator("#ordinary-status").filter({hasText:"离线示例"}).waitFor();

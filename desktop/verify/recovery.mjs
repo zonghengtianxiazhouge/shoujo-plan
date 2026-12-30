@@ -8,7 +8,7 @@ import {parseArgs} from "node:util";
 import {setTimeout as sleep} from "node:timers/promises";
 import {launch,processInfo,ps} from "./process.mjs";
 import {cleanGameExit} from "./functional-plan.mjs";
-import {fixture,hash,openGame,requireScene,requireBenchmarkProfile} from "./game.mjs";
+import {assertFixtureSnapshot,fixture,hash,openGame,requireScene,requireBenchmarkProfile} from "./game.mjs";
 import {entryServer} from "../../tools/model-entry-fixture.mjs";
 import {go,settings,checkpoint,hitClick} from "../../tools/frontend-browser.mjs";
 import {readManualSave,readRuntimeCache,writeManualSave,writeRuntimeCache} from "../../src/storage/schemas.ts";
@@ -27,7 +27,7 @@ export function assertRecoveredCheckpoint(before,after,canary){
   const manual=readManualSave(canary);
   assert.ok(expected.timeline&&expected.snapshot.clock.paused,"Recovery sentinel is not a settled, paused runtime");
   assert.notDeepEqual(manual,expected.snapshot,"Manual canary must encode a different world");
-  assert.deepEqual(actual.snapshot,expected.snapshot,"Recovered engine state differs from the last settled checkpoint");
+  assertFixtureSnapshot(actual.snapshot,expected.snapshot,"Recovered engine state differs from the last settled checkpoint");
   assert.deepEqual(actual.timeline,expected.timeline,"Recovery forked or failed to preserve the live timeline");
   assert.ok(actual.snapshot.clock.paused,"Recovery lost the paused clock");
   assert.notDeepEqual(actual.snapshot,manual,"Recovery substituted the unrelated manual canary");
@@ -69,8 +69,11 @@ async function assertManualFiles(root){
   }
   await visit(root);return saves.sort(([a],[b])=>a.localeCompare(b));
 }
-async function prepare(app,service){
-  const p=app.page;await openGame(app,{meter:false,service:{...service,remember:true}});
+export async function prepareRecovery(app,service){
+  const p=app.page;await openGame(app,{meter:false,programOnly:true,service:{...service,remember:true}});
+  const saved=await p.evaluate(async()=> (await window.shoujoDesktop.modelProfiles()).profiles.ordinary);
+  assert.ok(saved&&saved.root.model===service.model&&saved.root.provider?.baseURL===service.url&&
+    !saved.root.hasKey&&!Object.keys(saved.tasks).length,"Recovery requires the saved loopback service after disconnect");
   await requireScene(p);
   const pause=p.locator("#clock-pause");
   if(await pause.getAttribute("aria-pressed")!=="true")await hitClick(pause);
@@ -135,6 +138,7 @@ async function liveSnapshot(key){
     hasBridge:window.shoujoDesktop?.version===1,origin:location.href,docBornAt:performance.timeOrigin};
   if(output.opening){
     const start=document.querySelector("#town-start:enabled[data-ready]");
+    output.quick=!!start;
     if(start?.textContent==="连接并继续"){
       const {left,width,top,height}=start.getBoundingClientRect();
       output.resume={x:left+width/2,y:top+height/2,label:document.querySelector("#entry-change")?.textContent};
@@ -154,8 +158,8 @@ async function liveSnapshot(key){
   } finally {db.close();}
   return output;
 }
-async function readAfterRecovery(app,crashed,beforeBornAt,expectedTime,service){
-  let atTitle;
+export async function readAfterRecovery(app,crashed,beforeBornAt,expectedTime,service){
+  let atTitle,last;
   const until=Date.now()+40_000;
   while(Date.now()<until){
     let probe;
@@ -165,15 +169,19 @@ async function readAfterRecovery(app,crashed,beforeBornAt,expectedTime,service){
       // a test-side navigation, reload, app relaunch or injected product script.
       probe=await app.context.newCDPSession(app.page);
       const {targetInfo}=await probe.send("Target.getTargetInfo");
-      assert.ok(targetInfo.targetId===crashed.targetId&&isGame(targetInfo.url),"Target identity changed during recovery");
+      assert.equal(targetInfo.targetId,crashed.targetId,"Target identity changed during recovery");
+      if(!isGame(targetInfo.url))throw Error("Waiting for the game document");
       const reply=await probe.send("Runtime.evaluate",{expression:"("+liveSnapshot+")("+JSON.stringify(TOWN_RUNTIME_KEY)+")",
         awaitPromise:true,returnByValue:true,timeout:4500});
       const o=reply.result?.value;
+      if(o)last={opening:o.opening,quick:o.quick,appReady:o.appReady,sceneReady:o.sceneReady,
+        paused:o.paused,at:o.at,hasBridge:o.hasBridge,newDocument:o.docBornAt>beforeBornAt};
       if(!atTitle&&o?.resume&&typeof o.checkpoint==="string"&&o.hasBridge&&isGame(o.origin)&&o.docBornAt>beforeBornAt){
         // A new document requires a new user gesture. Click only the exact
         // fixture profile on the same target; never select a file or reload.
         const {x,y,label}=o.resume;
         assert.equal(label,new URL(service.url).host+"  /  "+service.model+"　·　更改");
+        assert.deepEqual(service.counts,{probes:1,unexpected:0},"Recovery connected before the player clicked");
         atTitle=o.checkpoint;
         for(const type of ["mousePressed","mouseReleased"])
           await probe.send("Input.dispatchMouseEvent",{type,x,y,button:"left",clickCount:1});
@@ -184,11 +192,15 @@ async function readAfterRecovery(app,crashed,beforeBornAt,expectedTime,service){
         const {data}=await probe.send("Page.captureScreenshot",{format:"jpeg",quality:70}).catch(()=>({}));
         return {world:o,atTitle,screenshot:data};
       }
-    }catch{/* target/channel is usually briefly unavailable immediately after a crash */}
+    }catch(error){
+      if(error instanceof assert.AssertionError)throw error;
+      // The target channel may be briefly unavailable during renderer replacement.
+    }
     finally{await probe?.detach().catch(()=>{});}
     await sleep(350);
   }
-  throw Error("Native recovery did not restore the same target, original paused time, and a freshly drawn scene");
+  throw Error("Native recovery did not restore the same target, original paused time, and a freshly drawn scene: "+
+    JSON.stringify({last,clicked:!!atTitle,probes:service.counts.probes}));
 }
 async function main(){
   const {values}=parseArgs({options:{exe:{type:"string"},out:{type:"string"},graphics:{type:"string"}}});
@@ -210,7 +222,7 @@ async function main(){
     await app.session.send("Network.enable");
     await app.session.send("Network.setBlockedURLs",{urls:["http://*","https://*","ws://*","wss://*"]});
     service=await entryServer();
-    const before=await prepare(app,service),snapshot=readRuntimeCache(before).snapshot;
+    const before=await prepareRecovery(app,service),snapshot=readRuntimeCache(before).snapshot;
     assert.deepEqual(service.counts,{probes:1,unexpected:0});
     assert.notDeepEqual(snapshot,readManualSave(canary),"Manual canary must be observably different");
     const birth=await app.page.evaluate(()=>performance.timeOrigin);

@@ -9,7 +9,7 @@ import type { ModelProtocol, ModelEffort } from "./provider-api.ts";
 
 type Row = { model:string; using?:ModelProfileTask; effort?:ModelEffort; provider?:{preset:string; protocol:ModelProtocol; baseURL:string} };
 export type ModelFields = { root:Row; tasks:Partial<Record<ModelProfileTask,Row>> };
-export type ModelProfileInput = { root:Row & { key:string }; tasks:Partial<Record<ModelProfileTask,Row & { key?:string }>> };
+export type ModelProfileInput = { reuse?:string; root:Row & { key:string }; tasks:Partial<Record<ModelProfileTask,Row & { key?:string }>> };
 export type ModelProfile = { id:string; root:Row & { hasKey:boolean }; tasks:Partial<Record<ModelProfileTask,Row & { hasKey?:boolean }>> };
 export type ModelProfiles = { available:boolean; profiles:Partial<Record<ModelLane,ModelProfile>>; unreadable:ModelLane[] };
 /** Carry only public form values over the title → game boundary. */

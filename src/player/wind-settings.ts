@@ -171,7 +171,7 @@ export function windSettings(node:HTMLElement,view:()=>Observation,apply:(rate:n
       for(const b of marks())b.disabled=pause.disabled;
     }else if(selected==="sight"){
       setText(caption,"全知视角");
-      explain(toggle.checked?"能看见更多人物状态，不改变澪的所见所闻。":"只看此刻能观察到的生活。");
+      explain(toggle.checked?"实时查看模型收发和游戏变化。仅在本机显示，关闭后清空。":"开启调试窗可查看四人的私下活动和模型收发。");
     }else{
       setText(caption,target!.passed?target!.clock+(moment.time-target!.time<60_000?" 已到":" 已过"):target!.label+" "+target!.clock);
       explain("");

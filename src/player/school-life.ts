@@ -5,7 +5,7 @@ import type {PlayerRuntime} from "./runtime.ts";
 
 export const schoolHTML=`<section class="settings-group" id="school-life" hidden>
   <div class="school-row">
-    <label class="settings-toggle"><input type="checkbox" id="pair-online" aria-describedby="school-state school-cost"><span>同学生活</span></label>
+    <span>同学生活</span>
     <span id="school-state" role="status"></span>
   </div>
   <p id="school-cost">${schoolCost}</p>
@@ -16,19 +16,14 @@ export const schoolHTML=`<section class="settings-group" id="school-life" hidden
       <thead><tr><th>人物</th><th>今日交谈决定</th></tr></thead>
       <tbody>${castIds.map(id=>`<tr><th scope="row">${townCards[id].name}</th><td></td></tr>`).join("")}</tbody>
     </table>
-    <p>断开或读档后需重新开启。</p>
+    <p>连接后按各项任务开关运行。</p>
   </details>
 </section>`;
 
-export function bindSchoolLife(root:HTMLElement,world:PlayerRuntime,change:(on:boolean)=>void){
+export function bindSchoolLife(root:HTMLElement,world:PlayerRuntime){
   const el=<T extends HTMLElement=HTMLElement>(id:string)=>root.querySelector<T>("#"+id)!;
-  const box=el<HTMLInputElement>("pair-online"),details=el<HTMLDetailsElement>("school-usage");
+  const details=el<HTMLDetailsElement>("school-usage");
   let current:PlayerRuntime["game"],connected=false,enrolled=false,shownMinute=-1;
-  box.onclick=event=>{
-    if(!event.isTrusted){event.preventDefault();return;}
-    if(connected)change(box.checked);
-    else refresh(false);
-  };
   function showCounts(time:number){
     const day=new Date(time).toISOString().slice(0,10);
     const game=world.game;
@@ -42,28 +37,25 @@ export function bindSchoolLife(root:HTMLElement,world:PlayerRuntime,change:(on:b
     shownMinute=Math.floor(time/60_000);
   }
   details.ontoggle=()=>{if(details.open)showCounts(world.observe().time);};
-  function refresh(locked:boolean,time?:number){
+  function refresh(time?:number){
     const game=world.game;
     const online=!!game?.models.ordinary;
     if(current!==game||online!==connected){
       current=game;connected=online;
       el("school-life").hidden=!game?.canEnablePairs;
       enrolled=!!game?.schoolLife.enrolled;
-      box.checked=false;
       details.open=false;
     }
     if(!game?.canEnablePairs)return;
-    if(box.disabled!==locked)box.disabled=locked;
     const school=game.schoolLife;
-    if(online&&box.checked!==school.active)box.checked=school.active;
     if(school.active)enrolled=true;
     const talk=school.active?school.talk:undefined;
-    const status=school.active?talk==="off"?"本次已开 · 自主交谈已在任务设置中关闭":
-      talk==="outside"?"本次已开 · 当前不在交谈时段":"本次已开 · 允许自主交谈":
-      (enrolled?"本局曾开启 · ":"")+(box.checked?"连接后开启":"本次未开");
+    const status=school.active?talk==="off"?"已连接 · 自主交谈已在任务设置中关闭":
+      talk==="outside"?"已连接 · 当前不在交谈时段":"已连接 · 允许自主交谈":
+      (enrolled?"本局曾开启 · ":"")+(online?"相关任务已关闭":"未连接");
     setText(el("school-state"),status);
     setText(el("school-limit"),"每场交谈双方合计最多 8 轮。");
     if(details.open&&time!==undefined&&Math.floor(time/60_000)!==shownMinute)showCounts(time);
   }
-  return {refresh,selected:()=>!box.disabled&&box.checked};
+  return {refresh};
 }

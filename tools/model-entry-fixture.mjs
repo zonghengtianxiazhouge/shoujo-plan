@@ -49,7 +49,28 @@ async function webService(page){
   return {url:webBase,model,counts,close:()=>page.unroute(match,handler)};
 }
 
-export async function enterTestTown(page,{walk=false,service}={}){
+// The program-only benchmark starts with no school enrollment. Select that
+// configuration through the same title controls as a player, including Apply.
+async function programOnlyTasks(page){
+  const advanced=page.locator("#mc-advanced");
+  const tasks=["autonomy","social","daily","growth"];
+  let changed=false;
+  for(const task of tasks){
+    const box=page.locator("#task-"+task+"-enabled");
+    if(!await box.isChecked())continue;
+    for(const group of [advanced,page.locator("#task-"+task+"-group")])
+      if(!await group.evaluate(el=>el.open))await group.locator(":scope > summary").click();
+    await box.uncheck();
+    changed=true;
+  }
+  if(changed){
+    await page.locator("#mc-save").click();
+    await page.locator("#mc-pending").waitFor({state:"hidden"});
+  }
+  for(const task of tasks)assert.equal(await page.locator("#task-"+task+"-enabled").isChecked(),false);
+}
+
+export async function enterTestTown(page,{walk=false,service,programOnly=false}={}){
   const title=page.locator("#town-start");
   await page.locator("#town-start:enabled").waitFor({timeout:90_000});
   if(walk){
@@ -69,8 +90,8 @@ export async function enterTestTown(page,{walk=false,service}={}){
     await page.locator("#ordinary-provider").selectOption("custom");
     await page.locator("#ordinary-base").fill(local.url);
     await page.locator("#ordinary-model").fill(local.model);
+    if(programOnly)await programOnlyTasks(page);
     if(local.marker)await page.locator("#ordinary-key").fill(local.marker);
-    if(local.remember)await page.locator("#ordinary-remember").check();
     await page.locator("#ordinary-connect").click();
     await page.locator(".evening-page,#page-heading").first()
       .or(page.locator(".entry-sheet #ordinary-status[data-error]")).first().waitFor({timeout:60_000});

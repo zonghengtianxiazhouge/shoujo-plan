@@ -160,6 +160,29 @@ function createModelProfiles({directory,safeStorage,platform=process.platform,re
     }),
     remember:(lane,input)=>change(lane,async()=>{
       expect(await available());
+      if(input?.reuse!==undefined){
+        const {reuse,...fields}=input;
+        const prior=await read(lane);
+        expect(prior&&prior.id===reuse);
+        const next=validated(fields,lane);
+        const carried=new Set();
+        function carry(row,old){
+          if(!row.provider||row.key||!old?.key||row.provider.baseURL!==old.provider.baseURL)return;
+          expect(row.provider.protocol===old.provider.protocol&&row.model===old.model);
+          row.key=old.key;
+          carried.add(row);
+        }
+        carry(next.root,prior.profile.root);
+        for(const [task,row] of Object.entries(next.tasks))carry(row,prior.profile.tasks[task]);
+        // Reusing a key must not create a grant for a new task model.
+        for(const [task,row] of Object.entries(next.tasks)){
+          const owner=row.using?next.tasks[row.using]:row.provider?row:next.root;
+          if(!carried.has(owner)||row.provider||(!row.using&&!row.model))continue;
+          const old=prior.profile.tasks[task];
+          expect(old&&!old.provider&&row.using===old.using&&row.model===old.model);
+        }
+        input=next;
+      }
       const record={profile:validated(input,lane),id:randomUUID()};
       await replace(lane,record);
       return view(record);

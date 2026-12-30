@@ -258,3 +258,23 @@
  .wind-inspect .pace-summary{font-size:15px}
  .wind-board .wind-switch{font-size:14px;min-height:32px}
 }
+
+#live-console{position:fixed;z-index:900;right:18px;top:12vh;width:min(440px,94vw);background:#242135f5;color:#fffaf5;border:1px solid #f8e7ff45;border-radius:12px;box-shadow:0 12px 38px #15102545;font:14px/1.65 WindowMi,"Microsoft YaHei",sans-serif;overflow:hidden}
+#live-console [hidden],#live-console[hidden]{display:none!important}
+#live-console header{display:flex;align-items:center;gap:8px;padding:10px 14px;background:#403951}
+#live-console strong{flex:1;color:#ffdda8;letter-spacing:.1em;cursor:move;touch-action:none;user-select:none}
+#live-console button,#live-console select{font:inherit;color:inherit;cursor:pointer;border:1px solid #ffffff38;background:#373147;padding:2px 8px;border-radius:6px}
+#live-console button:hover{color:#ffdda8}
+#live-console>div{height:min(48vh,460px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#92889f transparent;user-select:text}
+#live-console p{padding:8px 18px;color:#d0c9dd}
+#live-console details{border-top:1px solid #ffffff18}
+#live-console summary{display:flex;align-items:baseline;gap:9px;padding:9px 14px;cursor:pointer;overflow-wrap:anywhere}
+#live-console summary:hover,#live-console details[open]{background:#ffffff0b}
+#live-console summary:after{content:"＋";margin-left:auto}
+#live-console [open]>summary:after{content:"−"}
+#live-console time{flex:none;white-space:nowrap;color:#bab1c9;font-variant-numeric:tabular-nums}
+#live-console b{color:#ffdaa0;flex:none}
+#live-console [data-kind="收到"] b{color:#91e0d4}
+#live-console [data-kind="发出"] b{color:#b9cbff}
+#live-console [data-kind="失败"] b{color:#ffada3}
+#live-console pre{margin:0 12px 12px;padding:12px;background:#191628;white-space:pre-wrap;overflow-wrap:anywhere;color:#eeeaf7;font:13px/1.65 Consolas,"Microsoft YaHei",sans-serif}

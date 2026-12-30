@@ -289,3 +289,24 @@ test("short auth values in natural words and field names differ from labelled, l
   assert.ok(blocked.length>=allowed.length);
   assert.deepEqual(headers,Array(2*blocked.length).fill("Bearer "+secret));
 });
+
+test("effort changes reuse only the original encrypted model grants",async t=>{
+  const {vault,open}=await setup(t);
+  const prior=await vault.remember("ordinary",configured());
+  const edit=configured();
+  edit.reuse=prior.id;
+  edit.root.key=edit.tasks.express.key="";
+  edit.root.effort="high";
+  edit.tasks.express.effort="medium";
+  for(const slot of ["root","daily","express","growth"]){
+    const invalid=structuredClone(edit);
+    (slot==="root"?invalid.root:invalid.tasks[slot]).model="another";
+    await assert.rejects(vault.remember("ordinary",invalid));
+  }
+  const updated=await vault.remember("ordinary",edit);
+  await assert.rejects(vault.remember("ordinary",edit));
+  const reader=open();
+  assert.equal((await reader.list()).profiles.ordinary.root.effort,"high");
+  assert.equal(await reader.resolve(ref("ordinary",updated.id),binding),ordinary);
+  assert.equal(await reader.resolve(ref("ordinary",updated.id,"express"),{...binding,base:base+"/second",model:"fixture-secondary"}),secondary);
+});

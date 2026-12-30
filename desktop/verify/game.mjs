@@ -1,3 +1,4 @@
+import {isDeepStrictEqual} from "node:util";
 import { eveningPages } from "../../src/player/narrator-copy.ts";
 import { scripts } from "../../tests/fixtures/first-meeting.ts";
 import { chooseFrameRate,chooseQuality } from "../../tools/life3d/camera-controls.mjs";
@@ -85,11 +86,11 @@ export async function waitForSubmission(p){
   await p.waitForFunction(()=>document.querySelector("#words")?.value===""&&
     document.querySelector("#dialogue .send-button:enabled")?.title==="发送");
 }
-async function enterEvening(p,service,onScreen){
+async function enterEvening(p,service,onScreen,programOnly){
   const start=p.locator("#town-start");
   assert.equal(await start.innerText(),"开始","Expected a fresh, isolated town");
   assert.equal(await checkpoint(p),undefined,"Unexpected preexisting progress");
-  await enterTestTown(p,{service});
+  await enterTestTown(p,{service,programOnly});
   for(const [index,text] of eveningPages.entries()){
     const page=p.locator('.evening-page[data-screen="'+(index+1)+'"]');
     await page.waitFor();
@@ -115,7 +116,7 @@ async function offlineOpening(p){
   await expectNavigation(p);
 }
 
-export async function openGame(app,{meter=true,onScreen,meeting=false,service,connected=false}={}){
+export async function openGame(app,{meter=true,onScreen,meeting=false,service,connected=false,programOnly=false}={}){
   const p=app.page;
   await p.locator("#town-start:enabled").waitFor({state:"visible",timeout:90_000});
   const firstInteractiveMs=performance.now()-app.startMono;
@@ -123,8 +124,8 @@ export async function openGame(app,{meter=true,onScreen,meeting=false,service,co
     await p.evaluate(()=>{const u=new URL(location.href);u.search="?meter";history.replaceState(null,"",u.href);});
     await p.evaluate(tap);
   }
-  await enterEvening(p,service,onScreen);
-  if(!connected)await disconnectFixture(p);
+  await enterEvening(p,service,onScreen,programOnly);
+  if(!connected)await disconnectFixture(p,{remember:service?.remember});
   if(!meeting)await offlineOpening(p);
   const gameReadyMs=performance.now()-app.startMono;
   if(!meter)return {firstInteractiveMs,gameReadyMs};
@@ -250,12 +251,35 @@ export function afterFixtureResume(snapshot) {
   return expected.snapshot();
 }
 
+// CI keeps only the first few lines of an error. Identify the first differing
+// field and journal event without printing dialogue, credentials or payloads.
+export function assertFixtureSnapshot(actual,expected,message){
+  try{assert.deepEqual(actual,expected);}
+  catch(error){
+    if(!(error instanceof assert.AssertionError))throw error;
+    const keys=(a,b)=>[...new Set([...Object.keys(a),...Object.keys(b)])];
+    const fields=keys(actual,expected).filter(key=>!isDeepStrictEqual(actual[key],expected[key]));
+    const parts=fields.map(key=>{
+      if(key==="journal"){
+        const a=actual.journal,b=expected.journal;
+        let i=0;
+        while(i<a.length&&i<b.length&&isDeepStrictEqual(a[i],b[i]))i++;
+        return "journal["+i+"] "+(a[i]?.id??"end")+" vs "+(b[i]?.id??"end")+" (length "+a.length+" vs "+b.length+")";
+      }
+      const a=actual[key],b=expected[key];
+      if(!a||!b||typeof a!=="object"||typeof b!=="object")return key;
+      return keys(a,b).filter(k=>!isDeepStrictEqual(a[k],b[k])).map(k=>key+"."+k).join(", ");
+    });
+    throw Error(message+" (actual vs expected): "+parts.join("; "));
+  }
+}
+
 export function runtimeFixtureProof(seeded,raw) {
   assert.ok(typeof raw==="string"&&raw!==seeded.text,"No game-authored runtime write after reload");
   const recovered=readRuntimeCache(raw);
   assert.ok(recovered.timeline,"Restored town did not write its own timeline checkpoint");
   assert.deepEqual(recovered.timeline,{id:recovered.timeline.id,parent:null,forkAt:null},"Seeded town unexpectedly forked");
-  assert.deepEqual(recovered.snapshot,afterFixtureResume(seeded.snapshot),"Resumed engine snapshot differs after connect/disconnect");
+  assertFixtureSnapshot(recovered.snapshot,afterFixtureResume(seeded.snapshot),"Resumed engine snapshot differs after connect/disconnect");
   return {fixtureSha256:seeded.fixtureSha256,seededCheckpointSha256:hash(seeded.text),
     random:recovered.snapshot.world.random,atMs:recovered.snapshot.world.nowMs};
 }
@@ -279,7 +303,7 @@ export async function initializeBenchmarkFixture(app,opts,fx,tmp) {
   assert.equal(await checkpoint(p),seed.text,"Seeded runtime checkpoint read-back mismatch");
   await p.reload({waitUntil:"domcontentloaded"});
   assert.equal(await titleCheckpoint(p),seed.text,"Title changed the seeded checkpoint before connecting");
-  await resumeTestTown(p);
+  await resumeTestTown(p,{programOnly:true});
   assert.equal(await p.locator("#town-start").isVisible(),false,"Town did not restore the seeded runtime");
   await chooseQuality(p,opts.quality);
   const frameRate=opts.pacing?"display":"standard";

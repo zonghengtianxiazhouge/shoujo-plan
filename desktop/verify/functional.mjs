@@ -9,7 +9,7 @@ import {hitClick,go,settings,checkpoint,resumeTestTown} from "../../tools/fronte
 import {entryServer} from "../../tools/model-entry-fixture.mjs";
 import {readManualSave,readRuntimeCache} from "../../src/storage/schemas.ts";
 import {TOWN_RUNTIME_KEY} from "../../src/storage/town-format.ts";
-import {fixture,restore,openGame,assertSceneOnly,requireScene,returnToScene,initializeBenchmarkFixture,afterFixtureResume,titleCheckpoint,requireBenchmarkProfile} from "./game.mjs";
+import {fixture,restore,openGame,assertSceneOnly,requireScene,returnToScene,initializeBenchmarkFixture,afterFixtureResume,assertFixtureSnapshot,titleCheckpoint,requireBenchmarkProfile} from "./game.mjs";
 import {exportedNative as exported} from "./manual-json-observation.mjs";
 import {windowTransitions} from "./native-ui.mjs";
 import {launch,normalExit,requireCleanExit,requireDialogExit} from "./process.mjs";
@@ -188,20 +188,20 @@ export async function verifyRestart(app,opts,profile,tmp){
   const start=fixture(1);await initializeBenchmarkFixture(app,opts,start,tmp);
   await go(app.page,"observe");await waitPaused(app.page,start.nowMs);
   const before=readRuntimeCache(await checkpoint(app.page));
-  assert.deepEqual(before.snapshot,afterFixtureResume(readManualSave(start.data)));
+  assertFixtureSnapshot(before.snapshot,afterFixtureResume(readManualSave(start.data)),"Pre-close snapshot differs");
   assert.ok(before.timeline?.id,"No pre-close game timeline");
   const close=requireCleanExit(await normalExit(app));
   await app.close();
   const next=await launch("electron",opts,profile);
   try{
     const pausedTitle=readRuntimeCache(await titleCheckpoint(next.page));
-    assert.deepEqual(pausedTitle.snapshot,before.snapshot,"Relaunch changed the paused world before connecting");
+    assertFixtureSnapshot(pausedTitle.snapshot,before.snapshot,"Relaunch changed the paused world before connecting");
     assert.deepEqual(pausedTitle.timeline,before.timeline,"Relaunch changed the timeline before connecting");
-    await resumeTestTown(next.page);
+    await resumeTestTown(next.page,{programOnly:true});
     assert.ok(!await next.page.locator("#town-start").isVisible(),"Startup lost saved runtime and showed first-visit screen");
     assert.equal(await next.page.locator("#clock-pause").getAttribute("aria-pressed"),"true");
     const reopened=readRuntimeCache(await checkpoint(next.page));
-    assert.deepEqual(reopened.snapshot,afterFixtureResume(before.snapshot),"Paused resume did not record exactly one more connection cycle");
+    assertFixtureSnapshot(reopened.snapshot,afterFixtureResume(before.snapshot),"Paused resume did not record exactly one more connection cycle");
     assert.deepEqual(reopened.timeline,before.timeline,"Relaunch lost its timeline");
     await requireScene(next.page);
     await settings(next.page,"general");
@@ -221,7 +221,7 @@ export async function verifyRestart(app,opts,profile,tmp){
       const {saved,checkpointWallMs}=verifyRunningCheckpoint(committed(),await titleCheckpoint(resumed.page),
         {timeline:before.timeline,from:start.nowMs,preClose,elapsed});
       const startWall=performance.now();
-      await resumeTestTown(resumed.page);await requireScene(resumed.page);
+      await resumeTestTown(resumed.page,{programOnly:true});await requireScene(resumed.page);
       await resumed.page.waitForFunction(t=>Date.parse(document.querySelector("#time").dateTime)>t,saved,{timeout:30_000});
       const after=Date.parse(await resumed.page.locator("#time").getAttribute("datetime"));
       assert.ok(after-saved<=performance.now()-startWall+100,"The closed interval advanced a 1× life");

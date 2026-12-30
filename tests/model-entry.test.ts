@@ -12,7 +12,7 @@ import { MINUTE } from "../src/life/types.ts";
 import { backupTownProgress,confirmProgress,entryScope,TownResume } from "../src/player/model-entry.ts";
 import { playerRuntime } from "../src/player/runtime.ts";
 import { readManualRecord,readRuntimeCache,writeManualSave,writeRuntimeCache } from "../src/storage/schemas.ts";
-import { chat,chatService,desktop,local } from "./fixtures/model-wire.ts";
+import { chat,chatService,desktop,environment,local } from "./fixtures/model-wire.ts";
 
 const token="private-title-key",town=officialTown();
 const empty={fresh:true,source:null};
@@ -274,4 +274,19 @@ test("有过同学记录但本次未授权时，午夜只整理澪本人",async 
   assert.ok(s.schoolLife.enrolled&&!s.schoolLife.active);
   assert.equal(wire.jobs().length,1);
   assert.match(wire.jobs()[0]!.system,/澪/);
+});
+
+test("拒绝指定思考等级时只验证一次，不改档、不保存、不回显私有响应",async t=>{
+  const sent:string[]=[];
+  let saved=false;
+  environment(t,async(_,init)=>{
+    sent.push(JSON.parse(String(init?.body)).reasoning_effort);
+    return new Response("private-error",{status:422});
+  });
+  await assert.rejects(prepareTownConnection(entryScope(empty),"entry",token,
+    {protocol:"chat",baseURL:"https://api.deepseek.com",effort:"xhigh"},{},async()=>{
+      saved=true;return undefined;
+    }),error=>error instanceof Error&&/422.*xhigh.*未自动降档/.test(error.message)&&!error.message.includes("private-error"));
+  assert.deepEqual(sent,["xhigh"]);
+  assert.equal(saved,false);
 });

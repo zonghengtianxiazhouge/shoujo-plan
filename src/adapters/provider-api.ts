@@ -44,51 +44,34 @@ function modelID(model: string) {
 export function completionEndpoint(config:ProviderConnection) {
   return endpoint(config,wire.suffix[config.protocol]);
 }
-function reasoningSettings(config:ProviderConnection,url:URL,model:string):Record<string,unknown> {
+function reasoningSettings(config:ProviderConnection,url:URL):Record<string,unknown> {
   const e=config.effort??"default";
   if(!efforts.includes(e))throw new Error("思考等级无效");
   if(e==="default")return {};
   const host=url.hostname;
   if(host==="api.deepseek.com"){
-    if(!["none","low","high","max"].includes(e))throw new Error("DeepSeek 支持 default、low、high 和 max");
     if(config.protocol==="responses")return {reasoning:{effort:e}};
     const thinking={type:e==="none"?"disabled":"enabled"};
     if(e==="none")return {thinking};
     return config.protocol==="anthropic"?{thinking,output_config:{effort:e}}:{thinking,reasoning_effort:e};
   }
-  const id=model.replace(/^models\//i,"");
-  if(host==="generativelanguage.googleapis.com" && /^gemini-[34](?:[.-]|$)/i.test(id) && e==="none")
-    throw new Error("Gemini 3 / 4 不能关闭思考，请选择支持的等级或服务默认");
-  const localOllama=["localhost","127.0.0.1","[::1]"].includes(host)&&url.port==="11434";
-  if(localOllama && /(?:^|\/)gpt-oss(?:[:-]|$)/i.test(id) && !["low","medium","high"].includes(e))
-    throw new Error("Ollama 的 GPT-OSS 只支持 low、medium、high，不能关闭思考或使用其他等级");
   if(config.protocol==="anthropic"){
-    if(e==="minimal")throw new Error("Anthropic Messages 不支持极低档；可使用默认或低档");
     return e==="none"?{thinking:{type:"disabled"}}:{thinking:{type:"adaptive"},output_config:{effort:e}};
   }
-  if(host==="api.openai.com"&&e==="max")throw new Error("OpenAI 不支持 max，请选择 xhigh 或其他等级");
   if(config.protocol==="responses")return {reasoning:{effort:e}};
   if(host==="api.moonshot.cn"||host==="open.bigmodel.cn"||host==="ark.cn-beijing.volces.com"||host==="api.siliconflow.cn"||host==="dashscope.aliyuncs.com"){
-    if(e!=="none"&&e!=="high")throw new Error("此服务商预设可选 default 或 high");
-    const enabled=e==="high";
-    return host==="dashscope.aliyuncs.com"||host==="api.siliconflow.cn"?{enable_thinking:enabled}:{thinking:{type:enabled?"enabled":"disabled"}};
+    const enabled=e!=="none";
+    const toggle=host==="dashscope.aliyuncs.com"||host==="api.siliconflow.cn"?{enable_thinking:enabled}:{thinking:{type:enabled?"enabled":"disabled"}};
+    return enabled?{...toggle,reasoning_effort:e}:toggle;
   }
   if(host==="openrouter.ai")return {reasoning:{effort:e}};
   return {reasoning_effort:e};
 }
 export function validateProviderEffort(config:ProviderConnection,model:string) {
   modelID(model);
-  reasoningSettings(config,completionEndpoint(config),model);
+  reasoningSettings(config,completionEndpoint(config));
 }
-// Both editors use the same local rules as the wire. While the address or ID is
-// incomplete, keep the provider default rather than guessing at supported levels.
-export function providerEfforts(config:ProviderConnection,model:string):ModelEffort[]{
-  return efforts.filter(effort=>{
-    if(effort==="default")return true;
-    try{validateProviderEffort({...config,effort},model);return true;}
-    catch{return false;}
-  });
-}
+
 async function readBounded(res:Response, limit:number) {
   const r=res.body?.getReader();
   if(!r) throw new Error("服务没有返回数据");
@@ -239,7 +222,7 @@ export function providerPayload(config:ProviderConnection,model:string,system:st
   modelID(model);
   const p=config.protocol, url=completionEndpoint(config);
   const messages=[...history,{role:"user",content:prompt}];
-  const reasoning=reasoningSettings(config,url,model);
+  const reasoning=reasoningSettings(config,url);
   if(config.effort && !["default","none"].includes(config.effort))maxOutput=Math.max(maxOutput,config.effort==="high"||config.effort==="xhigh"||config.effort==="max"?4096:2048);
   if(url.hostname==="api.deepseek.com"&&(!config.effort||config.effort==="default"))maxOutput=Math.max(maxOutput,4096);
   if(p==="responses")maxOutput=Math.max(config.effort==="none"?64:1024,maxOutput);
