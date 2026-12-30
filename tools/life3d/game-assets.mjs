@@ -2,9 +2,9 @@ import {readFile,realpath,rm,writeFile,lstat} from "node:fs/promises";
 import {dirname,join,relative} from "node:path";
 import {artFiles} from "../../src/life3d/atelier-list.ts";
 
-// Only the town, its four actors and the track uniform ship to players.
+// Only the town, its four actors and their outfits ship to players.
 // The historical workshop scenes remain source material, never a quality tier.
-export const townModels=["town.glb","training.glb","mio.glb",
+export const townModels=["town.glb","training.glb","mio.glb","mio-home.glb",
   ...["chinatsu","new_friend","rina"].map(id=>"characters/"+id+"/rigged.glb")];
 export const townData=["motions.json","places.json","plan.json"];
 

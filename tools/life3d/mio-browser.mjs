@@ -30,6 +30,11 @@ assert.equal(gltf.materials[body.primitives[1].material].name,portrait,"手部�
 assert.equal(gltf.accessors[body.primitives[0].attributes.POSITION].count,35771);
 const uniform=gltf.nodes.find(n=>n.name==="Mio_Drape");
 assert.equal(uniform.skin,0);
+const part=name=>gltf.meshes[gltf.nodes.find(n=>n.name===name).mesh].primitives[0];
+assert.equal(gltf.accessors[part("Mio05_Head").indices].count,10352*3);
+assert.equal(gltf.accessors[part("Mio05_Shirt").indices].count,1149*3);
+assert.equal(gltf.accessors[part("Mio09_Form").indices].count,8432*3);
+assert.equal(gltf.accessors[body.primitives[0].indices].count,22078*3);
 const panels=gltf.meshes[uniform.mesh].primitives;
 assert.equal(panels.length,3,"百褶、腿和内衬须随校服一起切换");
 for(const p of panels){
@@ -67,8 +72,7 @@ await browserRun(async (page,base)=>{
   assert.equal(poses.length,13);
   assert.equal(new Set(poses).size,poses.length);
   const outfit=page.locator("#outfit"),motion=page.locator("#motion");
-  const school=[body.name,uniform.name],home=["pajama_preserved_head_hair","pajama_top",
-    "pajama_trousers","pajama_slippers","pajama_buttons"];
+  const school=[body.name,uniform.name,"Mio05_Shirt","Mio09_Form"],home=["Mio10_Home"];
   function wardrobe(snapshot,chosen="mio",alternate=false){
     assert.equal(snapshot.selected,chosen);
     assert.ok(snapshot.drawCalls>0&&snapshot.triangles>0);

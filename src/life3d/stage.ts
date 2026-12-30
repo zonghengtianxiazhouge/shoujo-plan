@@ -15,8 +15,7 @@ import {linkPropLayouts} from './walk/opening-programs.ts';
 import {startScene,type OpeningSurface,type SceneData} from './opening-surface.ts';
 import { defaultQuality, pixelRatio, selectedFrameRate, selectedTracing, type Quality } from "./quality.ts";
 import { type AnimationClip, Mesh, PlaneGeometry, Scene, ShaderMaterial, Vector3, type WebGLRenderer, type Object3D } from "three";
-import { mioOutfits,trackUniform } from "./wardrobe.ts";
-import { inventory, loadPlace, release } from "./assets.ts";
+import { inventory, loadPlace, release, retained } from "./assets.ts";
 import { replyReactionKey } from "./reply-reaction.ts";
 import type { VisualReply } from "../interaction/voice-book.ts";
 import { Lens } from "./camera.ts";
@@ -105,7 +104,6 @@ export class LifeStage {
   readonly locations:Locations;
   readonly clips:Clips;
   private mio:Mio;
-  private homeWear:ReturnType<typeof mioOutfits>;
   private speechAnchor=new Vector3();
   private disposed=false;
   private observation?:Frame;
@@ -179,7 +177,6 @@ export class LifeStage {
     this.playback=new Playback(clips,locations);
     this.playback.aisleApproach=true;
     this.lens.camera.far=740;
-    this.homeWear=mioOutfits(mio.root);
     this.lights.paint(mio.root,true,false);
     this.scene.add(mio.root,this.company.group,this.steam);
     if(this.meter)renderer.domElement.dataset.actorInventory=JSON.stringify(inventory(mio.root));
@@ -264,7 +261,6 @@ export class LifeStage {
       loadMs:(performance.now()-started).toFixed(1),
     });
   }
-  private training:ReturnType<typeof trackUniform>|undefined;
   private kit:Object3D|undefined;
   prepareDistrict(){
     return this.loading??this.openDistrict();
@@ -278,21 +274,31 @@ export class LifeStage {
   }
   private openDistrict(){
     const started=this.earlyTown?.started??performance.now();
-    const pattern=this.kit?Promise.resolve(null):loadPlace("training.glb");
+    const pattern=this.kit?null:loadPlace("training.glb");
+    const pajamas=this.kit?null:loadPlace("mio-home.glb");
     // The lead uses the same large original maps as arriving cast members.
     // Upload in strips while loading clothes, before the first live draw.
     // A failed or discarded entry still owns the other request's result.
     const portrait=this.frames&&this.earlyTown?uploadPortrait(this.renderer,this.mio.root,()=>this.disposed):undefined;
-    const flight=Promise.allSettled([pattern,portrait]).then(async ([kit,image])=>{
-      if(kit.status==="rejected")throw kit.reason;
-      const data=kit.value;
-      if(image.status==="rejected"){if(data)release(data.scene);throw image.reason;}
-      if(this.loading!==flight||this.disposed){if(data)release(data.scene);return;}
-      if(data){
-        const {scene}=data;
-        this.kit=scene;
-        this.training=trackUniform(this.mio.root,scene,r=>this.lights.paint(r,true,false));
-        this.company.setKit(scene);
+    const flight=Promise.allSettled([pattern,pajamas,portrait]).then(async ([kit,night,image])=>{
+      const pe=kit.status==="fulfilled"?kit.value?.scene:undefined;
+      const home=night.status==="fulfilled"?night.value?.scene:undefined;
+      const failed=[kit,night,image].find(r=>r.status==="rejected");
+      if(failed||this.loading!==flight||this.disposed){
+        if(pe)release(pe);
+        if(home)release(home);
+        if(failed)throw failed.reason;
+        return;
+      }
+      if(pe&&home){
+        try{
+          this.mio.wardrobe.install({pe,home},r=>this.lights.paint(r,true,false));
+        }catch(error){
+          release(pe);release(home);
+          throw error;
+        }
+        this.kit=pe;
+        this.company.setKit(pe);
       }
       const warm=this.earlyTown;this.earlyTown=undefined;
       const district=await observeTown(this.renderer,this.locations,this.mio.root,this.lights.portrait,this.company.group,warm);
@@ -348,6 +354,7 @@ export class LifeStage {
       this.lens.camera.aspect=w/h;
     }
     const delta=v.paused||v.presentationHeld?0:dt;
+    const responding=!!this.mio.gesture;
     this.mio.advanceGesture(dt);
     this.seconds+=v.paused?0:dt;
     const arriving=!!this.pendingGesture&&v.paused&&!v.presentationHeld;
@@ -434,17 +441,15 @@ export class LifeStage {
     this.cut=false;this.anchor=anchor;this.lap=lap;
     this.company.group.visible=!shot.private;
     actor.visible=!shot.private&&town.id==="lead";
-    this.training?.(!!motion?.training);
     // No mid-gesture costume change at a clock tick. Use a private room
     // transition, or a fresh home activity, not the observer's wall clock.
     const startHour=(town.action?.started??v.time)%86400000/36e5;
     const sleepwear=town.surveyed&&shot.place==="room"&&!town.journey&&
       (startHour>=20||startHour<5.75||["sleep","lie_down","get_up"].includes(family));
-    for(const m of this.homeWear.uniform)m.visible=!sleepwear&&!motion?.training;
-    for(const m of this.homeWear.pajamas)m.visible=!!sleepwear;
+    this.mio.wardrobe.wear(motion?.training?"pe":sleepwear?"home":"uniform");
     if(!shot.private)this.company.follow(actor,family,meta?.posture,street,district,active);
     const snap=cut||this.scrub;
-    this.mio.drape.restore();
+    this.mio.restore();
     this.pivotFeet?.restore();
     this.step?.restore();
     if(!street?.stairs||street.cut)this.step?.clear();
@@ -527,6 +532,10 @@ export class LifeStage {
       const air=outside?(v.weather==="rain"?.057:.046):shot.anchor==="window"?.014:.003;
       this.mio.drape.apply(delta,this.seconds,meta!.posture,reduced?0:air,clip,snap);
       if(!this.physics)this.mio.drape.restore();
+      // A reply gesture or a walk to the reply point can advance while the
+      // clock is held. Only the contact solver needs that visual time step.
+      const contactStep=responding||this.mio.gesture||arriving?dt:delta;
+      if(actor.visible)this.mio.wardrobe.apply(clip,seconds,contactStep,meta!.posture,snap,this.physics&&!reduced);
       const paper=meta!.props.find(p=>p==="prop_notes"||p==="prop_sketch");
       const table=this.physics && (meta!.posture==="sit"||!!paper) &&
         (shot.anchor==="desk"||shot.anchor==="table"||shot.place==="rooftop"&&family==="eat");
@@ -601,7 +610,7 @@ export class LifeStage {
   dispose(){
     this.disposed=true;
     this.earlyTown?.dispose();this.earlyTown=undefined;
-    if(this.kit)release(this.kit);
+    if(this.kit)release(this.kit,retained(this.mio.root));
     this.leaveDistrict();this.mio.dispose();release(this.mio.root);this.company.dispose();release(this.steam);
     this.lights.release();this.renderer.dispose();
   }

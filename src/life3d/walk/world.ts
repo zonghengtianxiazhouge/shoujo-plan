@@ -84,7 +84,18 @@ export async function loadWorld(canvas:HTMLCanvasElement,plan:Plan,signal?:Abort
 async function assemble(render:T.WebGLRenderer,plan:Plan,actor:WalkAssets["actor"],clips:WalkAssets["clips"],
  signal?:AbortSignal,shared?:WalkAssets,town?:Parameters<typeof buildDistrict>[5]){
  const owner=shared&&retained(actor.scene);
- const mio=new Mio(actor,clips),walker=shared?.visit?.walker??new Walker(plan,shared?.nav),{nav,traffic}=walker;
+ const reducedMotion=window.matchMedia("(prefers-reduced-motion: reduce)");
+ let mio:Mio;
+ try{
+  mio=new Mio(actor,clips);
+ }catch(error){
+  release(actor.scene,owner);
+  shared?.visit?.dispose();
+  if(town){town.pass?.dispose();release(town.city.scene);}
+  releaseRenderer();
+  throw error;
+ }
+ const walker=shared?.visit?.walker??new Walker(plan,shared?.nav),{nav,traffic}=walker;
  render.shadowMap.enabled=true;render.shadowMap.type=T.PCFShadowMap;
 
  function releaseActor(){mio.dispose();release(mio.root,owner);mio.root.removeFromParent();}
@@ -204,7 +215,7 @@ async function assemble(render:T.WebGLRenderer,plan:Plan,actor:WalkAssets["actor
   const root=mio.root;
   level=last?T.MathUtils.damp(level,h,h>level?48:33,dt):h;
   root.position.set(x,level,z);root.rotation.y=face;
-  umbrella.restore();mio.drape.restore();feet.restore();
+  umbrella.restore();mio.restore();feet.restore();
   restFeet.restore();
   // Sit and rise contain a 24 cm local offset. Never blend that offset
   // into an ordinary stand at a different world origin.
@@ -231,7 +242,10 @@ async function assemble(render:T.WebGLRenderer,plan:Plan,actor:WalkAssets["actor
   if(!stairs||!last)feet.clear();
   if(stairs)feet.fit(stairs,walking,dt);
   umbrella.apply(rain,dt,!last,seconds);
-  mio.drape.apply(dt,seconds,note.posture,.09,clip,!last);last=clip;
+  const reduced=reducedMotion.matches||document.documentElement.dataset.motion==="reduced";
+  mio.drape.apply(dt,seconds,note.posture,reduced?0:.09,clip,!last);
+  mio.wardrobe.apply(clip,elapsed,dt,note.posture,cut,!reduced);
+  last=clip;
 
   const follow=stairs?root.position.y:h;
   focus=Number.isFinite(focus)?T.MathUtils.damp(focus,follow,stairs?12:19,dt):follow;

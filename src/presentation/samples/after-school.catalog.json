@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "assetsRevision": "g1-public-stage-mio-08-aoniwa-323",
+  "assetsRevision": "g1-public-stage-mio-12-aoniwa-323",
   "assets": [
     {
       "key": "life3d/mio.glb",
       "purpose": "actor",
       "actorId": "mio",
-      "sha256": "ebe5ab540654aa60c9bfa3fa43a130c86bf56b71a47a22e2cdcc6cc62c30736e",
-      "sizeBytes": 95589920
+      "sha256": "37fbef3d2980dc9d46c027d01375e309be3dab6616fc9d66068a162395a1a2dc",
+      "sizeBytes": 108956332
     },
     {
       "key": "life3d/characters/rina/rigged.glb",

@@ -7,10 +7,11 @@ import {main,previewPose} from "../src/life3d/preview.ts";
 import {clips,places,townPlaces,config,moment,coverage} from "../tools/life3d/coverage.ts";
 import {footways} from "../src/content/town/footways.ts";
 import {contexts} from "../tools/life3d/decks.ts";
-import {Group,Quaternion,Vector3} from "three";
+import {AnimationClip,AnimationMixer,Bone,Group,Quaternion,QuaternionKeyframeTrack,Vector3} from "three";
 import {Attention} from "../src/life3d/attention.ts";
 import {Company} from "../src/life3d/company.ts";
-import type {CastActor} from "../src/life3d/cast-actor.ts";
+import {CastActor} from "../src/life3d/cast-actor.ts";
+import {CastPace} from "../src/life3d/walk/cast-pace.ts";
 import type {Mio} from "../src/life3d/mio.ts";
 import type {SchoolHands} from "../src/life3d/walk/school-hands.ts";
 import {Spring} from "../src/life3d/drape.ts";
@@ -106,6 +107,53 @@ for(const order of [[2,1,0],[1,0,2],[0,1,2]])test("教室席位不依赖到达�
     assert.deepEqual(company.castAssets,ids);
     assert.deepEqual(sample(),cold);
   }
+});
+
+test("同学视角的澪先翻页和落脚再贴合衣装，缺失手势时按坐姿走，离场后还原",t=>{
+  const company=new Company(()=>{}),parent=new Group(),root=new Group(),bones=new Map<string,Bone>();
+  t.after(()=>company.dispose());
+  company.group.add(parent);parent.add(root);
+  function joint(p:Group|Bone,name:string,x=0,y=0,z=0){
+    const b=new Bone();b.name=name;b.position.set(x,y,z);p.add(b);
+    bones.set(name.replace("_","").toLowerCase(),b);return b;
+  }
+  const chest=joint(joint(joint(root,"base"),"hips"),"chest");
+  for(const s of ["L","R"]){
+    const arm=joint(chest,"upper_arm"+s,s==="L"?.17:-.17,.5);
+    joint(joint(arm,"forearm"+s,0,-.25,.09),"hand"+s,0,-.17,.21);
+  }
+  const read=new AnimationClip("read__turn",2,[
+    new QuaternionKeyframeTrack("chest.quaternion",[0,2],[0,0,.6,.8,0,0,.6,.8]),
+  ]);
+  const mio={root,motionClip:(name:string)=>name===read.name?read:undefined};
+  const samples:[string,number,boolean,boolean][]=[];
+  let placed=false,saved:Quaternion|undefined;
+  function restore(){if(saved)chest.quaternion.copy(saved);saved=undefined;}
+  const wardrobe={restore,reset:restore,apply(id:string,at:number){
+    samples.push([id,at,placed,chest.quaternion.z>.5]);
+    saved=chest.quaternion.clone();chest.rotation.x=.15;
+  }};
+  const actor={id:"mio",root,bones,wardrobe,clip:"",pose:CastActor.prototype.pose,
+    clips:new Map([["sit",new AnimationClip("sit",3,[])]]),mixer:new AnimationMixer(root),
+    attention:{restore(){},look(){}},dynamics:{clear(){},restore(){}}} as unknown as CastActor;
+  const pace=new CastPace(parent,"mio");
+  pace.place=()=>{placed=true;};
+  const seat={actor,pace,clip:"sit",still:"sit",activity:read.name,turn:0,handOffset:1,hotMeal:false,movement:undefined};
+  company["visibleCast"].push(seat);
+  function tick(seconds:number){
+    placed=false;
+    company.tick(seconds,0,false,{mio,clips,id:"lesson",time:1,step:false,now:0});
+  }
+  tick(3);tick(3.25);
+  seat.activity="flip";tick(3.75); // Metadata exists but this source has no matching gesture.
+  seat.activity=read.name;tick(5.5);
+  company.reset();
+  assert.deepEqual(chest.quaternion.toArray(),[0,0,0,1]);
+  placed=false;actor.pose("sit",4,0,false); // Standalone inspector still fits exactly once.
+  assert.deepEqual(samples,[
+    ["read__turn",0,true,true],["read__turn",.25,true,true],["sit",.75,true,false],
+    ["read__turn",.5,true,true],["sit",1,false,false],
+  ]);
 });
 
 function trajectory(rate:number,seed?:number) {

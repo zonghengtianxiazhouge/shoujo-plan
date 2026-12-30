@@ -51,7 +51,7 @@ export async function loadPlace(file:string,signal?:AbortSignal){
   return {scene:model.scene,file,preparation};
 }
 export const loadMio = (signal?:AbortSignal) => glb("mio.glb",rig,signal);
-export const loadCast = (id:CastId) => glb(actorFile(id),painted);
+export const loadCast = (id:CastId) => id==="mio"?loadMio():glb(actorFile(id),painted);
 
 function surface(root:Object3D) {
   const meshes:Mesh[]=[], materials=new Set<Material>(), textures=new Set<Texture>();

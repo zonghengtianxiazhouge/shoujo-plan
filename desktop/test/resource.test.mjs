@@ -12,7 +12,7 @@ async function put(file,value){
   await mkdir(dirname(file),{recursive:true});
   await writeFile(file,value);
 }
-const models=["town.glb","training.glb","mio.glb",...["chinatsu","rina","new_friend"].map(id=>"characters/"+id+"/rigged.glb")];
+const models=["town.glb","training.glb","mio.glb","mio-home.glb",...["chinatsu","rina","new_friend"].map(id=>"characters/"+id+"/rigged.glb")];
 const desk={position:[1,2,3]};
 async function sample(root){
   const source=join(root,"assets/life3d"),dest=join(root,"game-assets");
