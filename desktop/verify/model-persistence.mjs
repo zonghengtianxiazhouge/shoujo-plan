@@ -6,7 +6,7 @@ import {join} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {checkpoint,history,openComposer,settings} from "../../tools/frontend-browser.mjs";
 import {interactionMock} from "../../src/model/interaction-mock.ts";
-import {openGame,closeGame,requireBenchmarkProfile,restore,requireScene,waitForSubmission} from "./game.mjs";
+import {openFunctionalScene,closeGame,requireBenchmarkProfile,restore,requireScene,waitForSubmission} from "./game.mjs";
 import {exportedNative} from "./manual-json-observation.mjs";
 import {launch,normalExit,requireCleanExit} from "./process.mjs";
 
@@ -118,9 +118,8 @@ export async function verifyModelPersistence(app,tmp,profile,mark){
     assert.ok(avoidSecrets([await checkpoint(p)]),"Credential must not appear in runtime checkpoint");
   };
   try{
-    await openGame(app,{meter:false});
+    await openFunctionalScene(app,{mark});
     const p=app.page;
-    await requireScene(p);
     if(await p.locator("#clock-pause").getAttribute("aria-pressed")!=="true")await p.locator("#clock-pause").click();
     await selectModels(p);
     assert.ok(!await p.locator("#ordinary-remember").isChecked());

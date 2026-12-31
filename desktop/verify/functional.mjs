@@ -9,7 +9,7 @@ import {hitClick,go,settings,checkpoint,resumeTestTown} from "../../tools/fronte
 import {entryServer} from "../../tools/model-entry-fixture.mjs";
 import {readManualSave,readRuntimeCache} from "../../src/storage/schemas.ts";
 import {TOWN_RUNTIME_KEY} from "../../src/storage/town-format.ts";
-import {fixture,restore,openGame,assertSceneOnly,assertRenderedScene,requireScene,returnToScene,initializeBenchmarkFixture,afterFixtureResume,titleCheckpoint,requireBenchmarkProfile} from "./game.mjs";
+import {fixture,restore,openGame,assertSceneOnly,openFunctionalScene,requireScene,returnToScene,initializeBenchmarkFixture,afterFixtureResume,titleCheckpoint,requireBenchmarkProfile} from "./game.mjs";
 import {exportedNative as exported} from "./manual-json-observation.mjs";
 import {windowTransitions} from "./native-ui.mjs";
 import {launch,normalExit,requireCleanExit,requireDialogExit} from "./process.mjs";
@@ -69,19 +69,8 @@ export async function runNativeRole(app,tmp,role,mark){
     assert.equal(await checkpoint(p),undefined);
     await p.locator("#entry-back").click();
   }
-  // On WARP the clock can appear while first draw still blocks the stable
-  // frames needed for a click. Spend the existing scene wait before the
-  // click, keeping its own 25 s deadline and normal actionability checks.
-  const beforeFold=app.options.graphics==="software"?async()=>{
-    await mark("await-scene-before-fold");
-    await requireScene(p);
-    await mark("scene-ready-before-fold");
-  }:undefined;
   await mark("formal-start-via-welcome-button");
-  const startup=await openGame(app,{meter:false,beforeFold});
-  await mark("formal-renderer-ready");
-  if(beforeFold)await assertRenderedScene(p);
-  else await requireScene(p);
+  const startup=await openFunctionalScene(app,{mark});
   const pause=p.locator("#clock-pause");if(await pause.getAttribute("aria-pressed")!=="true")await hitClick(pause);
   assert.equal(await pause.getAttribute("aria-pressed"),"true");
   await mark("real-scene-active-and-paused");

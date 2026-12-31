@@ -8,7 +8,7 @@ import {parseArgs} from "node:util";
 import {setTimeout as sleep} from "node:timers/promises";
 import {launch,processInfo,ps} from "./process.mjs";
 import {cleanGameExit} from "./functional-plan.mjs";
-import {fixture,hash,openGame,requireScene,requireBenchmarkProfile} from "./game.mjs";
+import {fixture,hash,openFunctionalScene,requireBenchmarkProfile} from "./game.mjs";
 import {entryServer} from "../../tools/model-entry-fixture.mjs";
 import {go,settings,checkpoint,hitClick} from "../../tools/frontend-browser.mjs";
 import {readManualSave,readRuntimeCache,writeManualSave,writeRuntimeCache} from "../../src/storage/schemas.ts";
@@ -69,9 +69,9 @@ async function assertManualFiles(root){
   }
   await visit(root);return saves.sort(([a],[b])=>a.localeCompare(b));
 }
-async function prepare(app,service){
-  const p=app.page;await openGame(app,{meter:false,service:{...service,remember:true}});
-  await requireScene(p);
+async function prepare(app,service,mark){
+  const p=app.page;
+  await openFunctionalScene(app,{service:{...service,remember:true},mark});
   const pause=p.locator("#clock-pause");
   if(await pause.getAttribute("aria-pressed")!=="true")await hitClick(pause);
   await p.waitForFunction(()=>document.querySelector("#clock-pause").getAttribute("aria-pressed")==="true");
@@ -210,7 +210,8 @@ async function main(){
     await app.session.send("Network.enable");
     await app.session.send("Network.setBlockedURLs",{urls:["http://*","https://*","ws://*","wss://*"]});
     service=await entryServer();
-    const before=await prepare(app,service),snapshot=readRuntimeCache(before).snapshot;
+    const before=await prepare(app,service,phase=>{report.opening=phase;});
+    const snapshot=readRuntimeCache(before).snapshot;
     assert.deepEqual(service.counts,{probes:1,unexpected:0});
     assert.notDeepEqual(snapshot,readManualSave(canary),"Manual canary must be observably different");
     const birth=await app.page.evaluate(()=>performance.timeOrigin);
