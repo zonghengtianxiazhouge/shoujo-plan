@@ -2,8 +2,9 @@ import { existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { build } from "esbuild";
 import builder from "./builder.cjs";
-import {largeJob,stageReserve} from "./storage.mjs";
-import {prepareStage} from "./windows-slots.mjs";
+import {largeJob,stageReserve,directoryGuard} from "./storage.mjs";
+import {prepareStage,clearStage} from "./windows-slots.mjs";
+import {createRequire} from "node:module";
 import { buildTrace } from "./trace/build.mjs";
 import { mkdir,readFile,writeFile,copyFile,readdir } from "node:fs/promises";
 import { join,resolve } from "node:path";
@@ -54,8 +55,9 @@ async function buildStage(stage){
     }
   }
   await writeFile(join(renderer,"game.css"),await playerCSS(true));
-  await copyFile(join(root,"src/player/JasonHandwriting1.woff2"),join(renderer,"JasonHandwriting1.woff2"));
-  await copyFile(join(root,"src/player/diary-mio.png"),join(renderer,"diary-mio.png"));
+  const development=!process.env.SHOUJO_WIN_JOB;
+  if(!development)for(const file of ["JasonHandwriting1.woff2","diary-mio.png"])
+    await copyFile(join(root,"src/player",file),join(renderer,file));
   const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob:; media-src 'self' blob:; font-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'";
   const html=`<!doctype html>
 <html lang="zh-CN"><head>
@@ -68,8 +70,8 @@ async function buildStage(stage){
   <script src="./game.js"></script>
 </body></html>`;
   await writeFile(join(renderer,"index.html"),html);
-  const manifest=await stageResources(root,resources);
-  await buildTrace(stage);
+  const manifest=await stageResources(root,resources,{development});
+  await buildTrace(stage,development?join(root,"assets/life3d"):undefined);
   await writeFile(join(resources,"manifest.json"),JSON.stringify(manifest,null,2)+"\n");
   for(const [name,source] of Object.entries(notices))await copyFile(join(root,source),join(resources,name));
   const helpers=(await readdir(desktop)).filter(n=>/^host(?:-[a-z0-9-]+)?\.cjs$/.test(n));
@@ -82,8 +84,29 @@ async function buildStage(stage){
 
 // Packaging already owns a private job. A dev build must not touch the
 // previous usable stage until the entire new tree is ready.
-await using lock=process.env.SHOUJO_WIN_JOB?null:await largeJob(stageReserve);
-const manifest=process.env.SHOUJO_WIN_JOB
-  ?await buildStage(resolve(desktop,builder.directories.app,".."))
-  :await prepareStage(desktop,buildStage);
-console.log("Desktop renderer + "+Object.keys(manifest.files).length+" lazy assets ("+Object.values(manifest.files).reduce((s,x)=>s+x.size,0)+" bytes).");
+const run=process.argv[2]==="--run",stage=join(desktop,".stage");
+let created;
+{
+  if(run&&process.env.SHOUJO_WIN_JOB)throw Error("Cannot launch an in-progress package");
+  await using lock=process.env.SHOUJO_WIN_JOB?null:await largeJob(stageReserve);
+  const existing=existsSync(stage);
+  const manifest=process.env.SHOUJO_WIN_JOB
+    ?await buildStage(resolve(desktop,builder.directories.app,".."))
+    :await prepareStage(desktop,buildStage);
+  if(run&&!existing)created=await directoryGuard(stage);
+  console.log("Desktop renderer + "+Object.keys(manifest.files).length+" lazy assets ("+Object.values(manifest.files).reduce((s,x)=>s+x.size,0)+" bytes).");
+}
+if(run){
+  // No workspace lock while playing. Preserve explicit diagnostic stages,
+  // and never reclaim a later build if another process replaced our stage.
+  try{
+    execFileSync(createRequire(import.meta.url)("electron"),[join(stage,"app"),...process.argv.slice(3)],
+      {cwd:desktop,stdio:"inherit"});
+  }finally{
+    if(created){
+      await using lock=await largeJob(0);
+      await created();
+      await clearStage(desktop);
+    }
+  }
+}

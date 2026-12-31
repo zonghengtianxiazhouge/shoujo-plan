@@ -25,7 +25,11 @@ for(const job of [null,'build-X2Ni32']){
     const config=configure(job),stage=job?'.scratch/'+job+'/stage':'.stage';
     await validateConfiguration(config,{add(){}});
     assert.deepEqual(config.directories,{app:stage+'/app',output:job?'.scratch/'+job+'/candidate':'release'});
-    assert.deepEqual(config.extraResources,['game-assets','TownLight.exe'].map(to=>({from:stage+'/'+to,to})));
+    assert.deepEqual(config.extraResources,(job?['TownLight.exe']:['game-assets','TownLight.exe']).map(to=>({from:stage+'/'+to,to})));
+    if(job){
+      assert.equal(typeof config.afterPack,'function');
+      await assert.rejects(config.afterPack({appOutDir:'release/win-unpacked'}),/Unexpected Windows output/);
+    }
     assert.deepEqual(config.win.target,[{target:'zip',arch:['x64']}]);
     assert.equal(config.win.icon,stage+'/icon.png');
     assert.ok(!config.nsis&&!config.portable);

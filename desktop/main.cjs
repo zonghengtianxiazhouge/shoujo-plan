@@ -44,7 +44,8 @@ function installSessions() {
     cb({cancel:!ok});
   });
   gameSession.protocol.handle('shoujo',createAssetHandler(path.join(__dirname,'renderer'),
-    app.isPackaged?path.join(process.resourcesPath,'game-assets'):path.join(__dirname,'../game-assets')));
+    app.isPackaged?path.join(process.resourcesPath,'game-assets'):path.join(__dirname,'../game-assets'),
+    app.isPackaged?undefined:path.resolve(__dirname,'../../../assets')));
   const profiles=createModelProfiles({directory:app.getPath('userData'),safeStorage,revokeLane:lane=>models.revokeLane(lane)});
   models=createModelHost({
     resolveSaved:profiles.resolve,

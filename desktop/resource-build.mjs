@@ -45,7 +45,7 @@ export async function inventory(root) {
   }
   return planned;
 }
-export async function stageResources(root,destination){
+export async function stageResources(root,destination,{development=false}={}){
   const manifest={version:1,files:{}};
   await removeRetiredModels(join(destination,"life3d"),join(root,"assets/life3d/places.json"));
   for(const [key,{source,kind}] of await inventory(root)){
@@ -57,10 +57,15 @@ export async function stageResources(root,destination){
       (key.endsWith(".glb")&&(head.toString("ascii",0,4)!=="glTF"||head.readUInt32LE(4)!==2||head.readUInt32LE(8)!==stat.size)))
       throw Error("Missing/incomplete real asset "+key+"; run git lfs pull --include=\"assets/life3d/**,assets/game-content/**\"");
     if(key.endsWith(".json"))JSON.parse(await readFile(source,"utf8"));
-    const target=join(destination,key);
-    await mkdir(dirname(target),{recursive:true});
-    if(key==="life3d/places.json")await publishLocations(source,target);
-    else await copyFile(source,target);
+    // A dev shell reads the checked-out files directly. Never hard-link a
+    // working artist's file into a directory owned by build/retirement.
+    const generated=key==="life3d/places.json";
+    const target=development&&!generated?source:join(destination,key);
+    if(target!==source){
+      await mkdir(dirname(target),{recursive:true});
+      if(generated)await publishLocations(source,target);
+      else await copyFile(source,target);
+    }
     const hash=createHash("sha256");for await(const block of createReadStream(target))hash.update(block);
     manifest.files[key]={kind,size:(await lstat(target)).size,sha256:hash.digest("hex")};
   }

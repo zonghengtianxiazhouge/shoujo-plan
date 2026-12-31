@@ -11,7 +11,9 @@ import {parseArgs} from "node:util";
 
 const {values}=parseArgs({options:{exe:{type:"string"},"require-cuda":{type:"boolean"}}});
 const exe=resolve(values.exe??"desktop/.stage/TownLight.exe");
-const {sites}=JSON.parse(await readFile(join(dirname(exe),"game-assets/life3d/plan.json"),"utf8"));
+const plan=exe===resolve("desktop/.stage/TownLight.exe")
+  ?resolve("assets/life3d/plan.json"):join(dirname(exe),"game-assets/life3d/plan.json");
+const {sites}=JSON.parse(await readFile(plan,"utf8"));
 const centers=Object.values(sites).map(([x,y,z])=>[4*Math.round(x/4),Math.round(y),4*Math.round(z/4)]);
 assert.ok(centers.length>0);
 // Cold origin, outward pass, return pass and revisit. Compare by location,

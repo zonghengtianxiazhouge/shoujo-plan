@@ -5,6 +5,7 @@ import {join,dirname} from "node:path";
 import {temporary} from "../storage.mjs";
 import {notices,stageResources} from "../resource-build.mjs";
 import {checkArchiveEntries,checkClientAssets} from "../verify/assets.mjs";
+import {createAssetHandler} from "../host-assets.cjs";
 import {illustratedLayers} from "../../src/player/atlas-files.ts";
 import {contentAsset,gameAssetURL} from "../../src/adapters/game-assets.ts";
 import {courtSurvey} from "../trace/build.mjs";
@@ -78,6 +79,31 @@ test("the staged catalog, packaged files, renderer URLs and host inventory agree
   assert.equal(parity.assetCount,models.length+illustratedLayers.length+4);
   for(const key of ["","../x","/x","x\\y","http:x","a#b","a?b","bad%20key"])assert.throws(()=>contentAsset("story",key));
 });
+test("dev reads the same bytes directly, isolates generated data and rejects edits after staging",async()=>{
+  await using job=await temporary();
+  const {source,dest,stage}=await sample(job.path);
+  const slim=join(job.path,"shell");
+  const expected=await stage();
+  const manifest=await stageResources(job.path,slim,{development:true});
+  assert.deepEqual(manifest,expected);
+  await put(join(slim,"manifest.json"),JSON.stringify(manifest));
+  const dev=createAssetHandler(null,slim,join(job.path,"assets"));
+  const bundled=createAssetHandler(null,slim);
+  const request=name=>new Request("shoujo://game/"+name);
+  for(const name of Object.keys(manifest.files)){
+    const response=await dev(request(name));
+    assert.equal(response.status,200,name);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()),await readFile(join(dest,name)));
+    if(name!=="life3d/places.json")await assert.rejects(readFile(join(slim,name)),{code:"ENOENT"});
+  }
+  const name="life3d/mio.glb";
+  assert.equal((await bundled(request(name))).status,404);
+  assert.equal((await dev(request("life3d/places/room.glb"))).status,404);
+  await put(join(source,"mio.glb"),Buffer.alloc(12));
+  assert.equal((await dev(request(name))).status,422);
+  assert.equal((await readFile(join(dest,name))).toString("ascii",0,4),"glTF");
+});
+
 test("a manifest cannot self-certify missing, undeclared, damaged or unlicensed files",async()=>{
   await using job=await temporary();
   const {stage,dest,check}=await sample(job.path);

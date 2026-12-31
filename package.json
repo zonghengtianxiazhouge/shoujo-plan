@@ -26,8 +26,10 @@
     "check:pr": "npm run typecheck && npm test",
     "check": "npm run typecheck && npm test && npm run simulate && npm run simulate:life && npm run simulate:story",
     "desktop:stage": "npm --prefix desktop run prepare:client",
-    "desktop:dev": "npm --prefix desktop run dev",
-    "desktop:win": "npm --prefix desktop run package:win",
+    "desktop:assets": "node desktop/restore-assets.mjs",
+    "desktop:trim": "node desktop/maintenance.mjs",
+    "desktop:dev": "npm --prefix desktop run dev --",
+    "desktop:win": "npm --prefix desktop run package:win --",
     "test:desktop": "npm --prefix desktop test",
     "replay:town": "node tools/town-replay.ts",
     "inspect:scenes": "node tools/build.mjs"

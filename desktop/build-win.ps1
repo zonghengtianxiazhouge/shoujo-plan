@@ -9,7 +9,7 @@ foreach ($modules in 'node_modules','desktop/node_modules') {
   }
 }
 Do-Step { git lfs install --local }
-Do-Step { git lfs pull '--include=assets/life3d/**,assets/game-content/**' }
+Do-Step { node desktop/restore-assets.mjs }
 Do-Step { npm.cmd ci }
 Do-Step { npm.cmd --prefix desktop ci }
 Do-Step { npm.cmd --prefix desktop run package:win }

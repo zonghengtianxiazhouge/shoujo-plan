@@ -88,7 +88,13 @@ static class RayFrame {
         using(var output=new BinaryWriter(Console.OpenStandardOutput()))
         using(var dx=new RayDevice()) {
             dx.Start(TownLight.Resource("view"),shared?TownLight.Resource("filter"):null);
+#if DEVELOPMENT_ASSETS
+            // The dev executable lives in desktop/.stage. Release builds
+            // have no workspace lookup or fallback to editable source files.
+            string folder=Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"..","..","assets","life3d"));
+#else
             string folder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"game-assets","life3d");
+#endif
             var sources=RayScene.Load(dx,folder,TownLight.Resource(key));
             GC.Collect();
             var camera=new History();

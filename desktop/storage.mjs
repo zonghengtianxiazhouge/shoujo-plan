@@ -11,8 +11,33 @@ import {fileURLToPath,pathToFileURL} from "node:url";
 export const root=fileURLToPath(new URL("..",import.meta.url)).replace(/[\\/]$/,"");
 export const scratch=join(root,"desktop",".scratch");
 const GB=1_000_000_000;
-export const packageReserve=1.6*GB;
-export const stageReserve=0.5*GB;
+// Dev shells only generate the application, metadata and native host.
+export const stageReserve=0.1*GB;
+// The current player stays available during packaging. Count one new
+// unpacked tree and allow for an incompressible ZIP plus build metadata.
+export function packageReserve(assets,runtime){
+  if(![assets,runtime].every(n=>Number.isSafeInteger(n)&&n>=0))throw Error("Invalid build size");
+  return 2*(assets+runtime)+2*stageReserve;
+}
+// Git LFS can hydrate the checkout from its cache. Never download a second
+// copy just because an already materialized file has no local cached object.
+export function runtimePlan(files){
+  let reserve=0;
+  const cached=[],missing=[];
+  for(const file of files){
+    if(!/^assets\/(life3d|game-content)\//.test(file.name)||file.checkout===true)continue;
+    if(!Number.isSafeInteger(file.size)||file.size<0||file.checkout!==false||
+      typeof file.downloaded!=="boolean"||/[,*!?\[\]\\\r\n]/.test(file.name)||
+      file.name.split("/").some(n=>!n||n==="."||n===".."))throw Error("Invalid LFS entry");
+    (file.downloaded?cached:missing).push(file.name);
+    reserve+=file.size*(file.downloaded?1:2);
+  }
+  return {cached,missing,reserve};
+}
+export function runtimeFiles(){
+  return JSON.parse(execFileSync("git",["lfs","ls-files","--json","--include=assets/life3d/**,assets/game-content/**"],
+    {cwd:root,encoding:"utf8",windowsHide:true,maxBuffer:16*1024*1024})).files;
+}
 const stat=p=>lstatSync(p,{throwIfNoEntry:false});
 
 export function bytes(path){
@@ -133,6 +158,11 @@ export async function temporary(prefix="shoujo-g0-",base=scratch){
 }
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
-  try{checkSpace(process.argv.includes("--before-install")?packageReserve+1.5*GB:0);}
+  // The packer budgets its own output once dependencies and LFS are present.
+  try{
+    const install=process.argv.includes("--before-install");
+    const files=install&&stat(join(root,".git"))?runtimeFiles():[];
+    checkSpace(install?1.5*GB+runtimePlan(files).reserve:0);
+  }
   catch(e){console.error(e.message);process.exitCode=1;}
 }
