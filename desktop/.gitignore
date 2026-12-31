@@ -6,3 +6,4 @@ release/
 verify-output/
 .scratch/
 .space-lock/
+.dev-profile/

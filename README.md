@@ -100,7 +100,7 @@ Windows 可以勾选「在这台电脑上加密记住」。下次打开不用重
 
 Windows x64、Node.js 24、Git LFS。安装或打包前先用 `node desktop/storage.mjs` 核对容量。首次构建用 `./desktop/build-win.ps1` 恢复运行资源、安装锁定依赖并打包。构建入口为 `src/life3d/desktop.ts`。
 
-日常开发用 `npm run desktop:dev`，直接读取本检出的资源，退出时回收本次新建的开发文件。只检查构建用 `npm run desktop:win -- --verify-only`，只更新本机入口用 `npm run desktop:win -- --local`。正式交付用 `npm run desktop:win` 或 `npm run build`，保留独立程序和同版 ZIP。参见[工作区与构建空间](docs/architecture/g0-desktop.md#工作区与构建空间)。
+日常开发用 `npm run desktop:dev`，使用独立开发档。开发版优先读取工作文件，部分模型和光追数据可只读复用同版客户端资源。用 Blender 或其他工具直接读写模型前，用 `npm run desktop:assets -- --edit town.glb` 取回独立工作文件。只检查构建用 `npm run desktop:win -- --verify-only`，只更新本机入口用 `npm run desktop:win -- --local`。正式交付用 `npm run desktop:win` 或 `npm run build`，保留独立程序和同版 ZIP。参见[工作区与构建空间](docs/architecture/g0-desktop.md#工作区与构建空间)。
 
 [Windows 发行](desktop/WINDOWS-DISTRIBUTIONS.md)只保留当前程序和同版 ZIP，验证通过才换包。按标题右下角的构建号核对程序。
 

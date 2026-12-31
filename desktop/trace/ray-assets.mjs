@@ -72,7 +72,7 @@ export function lightGrid(lamps){
 // Only package offsets into images in the signed-off town models. The
 // renderer supplies camera parameters, never a filename or an offset.
 async function materials(root,model,requests){
- const handle=await open(join(root,model),'r');
+ const handle=await open(typeof root==='function'?root(model):join(root,model),'r');
  try{
   const h=await range(handle,0,20);
   const size=h.readUInt32LE(12),end=h.readUInt32LE(8);
@@ -109,7 +109,7 @@ async function materials(root,model,requests){
 }
 
 export async function rayCatalog(root,file=commuteRays,models=commuteFiles){
- const handle=await open(join(root,file),'r');
+ const handle=await open(typeof root==='function'?root(file):join(root,file),'r');
  try{
   const length=(await handle.stat()).size;
   const head=await range(handle,0,32);

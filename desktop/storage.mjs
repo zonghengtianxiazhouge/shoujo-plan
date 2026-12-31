@@ -76,7 +76,7 @@ export function usage(paths){
 }
 
 export function level(size){
-  return size>20*GB?"stop":size>15*GB?"review":size>10*GB?"watch":"normal";
+  return size>20*GB?"stop":size>15*GB?"review":size>8*GB?"watch":"normal";
 }
 export function checkBudget(rows,reserve=0){
   const size=rows.reduce((n,row)=>n+row.size,0);
@@ -164,7 +164,8 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   try{
     const install=process.argv.includes("--before-install");
     const files=install&&stat(join(root,".git"))?runtimeFiles():[];
-    checkSpace(install?1.5*GB+runtimePlan(files).reserve:0);
+    const shared=install?await (await import("./player-assets.mjs")).matchingPlayerFiles(root,files):new Map();
+    checkSpace(install?1.5*GB+runtimePlan(files.filter(f=>!shared.has(f.name))).reserve:0);
   }
   catch(e){console.error(e.message);process.exitCode=1;}
 }

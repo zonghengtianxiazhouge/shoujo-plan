@@ -71,7 +71,7 @@ async function buildStage(stage){
 </body></html>`;
   await writeFile(join(renderer,"index.html"),html);
   const manifest=await stageResources(root,resources,{development});
-  await buildTrace(stage,development?join(root,"assets/life3d"):undefined);
+  await buildTrace(stage,development?join(root,"assets/life3d"):undefined,manifest);
   await writeFile(join(resources,"manifest.json"),JSON.stringify(manifest,null,2)+"\n");
   for(const [name,source] of Object.entries(notices))await copyFile(join(root,source),join(resources,name));
   const helpers=(await readdir(desktop)).filter(n=>/^host(?:-[a-z0-9-]+)?\.cjs$/.test(n));

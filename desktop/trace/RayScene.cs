@@ -10,12 +10,23 @@ using System.Security.Cryptography;
 // index once per area. Build GPU acceleration structures on the selected
 // device and share the very same UVs, normals and base colours with WebGL.
 static partial class RayScene {
+#if DEVELOPMENT_ASSETS
+    // Compiled by the dev stage, never supplied by the renderer. Keep
+    // verifying the original digest of every model slice and ray buffer.
+    static readonly HashSet<string> PlayerModels = new HashSet<string>(
+        Encoding.UTF8.GetString(TownLight.Resource("playerModels")).Split('\n'));
+#endif
     static void Require(bool ok) { if(!ok)throw new InvalidDataException("Invalid light scene"); }
     static byte[] Read(string folder,string record) {
         string[] parts=record.Split(' ');
         Require(parts.Length==4 && Path.GetFileName(parts[0])==parts[0]);
         int offset=int.Parse(parts[1]),size=int.Parse(parts[2]);
         Require(offset>=0 && size>0 && size<=1073807392);
+#if DEVELOPMENT_ASSETS
+        if(PlayerModels.Contains(parts[0]))
+            folder=Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
+                "..","release","win-unpacked","resources","game-assets","life3d"));
+#endif
         using(var input=File.OpenRead(Path.Combine(folder,parts[0])))
         using(var reader=new BinaryReader(input))
         using(var hash=SHA256.Create()) {

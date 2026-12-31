@@ -4,11 +4,21 @@ import {createReadStream} from "node:fs";
 import {copyFile,lstat,mkdir,constants} from "node:fs/promises";
 import {dirname,isAbsolute,join,relative} from "node:path";
 import {largeJob,root,runtimeFiles,runtimePlan,temporary} from "./storage.mjs";
+import {matchingPlayerFiles,shareable} from "./player-assets.mjs";
 
 // Bootstrap runs before npm ci. Seed only requested objects from the normal
 // cache. Keep all LFS writes in a disposable, command-local store.
-const files=runtimeFiles();
-const plan=runtimePlan(files);
+const [mode,model,...extra]=process.argv.slice(2);
+const edit=mode==="--edit";
+if(mode&&(!edit||extra.length||(model&&!shareable("life3d/"+model))))
+  throw Error("Use desktop:assets or desktop:assets -- --edit [town.glb]");
+const files=runtimeFiles().filter(f=>!model||f.name==="assets/life3d/"+model);
+if(model&&!files.length)throw Error("Unknown tracked model: "+model);
+const matches=await matchingPlayerFiles(root,files);
+// Keep matches virtual during normal development. Explicit editing seeds
+// a private LFS checkout, so in-place writes can never touch the player.
+const plan=runtimePlan(files.filter(f=>edit||!matches.has(f.name))
+  .map(f=>matches.has(f.name)?{...f,downloaded:true}:f));
 await using lock=await largeJob(plan.reserve);
 function git(...args){
   execFileSync("git",args,{cwd:root,windowsHide:true,stdio:"inherit"});
@@ -48,7 +58,7 @@ if(plan.cached.length||plan.missing.length){
       if(!/^[a-f0-9]{64}$/.test(oid))throw Error("Invalid LFS object id");
       const key=join(oid.slice(0,2),oid.slice(2,4),oid),target=join(objects,key);
       await mkdir(dirname(target),{recursive:true});
-      await copyFile(join(normal,key),target,constants.COPYFILE_EXCL);
+      await copyFile(matches.get(name)??join(normal,key),target,constants.COPYFILE_EXCL);
       await verify(target,file);
       seeded.add(oid);
     }
@@ -60,4 +70,4 @@ if(plan.cached.length||plan.missing.length){
 // A second LFS worktree query can run clean and recreate the downloads.
 const requested=new Set([...plan.cached,...plan.missing]);
 for(const file of files)if(requested.has(file.name))await verify(join(root,file.name),file);
-console.log("Runtime assets restored from cache:",plan.cached.length,"downloaded:",plan.missing.length);
+console.log("Runtime assets restored from cache:",plan.cached.length,"downloaded:",plan.missing.length,"shared:",edit?0:matches.size);

@@ -3,6 +3,14 @@ const path = require('node:path');
 const fs = require('node:fs');
 const {randomUUID} = require('node:crypto');
 const {app,BrowserWindow,dialog,Menu,ipcMain,protocol,session,safeStorage,powerMonitor} = require('electron');
+// The developer shell must never take the installed game's single-instance
+// lock, saves or model credentials. QA can still supply its own test profile.
+if(!app.isPackaged&&!app.commandLine.hasSwitch('user-data-dir')){
+  const profile=path.resolve(__dirname,'../../.dev-profile');
+  fs.mkdirSync(profile,{recursive:true});
+  app.setPath('userData',profile);
+  app.setPath('sessionData',profile);
+}
 const {startupJournal,startupNotice} = require('./host-startup.cjs');
 const log = startupJournal(()=>app.getPath('userData'));
 log.write('main-enter',app.isPackaged?'packaged':'dev');
@@ -282,7 +290,7 @@ function boot() {
     // for the whole slide. Raster UI tiles on workers; leave the compositor,
     // WebGL scene and its full-resolution render targets on the GPU.
     if(process.platform==='win32')app.commandLine.appendSwitch('disable-gpu-rasterization');
-    app.setAppUserModelId('org.shoujoplan.desktop');
+    app.setAppUserModelId(app.isPackaged?'org.shoujoplan.desktop':'org.shoujoplan.desktop.dev');
     log.write('pre-ready-registered');
     stage='bootstrap';
     ({HOME,gameDocument,createAssetHandler}=require('./host-assets.cjs'));

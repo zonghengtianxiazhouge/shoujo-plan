@@ -9,6 +9,8 @@ import {createAssetHandler} from "../host-assets.cjs";
 import {illustratedLayers} from "../../src/player/atlas-files.ts";
 import {contentAsset,gameAssetURL} from "../../src/adapters/game-assets.ts";
 import {courtSurvey} from "../trace/build.mjs";
+import {playerRoot,pointer,fingerprint,matchingPlayerFiles} from "../player-assets.mjs";
+import {protectSharedSources} from "../package-win.mjs";
 
 test("原生天光与住宅导航读取同一份边界，拒绝错误坐标与残缺模型",()=>{
   const walls=[[-220,-160,4,6,0,5,.1],[-211,-149,2,3,0,6,.5],[-200,-157,.14,.19,0,2,0]];
@@ -104,6 +106,41 @@ test("dev reads the same bytes directly, isolates generated data and rejects edi
   assert.equal((await readFile(join(dest,name))).toString("ascii",0,4),"glTF");
 });
 
+test("a dev pointer borrows only the exact player model, while a release always owns its bytes",async()=>{
+  await using job=await temporary();
+  const {source,dest,stage}=await sample(job.path);
+  const key="life3d/town.glb",work=join(source,"town.glb"),installed=join(playerRoot(job.path),key);
+  const old=await readFile(work),ref={name:"assets/"+key,oid:await fingerprint(work),size:old.length,checkout:false};
+  await put(installed,old);
+  await put(work,pointer(ref));
+  const slim=join(job.path,"shell");
+  const manifest=await stageResources(job.path,slim,{development:true});
+  assert.equal(manifest.files[key].fromPlayer,true);
+  assert.equal((await matchingPlayerFiles(job.path,[ref])).size,1);
+  await put(join(slim,"manifest.json"),JSON.stringify(manifest));
+  const get=()=>new Request("shoujo://game/"+key);
+  const dev=createAssetHandler(null,slim,join(job.path,"assets"));
+  assert.deepEqual(Buffer.from(await (await dev(get())).arrayBuffer()),old);
+  assert.equal((await createAssetHandler(null,slim)(get())).status,404);
+  const independent=await stage();
+  assert.equal(independent.files[key].fromPlayer,undefined);
+  const candidate=join(job.path,"build");
+  const path=join(candidate,"win-unpacked/resources/game-assets/manifest.json");
+  await put(path,JSON.stringify(independent));
+  await protectSharedSources(job.path,candidate);
+  await put(path,JSON.stringify({files:{}}));
+  await assert.rejects(protectSharedSources(job.path,candidate),/strand/);
+  const bad=Buffer.from(old);bad[0]=0;
+  await put(installed,bad);
+  assert.equal((await dev(get())).status,422);
+  assert.equal((await matchingPlayerFiles(job.path,[ref])).size,0);
+  assert.deepEqual(await readFile(join(dest,key)),old);
+  await assert.rejects(stageResources(job.path,slim,{development:true}),/incomplete/);
+  await unlink(installed);
+  await assert.rejects(stage(),/Missing matching asset/);
+  await put(work,old);
+  assert.deepEqual((await stage()).files[key],independent.files[key]);
+});
 test("a manifest cannot self-certify missing, undeclared, damaged or unlicensed files",async()=>{
   await using job=await temporary();
   const {stage,dest,check}=await sample(job.path);

@@ -1,7 +1,6 @@
-import { createHash } from "node:crypto";
+import { assetInput,fingerprint } from "./player-assets.mjs";
 import { illustratedLayers } from "../src/player/atlas-files.ts";
 import {townModels,townData,publishLocations,removeRetiredModels} from "../tools/life3d/game-assets.mjs";
-import { createReadStream } from "node:fs";
 import { copyFile, lstat, mkdir, open, readdir, readFile } from "node:fs/promises";
 import { dirname, extname, join } from "node:path";
 
@@ -48,7 +47,8 @@ export async function inventory(root) {
 export async function stageResources(root,destination,{development=false}={}){
   const manifest={version:1,files:{}};
   await removeRetiredModels(join(destination,"life3d"),join(root,"assets/life3d/places.json"));
-  for(const [key,{source,kind}] of await inventory(root)){
+  for(const [key,{source:workFile,kind}] of await inventory(root)){
+    const {file:source,expected}=await assetInput(root,key,workFile);
     const stat=await lstat(source);
     if(!stat.isFile()||stat.size===0)throw Error("missing/invalid asset: "+key);
     const f=await open(source,"r"); const head=Buffer.alloc(128);
@@ -66,8 +66,10 @@ export async function stageResources(root,destination,{development=false}={}){
       if(generated)await publishLocations(source,target);
       else await copyFile(source,target);
     }
-    const hash=createHash("sha256");for await(const block of createReadStream(target))hash.update(block);
-    manifest.files[key]={kind,size:(await lstat(target)).size,sha256:hash.digest("hex")};
+    const sha256=await fingerprint(target),size=(await lstat(target)).size;
+    if(expected&&(sha256!==expected.oid||size!==expected.size))
+      throw Error("Wrong asset version "+key+"; run npm run desktop:assets");
+    manifest.files[key]={kind,size,sha256,...(development&&expected?{fromPlayer:true}:{})};
   }
   return manifest;
 }

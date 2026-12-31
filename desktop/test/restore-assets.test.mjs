@@ -6,8 +6,60 @@ import {copyFile,mkdir,readFile,readdir,utimes,writeFile} from "node:fs/promises
 import {dirname,join} from "node:path";
 import {pathToFileURL} from "node:url";
 import {root,temporary} from "../storage.mjs";
+import {publish} from "../windows-slots.mjs";
+import {pointer,playerRoot} from "../player-assets.mjs";
 
 const sha=bytes=>createHash("sha256").update(bytes).digest("hex");
+test("an installed model survives a share, offline edit and return to sharing",async()=>{
+  await using job=await temporary("share-test-");
+  const cwd=job.path,options={cwd,encoding:"utf8",windowsHide:true,env:{...process.env,
+    GIT_CONFIG_NOSYSTEM:"1",GIT_CONFIG_GLOBAL:join(cwd,"empty.gitconfig"),GIT_ALLOW_PROTOCOL:"file",GIT_TERMINAL_PROMPT:"0"}};
+  const git=(...args)=>execFileSync("git",args,options);
+  git("init","-q");git("lfs","install","--local","--skip-repo");
+  const key="life3d/town.glb",name="assets/"+key,model=join(cwd,name);
+  const bytes=Buffer.from("town-model".repeat(256)),oid=sha(bytes),ref=pointer({oid,size:bytes.length});
+  await put(join(cwd,".gitattributes"),"*.glb filter=lfs diff=lfs merge=lfs -text\n");
+  await put(model,ref);git("add","--",".gitattributes",name);
+  git("-c","user.name=Fixture","-c","user.email=fixture@example.invalid","commit","-qm","origin");
+  await mkdir(join(cwd,"desktop"));
+  for(const file of ["restore-assets","storage","player-assets","share-models","windows-slots"])
+    await copyFile(join(root,"desktop",file+".mjs"),join(cwd,"desktop",file+".mjs"));
+  await put(join(cwd,"tools/life3d/game-assets.mjs"),'export const townModels=["town.glb"];');
+  const candidate=join(cwd,"build"),assets=join(candidate,"win-unpacked/resources/game-assets");
+  await put(join(assets,key),bytes);
+  await put(join(assets,"manifest.json"),JSON.stringify({files:{[key]:{size:bytes.length,sha256:oid}}}));
+  await put(join(candidate,"Shoujo-Unpacked-1.0-x64.zip"),"fixture");
+  await publish(join(cwd,"desktop/release"),candidate,undefined,{local:true});
+  const installed=join(playerRoot(cwd),key);
+  const share=()=>execFileSync(process.execPath,["--input-type=module","-e",
+    'import {shareModels} from "./desktop/share-models.mjs";console.log(await shareModels());'],options).trim().split(/\r?\n/).at(-1);
+  const restore=(...args)=>execFileSync(process.execPath,["desktop/restore-assets.mjs",...args],options);
+  // Some Git LFS versions create this lazily only on the first download.
+  await mkdir(join(cwd,".git/lfs/objects"),{recursive:true});
+  const tree=git("write-tree"),before=await snapshot(join(cwd,".git/lfs/objects"));
+  assert.deepEqual(before,[]);
+  // Write the full working copy last. A Git index refresh while setting
+  // up the fixture can otherwise seed the very cache we want to exclude.
+  await put(model,bytes);
+  assert.equal(+share(),bytes.length-ref.length);
+  assert.equal(await readFile(model,"utf8"),ref);
+  assert.equal(git("status","--short","--",name),"");
+  assert.match(restore(),/downloaded: 0 shared: 1/);
+  assert.equal(await readFile(model,"utf8"),ref);
+  assert.equal(+share(),0);
+  restore("--edit","town.glb");
+  assert.deepEqual(await readFile(model),bytes);
+  const edit=Buffer.alloc(bytes.length,13);
+  await put(model,edit);
+  assert.equal(+share(),0);
+  assert.deepEqual(await readFile(model),edit);
+  assert.deepEqual(await readFile(installed),bytes);
+  await put(model,bytes);
+  assert.equal(+share(),bytes.length-ref.length);
+  assert.equal(git("write-tree"),tree);
+  assert.deepEqual(await snapshot(join(cwd,".git/lfs/objects")),before);
+  assert.deepEqual(await readFile(installed),bytes);
+});
 async function put(path,bytes){
   await mkdir(dirname(path),{recursive:true});
   await writeFile(path,bytes);
@@ -60,7 +112,7 @@ test("LFS restore preserves the exact normal cache, work files, authoring pointe
   git("-c","lfs.storage="+join(job.path,"priming"),"add","--","assets/life3d/existing.bin");
   await utimes(existing.path,1700000000,1700000000);
   await mkdir(join(cwd,"desktop"));
-  for(const file of ["restore-assets.mjs","storage.mjs"])
+  for(const file of ["restore-assets.mjs","storage.mjs","player-assets.mjs"])
     await copyFile(join(root,"desktop",file),join(cwd,"desktop",file));
   const before=await snapshot(objects),config=await readFile(join(cwd,".git/config"));
   assert.deepEqual(before,[[cached.key,cached.body.length,cached.oid]]);
