@@ -324,7 +324,7 @@ test("space budget counts distinct physical checkouts and refuses excess peak al
   assert.ok(packageReserve(2.45*GB,0.4*GB)>=5.7*GB);
   assert.throws(()=>packageReserve(-1,0),/Invalid build size/);
   assert.throws(()=>checkBudget([{size:15*GB}],packageReserve(2.45*GB,0.4*GB)),/20 GB/);
-  for(const [n,status] of [[10,"normal"],[10.1,"watch"],[15,"watch"],[15.1,"review"],[20,"review"],[20.1,"stop"]])
+  for(const [n,status] of [[8,"normal"],[8.01,"watch"],[10,"watch"],[15,"watch"],[15.1,"review"],[20,"review"],[20.1,"stop"]])
     assert.equal(level(n*GB),status);
   assert.throws(()=>checkBudget([{size:19*GB}],1.6*GB),/20 GB/);
   await using job=await temporary();

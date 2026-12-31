@@ -41,7 +41,7 @@ function validateManifest(value) {
     if (!safeParts(name) || SHELL.has(name) || name === 'manifest.json' || !TYPES.has(path.extname(name).toLowerCase()) ||
       typeof f?.kind !== 'string' || !Number.isSafeInteger(f.size) || f.size < 1 || f.size > MAX_ASSET ||
       !/^[a-f0-9]{64}$/.test(f.sha256)) throw Error('资源清单无效');
-    files.set(name,{size:f.size,sha256:f.sha256});
+    files.set(name,{size:f.size,sha256:f.sha256,...(f.fromPlayer===true?{fromPlayer:true}:{})});
   }
   return files;
 }
@@ -90,7 +90,12 @@ function createAssetHandler(rendererRoot,assetRoot,developmentAssets) {
       // choose it, and the manifest, containment and digest checks still apply.
       const direct=developmentAssets && name!=='life3d/places.json';
       if (direct && !name.startsWith('life3d/') && !name.startsWith('content/')) return reply(404);
-      const root=await fs.realpath(direct?developmentAssets:assetRoot);
+      const shared=direct&&entry.fromPlayer;
+      if(shared&&!/^life3d\/[a-z][a-z-]*\.(glb|bin)$/.test(name))return reply(404);
+      const base=shared?path.resolve(developmentAssets,'../desktop/release/win-unpacked/resources/game-assets')
+        :direct?developmentAssets:assetRoot;
+      const root=await fs.realpath(base);
+      if(shared&&path.relative(base,root))return reply(404);
       const actual=await fs.realpath(path.join(root,direct?name.replace(/^content\//,'game-content/'):name));
       const relative=path.relative(root,actual);
       if (path.isAbsolute(relative) || relative === '..' || relative.startsWith('..'+path.sep)) return reply(404);
