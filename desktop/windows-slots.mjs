@@ -10,8 +10,10 @@ const current="win-unpacked",zip=/^Shoujo-Unpacked-[\w.+-]+-x64\.zip$/i;
 const release={
   receipt:".shoujo-slots.json",hold:".retiring",
   managed:n=>[current,"previous"].includes(n.toLowerCase())||zip.test(n),
-  valid:names=>names.length===2&&names.includes(current)&&names.some(n=>zip.test(n)),
-  record:slots=>({format:2,slots}),
+  valid:names=>names.includes(current)&&(names.length===1||names.length===2&&names.some(n=>zip.test(n))),
+  // Only explicit archive retirement creates a single-folder receipt.
+  // Losing a ZIP from an existing v2 pair must still block rotation.
+  record:slots=>({format:same(Object.keys(slots),[current])?3:2,slots}),
 };
 const stage={
   receipt:".stage-inventory.json",hold:".stage-retiring",
@@ -62,7 +64,7 @@ async function inventory(dir,name,retire,parent){
 async function readReceipt(dir,kind,retire){
   const path=join(dir,kind.receipt);
   const record=await readFileProof(path,async()=>JSON.parse(await fs.readFile(path,"utf8")),retire);
-  if(record?.format!==2)throw Error("Unknown receipt: "+path);
+  if(record?.format!==2&&!(kind===release&&record?.format===3))throw Error("Unknown receipt: "+path);
   return record;
 }
 async function inspect(dir,names,retire){
@@ -97,14 +99,35 @@ export async function readSlots(dir,{preflight=false}={}){
 }
 
 // Both callers hold the large-job lock. Candidates live on the same volume.
-export async function publish(dir,candidate,move=fs.rename){
+export async function publish(dir,candidate,move=fs.rename,{local=false}={}){
   const checkCandidate=await directoryGuard(candidate);
   const checkSource=await directoryGuard(join(candidate,current));
   const names=(await fs.readdir(candidate)).filter(release.managed);
-  if(!release.valid(names))throw Error("Expected one unpacked game and one Windows ZIP");
-  const next=await inspect(candidate,[current,names.find(n=>zip.test(n))]);
+  if(names.length!==2||!release.valid(names))throw Error("Expected one unpacked game and one Windows ZIP");
+  // Both modes require the verified ZIP. A local-only installation keeps
+  // it in the private job and commits just the self-contained player.
+  const next=await inspect(candidate,local?[current]:[current,names.find(n=>zip.test(n))]);
   const old=await readSlots(dir);
   await replace(release,dir,old,next,{candidate,checkCandidate,checkSource,move});
+}
+
+// Caller owns the workspace lock. Never move the live executable or unlink a
+// file in its tree when retiring only the distribution archive.
+export async function retireArchive(dir,verify,move=fs.rename){
+  const old=await readSlots(dir);
+  const name=Object.keys(old).find(n=>zip.test(n));
+  if(!name)return 0;
+  await verify(join(dir,current),join(dir,name));
+  await using job=await temporary("receipt-");
+  await replace(release,dir,old,{[current]:old[current]},{
+    candidate:job.path,checkCandidate:await directoryGuard(job.path),move,keepCurrent:true,
+  });
+  return old[name][0];
+}
+
+export async function clearComparison(dir){
+  const old=await readSlots(dir);
+  if(old[current])await replace(release,dir,old,{},{move:fs.rename});
 }
 
 export async function prepareStage(dir,build,move=fs.rename){
@@ -125,8 +148,10 @@ export async function clearStage(dir){
   if(old[".stage"])await replace(stage,dir,old,{},{move:fs.rename});
 }
 
-async function replace(kind,dir,old,next,{candidate,checkCandidate,checkSource,move}){
-  const hold=join(dir,kind.hold),before=namesOf(kind,old);
+async function replace(kind,dir,old,next,{candidate,checkCandidate,checkSource,move,keepCurrent=false}){
+  const moving=name=>!keepCurrent||name!==current;
+  const retiring=Object.fromEntries(Object.entries(old).filter(([name])=>moving(name)));
+  const hold=join(dir,kind.hold),before=namesOf(kind,old).filter(moving);
   const checkParent=await directoryGuard(dir);
   if(candidate){
     await checkCandidate();
@@ -165,14 +190,14 @@ async function replace(kind,dir,old,next,{candidate,checkCandidate,checkSource,m
   }
   try{
     for(const name of before)await shift(join(dir,name),join(hold,name));
-    if(candidate)for(const name of [...Object.keys(next),kind.receipt])
+    if(candidate)for(const name of [...Object.keys(next).filter(moving),kind.receipt])
       await shift(join(candidate,name),join(dir,name),name);
 
     if(candidate&&(!same(await readReceipt(dir,kind),kind.record(next))||
         !same(await inspect(dir,Object.keys(next)),next)))throw Error("Published output changed: "+dir);
     // Construct the deletion plan only from a complete, verified match.
     // Unregistered names must never enter a cleanup operation.
-    if(before.length&&(!same(await inspect(hold,Object.keys(old),retire),old)||
+    if(before.length&&(!same(await inspect(hold,Object.keys(retiring),retire),retiring)||
         !same(await readReceipt(hold,kind,retire),kind.record(old))))throw Error("Retiring output changed: "+hold);
     await checkParent();await guard();
     if(!same((await fs.readdir(hold)).sort(),before))throw Error("Retirement contents changed: "+hold);

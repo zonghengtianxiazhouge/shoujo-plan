@@ -4,7 +4,8 @@ import {readFile,readdir,lstat} from "node:fs/promises";
 import {createRequire} from "node:module";
 import {pathToFileURL} from "node:url";
 import {basename,dirname,join,relative} from "node:path";
-import {largeJob,packageReserve,root,temporary,workspaces} from "./storage.mjs";
+import {bytes,largeJob,packageReserve,root,temporary,workspaces} from "./storage.mjs";
+import {inventory} from "./resource-build.mjs";
 import {publish,readSlots} from "./windows-slots.mjs";
 import unzipper from "unzipper";
 import {checkClientAssets,checkArchiveEntries} from "./verify/assets.mjs";
@@ -41,10 +42,19 @@ export async function verify(candidate){
 
 async function pack(){
   const args=process.argv.slice(2);
+  const verifyOnly=args.at(-1)==="--verify-only";
+  const local=args.at(-1)==="--local";
+  if(verifyOnly||local)args.pop();
   if(args.join(" ")!=="--win zip --x64 --publish never")throw Error("Use npm run desktop:win without output overrides");
   const paths=workspaces();
-  await using lock=await largeJob(packageReserve,paths);
+  let assets=0;
+  for(const {source} of (await inventory(root)).values())assets+=(await lstat(source)).size;
+  // A first install may let the builder fetch Electron lazily.
+  const electron=join(desktop,"node_modules/electron/dist");
+  const runtime=existsSync(electron)?Math.max(400_000_000,bytes(electron)):400_000_000;
+  await using lock=await largeJob(packageReserve(assets,runtime),paths);
   const main=!relative(paths[0],root);
+  if(local&&!main)throw Error("Only the main checkout can install a local-only build");
   const development=main||process.env.SHOUJO_DEVELOPMENT_BUILD==="1";
   const release=join(development?paths[0]:root,"desktop","release");
   if(!main){
@@ -60,7 +70,15 @@ async function pack(){
   execFileSync(process.execPath,[require.resolve("electron-builder/cli.js"),"--config","builder.cjs",...args],options);
   const candidate=join(job.path,"candidate");
   await verify(candidate);
-  await publish(release,candidate);
+  if(verifyOnly){
+    console.log("Verified without publishing. Private build bytes:",bytes(job.path));
+    return;
+  }
+  await publish(release,candidate,undefined,{local});
+  if(local){
+    console.log("已验证完整资源、ZIP 同版和隔离启动。已更新本机程序，交付压缩包随本次构建回收。");
+    return;
+  }
   console.log("已验证完整资源、ZIP 同版、隔离标题窗口与正常退出："+release);
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)

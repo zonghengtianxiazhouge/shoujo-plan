@@ -4,8 +4,8 @@ import {spawnSync} from "node:child_process";
 import fs,{link,mkdir,readFile,readdir,rename,symlink,utimes,writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
-import {bytes,checkBudget,largeJob,level,temporary,usage} from "../storage.mjs";
-import {clearStage,prepareStage,publish,readSlots} from "../windows-slots.mjs";
+import {bytes,checkBudget,largeJob,level,temporary,usage,packageReserve,stageReserve,runtimePlan} from "../storage.mjs";
+import {clearStage,prepareStage,publish,readSlots,retireArchive,clearComparison} from "../windows-slots.mjs";
 
 const text=path=>readFile(path,"utf8");
 const names=async path=>(await readdir(path)).sort();
@@ -49,6 +49,67 @@ test("release rotation changes the entire pair, including the versioned name, wi
   assert.deepEqual(await names(dir),[receipt,"notes",app,next].sort());
   assert.deepEqual(Object.keys(await readSlots(dir)).sort(),[app,next].sort());
   assert.equal(await text(join(dir,next)),"zip-third");
+});
+
+test("explicit archive retirement keeps the very same app; the next full release can replace it",async()=>{
+  await using job=await temporary();
+  const {dir,update,expectVersion}=await pair(job.path);
+  const file=join(dir,exe),id=(await fs.stat(file,{bigint:true})).ino;
+  const size=await retireArchive(dir,async(folder,zip)=>{
+    assert.equal(folder,join(dir,app));assert.equal(await text(zip),"zip-old");
+  },async(a,b)=>{
+    assert.notEqual(a,join(dir,app));await rename(a,b);
+  });
+  assert.equal(size,7);assert.equal((await fs.stat(file,{bigint:true})).ino,id);
+  assert.equal(await text(file),"old");
+  assert.deepEqual(Object.keys(await readSlots(dir)),[app]);
+  assert.equal(await retireArchive(dir,()=>assert.fail()),0);
+  await update();await expectVersion("new");
+  await clearComparison(dir);
+  assert.deepEqual(await names(dir),["notes"]);
+});
+test("local publication leaves the verified ZIP in the job and rolls back on failure",async()=>{
+  await using job=await temporary();
+  const {dir,incoming,expectVersion}=await pair(job.path);
+  await assert.rejects(publish(dir,incoming,async(a,b)=>{
+    if(b===join(dir,receipt))throw Error("busy");
+    await rename(a,b);
+  },{local:true}),/busy/);
+  await expectVersion("old");
+  assert.equal(await text(join(incoming,archive)),"zip-new");
+  await assert.rejects(publish(dir,incoming,undefined,{local:true}),{code:"EEXIST"});
+  const retry=await build(job.path,"retry");
+  await publish(dir,retry,undefined,{local:true});
+  assert.deepEqual(Object.keys(await readSlots(dir)),[app]);
+  assert.equal(await text(join(dir,exe)),"retry");
+  assert.equal(await text(join(retry,archive)),"zip-retry");
+  const missing=await build(job.path,"incomplete");
+  await fs.unlink(join(missing,archive));
+  await assert.rejects(publish(dir,missing,undefined,{local:true}),/one Windows ZIP/);
+  assert.equal(await text(join(dir,exe)),"retry");
+});
+
+test("archive mismatch, interrupted retirement and an unowned ZIP loss cannot become a lean release",async()=>{
+  await using job=await temporary();
+  const {dir,expectVersion}=await pair(job.path);
+  await assert.rejects(retireArchive(dir,async()=>{throw Error("invalid archive");}),/invalid archive/);
+  await expectVersion("old");
+  await assert.rejects(retireArchive(dir,async()=>{},async(a,b)=>{
+    if(b===join(dir,receipt))throw Error("busy");
+    await rename(a,b);
+  }),/busy/);
+  await expectVersion("old");
+  await rename(join(dir,archive),join(job.path,"saved"));
+  await assert.rejects(readSlots(dir),/Slot list changed/);
+  await assert.rejects(clearComparison(dir),/Slot list changed/);
+  assert.equal(await text(join(dir,exe)),"old");
+});
+test("the retained app is checked again before commit and a changed ZIP cannot be retired",async()=>{
+  await using job=await temporary();
+  const {dir}=await pair(job.path);
+  await assert.rejects(retireArchive(dir,async(_folder,zip)=>writeFile(zip,"foreign")),/Retiring output changed/);
+  assert.equal(await text(join(dir,archive)),"foreign");
+  assert.equal(await text(join(dir,exe)),"old");
 });
 
 for(const extra of ["previous","Shoujo-Unpacked-foreign-x64.zip"]){
@@ -251,6 +312,18 @@ test("unpaired, unsupported and hard-linked inventories grant no ownership",asyn
 
 test("space budget counts distinct physical checkouts and refuses excess peak allocation",async()=>{
   const GB=1e9;
+  assert.ok(stageReserve<0.5*GB);
+  assert.deepEqual(runtimePlan([
+    {name:"assets/life3d/town.glb",size:40,downloaded:false,checkout:false},
+    {name:"assets/game-content/x",size:10,downloaded:true,checkout:false},
+    {name:"assets/life3d/full.glb",size:100,downloaded:false,checkout:true},
+    {name:"assets/source/source.blend",size:5000},
+  ]),{reserve:100,cached:["assets/game-content/x"],missing:["assets/life3d/town.glb"]});
+  for(const name of ["assets/life3d/**","assets/life3d/../secret","assets/life3d/1,2"])
+    assert.throws(()=>runtimePlan([{name,size:10,checkout:false,downloaded:false}]),/Invalid LFS/);
+  assert.ok(packageReserve(2.45*GB,0.4*GB)>=5.7*GB);
+  assert.throws(()=>packageReserve(-1,0),/Invalid build size/);
+  assert.throws(()=>checkBudget([{size:15*GB}],packageReserve(2.45*GB,0.4*GB)),/20 GB/);
   for(const [n,status] of [[10,"normal"],[10.1,"watch"],[15,"watch"],[15.1,"review"],[20,"review"],[20.1,"stop"]])
     assert.equal(level(n*GB),status);
   assert.throws(()=>checkBudget([{size:19*GB}],1.6*GB),/20 GB/);

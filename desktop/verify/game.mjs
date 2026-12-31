@@ -162,6 +162,22 @@ export async function openGame(app,{meter=true,onScreen,meeting=false,service,co
   return {renderer:first.renderer,quality:first.quality,processToWelcomeObservedMs:firstInteractiveMs,processToGameObservedMs:gameReadyMs,
     firstDraw:first.draw,processToFirstRenderSubmitMs:first.epoch-app.spawnAt,processToFirstGpuReadyMs:first.ready-app.spawnAt,firstScene:first.place,firstAction:first.action};
 }
+// All unmetered functional runs that enter a real scene share one scene
+// wait. On WARP the clock can appear before the first draw has finished
+// blocking input. Wait before the real click, then check the scene again.
+export async function openFunctionalScene(app,{service,mark}={}){
+  const p=app.page;
+  const beforeFold=app.options.graphics==="software"?async()=>{
+    await mark?.("await-scene-before-fold");
+    await requireScene(p);
+    await mark?.("scene-ready-before-fold");
+  }:undefined;
+  const startup=await openGame(app,{meter:false,service,beforeFold});
+  await mark?.("formal-renderer-ready");
+  if(beforeFold)await assertRenderedScene(p);
+  else await requireScene(p);
+  return startup;
+}
 export async function assertSceneOnly(p){
   // One game canvas and one set of controls, all on the actual playable shell.
   for(const selector of ["#life-canvas","#scene-camera-toggle","#wind-nav","#wind-time","#scene-sheet","#wind-nav #folio-saves"])

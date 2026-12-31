@@ -67,7 +67,7 @@ function span(value,size) {
   return [start,end].every(Number.isSafeInteger) && start>=0 && end>=start && start<size ? [start,end]:null;
 }
 
-function createAssetHandler(rendererRoot,assetRoot) {
+function createAssetHandler(rendererRoot,assetRoot,developmentAssets) {
   let manifest;
   const verified = new Map();
   return async request => {
@@ -76,16 +76,22 @@ function createAssetHandler(rendererRoot,assetRoot) {
     if (!name) return reply(404);
     try {
       if (SHELL.has(name)) {
-        // Static literals inside app.asar; no user path data reaches this branch.
-        const bytes=await fs.readFile(path.join(rendererRoot,name));
+        // Literal shell allowlist. Only dev builds read the two unchanged
+        // media files from source. A release always uses its own app.asar.
+        const direct=developmentAssets&&(name==='JasonHandwriting1.woff2'||name==='diary-mio.png');
+        const bytes=await fs.readFile(path.join(direct?path.resolve(developmentAssets,'../src/player'):rendererRoot,name));
         return new Response(request.method==='HEAD'?null:bytes,{headers:common(SHELL.get(name),bytes.length)});
       }
       // Missing/unusable assets never prevent the text shell from opening.
       manifest ??= manifestOf(assetRoot).catch(error=>{manifest=undefined;throw error;});
       const entry=(await manifest).get(name);
       if (!entry) return reply(404);
-      const root=await fs.realpath(assetRoot);
-      const actual=await fs.realpath(path.join(root,name));
+      // Only a non-packaged host supplies this root. The renderer cannot
+      // choose it, and the manifest, containment and digest checks still apply.
+      const direct=developmentAssets && name!=='life3d/places.json';
+      if (direct && !name.startsWith('life3d/') && !name.startsWith('content/')) return reply(404);
+      const root=await fs.realpath(direct?developmentAssets:assetRoot);
+      const actual=await fs.realpath(path.join(root,direct?name.replace(/^content\//,'game-content/'):name));
       const relative=path.relative(root,actual);
       if (path.isAbsolute(relative) || relative === '..' || relative.startsWith('..'+path.sep)) return reply(404);
       let file=await fs.open(actual,'r');

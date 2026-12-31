@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "prepare:client": "node stage.mjs",
-    "dev": "npm run prepare:client && electron .stage/app",
+    "dev": "node stage.mjs --run",
     "package:win": "node package-win.mjs --win zip --x64 --publish never",
     "test": "node --test test/*.test.*"
   },
