@@ -30,12 +30,14 @@ export function runtimePlan(files){
       typeof file.downloaded!=="boolean"||/[,*!?\[\]\\\r\n]/.test(file.name)||
       file.name.split("/").some(n=>!n||n==="."||n===".."))throw Error("Invalid LFS entry");
     (file.downloaded?cached:missing).push(file.name);
-    reserve+=file.size*(file.downloaded?1:2);
+    reserve+=file.size*2; // Working copy and short-lived private LFS object.
   }
   return {cached,missing,reserve};
 }
 export function runtimeFiles(){
-  return JSON.parse(execFileSync("git",["lfs","ls-files","--json","--include=assets/life3d/**,assets/game-content/**"],
+  // Without an explicit ref, ls-files can refresh the index through the LFS
+  // clean filter and silently copy existing worktree bytes into the cache.
+  return JSON.parse(execFileSync("git",["lfs","ls-files","--json","--include=assets/life3d/**,assets/game-content/**","HEAD"],
     {cwd:root,encoding:"utf8",windowsHide:true,maxBuffer:16*1024*1024})).files;
 }
 const stat=p=>lstatSync(p,{throwIfNoEntry:false});

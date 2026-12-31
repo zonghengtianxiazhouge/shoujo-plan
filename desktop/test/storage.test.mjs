@@ -318,7 +318,7 @@ test("space budget counts distinct physical checkouts and refuses excess peak al
     {name:"assets/game-content/x",size:10,downloaded:true,checkout:false},
     {name:"assets/life3d/full.glb",size:100,downloaded:false,checkout:true},
     {name:"assets/source/source.blend",size:5000},
-  ]),{reserve:90,cached:["assets/game-content/x"],missing:["assets/life3d/town.glb"]});
+  ]),{reserve:100,cached:["assets/game-content/x"],missing:["assets/life3d/town.glb"]});
   for(const name of ["assets/life3d/**","assets/life3d/../secret","assets/life3d/1,2"])
     assert.throws(()=>runtimePlan([{name,size:10,checkout:false,downloaded:false}]),/Invalid LFS/);
   assert.ok(packageReserve(2.45*GB,0.4*GB)>=5.7*GB);
